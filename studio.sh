@@ -33,7 +33,10 @@ case "${1:-poses}" in
         case "$1" in follow) track=Follow ;; play) track=Interact ;; steps) track=Steps ;; esac
         export_movie "$track" 896x704 "--$1" "蜜柑  $version"
         mv ".build/$track.mp4" Preview/ ;;
+    activities)
+        export_movie Activities 896x704 --activities --movie
+        mv .build/Activities.mp4 Preview/ ;;
     bench) .build/studio --benchmark ;;
     poses) .build/studio ;;
-    *) echo "Usage: ./studio.sh {art|cats|film|ginkgo|cover|follow|play|steps|bench|poses}" >&2; exit 2 ;;
+    *) echo "Usage: ./studio.sh {art|cats|film|ginkgo|cover|activities|follow|play|steps|bench|poses}" >&2; exit 2 ;;
 esac

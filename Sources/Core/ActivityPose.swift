@@ -1,0 +1,199 @@
+import Foundation
+import simd
+
+// Only short-lived rendering state. Zero is a heart, 1...26 are A...Z.
+struct KeyBubble {
+    var age: Float
+    let side: Float
+    private(set) var glyph: UInt8
+    private var cleared = false
+    let drift: Float
+    let origin: V2
+    let lane: Float
+    static let lifetime: Float = 1.72
+    static let capacity = 5
+
+    init(side: Float, glyph: UInt8, drift: Float, origin: V2, lane: Float) {
+        age = -TinyKeyboard.contact
+        self.side = side
+        self.glyph = glyph
+        self.drift = drift
+        self.origin = origin
+        self.lane = lane
+    }
+
+    mutating func clearLetter() {
+        guard glyph != 0 else { return }
+        glyph = 0
+        cleared = true
+    }
+
+    var packed: V4 {
+        let t = sat(age / Self.lifetime)
+        let launch = 1 - pow(1 - t, 5)
+        let swing = 0.15 * sin(t * 8.2 + drift) * sin(.pi * t)
+        let x = lerp(origin.x,side * (1.72 + lane + swing),launch)
+        let y = lerp(origin.y,2.59,0.91 * t + 0.09 * t * t)
+        // An empty soap film keeps floating when the input context changes.
+        // Zero remains reserved for an intentionally anonymous heart.
+        return V4(x, y, t, cleared ? -1 : Float(glyph))
+    }
+}
+
+struct TinyKeyboard {
+    var reveal: Float = 0
+    private(set) var ages = V2(repeating: 10)
+    private(set) var bubbles = [KeyBubble]()
+    private var start = KeyLayout.home
+    private(set) var targets = KeyLayout.home
+    private var keyed = [false,false]
+    private var retreat = V2.zero
+    private(set) var gaze = V2.zero
+    private var side = 1
+    private var drift: Float = 0
+    static let contact: Float = 0.104
+
+    var lift: V2 {
+        func height(_ t: Float) -> Float {
+            window(t,0,0.055,0.058,Self.contact) + 0.27 * window(t,0.14,0.20,0.21,0.29)
+        }
+        return V2(height(ages.x), height(ages.y))
+    }
+
+    var press: V2 {
+        func depth(_ t: Float) -> Float { window(t,0.073,Self.contact,0.145,0.218) }
+        return V2(depth(ages.x), depth(ages.y))
+    }
+
+    // A second strike can interrupt the return arc. Start at the actual
+    // location of the paw, even when the next key is on the same side.
+    func paw(_ i: Int) -> V2 {
+        let t = ages[i]
+        let home = KeyLayout.screen(KeyLayout.home[i]) + V2(0,0.665)
+        if retreat[i] > 0 { return home + (start[i]-home) * smooth(0,0.16,retreat[i]) }
+        let hit = KeyLayout.screen(targets[i]) + V2(0,0.235)
+        let approach = smooth(0,Self.contact,t)
+        // Reach across first, then drop the wrist. Even the far number row
+        // should show a lift before the downstroke.
+        let drop = approach * (0.32 + 0.68 * approach)
+        let reach = start[i] + (hit - start[i]) * V2(approach,drop)
+        let release = smooth(0.14,0.34,t)
+        let up = lift[i]
+        return reach + (home - reach)*release + V2((i == 0 ? 1 : -1)*0.042*up,0.28*up)
+    }
+
+    private mutating func strike(_ i: Int, at center: V2, keyed: Bool = true) {
+        start[i] = paw(i)
+        retreat[i] = 0
+        self.keyed[i] = keyed
+        targets[i] = center
+        ages[i] = 0
+    }
+
+    mutating func tap(_ id: UInt8 = 0, shifted: Bool = false) {
+        let key = KeyLayout.key(id)
+        let i = key?.paw ?? (1-side)
+        guard reveal > 0.84, ages[i] >= 0.12 else { return }
+        side = i
+        strike(i,at:id == KeyLayout.space ? KeyLayout.bar : key?.center ?? KeyLayout.home[i],
+               keyed:key != nil || id == KeyLayout.space)
+        if shifted, key != nil, ages[1-i] >= 0.12,
+           let shift = KeyLayout.key(i == 0 ? KeyLayout.rightShift : KeyLayout.leftShift) {
+            strike(1-i,at:shift.center)
+        }
+        // Non-letter keys depress and light up, without exposing a digit
+        // or punctuation mark. Anonymous beats and spaces retain the heart.
+        guard id <= KeyLayout.space else { return }
+        drift = (drift + 1.39).truncatingRemainder(dividingBy: 3.65)
+        // Let a burst fan out on each side without evicting an older letter.
+        guard bubbles.count < KeyBubble.capacity else { return }
+        let direction: Float = i == 0 ? 1 : -1
+        var lane: Float = -0.20
+        if let other = bubbles.last(where: { $0.side == direction }), other.age < 0.34 {
+            lane = other.lane < 0 ? 0.37 : -0.20
+        }
+        bubbles.append(KeyBubble(side:direction, glyph:key == nil ? 0 : id,
+                                 drift:drift, origin:KeyLayout.screen(targets[i]), lane:lane))
+    }
+
+    mutating func advance(_ dt: Float, reveal amount: Float) {
+        reveal = amount
+        ages += V2(repeating: dt)
+        // Follow the main key, including when the other paw holds Shift.
+        let interest: Float = 1-smooth(0.11,0.32,ages[side])
+        gaze += (targets[side]*interest - gaze)*damp(17,dt)
+        for i in 0...1 {
+            if retreat[i] > 0 {
+                retreat[i] = max(0,retreat[i]-dt)
+                if retreat[i] == 0 { start[i] = KeyLayout.home[i] }
+            }
+            if ages[i] >= 0.34 && ages[i] - dt < 0.34 {
+                targets[i] = KeyLayout.home[i]
+                start[i] = KeyLayout.home[i]
+                keyed[i] = false
+            }
+        }
+        for i in bubbles.indices { bubbles[i].age += dt }
+        bubbles.removeAll { $0.age >= KeyBubble.lifetime }
+        if reveal < 0.001 { bubbles.removeAll(keepingCapacity:true) }
+    }
+
+    mutating func anonymize() {
+        for i in bubbles.indices { bubbles[i].clearLetter() }
+        // Strip the exact key and highlight immediately. Retract from the
+        // visible wrist position without cancelling anonymous strokes.
+        for i in 0...1 where keyed[i] {
+            start[i] = paw(i)
+            targets[i] = KeyLayout.home[i]
+            ages[i] = 10
+            keyed[i] = false
+            retreat[i] = 0.16
+        }
+    }
+}
+
+// Weights for the wrists, neck, eyelids and spine. These run on the simulation
+// clock so the desktop, settings previews and offline renderer share timing.
+struct ActivityPose {
+    var keyboard = TinyKeyboard()
+    var wash: Float = 0
+    var lick: Float = 0
+    var wipe: Float = 0
+    var loaf: Float = 0
+    var rub: Float = 0
+    var peek: Float = 0
+    var bat: Float = 0
+    var side: Float = 1
+    var watch: Float = 0
+    var sniff: Float = 0
+    var puff: Float = 0
+    var spring: Float = 0
+    var call: Float = 0
+    var chew: Float = 0
+    var calling = false
+
+    mutating func play(_ action: Pastime, age t: Float, dt: Float, weight w: Float, side s: Float) {
+        side = s
+        let grooming = action == .wash ? w : 0
+        wash = grooming * window(t,0.12,0.66,3.66,4.20)
+        lick = grooming * (window(t,0.64,0.85,0.94,1.11) + window(t,1.14,1.31,1.39,1.58)
+                         + window(t,2.45,2.63,2.73,2.88))
+        wipe = grooming * (window(t,1.60,1.95,2.00,2.43) + window(t,2.88,3.22,3.30,3.77))
+        loaf = action == .loaf ? w * smooth(0.2,1.37,t) : 0
+        rub = action == .nuzzle ? w * window(t,0.34,1.04,1.36,2.13) : 0
+        peek = action == .hunt ? w * window(t,0.06,0.71,2.37,3.04) : 0
+        bat = action == .hunt ? w * window(t,1.04,1.37,1.56,2.17) : 0
+        watch = w * (action == .wander || action == .aside ? window(t,0,0.54,1.14,1.92) : 0)
+        // The back rises before the bottlebrush tail. Two uneven calls
+        // give way to a small silent jaw chatter as the fur settles.
+        let startled: Float = action == .puff ? w : 0
+        puff = startled * window(t,0.13,0.53,2.12,3.94)
+        spring = startled * window(t,0.33,0.51,0.57,0.81)
+        call = startled * (window(t,0.86,1.01,1.32,1.62) + 0.89*window(t,1.70,1.84,2.01,2.31))
+        calling = startled > 0.5 && t >= 0.86 && t < 2.31
+        chew = startled * (window(t,2.41,2.51,2.56,2.64) + window(t,2.68,2.77,2.82,2.91)
+                         + 0.80*window(t,3.04,3.12,3.16,3.27) + 0.58*window(t,3.32,3.43,3.45,3.56))
+        let reveal = action == .keyboard ? w * smooth(0.06,0.63,t) : 0
+        keyboard.advance(dt, reveal:reveal)
+    }
+}

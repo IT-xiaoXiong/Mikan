@@ -1,5 +1,11 @@
 import Foundation
 
+struct CompanionOptions: Codable, Equatable {
+    var independent = true
+    var typing = true
+    var letters = false
+}
+
 struct Options: Codable, Equatable {
     var size: Float = 86
     var coatIndex = 0
@@ -12,5 +18,11 @@ struct Options: Codable, Equatable {
     var outline = true
     var sounds = false
     var volume: Float = 0.32
+    // Keep earlier settings documents decodable without resetting the selected cat.
+    private(set) var companion: CompanionOptions?
+    var habits: CompanionOptions {
+        get { companion ?? CompanionOptions() }
+        set { companion = newValue }
+    }
     var unit: Float { size / 3.55 }
 }

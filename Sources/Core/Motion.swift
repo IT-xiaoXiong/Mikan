@@ -3,6 +3,23 @@ import simd
 
 // Coordinates in macOS points, y up. Ground plane in model space uses +z toward viewer.
 struct Motion {
+    private var companion: Companion?
+    init(companionSeed: UInt64? = nil) { companion = companionSeed.map { Companion(seed:$0) } }
+    var independent: Bool { companion?.busy == true }
+    var pastime: Pastime? { companion?.action }
+    var invited: Bool { companion?.invited == true }
+    mutating func invite(_ value: Bool) { companion?.invite(value) }
+    var wantsKeys: Bool { companion?.wantsKeys == true }
+    mutating func recall() { companion?.recall() }
+    mutating func key(caret: V2?, glyph: UInt8 = 0, shifted: Bool = false) {
+        companion?.key(at:time,caret:caret,glyph:glyph,shifted:shifted)
+    }
+    mutating func endInput() { companion?.endInput(); hideLetters() }
+    mutating func hideLetters() {
+        companion?.hideLetters()
+        pose.activity.keyboard.anonymize()
+    }
+
     var center = V2.zero
     var velocity = V2.zero
     private var lastMouse: V2?
@@ -65,11 +82,14 @@ struct Motion {
 
     // ProMotion-ready adaptive target frame rate (Desktop caps to display max FPS).
     var fps: Int {
+        if independent && companion?.resting != true { return 60 }
         if pose.sleep > 0.999 && idle > 2 { return 12 }
         return idle > 3.2 && simd_length(velocity) < 0.5 && time - fallAt > 3.5 ? 30 : 120
     }
 
     mutating func place(at mouse: V2, _ opts: Options) {
+        companion?.relocate(at:time)
+        pose.activity = ActivityPose()
         center = mouse + V2(1.04, 1.79) * opts.unit
         lastMouse = mouse
         intentMouse = mouse
@@ -118,6 +138,10 @@ struct Motion {
 
     mutating func button(_ n: Int, down: Bool, at mouse: V2) {
         guard (0...2).contains(n) else { return }
+        if independent {
+            if down { companion?.pointerRequest(at:time) }
+            return
+        }
         arouse()
         let mask = 1 << n
         if down {
@@ -145,11 +169,13 @@ struct Motion {
     }
 
     mutating func drag(to mouse: V2) {
+        guard !independent else { return }
         if let p = pressAt, simd_distance(mouse, p) > 3 { dragging = true; arouse() }
     }
 
     mutating func scroll(_ delta: Float, enabled: Bool) {
-        guard abs(delta) > 0.01 else { return }
+        guard time >= (companion?.ignoreWheelUntil ?? 0), abs(delta) > 0.01 else { return }
+        if independent { companion?.pointerRequest(at:time); return }
         arouse()
         guard enabled && time - fallAt > 3 && !dragging else { return }
         pendingSign = delta > 0 ? 1 : -1
@@ -207,11 +233,31 @@ struct Motion {
         let dtMouse = max(dt, stillFor + dt)
         let delta = mouse - (intentMouse ?? mouse)
         let distanceMoved = simd_length(delta)
-        let moved = distanceMoved >= 0.48
+        var moved = distanceMoved >= 0.48
         let wasWaking = waking
         time += dt
         idle += dt
         let unit = o.unit
+        let safe = held == 0 && !dragging && !waking && time - rollAt > 0.85 &&
+                   time - fallAt > 3.25 && time - max(leftAt,rightAt) > 0.58 &&
+                   speed < 0.38 && !moved && stillFor > 0.2
+        let midStretch = waking
+        let guide = companion?.guide(dt,now:time,mouse:mouse,center:center,yaw:yaw,
+                                     bounds:bounds,options:o,idle:idle,safe:safe,
+                                     sleeping:pose.sleep > 0.65,waking:midStretch)
+        if let guide {
+            if guide.rest == 0 && idle > 1 { arouse() }
+            idle = guide.rest
+            moved = false
+            intentMouse = mouse
+            lastDirection = .zero
+            shakePath = 0
+            changes.removeAll(keepingCapacity:true)
+            let wasCalling = pose.activity.calling
+            pose.activity = companion?.art ?? ActivityPose()
+            if !wasCalling && pose.activity.calling { cue = .yowl }
+        }
+        pose.opacity = companion?.opacity ?? 1
         if moved {
             sense(delta, dt: dtMouse, enabled: o.stumbles)
             intentMouse = mouse
@@ -222,7 +268,14 @@ struct Motion {
         let cursorRate = moved ? distanceMoved / (dt * unit) : 0
         driveSpeed += (min(46, cursorRate) - driveSpeed) * damp(14, dt)
 
-        if waking {
+        if let guide {
+            stillFor = 0
+            retreating = guide.backing
+            bearing = .zero
+            aim = guide.heading
+            landingAngle = aim
+            turnOrigin = nil
+        } else if waking {
             // Keep the sleeping spot fixed while gathering input. Use only the
             // final destination when the paws come back under the body.
             stillFor = 0
@@ -349,7 +402,7 @@ struct Motion {
         let beats = max(2,round(pathDuration * (3.2 + abs(pathSweep)*1.3)))
         let pivot = progress - 0.18 * sin(progress*tau*beats) / (tau*beats)
         let onPath = turnOrigin != nil && u < 1
-        if held == 0 {
+        if held == 0 && guide == nil {
             // Step out towards the open side before curling the spine back
             // towards the toy. Looking at the pointer for the whole turn
             // would make every step a sideways or backward one.
@@ -359,7 +412,7 @@ struct Motion {
             aim = landingAngle + sweep * unwind - (pathSweep > 0 ? 0.82 : -0.82) * out
         }
         let angularError = wrap(aim - yaw)
-        let rateLimit: Float = onPath ? 7.1 : 13
+        let rateLimit: Float = guide != nil ? 4.35 : onPath ? 7.1 : 13
         let targetRate = max(-rateLimit, min(rateLimit, angularError * 17))
         yawSpeed += (targetRate - yawSpeed) * damp(25, dt)
         let turned = yawSpeed * dt * (1 - down) * launch
@@ -372,7 +425,8 @@ struct Motion {
         pose.attention += ((retreating ? nearby : 0) - pose.attention) * damp(9, dt)
         let side = simd_dot(mouse - center, V2(cos(yaw), sin(yaw))) / unit
         let gaze = max(-0.49, min(0.49, side * 0.58)) * pose.attention
-        look += (glance + gaze - 0.23 * home * rest - look) * damp(14, dt)
+        let intent = guide?.look ?? (gaze - 0.23 * home * rest)
+        look += (glance + intent - look) * damp(14, dt)
 
         // Leave room for the entire wake-up pose while asleep so that a
         // raised tail or extended foreleg never pushes the bed away mid-bow.
@@ -394,13 +448,16 @@ struct Motion {
             let arc = V2(cos(angle),sin(angle)) * radius
             goal = simd_clamp(mouse + arc * unit, low, high)
         }
+        if let guide { goal = simd_clamp(guide.goal, low, high) }
         let before = center
         let deltaToGoal = goal - center
         let distance = simd_length(deltaToGoal)
         let response = lerp(10.5, 18.5, o.energy)
         let limit = lerp(26, 48, o.energy) * unit + max(0, distance - unit * 7) * 4
         var step = min(limit * dt, distance * damp(response, dt))
-        if onPath {
+        if let guide {
+            step = min(distance, unit * guide.pace * dt)
+        } else if onPath {
             step = min(distance,unit * dt * (pathDuration > 0.85 ? 5.65 : 7.98))
         } else if retreating {
             // The toy can touch or pass over her. Give up some of the normal gap,

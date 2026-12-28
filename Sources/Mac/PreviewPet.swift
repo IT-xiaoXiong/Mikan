@@ -3,8 +3,21 @@ import SwiftUI
 import QuartzCore
 
 enum Demo: Int, CaseIterable {
-    case play, reach, roll, nap
-    var name: String { ["追跑","拍爪","打滚","打盹"][rawValue] }
+    case play, reach, roll, nap, keyboard, grooming, hunt, puff, loaf, nuzzle
+    static let normal: [Demo] = [.play,.reach,.roll,.nap]
+    static let activities: [Demo] = [.keyboard,.grooming,.hunt,.puff,.loaf,.nuzzle]
+    var name: String { ["追跑","拍爪","打滚","打盹","跟打","洗脸","扑星","老吴","揣手","蹭蹭"][rawValue] }
+    var pastime: Pastime? {
+        switch self {
+        case .keyboard: return .keyboard
+        case .grooming: return .wash
+        case .hunt: return .hunt
+        case .puff: return .puff
+        case .loaf: return .loaf
+        case .nuzzle: return .nuzzle
+        default: return nil
+        }
+    }
 
     func pose(_ time: Float, energy: Float) -> Pose {
         var p=Pose()
@@ -14,7 +27,7 @@ enum Demo: Int, CaseIterable {
         p.look = 0.105+0.134*sin(time*2.22)
         let t=time.truncatingRemainder(dividingBy: 3.32)
         switch self {
-        case .play, .nap: break // Driven by Motion in the live preview.
+        case .play, .nap, .keyboard, .grooming, .hunt, .puff, .loaf, .nuzzle: break // Driven by Motion in the live preview.
         case .reach:
             let both=window(t,1.88,2.02,2.21,2.48)
             p.leftAge = t - 0.15
@@ -45,8 +58,10 @@ struct PreviewPet: NSViewRepresentable {
         var options=Options()
         var demo=Demo.play
         var motion=Motion()
+        var activity=ActivityPreview()
         var lastSample:Float=0
         func sample(_ t:Float) -> Pose {
+            if let selected = demo.pastime { return activity.sample(selected,time:t) }
             if demo == .nap {
                 // Show the actual desktop sequence on a shorter idle timer.
                 var preview = options
@@ -98,7 +113,7 @@ struct PreviewPet: NSViewRepresentable {
     }
     func updateNSView(_ view:PetView, context:Context) {
         let loop=context.coordinator
-        if loop.demo != demo || loop.options.coat != options.coat { loop.demo=demo; loop.begin=CACurrentMediaTime(); loop.motion=Motion(); loop.lastSample=0 }
+        if loop.demo != demo || loop.options.coat != options.coat { loop.demo=demo; loop.begin=CACurrentMediaTime(); loop.motion=Motion(); loop.activity=ActivityPreview(); loop.lastSample=0 }
         loop.options=options
     }
     static func dismantleNSView(_ nsView:PetView, coordinator:Loop) {

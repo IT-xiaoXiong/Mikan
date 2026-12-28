@@ -6,6 +6,8 @@ import ServiceManagement
 final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var item: NSStatusItem!
     private var pauseItem: NSMenuItem!
+    private var recallItem: NSMenuItem!
+    private var typingItem: NSMenuItem!
     private var loginItem: NSMenuItem!
     private let cats = NSMenu(title:"切换猫咪")
     private var paused = false
@@ -88,6 +90,8 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         picker.submenu=cats
         menu.addItem(picker)
+        typingItem=add("下次一起打字","keyboard",#selector(invite))
+        recallItem=add("叫回来","hand.wave",#selector(callBack))
         pauseItem=add("暂停陪伴","pause.fill",#selector(togglePause))
         menu.addItem(.separator())
         loginItem=add("登录时启动","power",#selector(toggleLogin))
@@ -111,11 +115,16 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             entry.title = prefs.names[coat]
             entry.state = coat == prefs.options.coat ? .on : .off
         }
+        typingItem.isHidden = paused || !prefs.options.habits.independent || !prefs.options.habits.typing
+        typingItem.state = desktop?.invited == true ? .on : .off
+        recallItem.isHidden = paused || desktop?.hasOwnPlans != true
         let status = SMAppService.mainApp.status
         loginItem.state = status == .enabled ? .on : (status == .requiresApproval ? .mixed : .off)
         loginItem.title = status == .requiresApproval ? "登录启动等待系统批准…" : "登录时启动"
         item.button?.toolTip=desktop?.cursorFallback == true ? "系统保留了原指针，已叠加光标标记" : "蜜柑 · Mikan"
     }
+
+    @objc private func invite() { desktop?.invite() }
 
     @objc private func toggleLogin() {
         do {
@@ -132,6 +141,8 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             alert.runModal()
         }
     }
+
+    @objc private func callBack() { desktop?.recall() }
 
     @objc private func togglePause() {
         paused.toggle()
@@ -222,8 +233,12 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline:.now()+1.15) { self.snapshot("appearance") }
         DispatchQueue.main.asyncAfter(deadline:.now()+2.45) {
             print("active",desktop.diagnostics)
-            self.prefs.tab=1
-            self.prefs.demo = .nap
+            if CommandLine.arguments.contains("--habits") {
+                self.prefs.tab = 2
+            } else {
+                self.prefs.tab=1
+                self.prefs.demo = .nap
+            }
             if self.prefs.options.coat != .ginkgo { self.prefs.options.coatIndex = 2 }
             self.prefs.options.size = 128
             self.togglePause()

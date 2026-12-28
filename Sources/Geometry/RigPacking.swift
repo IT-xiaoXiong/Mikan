@@ -13,8 +13,8 @@ extension Rig {
 
     // Build exact 2D conic matrix of a 3D ellipsoid with world center `cw` and
     // world-space orthonormal axes (ax, ay, az) with radii (rx, ry, rz).
-    private static func makeEllip2D(_ cw: V3, _ ax: V3, _ ay: V3, _ az: V3,
-                                    _ r: V3, _ partID: Float) -> [V4] {
+    private static func appendEllip2D(_ result: inout [V4], _ cw: V3, _ ax: V3, _ ay: V3, _ az: V3,
+                                    _ r: V3, _ partID: Float) {
         let p = project3D(cw)
         let ex = projectDir(ax), ey = projectDir(ay), ez = projectDir(az)
         let rx2 = r.x * r.x, ry2 = r.y * r.y, rz2 = r.z * r.z
@@ -43,24 +43,20 @@ extension Rig {
         let disc = sqrt(max(0, (m00 - m11) * (m00 - m11) + 4 * m01 * m01))
         let minR = sqrt(max(1e-6, 0.5 * (trace - disc)))
         let maxR = sqrt(max(1e-6, 0.5 * (trace + disc)))
-        return [
-            V4(p.x, p.y, p.z, partID),
-            V4(qxx, qxy, qyy, sDepth),
-            V4(wx, wy, minR, maxR),
-            V4(p.x - hx - 0.55, p.y - hy - 0.55, p.x + hx + 0.55, p.y + hy + 0.55)
-        ]
+        result.append(V4(p.x, p.y, p.z, partID))
+        result.append(V4(qxx, qxy, qyy, sDepth))
+        result.append(V4(wx, wy, minR, maxR))
+        result.append(V4(p.x - hx - 0.55, p.y - hy - 0.55, p.x + hx + 0.55, p.y + hy + 0.55))
     }
 
-    private static func makeCap2D(_ aw: V3, _ ra: Float, _ bw: V3, _ rb: Float,
-                                  _ partID: Float, _ u0: Float = 0, _ u1: Float = 1) -> [V4] {
+    private static func appendCap2D(_ result: inout [V4], _ aw: V3, _ ra: Float, _ bw: V3, _ rb: Float,
+                                  _ partID: Float, _ u0: Float = 0, _ u1: Float = 1) {
         let a = project3D(aw), b = project3D(bw)
         let rMax = max(ra, rb) + 0.55
-        return [
-            V4(a.x, a.y, b.x, b.y),
-            V4(ra, rb, a.z, b.z),
-            V4(partID, u0, u1, 0),
-            V4(min(a.x, b.x) - rMax, min(a.y, b.y) - rMax, max(a.x, b.x) + rMax, max(a.y, b.y) + rMax)
-        ]
+        result.append(V4(a.x, a.y, b.x, b.y))
+        result.append(V4(ra, rb, a.z, b.z))
+        result.append(V4(partID, u0, u1, 0))
+        result.append(V4(min(a.x, b.x) - rMax, min(a.y, b.y) - rMax, max(a.x, b.x) + rMax, max(a.y, b.y) + rMax))
     }
 
     // The silver cat's cheek tufts rotate with her skull. Her bib follows
@@ -69,9 +65,9 @@ extension Rig {
         let fade = amount * (1 - 0.47 * pose.sleep)
         let base = blend(chest,head,0.135) + V3(0,-0.065,0.138 + 0.08 * pose.sit)
         let bib = V3(0.798,0.59,0.565) * (0.87 + 0.13 * fade)
-        ellips += Self.makeEllip2D(worldPt(base),worldVec(X),worldVec(Y),worldVec(Z),bib,9)
+        Self.appendEllip2D(&ellips, worldPt(base),worldVec(X),worldVec(Y),worldVec(Z),bib,9)
         func tuft(_ from: V3, _ to: V3, _ radius: Float, _ tag: Float = 0) {
-            caps += Self.makeCap2D(worldPt(from),radius * amount,worldPt(to),0.066,9,tag,tag+1)
+            Self.appendCap2D(&caps, worldPt(from),radius * amount,worldPt(to),0.066,9,tag,tag+1)
         }
         let drift = 0.044 * sin(pose.phase * tau) * pose.walk + 0.035 * pose.turn
         for s: Float in [1,-1] {
@@ -98,14 +94,14 @@ extension Rig {
             let flank = worldVec(V3(k == 7 ? -1 : 1,0.26,0.24))
             let start = worldPt(V3(a.x,a.y,a.z)) + flank * 0.117
             let end = worldPt(V3(b.x,b.y,b.z)) + flank * (b.w + 0.048)
-            caps += Self.makeCap2D(start,0.187 * amount,end,0.031,5,Float(k),Float(k + 2))
+            Self.appendCap2D(&caps, start,0.187 * amount,end,0.031,5,Float(k),Float(k + 2))
         }
     }
 
     // Packed buffer matching CatParams in Resources/Mikan.metal.
     static let capsuleCapacity = 56
     static let ellipsoidCapacity = 20
-    static let headerCount = 45
+    static let headerCount = 52 + KeyBubble.capacity
     static let primitiveStride = 4
     static let uniformCount = headerCount + primitiveStride * (capsuleCapacity + ellipsoidCapacity)
     static let uniformBytes = uniformCount * MemoryLayout<V4>.stride
@@ -132,14 +128,18 @@ extension Rig {
         let headRight = simd_normalize(projectDir(hx))
 
         // The auricle fans outward from a wide root, tapering to a soft point.
-        var earEllips = [V4]()
+        // Write the skull, ears, feet and optional bib directly in shader order.
+        let ellipLimit = Self.primitiveStride * Self.ellipsoidCapacity
+        var ellips = [V4]()
+        ellips.reserveCapacity(ellipLimit)
+        Self.appendEllip2D(&ellips, headW, hx, hy, hz, skull, 6)
         var earTips = [V2]()
         var earBases = [V4]()
         let earN = 7
         for s: Float in [1, -1] {
-            let splay = 0.29 + (s > 0 ? earTwitch : -0.5 * earTwitch) + 0.19 * pose.sleep
+            let splay = 0.29 + 0.61*pose.activity.puff + (s > 0 ? earTwitch : -0.5 * earTwitch) + 0.19 * pose.sleep
                 + 0.08 * pose.run * pose.walk - 0.06 * pose.attention + 0.10 * pose.pawPress + 0.106 * fluff
-            let leanFwd = 0.025 - 0.34 * pose.run * pose.walk + 0.16 * pose.attention
+            let leanFwd = 0.025 - 0.38*pose.activity.puff - 0.34 * pose.run * pose.walk + 0.16 * pose.attention
             let baseLocal = V3(s * 0.464, 0.31, 0.0)
             let baseW = headW + hx * baseLocal.x + hy * baseLocal.y + hz * baseLocal.z
             earBases.append(V4(project3D(baseW), splay))
@@ -159,7 +159,7 @@ extension Rig {
                 let hh = lerp(0.208, 0.071, v)
                 let th = lerp(0.279, 0.070, v)
                 let partID: Float = s > 0 ? 7 : 8
-                earEllips += Self.makeEllip2D(cw, ex, ey, ez, V3(hw, hh, th), partID)
+                Self.appendEllip2D(&ellips, cw, ex, ey, ez, V3(hw, hh, th), partID)
                 if k == earN - 1 {
                     let tp = project3D(cw + ey * (hh * 0.45))
                     tipP = V2(tp.x, tp.y)
@@ -169,9 +169,11 @@ extension Rig {
         }
 
         // Capsules: 7 body + 20 legs + 12 tail = 39 capsules.
+        let capLimit = Self.primitiveStride * Self.capsuleCapacity
         var caps = [V4]()
+        caps.reserveCapacity(capLimit)
         let rPelvis = lerp(0.545, 0.716, loaf) + 0.105 * fluff - 0.138 * sprawl
-        let rMid = lerp(0.441, 0.664, loaf) - 0.083 * pose.sleep + 0.096 * fluff - 0.081 * sprawl
+        let rMid = 0.079*pose.activity.puff + lerp(0.441, 0.664, loaf) - 0.083 * pose.sleep + 0.096 * fluff - 0.081 * sprawl
         let rChest = lerp(0.528, 0.61, loaf) + 0.086 * fluff - 0.051 * sprawl
         let rNeck = lerp(0.426, 0.495, loaf) + 0.103 * fluff
 
@@ -188,7 +190,7 @@ extension Rig {
         for k in 0..<4 {
             let u0 = Float(k) / 4.0
             let u1 = Float(k + 1) / 4.0
-            caps += Self.makeCap2D(spineWorld[k], spinePts[k].w, spineWorld[k + 1], spinePts[k + 1].w, 0, u0, u1)
+            Self.appendCap2D(&caps, spineWorld[k], spinePts[k].w, spineWorld[k + 1], spinePts[k + 1].w, 0, u0, u1)
         }
         // Neck bridge (3 segments: chest -> head, wide & plump so zero skinny gap!).
         var prevN = worldPt(chest)
@@ -199,14 +201,13 @@ extension Rig {
             let pw = worldPt(qbez(chest, neckCtl, head, u))
             let r = lerp(rChest, rNeck, sqrt(u))
             let nextNU = 1.15 + u * 0.5
-            caps += Self.makeCap2D(prevN, prevR, pw, r, 0, prevNU, nextNU)
+            Self.appendCap2D(&caps, prevN, prevR, pw, r, 0, prevNU, nextNU)
             prevN = pw
             prevR = r
             prevNU = nextNU
         }
 
         // Legs (4 × 5 = 20 capsules) + 4 rounded foot ellipsoids.
-        var footEllips = [V4]()
         var legOuts = [V4]()
         for (idx, l) in limbs.enumerated() {
             let partID = Float(idx + 1)
@@ -224,7 +225,7 @@ extension Rig {
                 let u = Float(k) / 5.0
                 let pw = worldPt(qbez(start, ctrl, l.ankle, u))
                 let r = (1 - u) * (1 - u) * r0 + 2 * u * (1 - u) * r1 + u * u * r2
-                caps += Self.makeCap2D(prevP, prevLR, pw, r, partID, prevU, u)
+                Self.appendCap2D(&caps, prevP, prevLR, pw, r, partID, prevU, u)
                 prevP = pw
                 prevLR = r
                 prevU = u
@@ -237,7 +238,7 @@ extension Rig {
             let fUp = simd_normalize(simd_cross(fDir, fRight))
             let flat = idx == 0 ? pose.pawPress * pose.left : idx == 1 ? pose.pawPress * pose.right : 0
             let radii = V3(0.215 + 0.022 * fluff + 0.049 * flat, 0.185 - 0.028 * flat, 0.275 + 0.060 * flat)
-            footEllips += Self.makeEllip2D(worldPt(l.toe), fRight, fUp, fDir, radii, partID)
+            Self.appendEllip2D(&ellips, worldPt(l.toe), fRight, fUp, fDir, radii, partID)
         }
 
         // Tail (12 capsules).
@@ -246,17 +247,17 @@ extension Rig {
             let a = tail[k], b = tail[k + 1]
             let aw = worldPt(V3(a.x, a.y, a.z))
             let bw = worldPt(V3(b.x, b.y, b.z))
-            caps += Self.makeCap2D(aw, a.w, bw, b.w, 5, Float(k), Float(k + 1))
+            Self.appendCap2D(&caps, aw, a.w, bw, b.w, 5, Float(k), Float(k + 1))
         }
-        // One skull, fourteen ear segments, four feet, optional longhair bib.
-        var ellips = Self.makeEllip2D(headW, hx, hy, hz, skull, 6)
-        ellips += earEllips
-        ellips += footEllips
         if longHair { addLongHair(&caps, &ellips, amount:fluff) }
+        if pose.activity.puff > 0.001 {
+            let r = pose.activity.puff
+            let ridge = qbez(hip,midCtl,chest,0.47)
+            let tip = ridge + V3(0,r*(0.74 + 0.085*fluff),-0.31*r)
+            Self.appendCap2D(&caps, worldPt(ridge),0.28*r,worldPt(tip),0.026,0,0.47,0.41)
+        }
         let capCount = Float(caps.count / Self.primitiveStride)
         let ellipCount = Float(ellips.count / Self.primitiveStride)
-        let capLimit = Self.primitiveStride * Self.capsuleCapacity
-        let ellipLimit = Self.primitiveStride * Self.ellipsoidCapacity
         precondition(caps.count <= capLimit && ellips.count <= ellipLimit, "CatParams capacity exceeded")
         caps += repeatElement(V4.zero, count: capLimit - caps.count)
         ellips += repeatElement(V4.zero, count: ellipLimit - ellips.count)
@@ -304,22 +305,23 @@ extension Rig {
             V4(pal.rim, legMelt),                                           // 4: rim
             V4(pal.eye, pal.hollowEye),                                     // 5: eye
             V4(pal.pupil, pose.look),                                       // 6: pupil
-            V4(pal.lid, -pose.attention * 0.67 - pose.pawPress * 0.58),                                                 // 7: lid
+            V4(pal.lid, -pose.attention * 0.67 - pose.pawPress * 0.58 - pose.activity.keyboard.reveal * 0.6 + pose.activity.peek * 0.72),                                                 // 7: lid
             V4(pose.sleep, pose.dazed, pose.fall, pose.tuck),               // 8: fx0
             V4(pose.left, pose.right, pose.hop, pose.grip),                 // 9: fx1
-            V4(pose.happy, pose.mouthOpen, pose.stretch, outlineW),         // 10: fx2
+            V4(max(pose.happy,pose.activity.rub), max(pose.mouthOpen,pose.activity.lick,pose.activity.call,pose.activity.chew*0.63), pose.stretch, outlineW),         // 10: fx2
             V4(earTips[0].x, earTips[0].y, earTips[1].x, earTips[1].y),     // 11: earTips
             V4(headP, sprawl),                                              // 12: headCenter
             V4(camInv[0], skull.x),                               // 13: headInv0
             V4(camInv[1], skull.y),                               // 14: headInv1
             V4(camInv[2], skull.z),                               // 15: headInv2
-            V4(headFwd, 0),                                                 // 16: headFwd
-            V4(headUp, 0),                                                  // 17: headUp
-            V4(headRight, 0),                                               // 18: headRight
-            V4(backP, 0),                                                   // 19: backDir
+            V4(headFwd, pose.activity.call),                                                 // 16: headFwd
+            V4(headUp, pose.activity.chew),                                                  // 17: headUp
+            V4(headRight, pose.activity.peek),                                               // 18: headRight
+            V4(backP, pose.activity.bat),                                                   // 19: backDir
             V4(headP.x, headP.y, pawLP.x, pawLP.y),                         // 20: fxPos0
             V4(pawRP.x, pawRP.y, pose.leftAge - PawBeat.contact, pose.rightAge - PawBeat.contact)               // 21: fxPos1
         ]
+        header.reserveCapacity(Self.uniformCount)
         header += spinePts                                                  // 22..26
         header += legOuts                                                   // 27..30
         header += shadows                                                   // 31..38
@@ -329,8 +331,17 @@ extension Rig {
         header.append(earBases[0])                                   // 42: earLBase
         header.append(earBases[1])                                   // 43: earRBase
         header.append(V4(pal.mouth, pal.innerEar.x))                        // 44: mouthRGB + innerR
+        let pad = pose.activity.keyboard
+        header.append(V4(pad.reveal,pad.press.x,pad.press.y,pose.opacity))
+        header.append(KeyLayout.grid)
+        header += KeyLayout.runs
+        header.append(V4(pad.targets[0].x,pad.targets[0].y,pad.targets[1].x,pad.targets[1].y))
+        for bubble in pad.bubbles { header.append(bubble.packed) }
+        header += repeatElement(V4.zero,count:KeyBubble.capacity - pad.bubbles.count)
         precondition(header.count == Self.headerCount, "CatParams header size mismatch")
-        return header + caps + ellips
+        header += caps
+        header += ellips
+        return header
     }
 
     // Backwards-compatible accessor for existing tests that sanity-check finiteness.

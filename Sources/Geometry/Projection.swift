@@ -16,6 +16,10 @@ func project3D(_ p: V3) -> V3 {
     return V3(p.x, y * camCos - p.z * camSin, y * camSin + p.z * camCos)
 }
 
+func unproject(_ point: V2, depthZ z: Float) -> V3 {
+    V3(point.x, camPivotY + (point.y + z * camSin) / camCos, z)
+}
+
 func projectDir(_ d: V3) -> V3 {
     V3(d.x, d.y * camCos - d.z * camSin, d.y * camSin + d.z * camCos)
 }

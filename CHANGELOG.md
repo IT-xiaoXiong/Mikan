@@ -2,6 +2,37 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
+## 1.6.4
+
+- Cats already clear of the text stay nearby. If the caret lingers under the tiny keyboard, the cat folds it away, moves and resumes typing. A quick line wrap only dims the cat.
+- The cat looks toward each key and lifts its wrist before striking. On a focus change, cleared bubbles float away empty. The renderer allocates fewer temporary arrays per frame.
+- 离输入位置足够远时，小猫会就地跟打。短暂挡字时先变淡，持续挡字才会收起键盘，走到一边继续敲。
+- 猫咪跟打时会看向键位、抬腕再落爪。焦点变化清除字母后，空泡继续飘散。减少了每帧准备绘制数据时创建的临时数组。
+
+## 1.6.3
+
+- The five-row keyboard adds physical targets for the number row, punctuation, Return, Delete, Tab and arrows. The other paw can help with Shift. Bubbles still show only A–Z or hearts.
+- 小键盘扩为五排，数字、标点、回车、退格、Tab 和方向键有各自的落点。按 Shift 组合时另一只爪会配合。气泡仍只显示 A–Z 或爱心。
+
+## 1.6.2
+
+- Turned the keyboard toward the cat. The space bar is closest to its paws, and the key highlights, wrist arcs and bubble origins match the new orientation.
+- 小键盘转向猫咪，空格靠近肚子。落爪、键帽和气泡起点一起转向，气泡中的字母仍然正立。
+
+## 1.6.1
+
+- Paws reach for the matching QWERTY keys. Bubbles rise from the keycap and fade on the way up. The paw menu can invite the cat to type along once.
+- Long naps can lead to a walk with a pause to sniff, even when the pointer stays still after typing.
+- 猫爪按 QWERTY 键位跟打，气泡从键帽飘起，逐渐变淡。爪印菜单可指定下一轮一起打字。
+- 久置时小猫偶尔醒来散步，停下嗅嗅再走。打完字后一直不动鼠标，也能等到它起身。
+
+## 1.6.0
+
+- Cats now sometimes wander, wash, hunt a sparkle, loaf, nuzzle or puff up and yowl. The mouse cannot interrupt play. Use the paw menu to call the cat back.
+- Added typing avoidance, a tiny keyboard with floating bubbles, opt-in visible letters and a preview tab. Existing cat names and preferences carry over.
+- 小猫偶尔会散步、洗脸、扑星、揣手、蹭光标，也会炸毛喊「老吴」再嚼两下。自主玩耍时忽略鼠标操作，爪印菜单可叫回。
+- 新增打字避让、小键盘、漂浮气泡和「小心思」预览。真实字母需主动开启。沿用本机昵称和原有设置。
+
 ## 1.5.1
 
 - Give each cat a local nickname from Settings. The menu, portrait and picker show it again after an app update.

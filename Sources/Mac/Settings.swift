@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import ApplicationServices
 
 enum CatPortrait {
     private static let icons: [Coat:NSImage] = {
@@ -38,6 +39,7 @@ struct SettingsView: View {
     private let previewSounds = Foley()
     @State private var editingName = false
     @State private var draftName = ""
+    @State private var accessible = AXIsProcessTrusted()
 
     var body: some View {
         HStack(spacing:0) {
@@ -46,8 +48,11 @@ struct SettingsView: View {
                 Picker("偏好设置",selection:$prefs.tab) {
                     Text("外观").tag(0)
                     Text("动作与声音").tag(1)
+                    Text("小心思").tag(2)
                 }.pickerStyle(.segmented).labelsHidden()
-                if prefs.tab==0 { appearance } else { behavior }
+                if prefs.tab==0 { appearance }
+                else if prefs.tab==1 { behavior }
+                else { companionship }
                 Spacer(minLength:0)
                 Divider()
                 HStack {
@@ -62,6 +67,13 @@ struct SettingsView: View {
         }
         .frame(width:636,height:446)
         .tint(teal)
+        .onChange(of:prefs.tab) { tab in
+            if tab == 2 { prefs.demo = .keyboard; accessible = AXIsProcessTrusted() }
+            else if prefs.demo.pastime != nil { prefs.demo = .play }
+        }
+        .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in
+            accessible = AXIsProcessTrusted()
+        }
         .ignoresSafeArea()
     }
 
@@ -120,12 +132,12 @@ struct SettingsView: View {
                 .frame(width:267,height:267)
                 .offset(y:3)
             HStack(spacing:3) {
-                ForEach(Demo.allCases,id:\.rawValue) { item in
+                ForEach(prefs.tab == 2 ? Demo.activities : Demo.normal,id:\.rawValue) { item in
                     Button { prefs.demo=item } label: {
                         Text(item.name)
                             .font(.system(size:12,weight:prefs.demo==item ? .bold : .medium))
                             .foregroundStyle(ink)
-                            .frame(width:48,height:28)
+                            .frame(width:prefs.tab == 2 ? 36 : 48,height:28)
                             .background(Capsule().fill(prefs.demo==item ? Color.white.opacity(0.94) : Color.clear))
                     }.buttonStyle(.plain)
                 }
@@ -175,6 +187,37 @@ struct SettingsView: View {
                 Label("爪印",systemImage:"pawprint.fill").tag(2)
             }.pickerStyle(.segmented).labelsHidden()
         }
+    }
+    @ViewBuilder private var companionship: some View {
+        VStack(alignment:.leading,spacing:10) {
+            Toggle("让猫咪自己玩",isOn:$prefs.options.habits.independent)
+                .accessibilityLabel("让猫咪自己玩")
+            Text("打盹后偶尔会醒来逛逛、洗脸或过来蹭你。玩耍时不跟着滚轮打滚，爪印菜单可以叫回。")
+                .font(.system(size:12)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            Divider()
+            Toggle("打字时让路",isOn:$prefs.options.habits.typing)
+                .disabled(!prefs.options.habits.independent)
+                .accessibilityLabel("打字时让路")
+            Text("它会让开、打盹或跟打。点爪印菜单里的「下次一起打字」，下一轮就拿出小键盘。")
+                .font(.system(size:12)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            Toggle("气泡显示实际字母",isOn:$prefs.options.habits.letters)
+                .disabled(!prefs.options.habits.independent || !prefs.options.habits.typing)
+                .accessibilityLabel("气泡显示实际字母")
+            Text("在可识别的多行编辑区，猫爪按 QWERTY 布局敲出 A–Z。共享屏幕或输入敏感信息前请关闭。")
+                .font(.system(size:11.5)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            if prefs.options.habits.letters && !accessible {
+                Button("在辅助功能中授权…") {
+                    let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String:true] as CFDictionary
+                    accessible = AXIsProcessTrustedWithOptions(options)
+                }.controlSize(.small)
+            } else if prefs.demo == .puff {
+                Button("试听「老吴」") { previewSounds.play(.yowl,prefs.options.volume) }
+                    .controlSize(.small)
+            } else {
+                Text(prefs.options.habits.letters && accessible ? "已授权辅助功能。左侧为示例字母。" : "左侧预览用的是示例字母。")
+                    .font(.caption).foregroundStyle(teal)
+            }
+        }.toggleStyle(.switch).controlSize(.small)
     }
     @ViewBuilder private var behavior: some View {
         VStack(spacing:9) {

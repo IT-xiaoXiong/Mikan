@@ -32,10 +32,10 @@ struct CatParams {
     float4 headInv0;    // col 0 + rx
     float4 headInv1;    // col 1 + ry
     float4 headInv2;    // col 2 + rz
-    float4 headFwd;
-    float4 headUp;
-    float4 headRight;
-    float4 backDir;
+    float4 headFwd;      // w: yowl
+    float4 headUp;       // w: jaw chatter
+    float4 headRight;    // w: gaze at sparkle
+    float4 backDir;      // w: paw reaches sparkle
     float4 fxPos0;      // head.u, head.v, pawL.u, pawL.v
     float4 fxPos1;      // pawR.u, pawR.v, seconds since left/right ground contact
     float4 spine[5];
@@ -45,6 +45,11 @@ struct CatParams {
     float4 tailInfo;    // tailTip.u, tailTip.v, loaf, long hair
     float4 earBase[2];
     float4 mouthInfo;   // mouthRGB, innerEarScale
+    float4 keyboard;    // reveal, left and right key travel, cat opacity
+    float4 grid;        // pitch, row height, board y, foreshortening
+    float4 rows[4];     // first column, last column, row y, half width
+    float4 strikes;     // active key center for each paw
+    float4 bubbles[5];  // position, normalized age, temporary glyph
     Cap2D caps[56];
     Ellip2D ellips[20];
 };
@@ -577,6 +582,233 @@ inline float3 silverCoat(int owner, float u, float2 uv, float depth, float edge,
     return mix(col,kPearl,belly);
 }
 
+inline float roundRect(float2 p, float2 size, float radius) {
+    float2 d = abs(p) - size + radius;
+    return length(max(d, 0.0)) + min(max(d.x,d.y),0.0) - radius;
+}
+
+// A tiny round-ended monoline alphabet in a 6 by 8 grid. Each decimal pair
+// is one point, 99 lifts the pen and 98 ends the path. No fonts to load.
+constant uchar letters[26][16] = {
+    {8,30,68,99,15,55, 98}, // A
+    {8,0,40,61,63,44,4,99,44,65,67,48,8, 98}, // B
+    {61,50,20,1,7,18,58,67, 98}, // C
+    {8,0,40,62,66,48,8, 98}, // D
+    {60,0,8,68,99,4,54, 98}, // E
+    {60,0,8,99,4,54, 98}, // F
+    {61,50,20,1,7,18,58,67,64,34, 98}, // G
+    {0,8,99,4,64,99,60,68, 98}, // H
+    {10,50,99,30,38,99,18,58, 98}, // I
+    {20,60,66,48,28,6, 98}, // J
+    {0,8,99,60,4,68, 98}, // K
+    {0,8,68, 98}, // L
+    {8,0,34,60,68, 98}, // M
+    {8,0,68,60, 98}, // N
+    {20,40,61,67,48,28,7,1,20, 98}, // O
+    {8,0,40,61,63,45,5, 98}, // P
+    {20,40,61,67,48,28,7,1,20,99,45,68, 98}, // Q
+    {8,0,40,61,63,44,4,99,34,68, 98}, // R
+    {61,50,20,1,3,14,54,65,67,58,18,7, 98}, // S
+    {0,60,99,30,38, 98}, // T
+    {0,6,28,48,66,60, 98}, // U
+    {0,38,60, 98}, // V
+    {0,18,34,58,60, 98}, // W
+    {0,68,99,60,8, 98}, // X
+    {0,34,60,99,34,38, 98}, // Y
+    {0,60,8,68, 98}, // Z
+};
+
+inline float letterInk(float2 p, int glyph, float aa) {
+    if (glyph < 0) return 0.0; // privacy-cleared bubble
+    if (glyph < 1 || glyph > 26) {
+        float2 h = float2(abs(p.x),p.y);
+        return mask(line2(h,float2(0, -0.20),float2(0.196,0.124))-0.21,aa);
+    }
+    float d = 2.0;
+    float2 last = 0;
+    bool pen = false;
+    for (uint i=0; i<16; i++) {
+        int n = int(letters[glyph-1][i]);
+        if (n == 98) break;
+        if (n == 99) { pen = false; continue; }
+        float2 point = float2(n/10-3,4-n%10) * 0.104;
+        if (pen) d = min(d,line2(p, last, point));
+        last = point;
+        pen = true;
+    }
+    return mask(d - 0.106,aa);
+}
+
+inline float4 soaps(float2 uv, constant CatParams &c, float aa) {
+    float4 layer = 0;
+    if (c.keyboard.x <= 0.001) return layer;
+    for (uint i=0; i<5; i++) {
+        float4 bubble = c.bubbles[i];
+        float t = bubble.z;
+        if (t <= 0.0 || t >= 1.0) continue;
+        float radius = mix(0.083,0.408,smoothstep(0.0,0.24,t)) + 0.063*t;
+        float2 p = (uv - bubble.xy) / radius;
+        if (any(abs(p)>1.28)) continue;
+        float wobble = 0.048*sin(18*t + bubble.x);
+        float2 s = p * float2(1+wobble,1-wobble);
+        float d = length(s);
+        float a = aa/radius;
+        float fade = smoothstep(0.0,0.10,t)*(1-smoothstep(0.11,1.0,t))*c.keyboard.x;
+        float rim = smoothstep(0.64,1.0,d);
+        float3 film = mix(float3(0.38,0.86,0.88),float3(1.0,0.62,0.79),
+                          saturate(0.55+0.38*s.x-0.47*s.y+0.16*sin(t*13)));
+        film = mix(film,float3(1.0,0.95,0.70),smoothstep(0.35,0.96,-s.y-s.x*0.45)*0.80);
+        float shine = mask(abs(d-0.805)-0.058,a)*smoothstep(0.94,1.09,s.y-s.x);
+        shine = max(shine,mask(length(s-float2(-0.145,0.72))-0.084,a));
+        float inner = mask(abs(d-0.82)-0.04,a)*smoothstep(1.0,1.13,s.x-s.y);
+        float border = mask(abs(d-0.993)-0.04,a);
+        float3 col = mix(float3(0.964,0.994,1.0),film,0.13+0.87*rim);
+        col = mix(col,float3(1.0),saturate(shine+border*0.85+inner*0.89));
+        float ink = letterInk(p,int(bubble.w),a*0.77)*smoothstep(0.05,0.16,t);
+        col = mix(col,bubble.w>0.5 ? float3(0.21,0.25,0.34):float3(0.93,0.44,0.56),ink);
+        float alpha = fade*mask(d-1.045,a)*saturate(0.58+0.37*rim+0.51*ink+shine);
+        layer = float4(col*alpha,alpha) + layer*(1.0-alpha);
+    }
+    return layer;
+}
+
+// Stagger the keys using the same grid that drives the wrists and bubbles.
+inline float4 keyboardAt(float2 uv, constant CatParams &c, float aa) {
+    float k = c.keyboard.x;
+    if (k <= 0.001 || uv.y > -0.61 || uv.y < -2.40) return 0;
+    float2 p = (uv + float2(0,-c.grid.z-0.41*(1-k))) / (0.68+0.32*k+0.046*sin(k*3.14159));
+    p.x *= 1.0+c.grid.w*p.y;
+    if (abs(p.x)>1.77) return 0;
+    float frame = roundRect(p+float2(0,0.056),float2(1.555,0.49),0.135);
+    float top = roundRect(p-float2(0,0.029),float2(1.529,0.434),0.111);
+    float border = c.view.w > 0.5 ? 0.064 : 0.018;
+    float3 col = mix(kSticker,float3(0.20,0.34,0.37),mask(frame,aa));
+    col = mix(col,float3(0.38,0.68,0.67),mask(frame+0.037,aa));
+    col = mix(col,float3(0.61,0.84,0.81),mask(top,aa));
+    int row = clamp(int(round(p.y/c.grid.y))+2,0,4);
+    float colX = p.x/c.grid.x;
+    float2 center;
+    float width = 1.0;
+    bool space = false, split = false, wide = false;
+    if (row < 4) {
+        float4 run = c.rows[row];
+        float unit = clamp(run.x + round(colX-run.x), run.y, run.x);
+        // Fill the two ends of each row with Tab, Shift, Return and Delete.
+        if (colX>run.x+0.5 && run.x+0.5<run.w) {
+            width = run.w-run.x-0.5;
+            unit = run.w-0.5*width;
+            wide = true;
+        } else if (colX<run.y-0.5 && run.y-0.5 > -run.w) {
+            width = run.w+run.y-0.5;
+            unit = -run.w+0.5*width;
+            wide = true;
+        }
+        center = float2(unit*c.grid.x,run.z);
+    } else {
+        space = abs(colX)<2.75;
+        width = space ? 5.5 : 1.0;
+        float unit = space ? 0.0 : sign(colX)*clamp(round(abs(colX)-0.25)+0.25,3.25,7.25);
+        center = float2(unit*c.grid.x,2*c.grid.y);
+        split = unit == -6.25;
+        if (split) center.y += p.y>center.y ? c.grid.y/4 : -c.grid.y/4;
+    }
+    float2 key = p - center;
+    float press = max(distance(center,c.strikes.xy) < 0.01 ? c.keyboard.y : 0.0,
+                      distance(center,c.strikes.zw) < 0.01 ? c.keyboard.z : 0.0);
+    float2 size = float2(width*c.grid.x*0.5-0.013,split ? 0.034 : 0.066);
+    float base = roundRect(key,size,split ? 0.015 : 0.030);
+    float travel = (split ? 0.012 : 0.025)*(1.0-1.18*press);
+    float cap = roundRect(key-float2(0,travel),size-float2(0.003,0.005),split ? 0.014 : 0.027);
+    float keys = mask(top+0.035,aa);
+    col = mix(col,float3(0.27,0.46,0.47),mask(base,aa)*keys);
+    float3 plastic = space ? float3(1,0.82,0.49) : float3(0.997,0.976,0.905);
+    if (wide) plastic = float3(0.81,0.91,0.94);
+    if (wide && row==2 && center.x<0) plastic = float3(1,0.63,0.52);
+    if (wide && row==0) plastic = float3(1,0.75,0.80);
+    if (row==4 && center.x < -4.75*c.grid.x) plastic = float3(0.85,0.80,1.0);
+    col = mix(col,mix(plastic,float3(1,0.47,0.18),press),mask(cap,aa*0.77)*keys);
+    float alpha = mask(frame-border,aa)*k;
+    float shade = mask(frame+0.036,aa+0.15)*0.21*k*(1-alpha);
+    return float4(col*alpha + shade*float3(0.15,0.17,0.21),alpha+shade);
+}
+
+// The little callout is drawn with the same ink and soft outline as the cat.
+inline float callInk(float2 p) {
+    float2 q = p + float2(0.35,0);
+    float d = line2(q,float2(-0.22,0.165),float2(0.122,0.165));
+    d=min(d,line2(q,float2(-0.043,0.27),float2(-0.043,0.048)));
+    d=min(d,line2(q,float2(-0.267,0.047),float2(0.256,0.047)));
+    d=min(d,line2(q,float2(0.206,0.235),float2(-0.267,-0.152)));
+    d=min(d,line2(q,float2(-0.072,-0.062),float2(-0.072,-0.224)));
+    d=min(d,line2(q,float2(-0.05,-0.14),float2(0.18,-0.062)));
+    d=min(d,line2(q,float2(-0.072,-0.224),float2(0.181,-0.224)));
+    d=min(d,line2(q,float2(0.181,-0.224),float2(0.217,-0.159)));
+    q = p-float2(0.35,0);
+    d=min(d,abs(roundRect(q-float2(0,0.177),float2(0.176,0.071),0.015)));
+    d=min(d,line2(q,float2(-0.20,0.012),float2(0.20,0.012)));
+    d=min(d,line2(q,float2(-0.256,-0.091),float2(0.256,-0.091)));
+    d=min(d,line2(q,float2(0,0.00),float2(-0.032,-0.129)));
+    d=min(d,line2(q,float2(-0.032,-0.129),float2(-0.215,-0.258)));
+    d=min(d,line2(q,float2(0,-0.102),float2(0.22,-0.256)));
+    return d-0.032;
+}
+
+inline float4 expressions(float2 uv, constant CatParams &c, float aa) {
+    float voice = c.headFwd.w;
+    float chatter = c.headUp.w;
+    float peek = c.headRight.w;
+    if (voice > 0.001) {
+        float2 p = (uv - float2(c.headCenter.x*0.62,1.76+0.166*voice))/(0.78+0.29*voice);
+        if (abs(p.x)<1 && abs(p.y)<0.75) {
+            float d = roundRect(p,float2(0.82,0.419),0.216);
+            d = min(d,max(abs(p.x+0.18+0.28*p.y)+(-0.39-p.y)*0.70-0.131,abs(p.y+0.47)-0.122));
+            float alpha = mask(d-0.062,aa)*smoothstep(0.0,0.55,voice);
+            float3 color = mix(float3(0.43,0.23,0.15),float3(1.0,0.931,0.75),mask(d,aa));
+            color = mix(color,float3(0.32,0.17,0.11),mask(callInk(p),aa*0.82));
+            return float4(color*alpha,alpha);
+        }
+    }
+    if (chatter > 0.001) {
+        float2 p = uv-c.headCenter.xy;
+        p.x = abs(p.x);
+        float d = min(line2(p,float2(0.85,-0.30),float2(1.02,-0.35)),
+                      line2(p,float2(0.77,-0.47),float2(0.90,-0.59)));
+        float a = mask(d-0.083,aa)*chatter;
+        return float4(mix(kSticker,kGold,mask(d-0.042,aa))*a,a);
+    }
+    if (peek > 0.001) {
+        float side = c.headCenter.x <= 0 ? 1.0 : -1.0;
+        float2 p = uv-c.headCenter.xy;
+        float bat = c.backDir.w;
+        p -= float2(side*(1.11+0.18*sin(c.view.z*3.3)+bat*0.31),0.85+0.16*cos(c.view.z*4.7)+0.29*bat);
+        float radius = 0.36+0.062*sin(c.view.z*6.6);
+        float d = star4(p/radius)*radius;
+        float a = mask(d-0.054,aa)*peek;
+        return float4(mix(kSticker,kGold,mask(d,aa))*a,a);
+    }
+    return 0;
+}
+
+inline float4 effects(float2 uv, constant CatParams &c, float aa, float4 body, float visible) {
+    float4 board = keyboardAt(uv,c,aa);
+    if (board.a > 0.001 && visible > 0.0) {
+        // The rear row sits in front of the chest but under the wrists.
+        // Keep the body's sticker outline from hiding the space bar.
+        float2 a = uv-c.fxPos0.zw, b = uv-c.fxPos1.xy;
+        a.y = min(a.y,0.0);
+        b.y = min(b.y,0.0);
+        float hand = 1.0 - smoothstep(0.285,0.376,min(length(a),length(b)));
+        board *= 1.0 - visible * mix(1.0,hand,smoothstep(0.55,0.95,c.keyboard.x));
+    }
+    float4 bubbles = soaps(uv,c,aa);
+    float4 under = board + body*(1.0-board.a);
+    float4 fx = evalFX(uv,c,aa);
+    float4 result = fx + under*(1-fx.a);
+    float4 expression = expressions(uv,c,aa);
+    result = expression + result*(1.0-expression.a);
+    return (bubbles + result*(1-bubbles.a))*c.keyboard.w;
+}
+
 // 3D-wrapped stripes, depth-tested occlusion rim lines, curved skull eyes, layered shadow & FX.
 kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
                          texture2d<float, access::write> out [[texture(1)]],
@@ -605,8 +837,7 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
     if (stickerM <= 0.001) {
         float sh = evalShadow(uv, c);
         result = sh * float4(0.14, 0.10, 0.13, 1.0);
-        float4 fx = evalFX(uv, c, aa);
-        out.write(fx + result * (1.0 - fx.a), id);
+        out.write(effects(uv,c,aa,result,0.0),id);
         return;
     }
 
@@ -843,6 +1074,5 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
     float4 cat = float4(coatColor * stickerM, stickerM);
     float sh = evalShadow(uv, c) * (1.0 - stickerM);
     result = cat + sh * float4(0.14, 0.10, 0.13, 1.0);
-    float4 fx = evalFX(uv, c, aa);
-    out.write(fx + result * (1.0 - fx.a), id);
+    out.write(effects(uv,c,aa,result,stickerM),id);
 }

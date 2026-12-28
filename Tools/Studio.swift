@@ -43,6 +43,10 @@ func png(_ image: CGImage, _ file: String) throws {
 
 @main struct StudioMain {
     static func main() throws {
+        if CommandLine.arguments.contains("--activities") {
+            try activities(movie:CommandLine.arguments.contains("--movie"))
+            return
+        }
         if CommandLine.arguments.contains("--play") { try followStudy(CommandLine.arguments.last!, play:true); return }
         if CommandLine.arguments.contains("--steps") { try stepStudy(CommandLine.arguments.last!); return }
         if CommandLine.arguments.contains("--follow") { try followStudy(CommandLine.arguments.last!); return }

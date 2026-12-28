@@ -110,6 +110,11 @@ final class Desktop: NSObject {
     private let panel = Overlay(size:160)
     private let pet: PetView
     private let pointer = Pointer()
+    private let typing = Typing()
+    var hasOwnPlans: Bool { motion.independent }
+    func recall() { motion.recall() }
+    var invited: Bool { motion.invited }
+    func invite() { motion.invite(!motion.invited) }
     private var motion = Motion()
     private let sounds = Foley()
     private var handlers = [Any]()
@@ -130,6 +135,15 @@ final class Desktop: NSObject {
         pet = PetView(renderer, onDesktop:true)
         super.init()
         panel.contentView = pet
+        typing.beat = { [weak self] point,glyph,shifted in
+            guard let self else { return }
+            let localPoint = point.flatMap { p in
+                self.display?.frame.contains(CGPoint(x:CGFloat(p.x),y:CGFloat(p.y))) == true ? p : nil
+            }
+            self.motion.key(caret:localPoint,glyph:glyph,shifted:shifted)
+        }
+        typing.clear = { [weak self] in self?.motion.hideLetters() }
+        typing.endInput = { [weak self] in self?.motion.endInput() }
         let hub=NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
             hub.addObserver(self,selector:#selector(suspend),name:name,object:nil)
@@ -143,6 +157,7 @@ final class Desktop: NSObject {
     }
 
     func configure(_ new: Options) {
+        if options.habits != new.habits { typing.stop() }
         options = new
         if !new.sounds { sounds.stop() }
         if !paused && !asleep { frame() }
@@ -166,7 +181,7 @@ final class Desktop: NSObject {
     func start() {
         guard !running && !asleep && !paused else { return }
         previous = CACurrentMediaTime() - 1.0/60
-        motion = Motion()
+        motion = Motion(companionSeed:UInt64.random(in:0...UInt64.max))
         display = nil
         let events: NSEvent.EventTypeMask = [.leftMouseDown,.leftMouseUp,.rightMouseDown,.rightMouseUp,
             .otherMouseDown,.otherMouseUp,.scrollWheel,.leftMouseDragged,.rightMouseDragged,.otherMouseDragged,.mouseMoved]
@@ -182,6 +197,7 @@ final class Desktop: NSObject {
     }
 
     func stop() {
+        typing.stop()
         pointer.reset()
         pet.discardPendingFrames()
         panel.orderOut(nil)
@@ -250,7 +266,7 @@ final class Desktop: NSObject {
             motion.drag(to:p.vector)
         default: break
         }
-        if options.cursor != 0 { pointer.track(p,options.cursor,in:panel) }
+        if options.cursor != 0 && panel.frame.contains(p) { pointer.track(p,options.cursor,in:panel) }
         if tickRate < 60 {
             // The time since the last sleeping frame predates this gesture.
             // Never skip the first part of an eyelid opening or a paw lift.
@@ -272,13 +288,19 @@ final class Desktop: NSObject {
         }
         callbacks += 1
         #endif
-        if display?.frame.contains(mouse) != true {
+        // Let an outing finish on its original screen. Always return the
+        // system pointer if the user's mouse has crossed to another display.
+        if display == nil || (!motion.independent && display?.frame.contains(mouse) != true) {
             display = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main
             motion.place(at:mouse.vector, options)
         }
         guard let display else { pointer.reset(); panel.orderOut(nil); return }
         let f=display.frame
         let area=V4(Float(f.minX),Float(f.minY),Float(f.maxX),Float(f.maxY))
+        #if !MIKAN_QA
+        let habits = options.habits
+        typing.poll(now:now,enabled:habits.independent && habits.typing,letters:habits.letters,showing:motion.wantsKeys)
+        #endif
         motion.step(dt,mouse:mouse.vector,bounds:area,options:options)
         #if MIKAN_QA
         if checkInput {
@@ -311,7 +333,8 @@ final class Desktop: NSObject {
         #endif
         if !panel.isVisible { panel.orderFrontRegardless() }
         if pet.draw(motion.pose, options: options, span:canvasSpan, frame:rect) { framesSubmitted += 1 }
-        pointer.track(mouse,options.cursor,in:panel)
+        if f.contains(mouse) { pointer.track(mouse,options.cursor,in:panel) }
+        else { pointer.reset() }
         if let cue=motion.cue {
             motion.cue=nil
             if options.sounds { sounds.play(cue,options.volume) }

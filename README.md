@@ -58,6 +58,18 @@ Sound and launch at login are off by default. Move the app to Applications befor
 
 </details>
 
+## A mind of their own
+
+<p align="center"><img src="docs/media/activities.png" width="590" alt="Ginkgo taps a tiny keyboard as bubbles with letters float up"></p>
+
+Open **蜜柑设置 → 小心思** to preview typing, face washing, star chasing, a startled puff and yowl, loafing and nuzzling. The preview uses sample letters. Turn off **让猫咪自己玩** to keep the original pointer interactions.
+
+- **While you type**, the cat makes room, then takes a nap, explores or brings out a little keyboard. If the cat is already clear, it can type in place. A passing caret briefly dims the cat. If you keep typing under the keyboard, the cat moves aside and resumes. After typing, move the pointer a little farther to invite the cat back. To try the keyboard once, choose **下次一起打字** in the paw menu. Type a few keys in a multiline editor, then keep typing once the cat has settled.
+- **Paws** reach for their own side of a staggered QWERTY keyboard, with the space bar nearest the cat. With letter input enabled and authorized, the cat can also reach the number row, punctuation, Return, Delete, Tab and arrow keys. The other paw helps with Shift combinations. Spaces produce hearts. Numbers and punctuation light up keys without displaying text. A bubble rises from the key on contact and fades as it floats. Fast bursts may skip bubbles. Up to five are visible at once.
+- **During long breaks**, the cat sometimes wakes up, stretches, walks over to sniff something and heads off to another spot before returning.
+- **During play**, the cat ignores scrolling, clicks, drags and shakes. Those inputs never queue up. Choose **叫回来** in the paw menu to call the cat back early.
+- **Bubbles** show hearts by default. Enable **气泡显示实际字母** and grant Accessibility access for A–Z in recognized multiline editors. Single-line fields and unknown contexts use hearts. When focus changes and letters are cleared, the empty bubbles keep floating. Other people can see these letters, so turn this off before screen sharing or entering anything sensitive.
+
 ## Updates
 
 Open the paw menu and choose **版本与更新**. Choose **检查更新…** to check once or **前往 GitHub 下载…** to open [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases).
@@ -80,7 +92,7 @@ Checks contact GitHub without account credentials. The app verifies both the fee
 | Scroll or shake the pointer quickly | A roll in the scroll direction, or a dizzy tumble and recovery. |
 | Leave the pointer alone | A seat near the pointer, then a nap after 10 seconds by default. |
 
-**Privacy.** The app observes pointer motion, button, drag and scroll events to animate the cat. It does not record pointer history, monitor the keyboard or capture the screen. Pausing removes the event monitors. Preferences stay on the Mac. Only the separate window test can capture its own test windows.
+**Privacy**　Mikan observes pointer events and detects typing by sampling a keypress counter. With Accessibility access it can use the insertion point for positioning. Otherwise it uses the pointer. The optional letter monitor runs only while the tiny keyboard is out and stops during system secure input. Mikan never reads editor contents, saves an input history or uploads keystrokes. Pausing removes the monitors. Only the separate test app captures its own windows.
 
 ## Inside Mikan
 

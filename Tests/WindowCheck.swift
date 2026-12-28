@@ -54,10 +54,22 @@ func verifyEvents(_ pet:Desktop) {
     @MainActor func checkResults() {
         print("AppKit inputs",pet.observed.sorted(),"pose responses",pet.responses.sorted())
         guard pet.observed==[0,1,2,3] && pet.responses==pet.observed else { pet.stop(); exit(4) }
-        for cue:Cue in [.pat,.hop,.dazed,.rumble,.wake] {
+        for byte in UInt8.min...UInt8.max {
+            let glyph = Typing.letter(byte)
+            let latin = (65...90).contains(byte) || (97...122).contains(byte)
+            guard (latin && (1...26).contains(glyph)) || (!latin && glyph == 0) else { exit(11) }
+        }
+        print("Only Latin keys can map to a letter")
+        let positions: [(UInt16,UInt8)] = [(49,KeyLayout.space),(36,KeyLayout.enter),(76,KeyLayout.enter),
+            (51,KeyLayout.erase),(117,KeyLayout.erase),(48,KeyLayout.tab),(123,KeyLayout.left),
+            (124,KeyLayout.right),(125,KeyLayout.down),(126,KeyLayout.up),(18,49),(29,48),(47,46)]
+        guard positions.allSatisfy({ Typing.nonLetter($0.0) == $0.1 }),
+              Typing.nonLetter(0) == nil, Typing.nonLetter(55) == nil else { exit(12) }
+        print("Extended keyboard positions passed")
+        for cue:Cue in [.pat,.hop,.dazed,.rumble,.wake,.yowl] {
             guard let sound=NSSound(data:Foley.wave(cue)), sound.duration>0.06 else { pet.stop(); exit(5) }
         }
-        print("5 synthesized cues loaded")
+        print("6 synthesized cues loaded")
         NSApp.terminate(nil)
     }
     post(0)

@@ -28,7 +28,7 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 "$qa" --preview-ginkgo
 ```
 
-- 第一次仅向测试应用自身的事件队列发送左、右、中键和滚轮事件，确认对应动作并载入五种合成音效。
+- 第一次仅向测试应用自身的事件队列发送左、右、中键和滚轮事件，确认对应动作并载入六种合成音效。
 - 第二次预热后回放约六秒鼠标轨迹。用同一块屏幕多次比较 `present` 显示间隔。`callback` 是显示回调间隔，`main work` 统计到提交渲染为止。离线 MP4 帧率不能代表桌面实际表现。
 - 最后一次检查选猫、暂停和继续。macOS 14.4 以上还会把测试进程自己的窗口截图写到 `.build/`。先检查 `appearance.png`，确认内容后再更新[设置截图](../media/settings.png)。
 
@@ -42,6 +42,7 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 | `./studio.sh film` 或 `./studio.sh ginkgo` | 每秒 60 帧的中英双语字幕演示 |
 | `./studio.sh cats` | 设置头像条和银杏静态图 |
 | `./studio.sh art` | 应用图标和蜜柑静态图 |
+| `./studio.sh activities` | 自主动作和模拟输入的打字避让演示，输出到 `Preview/Activities.mp4` |
 | `./studio.sh steps` | 本地 `Preview/` 目录中的半速落脚分镜 |
 | `./studio.sh poses` 或 `./studio.sh bench` | 本地姿势图集或渲染耗时采样 |
 
