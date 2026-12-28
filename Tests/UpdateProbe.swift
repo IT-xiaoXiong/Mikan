@@ -7,6 +7,7 @@ import Sparkle
 @main
 final class UpdateProbe: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     private var updates: Updates?
+    private var failures = 0
 
     static func main() {
         if CommandLine.arguments.contains("--test-key") {
@@ -27,7 +28,8 @@ final class UpdateProbe: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         let bundle = Bundle.main
         guard let id = bundle.bundleIdentifier, id.hasPrefix("local.mikan.updatetest."),
               let feed = bundle.object(forInfoDictionaryKey: "SUFeedURL") as? String,
-              URL(string: feed)?.host == "127.0.0.1" else { exit(10) }
+              let second = bundle.object(forInfoDictionaryKey:"MikanGiteeFeedURL") as? String,
+              URL(string:feed)?.host == "127.0.0.1", URL(string:second)?.host == "127.0.0.1" else { exit(10) }
         var names = CatNames()
         if bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String == "2" {
             if CommandLine.arguments.contains("--verify-nickname") {
@@ -52,6 +54,31 @@ final class UpdateProbe: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         }
         manager.menuWillOpen(menu)
         guard menu.item(at: 3)?.state == .on else { exit(14) }
+        guard let choices = menu.item(withTitle:"更新来源")?.submenu,
+              choices.items.count == 3, choices.item(at:0)?.state == .on,
+              menu.item(withTitle:"前往 Gitee 下载…") != nil else { exit(23) }
+        let route = bundle.object(forInfoDictionaryKey:"MikanTestRoute") as? String
+        let index = route == "gitee" ? 2 : route == "github" ? 1 : 0
+        guard let choice = choices.item(at:index), let action = choice.action,
+              NSApp.sendAction(action,to:choice.target,from:choice) else { exit(24) }
+        manager.menuWillOpen(menu)
+        guard choice.state == .on, UserDefaults.standard.integer(forKey:"mikan.updateSource.v1") == index else { exit(25) }
+        let invalid = NSError(domain:SUSparkleErrorDomain,code:3001)
+        let wrapped = NSError(domain:SUSparkleErrorDomain,code:2001,userInfo:[NSUnderlyingErrorKey:invalid])
+        guard !Updates.canRetry(invalid), !Updates.canRetry(wrapped),
+              !Updates.canRetry(URLError(.cancelled)), Updates.canRetry(URLError(.timedOut)) else { exit(26) }
+        if route == "manual" {
+            // Quit on the validated update notification, before showing an
+            // interactive installation prompt in the temporary app.
+            NotificationCenter.default.addObserver(self, selector:#selector(foundMirror),
+                name:Notification.Name("SUUpdaterDidFindValidUpdateNotification"), object:nil)
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.4) {
+                guard let entry = menu.item(at:1), let action = entry.action,
+                      NSApp.sendAction(action,to:entry.target,from:entry) else { exit(28) }
+            }
+            DispatchQueue.main.asyncAfter(deadline:.now()+18) { exit(29) }
+            return
+        }
         select(1)
         select(0)
         select(2)
@@ -69,7 +96,19 @@ final class UpdateProbe: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
 
     func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
         let problem = error as NSError
-        print("Rejected", problem.domain, problem.code, problem.localizedDescription)
+        print("Check result",problem.domain,problem.code)
+        if Updates.canRetry(error) {
+            failures += 1
+            if CommandLine.arguments.contains("--expect-stop") && failures == 2 {
+                DispatchQueue.main.asyncAfter(deadline:.now()+1) {
+                    guard self.failures == 2 else { exit(27) }
+                    self.clearTestPreferences()
+                    print("PASS stopped after two failed sources")
+                    exit(0)
+                }
+            }
+            return
+        }
         clearTestPreferences()
         // Sparkle wraps signature failures by phase: feed parsing vs installer validation.
         var issue: NSError? = problem
@@ -84,6 +123,12 @@ final class UpdateProbe: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         if problem.code == 1000 { exit(20) }
         if problem.code == 4005 { exit(21) }
         exit(19)
+    }
+
+    @objc private func foundMirror() {
+        print("PASS manual check found the mirror update while automatic updates were off")
+        clearTestPreferences()
+        exit(0)
     }
 
     private func clearTestPreferences() {

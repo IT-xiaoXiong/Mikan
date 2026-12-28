@@ -21,23 +21,39 @@ def run(*args, **options):
 def test():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tamper", choices=("feed", "archive"))
+    parser.add_argument("--route", choices=("primary", "fallback", "stale", "gitee", "github", "both-down", "manual"), default="primary")
     options = parser.parse_args()
+    if options.tamper and options.route in ("both-down", "manual"):
+        parser.error("Choose a route with an installable package for tamper testing")
     sdk = Path(subprocess.check_output(["bash", "scripts/sparkle.sh"], cwd=ROOT, text=True).strip())
     with tempfile.TemporaryDirectory(prefix="update-test-", dir=ROOT / ".build") as tmp:
         root = Path(tmp)
         web = root / "feed"
         web.mkdir()
-        handler = functools.partial(SimpleHTTPRequestHandler, directory=str(web))
+        requests = []
+
+        class Handler(SimpleHTTPRequestHandler):
+            def do_GET(self):
+                requests.append(self.path.split("?")[0])
+                super().do_GET()
+
+        handler = functools.partial(Handler, directory=str(web))
         with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
             base = f"http://127.0.0.1:{server.server_port}/"
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
-                exercise(sdk, root, web, base, options.tamper)
+                exercise(sdk, root, web, base, options.tamper, options.route)
             finally:
                 server.shutdown()
+            expected = {
+                "primary": ["/appcast.xml"], "github": ["/appcast.xml"], "gitee": ["/gitee.xml"]
+            }.get(options.route, ["/appcast.xml", "/gitee.xml"])
+            require([p for p in requests if p.endswith(".xml")] == expected,
+                    f"Unexpected feed sequence: {requests}")
+            print("PASS feed sequence", expected)
 
 
-def exercise(sdk, root, web, base, tamper):
+def exercise(sdk, root, web, base, tamper, route):
     app = root / "MikanUpdateProbe.app"
     contents = app / "Contents"
     binary = contents / "MacOS/Probe"
@@ -59,6 +75,7 @@ def exercise(sdk, root, web, base, tamper):
     info.update(CFBundleName="MikanUpdateProbe", CFBundleDisplayName="MikanUpdateProbe",
                 CFBundleIdentifier="local.mikan.updatetest." + uuid.uuid4().hex, CFBundleExecutable="Probe",
                 SUPublicEDKey=public.decode(), SUFeedURL=base + "appcast.xml",
+                MikanGiteeFeedURL=base + "gitee.xml", MikanTestRoute=route,
                 NSAppTransportSecurity={"NSAllowsLocalNetworking": True})
     metadata = contents / "Info.plist"
 
@@ -70,10 +87,27 @@ def exercise(sdk, root, web, base, tamper):
     build(2)
     archive = web / "probe.zip"
     run("ditto", "-ck", "--keepParent", "--norsrc", app, archive)
-    feed = web / "appcast.xml"
-    write_feed(info, archive, sign(archive), base + archive.name, feed)
-    sign(feed)
+    primary = web / "appcast.xml"
+    mirror = web / "gitee.xml"
+    signature = sign(archive)
+    if route not in ("fallback", "gitee", "both-down", "manual"):
+        release = dict(info)
+        if route == "stale":
+            release.update(CFBundleVersion="1", CFBundleShortVersionString="0.0.1")
+        write_feed(release, archive, signature, base + archive.name, primary)
+        sign(primary)
+    if route not in ("github", "both-down"):
+        write_feed(info, archive, signature, base + archive.name, mirror)
+        sign(mirror)
+    feed = mirror if route in ("fallback", "gitee", "stale") else primary
     build(1)
+    if route == "manual":
+        run(binary, timeout=25)
+        return
+    if route == "both-down":
+        run(binary, "--expect-stop", timeout=50)
+        require(plistlib.loads(metadata.read_bytes())["CFBundleVersion"] == "1", "Unexpected installation")
+        return
     if tamper:
         if tamper == "feed":
             data = feed.read_bytes()

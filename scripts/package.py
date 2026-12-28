@@ -15,6 +15,17 @@ def run(folder, *args):
     subprocess.run(args, cwd=folder, check=True)
 
 
+def write_sources(path, files):
+    with ZipFile(path, "w", compression=ZIP_DEFLATED) as archive:
+        for name in files:
+            archive.write(ROOT / name, "Mikan/" + name)
+
+
+def write_sums(path, source_zip, app_zip):
+    path.write_text("".join(f"{sha256(p.read_bytes()).hexdigest()}  {p.name}\n"
+                            for p in (source_zip, app_zip)), encoding="utf-8")
+
+
 def package():
     files = verify()
     build = ROOT / ".build"
@@ -23,9 +34,7 @@ def package():
         stage = Path(work)
         source_zip = stage / "Mikan-source.zip"
         app_zip = stage / "Mikan-macOS-arm64.zip"
-        with ZipFile(source_zip, "w", compression=ZIP_DEFLATED) as archive:
-            for name in files:
-                archive.write(ROOT / name, "Mikan/" + name)
+        write_sources(source_zip, files)
         run(stage, "ditto", "-x", "-k", source_zip, stage)
         src = stage / "Mikan"
         for name in files:
@@ -52,7 +61,8 @@ def package():
                 "SURequireFeedBundleIdentifier", "SUVerifyUpdateBeforeExtraction")),
                 "Signed feed, app identity and archive verification required")
         require(len(base64.b64decode(info["SUPublicEDKey"], validate=True)) == 32 and
-                info["SUFeedURL"].startswith("https://github.com/IT-xiaoXiong/Mikan/releases/"),
+                info["SUFeedURL"] == "https://github.com/IT-xiaoXiong/Mikan/releases/latest/download/appcast.xml" and
+                info["MikanGiteeFeedURL"] == "https://gitee.com/it-xiaoxiong/Mikan/raw/main/updates/gitee.xml",
                 "Check Sparkle trust settings")
         libs = subprocess.check_output(["otool", "-L", restored / "Contents/MacOS/Mikan"])
         require(b"@rpath/Sparkle.framework/" in libs, "Missing Sparkle")
@@ -61,8 +71,7 @@ def package():
         out = ROOT / "dist/public"
         out.mkdir(parents=True, exist_ok=True)
         sums = stage / "SHA256SUMS"
-        sums.write_text("".join(f"{sha256(p.read_bytes()).hexdigest()}  {p.name}\n"
-                                for p in (source_zip, app_zip)), encoding="utf-8")
+        write_sums(sums, source_zip, app_zip)
         # Replace only the two archives and checksums. The active app is untouched.
         for file in (source_zip, app_zip, sums):
             file.replace(out / file.name)

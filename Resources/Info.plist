@@ -4,8 +4,8 @@
     <key>CFBundleDisplayName</key><string>蜜柑</string>
     <key>CFBundleName</key><string>Mikan</string>
     <key>CFBundleIdentifier</key><string>local.mikan.cursorpet</string>
-    <key>CFBundleShortVersionString</key><string>1.6.4</string>
-    <key>CFBundleVersion</key><string>13</string>
+    <key>CFBundleShortVersionString</key><string>1.7.0</string>
+    <key>CFBundleVersion</key><string>14</string>
     <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
     <key>CFBundleExecutable</key><string>Mikan</string>
     <key>CFBundleIconFile</key><string>Mikan</string>
@@ -15,6 +15,7 @@
     <key>NSHighResolutionCapable</key><true/>
     <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
     <key>SUFeedURL</key><string>https://github.com/IT-xiaoXiong/Mikan/releases/latest/download/appcast.xml</string>
+    <key>MikanGiteeFeedURL</key><string>https://gitee.com/it-xiaoxiong/Mikan/raw/main/updates/gitee.xml</string>
     <key>SUPublicEDKey</key><string>ogNGDiNqotmiVqqSz8B7YqAN4QQU1+eKFVcNpFUZAOU=</string>
     <key>SUEnableAutomaticChecks</key><false/>
     <key>SUAutomaticallyUpdate</key><false/>

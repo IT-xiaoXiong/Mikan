@@ -10,7 +10,7 @@ FILES = """
 .gitignore .github/workflows/check.yml .github/ISSUE_TEMPLATE/bug.md
 .github/pull_request_template.md LICENSE README.md README.zh-CN.md
 CONTRIBUTING.md CONTRIBUTING.zh-CN.md CHANGELOG.md
-build.sh test.sh studio.sh scripts/swift.sh scripts/verify.py scripts/package.py scripts/sparkle.sh scripts/appcast.py scripts/test_update.py
+build.sh test.sh studio.sh scripts/swift.sh scripts/verify.py scripts/package.py scripts/sparkle.sh scripts/appcast.py scripts/test_update.py scripts/sync.py
 Resources/Info.plist Resources/Mikan.icns Resources/Cats.png Resources/Mikan.metal
 docs/en/architecture.md docs/zh-CN/architecture.md
 docs/en/development.md docs/zh-CN/development.md
@@ -53,6 +53,10 @@ def links(name, contents, files):
 
 def verify():
     names = set(FILES)
+    # Created at the first signed dual-host release. Include it in the public
+    # checks, source ZIP and Git tree without requiring private keys on forks.
+    if (ROOT / "updates/gitee.xml").is_file():
+        names.add("updates/gitee.xml")
     for folder in SWIFT_DIRS:
         sources = list((ROOT / folder).glob("*.swift"))
         require(sources, f"No Swift sources in {folder}")

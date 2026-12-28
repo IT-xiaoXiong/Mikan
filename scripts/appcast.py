@@ -8,10 +8,12 @@ import shutil
 import subprocess
 import zipfile
 
-from verify import ROOT, require
+from package import write_sources, write_sums
+from verify import ROOT, require, verify
 
 ACCOUNT = "local.mikan.cursorpet.sparkle"
 RELEASES = "https://github.com/IT-xiaoXiong/Mikan/releases"
+GITEE = "https://gitee.com/it-xiaoxiong/Mikan"
 NAMESPACE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 
 
@@ -49,6 +51,13 @@ def sign():
     version = info["CFBundleShortVersionString"]
     require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), "Use a stable numeric version")
     require(info["SUFeedURL"] == RELEASES + "/latest/download/appcast.xml", "Unexpected feed URL")
+    require(info["MikanGiteeFeedURL"] == GITEE + "/raw/main/updates/gitee.xml", "Unexpected Gitee feed URL")
+    # Never sign an archive prepared from another working tree.
+    with zipfile.ZipFile(source / "Mikan-source.zip") as packed:
+        files = verify()
+        require(sorted(packed.namelist()) == ["Mikan/" + f for f in files], "Rebuild the source package")
+        for name in files:
+            require(packed.read("Mikan/" + name) == (ROOT / name).read_bytes(), f"Rebuild after changing {name}")
     public = tool(sdk / "bin/generate_keys", "--account", ACCOUNT, "-p")
     require(public == info["SUPublicEDKey"], "The signing key does not match this app")
     signer = [sdk / "bin/sign_update", "--account", ACCOUNT]
@@ -62,13 +71,29 @@ def sign():
                     "Release archive does not match the current app version and signing configuration")
         signature = tool(*signer, "-p", archive)
         tool(*signer, "--verify", archive, signature)
-        feed = archive.with_name("appcast.xml")
-        write_feed(info, archive, signature, f"{RELEASES}/download/v{version}/{archive.name}", feed)
-        tool(*signer, "-p", feed)
-        tool(*signer, "--verify", feed)
-        for path in (archive, feed):
+        for name, releases in [("appcast.xml", RELEASES), ("gitee.xml", GITEE + "/releases")]:
+            feed = archive.with_name(name)
+            write_feed(info, archive, signature, f"{releases}/download/v{version}/{archive.name}", feed)
+            tool(*signer, "-p", feed)
+            tool(*signer, "--verify", feed)
+
+        # Gitee serves the signed feed at a stable raw/main URL. That XML
+        # isn't a build input. Refresh only the sources and their checksum.
+        stable = ROOT / "updates/gitee.xml"
+        stable.parent.mkdir(exist_ok=True)
+        require(stable.parent.resolve() == stable.parent and not stable.is_symlink(), "Invalid feed path")
+        staged = archive.with_name("stable.xml")
+        shutil.copyfile(archive.with_name("gitee.xml"), staged)
+        staged.replace(stable)
+        src = archive.with_name("Mikan-source.zip")
+        sums = archive.with_name("SHA256SUMS")
+        write_sources(src, verify())
+        write_sums(sums, src, archive)
+        for path in (src, sums):
+            shutil.copyfile(path, source / path.name)
+        for path in (archive, archive.with_name("appcast.xml"), archive.with_name("gitee.xml"), src, sums):
             path.replace(target / path.name)
-        print(f"Signed and verified {target}. No upload performed.")
+        print(f"Signed and verified {target}. Review updates/gitee.xml before tagging. No upload performed.")
 
 
 if __name__ == "__main__":
