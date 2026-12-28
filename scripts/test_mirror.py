@@ -69,6 +69,28 @@ class MirrorTests(unittest.TestCase):
                 sync()
             self.assertNotIn(m.SOURCE, stored)
 
+    @patch.object(m.time, "sleep")
+    def test_timeout_after_upload(self, sleep):
+        names = [[], [m.APP]]
+        with patch.object(m, "attachment_names", side_effect=names), \
+             patch.object(m, "post", side_effect=ConnectionError) as request:
+            m.upload_missing("test", "dummy", self.root / m.APP)
+            request.assert_called_once()
+        with patch.object(m, "attachment_names", return_value=[]), \
+             patch.object(m, "post", side_effect=[ConnectionError, {}]) as request:
+            m.upload_missing("test", "dummy", self.root / m.APP)
+            self.assertEqual(request.call_count, 2)
+        with patch.object(m, "attachment_names", return_value=[]), \
+             patch.object(m, "post", side_effect=ConnectionError) as request:
+            with self.assertRaises(ConnectionError):
+                m.upload_missing("test", "dummy", self.root / m.APP)
+            self.assertEqual(request.call_count, 3)
+        with patch.object(m, "attachment_names", return_value=[]), \
+             patch.object(m, "post", side_effect=SystemExit) as request:
+            with self.assertRaises(SystemExit):
+                m.upload_missing("test", "dummy", self.root / m.APP)
+            request.assert_called_once()
+
     def test_main_and_tag(self):
         repo, remote = self.root / "source", self.root / "target.git"
         repo.mkdir()

@@ -8,6 +8,7 @@ import plistlib
 import re
 import subprocess
 import tempfile
+import time
 from xml.etree import ElementTree as XML
 
 from verify import ROOT, require
@@ -66,20 +67,31 @@ def ref_on_gitee(key):
 
 def fetch(url):
     return subprocess.check_output(["curl", "-q", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
-                                    "--retry", "3", "--max-time", "120", url])
+                                    "--retry", "2", "--retry-max-time", "480", "--connect-timeout", "20",
+                                    "--speed-limit", "4096", "--speed-time", "75", "--max-time", "600", url])
 
 
 def post(url, token, fields=None, file=None):
     # The token is a multipart field read from stdin. Never log API bodies or
     # forward authenticated writes on redirects. Reconcile before retrying.
-    args = ["curl", "-q", "-sS", "--max-time", "180", "--proto", "=https", "-F", "access_token=<-"]
+    args = ["curl", "-q", "-sS", "--http1.1", "-H", "Expect:", "--connect-timeout", "20",
+            "--speed-limit", "4096", "--speed-time", "75", "--max-time", "900",
+            "--proto", "=https", "-F", "access_token=<-"]
     for key, value in (fields or {}).items():
         args.extend(["--form-string", key + "=" + value])
     if file:
         args.extend(["-F", "file=@" + str(file)])
-    result = subprocess.check_output([*args, "-w", "\n%{http_code}", url], input=token.encode())
-    body, _, status = result.rpartition(b"\n")
-    require(status in (b"200", b"201"), f"Gitee write failed (HTTP {status.decode()}). Check token and release.")
+    proc = subprocess.run([*args, "-w", "\n%{http_code} %{size_upload} %{time_total}", url],
+                          input=token.encode(), stdout=subprocess.PIPE)
+    body, _, stats = proc.stdout.rpartition(b"\n")
+    require(re.fullmatch(rb"[0-9]{3} [0-9]+ [0-9.]+", stats), "Missing Gitee transfer status")
+    status, size, duration = stats.decode().split()
+    if file:
+        print(f"{file.name}: HTTP {status}, sent {size} bytes in {duration}s")
+    if proc.returncode in (6, 7, 18, 28, 52, 55, 56) or status in ("408", "502", "503", "504"):
+        raise ConnectionError(f"Gitee transfer interrupted (curl {proc.returncode}, HTTP {status})")
+    require(proc.returncode == 0 and status in ("200", "201"),
+            f"Gitee write failed (HTTP {status}). Check token and release.")
     return json.loads(body)
 
 
@@ -118,6 +130,28 @@ def github(folder, tag):
     return meta, files
 
 
+def attachment_names(url):
+    listing = json.loads(fetch(url + "?per_page=100"))
+    require(isinstance(listing, list) and len(listing) < 100, "Check the Gitee attachment list")
+    existing = [asset["name"] for asset in listing]
+    require(len(existing) == len(set(existing)), "Gitee has duplicate assets")
+    return existing
+
+
+def upload_missing(url, token, file):
+    for attempt in range(3):
+        if file.name in attachment_names(url):
+            return  # A previous request may have succeeded even if the response was lost.
+        print(f"Uploading {file.name} (attempt {attempt + 1})")
+        try:
+            post(url, token, file=file)
+            return
+        except ConnectionError:
+            time.sleep(8 * (attempt + 1))
+            if attempt == 2 and file.name not in attachment_names(url):
+                raise
+
+
 def attachments(folder, tag, meta, files, token):
     release = json.loads(fetch(f"{API}/tags/{tag}"))
     if release is None:
@@ -128,15 +162,12 @@ def attachments(folder, tag, meta, files, token):
     require(release["tag_name"] == tag and not release["prerelease"] and isinstance(release["id"], int),
             "Unexpected Gitee release")
     url = f"{API}/{release['id']}/attach_files"
-    listing = json.loads(fetch(url + "?per_page=100"))
-    require(isinstance(listing, list) and len(listing) < 100, "Check the Gitee attachment list")
-    existing = [asset["name"] for asset in listing]
-    require(len(existing) == len(set(existing)), "Gitee has duplicate assets")
+    existing = attachment_names(url)
     # Check every existing file before adding anything. Never replace an asset.
     for name in sorted(FILES, key=lambda name: name not in existing):
         if name not in existing:
             require(token, f"Missing Gitee file: {name}")
-            post(url, token, file=folder / name)
+            upload_missing(url, token, folder / name)
         require(fetch(f"{GITEE}/releases/download/{tag}/{name}") == files[name],
                 f"Anonymous download differs on Gitee: {name}")
         print("Verified", name, sha256(files[name]).hexdigest())
