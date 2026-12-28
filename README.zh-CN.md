@@ -8,7 +8,7 @@
 <h1 align="center">蜜柑 · 跟着光标跑的 macOS 桌面宠物</h1>
 
 <p align="center">
-  <a href="README.md">English</a> · <strong>简体中文</strong>
+  <a href="README.md">English</a> · <strong>简体中文</strong> · <a href="https://github.com/IT-xiaoXiong/Mikan">GitHub</a> · <a href="https://gitee.com/it-xiaoxiong/Mikan">Gitee</a>
 </p>
 
 <p align="center">
@@ -32,7 +32,7 @@
 
 ## 快速开始
 
-可以从[最新版本](https://github.com/IT-xiaoXiong/Mikan/releases/latest)下载 `Mikan-macOS-arm64.zip`，解压后双击 `Mikan.app`。当前安装包使用临时签名，未经 Apple 公证。若系统拦截下载的副本，可以先检查源码，再在本机编译。
+可以从 [Gitee 发行版](https://gitee.com/it-xiaoxiong/Mikan/releases/latest) 或 [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases/latest) 下载 `Mikan-macOS-arm64.zip`，解压后双击 `Mikan.app`。当前安装包使用临时签名，未经 Apple 公证。若系统拦截下载的副本，可以先检查源码，再在本机编译。
 
 在 Apple Silicon Mac 上用终端进入源码目录，使用 Xcode 的 Swift 工具链构建并运行。
 
@@ -71,7 +71,7 @@ open dist/public/Mikan.app
 
 ## 更新方式
 
-点 **菜单栏爪印 → 版本与更新**。选择「检查更新…」可以单次查询，选择「前往 GitHub 下载…」会打开 [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases)。
+点 **菜单栏爪印 → 版本与更新**。选择「检查更新…」可以单次查询。默认先查 GitHub，遇到网络故障或未发现新版本时再查 Gitee。访问 GitHub 困难时，可以在「更新来源」选择「仅 Gitee」。两个下载入口都能直接在浏览器里打开。
 
 | 模式 | 行为 |
 | --- | --- |
@@ -79,7 +79,7 @@ open dist/public/Mikan.app
 | 仅提醒新版本 | 每天检查一次，有待查看的新版本时菜单栏爪印变成橙色。 |
 | 自动下载，退出时安装 | 下载签名更新包，退出时由 Sparkle 替换应用。部分安装位置可能要求系统授权。 |
 
-检查更新时会访问 GitHub，不携带账号凭据。应用校验更新清单和安装包的签名。自动更新需要能公开读取的签名版本。仓库私有或尚未发版时，可以自行编译，或登录有权限的 GitHub 账号下载已有版本。详见[更新说明](docs/zh-CN/updates.md)。
+同一版本在两站的安装包完全相同。更新请求不携带账号凭据。清单与安装包均须通过签名校验。1.7.0 之前的版本只使用 GitHub 检查更新，无法访问时可先从 Gitee 手动安装一次。详见[更新说明](docs/zh-CN/updates.md)。
 
 ## 陪它玩一会儿
 

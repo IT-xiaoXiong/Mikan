@@ -8,7 +8,7 @@
 <h1 align="center">Mikan · A desktop cat that follows your cursor</h1>
 
 <p align="center">
-  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="https://github.com/IT-xiaoXiong/Mikan">GitHub</a> · <a href="https://gitee.com/it-xiaoxiong/Mikan">Gitee</a>
 </p>
 
 <p align="center">
@@ -32,7 +32,7 @@ Both clips are silent, 25-second MP4s with English and Chinese captions. They re
 
 ## Get started
 
-Download `Mikan-macOS-arm64.zip` from the [latest release](https://github.com/IT-xiaoXiong/Mikan/releases/latest), unzip it and open `Mikan.app`. The app uses an ad hoc signature and has no Apple notarization. If macOS blocks a downloaded copy, review the source and build it locally.
+Download `Mikan-macOS-arm64.zip` from [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases/latest) or [Gitee Releases](https://gitee.com/it-xiaoxiong/Mikan/releases/latest), unzip it and open `Mikan.app`. The app uses an ad hoc signature and has no Apple notarization. If macOS blocks a downloaded copy, review the source and build it locally.
 
 With the source folder open in Terminal on an Apple Silicon Mac, use Xcode's Swift toolchain to build and run the app.
 
@@ -72,7 +72,7 @@ Open **蜜柑设置 → 小心思** to preview typing, face washing, star chasin
 
 ## Updates
 
-Open the paw menu and choose **版本与更新**. Choose **检查更新…** to check once or **前往 GitHub 下载…** to open [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases).
+Open the paw menu and choose **版本与更新**. Choose **检查更新…** for a single check. Mikan tries GitHub first, then Gitee on a network error or when GitHub has no newer version. Choose **更新来源 → 仅 Gitee** to skip GitHub. Both download links open in your browser.
 
 | Mode | Behavior |
 | --- | --- |
@@ -80,7 +80,7 @@ Open the paw menu and choose **版本与更新**. Choose **检查更新…** to 
 | 仅提醒新版本 | Check daily. The menu bar paw turns orange when an update is waiting for review. |
 | 自动下载，退出时安装 | Download a signed update and let Sparkle replace the app on quit. macOS may request authorization. |
 
-Checks contact GitHub without account credentials. The app verifies both the feed and the archive. Automatic updates need a publicly readable signed release. With a private repository or no release, use the source build or download an available asset in a browser signed in to GitHub. See [how updates work](docs/en/updates.md).
+Both hosts serve the same application ZIP. Checks use no account credentials. The app verifies both the feed and the archive. Builds before 1.7.0 only check GitHub. If it is unreachable, install the latest Gitee release manually once. See [how updates work](docs/en/updates.md).
 
 ## Play
 

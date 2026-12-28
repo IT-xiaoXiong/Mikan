@@ -2,6 +2,13 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
+## 1.7.0
+
+- GitHub and Gitee now host identical builds. In the paw menu, choose automatic source selection or use either host exclusively. Scheduled checks remain off by default.
+- This release also includes the companion activities, typing, caret avoidance and performance changes from the local 1.6.x builds below.
+- GitHub 与 Gitee 同步分发相同的安装包。爪印菜单可选自动切换、仅 GitHub 或仅 Gitee。后台检查仍默认关闭。
+- 本次发行包含下方 1.6.x 本地版本的自主活动、键盘跟打、输入避让和性能优化。
+
 ## 1.6.4
 
 - Cats already clear of the text stay nearby. If the caret lingers under the tiny keyboard, the cat folds it away, moves and resumes typing. A quick line wrap only dims the cat.

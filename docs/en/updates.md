@@ -2,28 +2,60 @@
 
 [Home](../../README.md) · **English** · [简体中文](../zh-CN/updates.md) · [Development](development.md)
 
-## User choices
+## Choose a source
 
-Open the paw menu and choose **版本与更新**. **检查更新…** checks once. The three mutually exclusive modes disable automatic checks, show reminders only, or download and install on quit. The default is off. Changing to off stops future scheduled checks. An update already staged for installation may still be applied at exit. A manual check can open the installation dialog at any time Sparkle allows a new check.
+Open **paw menu → 版本与更新** and select **检查更新…** for a single check. Background checks are off by default. In reminder and automatic download modes [Sparkle](https://sparkle-project.org/documentation/) checks daily. Turning checks off cancels future scheduled checks. A staged update may still install on quit.
 
-[The menu](../../Sources/Mac/Updates.swift) uses [Sparkle](https://sparkle-project.org/documentation/) to keep downloads and installation outside the animation loop. Background checks are scheduled daily. GitHub receives ordinary network requests. Mikan sends no pointer data, GitHub tokens or optional system profile. Use [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases) for manual downloads. The offline build only has the browser shortcut.
+| Source | Behavior |
+| --- | --- |
+| 自动（GitHub 优先） | Check GitHub first. Try Gitee once after a network failure or when no update was found. Never switch on a signature failure. |
+| 仅 Gitee | Fetch both the feed and app from Gitee. Useful when GitHub is unreachable. |
+| 仅 GitHub | Use GitHub stable releases only. |
 
-A private repo, missing release or inaccessible feed can give an update error even when a browser can open the repo. A signed-in browser session does not authorize Sparkle. Automatic distribution requires an anonymously readable feed and matching archive. No credentials are bundled. Older copies without the updater need one manual installation.
+[The menu](../../Sources/Mac/Updates.swift) remembers the source separately from the check mode. Requests contain no input, account credentials or optional system profile. Both sites host the same app. The offline build has browser links to [Gitee](https://gitee.com/it-xiaoxiong/Mikan/releases) and [GitHub](https://github.com/IT-xiaoXiong/Mikan/releases). Updaters before 1.7.0 only use GitHub. If unreachable, install once by hand. Local nicknames survive replacement. macOS may ask for Accessibility access again.
 
-## Maintainer workflow
+## Maintainer setup
 
-1. Increment the numeric build and display version in [Info.plist](../../Resources/Info.plist). Verify the changelog and run `python3 scripts/package.py`. This step builds from the source ZIP and needs no signing secret.
-2. On the signing Mac run `python3 scripts/appcast.py`. [The signer](../../scripts/appcast.py) checks the package checksums, matches the Keychain public key to the bundled key, signs both the ZIP and the feed and verifies the signatures. The private key stays in Keychain under account `local.mikan.cursorpet.sparkle`. Maintain a secure independent backup. Keep signing credentials out of source files and CI.
-3. For an authorized release, use tag `vX.Y.Z` and the exact files `appcast.xml` and `Mikan-macOS-arm64.zip` from `dist/signed/vX.Y.Z/`. Include the matching source archive and checksums from `dist/public/`. The latest stable release serves the feed, while the enclosure URL points to that exact tag. Do not edit signed files. Publishing is a separate decision and is never done by these scripts.
+[The workflow](../../.github/workflows/gitee.yml) runs only in the upstream repository. Limit the GitHub Actions environment `gitee-sync` to branch `main` and tags `v*`. Create a Gitee repository token scoped to `it-xiaoxiong/Mikan` with `projects` and required scopes only. Rotate it before expiry, verify sync and revoke the old token. Use the hidden GitHub CLI prompt. Keep it out of commands, Git URLs, application resources and source files.
 
-The [SDK setup](../../scripts/sparkle.sh) verifies the pinned upstream archive. The binary includes Sparkle's notices under `Contents/Resources/Sparkle-LICENSE`. Mikan requires a signed feed bound to its bundle identifier and a signed archive before extraction. Sparkle signing does not provide Apple Developer ID signing or notarization. Forks should use their own bundle identifier, repository URLs, Keychain account and public key, or build with `--offline`.
+```sh
+gh secret set GITEE_TOKEN --env gitee-sync --repo IT-xiaoXiong/Mikan
+```
+
+For ordinary merges to GitHub `main`, [the mirror](../../scripts/mirror.py) fast-forwards Gitee automatically. If the signed manifest changes, Gitee waits for verified downloads. Feature branches, drafts and prereleases are excluded. Review any independent Gitee commits and integrate them on GitHub first. Never force a sync.
+
+## Publish a stable release
+
+1. Increment both versions in [Info.plist](../../Resources/Info.plist), update the changelog and run `python3 scripts/test_mirror.py` and `python3 scripts/package.py` on a Mac. Packaging rebuilds from the public sources, runs tests and checks the app.
+2. On the signing Mac run `python3 scripts/appcast.py`. [The signer](../../scripts/appcast.py) checks the Keychain public key, signs the app ZIP and two feeds and verifies each signature. Review and commit `updates/gitee.xml`, then merge into `main`. Check the source ZIP against that commit. Tag the tested commit with an annotated tag. Leave the signed assets unchanged.
+3. Use the current version in the example below. Preflight both remotes. Push to GitHub, wait for checks, then publish a stable GitHub release with exactly these five files.
+
+```sh
+tag=v1.7.0
+git tag -a "$tag" -m "Mikan $tag"
+python3 scripts/sync.py --tag "$tag"
+git push --atomic origin main "refs/tags/$tag"
+# Wait for Check Mikan to pass and review the release notes before continuing
+gh release create "$tag" --verify-tag --latest --title "Mikan $tag" --notes-file release-notes.md \
+  dist/signed/"$tag"/{Mikan-macOS-arm64.zip,Mikan-source.zip,SHA256SUMS,appcast.xml,gitee.xml}
+```
+
+4. Watch [Sync Gitee](https://github.com/IT-xiaoXiong/Mikan/actions/workflows/gitee.yml). It checks the tag, versions, SHA-256 of both archives and download URLs in the signed manifests. It mirrors the notes, both ZIPs, `SHA256SUMS` and `gitee.xml`, verifies anonymous downloads byte for byte and then advances Gitee main. GitHub serves `appcast.xml` from the latest stable release. Gitee serves `updates/gitee.xml` from `main`. Both reference a specific release on their own host.
+5. To resume an interrupted release, select **Sync Gitee → Run workflow → main** with the same tag. Leave it empty for ordinary commits. Investigate any differing asset, tag conflict or branch divergence. Run `python3 scripts/mirror.py --tag "$tag"` on current main for read-only verification. If Actions is unavailable, use [the local script](../../scripts/sync.py) with `--tag "$tag" --push` once downloads are ready. It pushes refs to both hosts without uploading assets.
+
+The [SDK setup](../../scripts/sparkle.sh) verifies the pinned archive. The app includes `Contents/Resources/Sparkle-LICENSE`. Clients require a signed feed bound to their bundle identifier and verify the archive before extraction. Keep the private key in the login Keychain under `local.mikan.cursorpet.sparkle` with a secure independent backup. Keep it out of CI. Sparkle signing does not provide Apple Developer ID signing or notarization. Forks should use their own bundle identifier, URLs, Keychain account and public key, or build with `--offline`.
 
 ## Test without publishing
 
-From a logged-in Mac run the following commands. The [test runner](../../scripts/test_update.py) serves two disposable app versions on loopback using a separate bundle identifier and ephemeral signing key. [The probe](../../Tests/UpdateProbe.swift) drives the real menu, checks that the app begins with automatic checks off and verifies replacement on exit. The new test app then launches and checks the nickname saved by the old version against the same cat ID. The two negative tests check that altered downloads are rejected and the original signed test app remains intact.
+Run on a logged-in Mac. The [runner](../../scripts/test_update.py) serves two feeds on loopback with a disposable bundle identifier and key. [The probe](../../Tests/UpdateProbe.swift) checks menu actions, fallback, installation on quit, local nickname persistence after restart and preservation of the old version on tampering. Mirror tests use temporary Git repositories and simulated downloads.
 
 ```sh
-python3 scripts/test_update.py
+python3 scripts/test_mirror.py
+for route in primary github gitee fallback stale manual both-down; do
+  python3 scripts/test_update.py --route "$route" || exit 1
+done
 python3 scripts/test_update.py --tamper feed
 python3 scripts/test_update.py --tamper archive
+python3 scripts/test_update.py --route fallback --tamper feed
+python3 scripts/test_update.py --route gitee --tamper archive
 ```
