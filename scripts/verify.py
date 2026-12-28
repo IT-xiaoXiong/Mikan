@@ -7,10 +7,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # Enumerate distributable assets explicitly. A developer's other previews stay local.
 FILES = """
-.gitignore .github/workflows/check.yml .github/ISSUE_TEMPLATE/bug.md
+.gitignore .github/workflows/check.yml .github/workflows/gitee.yml .github/ISSUE_TEMPLATE/bug.md
 .github/pull_request_template.md LICENSE README.md README.zh-CN.md
 CONTRIBUTING.md CONTRIBUTING.zh-CN.md CHANGELOG.md
 build.sh test.sh studio.sh scripts/swift.sh scripts/verify.py scripts/package.py scripts/sparkle.sh scripts/appcast.py scripts/test_update.py scripts/sync.py
+scripts/mirror.py scripts/test_mirror.py
 Resources/Info.plist Resources/Mikan.icns Resources/Cats.png Resources/Mikan.metal
 docs/en/architecture.md docs/zh-CN/architecture.md
 docs/en/development.md docs/zh-CN/development.md

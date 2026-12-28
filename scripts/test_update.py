@@ -128,7 +128,9 @@ def exercise(sdk, root, web, base, tamper, route):
     run(binary, timeout=50)
 
     # The installer runs out of process and finishes after the old bundle exits.
-    deadline = time.monotonic() + 25
+    # macOS may pause the filesystem swap while its background checks finish.
+    # Do not remove the bundle while the independent installer still needs it.
+    deadline = time.monotonic() + 240
     while time.monotonic() < deadline:
         if metadata.is_file() and plistlib.loads(metadata.read_bytes())["CFBundleVersion"] == "2":
             run("codesign", "--verify", "--deep", "--strict", app)

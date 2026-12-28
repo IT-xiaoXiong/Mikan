@@ -53,6 +53,7 @@ def sync():
         require(re.fullmatch(r"v\d+\.\d+\.\d+", args.tag) and args.tag == "v" + version,
                 "Tag must match the application version")
         ref = "refs/tags/" + args.tag
+        require(git("cat-file", "-t", ref) == "tag", "Use an annotated tag")
         require(git("rev-parse", ref + "^{commit}") == wanted[main], "Tag does not point to main")
         wanted[ref] = git("rev-parse", ref)
     # Pin the exact objects checked here. Never mirror branches, force a push,
