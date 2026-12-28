@@ -2,6 +2,11 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
+## 1.5.0
+
+- Added manual checks, reminders, opt-in signed updates on quit, a GitHub download link and an offline build.
+- 菜单栏增加手动检查、新版本提醒、可选的签名更新与 GitHub 下载入口。支持退出时替换应用，并保留离线构建。
+
 ## 1.4.1
 
 - Separated motion, geometry, Metal encoding and the Mac interface. Added checks for saved settings, shader layout and a clean source build.

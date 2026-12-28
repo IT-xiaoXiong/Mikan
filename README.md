@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<h1 align="center">Mikan · A little cat for your Mac</h1>
+<h1 align="center">Mikan · A desktop cat that follows your cursor</h1>
 
 <p align="center">
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
@@ -16,9 +16,11 @@
   <a href="LICENSE">Noncommercial use</a>
 </p>
 
+Mikan is a native **macOS desktop pet** inspired by [Cat Cursor](https://www.catcursor.space/). A tiny cat follows your mouse across apps while you work.
+
 Move the pointer slowly towards Mikan. The cat watches, takes a few steps back and waits. Leave the pointer still and Mikan walks around it, sits down and eventually falls asleep. On waking, there's time for one big stretch before the chase resumes.
 
-The cat lives in a transparent, click-through window. Your clicks still reach the app underneath. Mikan runs locally without an account, a network connection or a downloaded model.
+The cat lives in a transparent, click-through window. Your clicks still reach the app underneath. The pet runs locally without an account or a downloaded model. Background update checks are off by default.
 
 ## Meet the cats
 
@@ -37,6 +39,8 @@ With the source folder open in Terminal on an Apple Silicon Mac, use Xcode's Swi
 open dist/public/Mikan.app
 ```
 
+The standard build downloads a checksum-pinned copy of [Sparkle](https://sparkle-project.org/) on its first build. For an entirely offline build without the updater, run `./build.sh --offline` and open `.build/offline/Mikan.app`.
+
 Already have `Mikan-macOS-arm64.zip`? Unzip it and open `Mikan.app`. Local builds use an ad hoc signature and have no Apple notarization. If macOS blocks a downloaded copy, review the source and build it locally.
 
 Look for the **paw in the menu bar**. The interface is currently in Simplified Chinese. Choose **切换猫咪** to switch between six cats, **蜜柑设置** for settings, **暂停陪伴** to pause, **继续陪伴** to resume or **退出蜜柑** to quit.
@@ -51,6 +55,18 @@ Under **外观**, choose a cat, size, outline and cursor. **系统** keeps the s
 Sound and launch at login are off by default. Move the app to Applications before enabling **登录时启动**. To remove it, turn off that option, quit and delete the app.
 
 </details>
+
+## Updates
+
+Open the paw menu and choose **版本与更新**. Choose **检查更新…** to check once or **前往 GitHub 下载…** to open [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases).
+
+| Mode | Behavior |
+| --- | --- |
+| 关闭自动更新 | Default. No scheduled checks. |
+| 仅提醒新版本 | Check daily. The menu bar paw turns orange when an update is waiting for review. |
+| 自动下载，退出时安装 | Download a signed update and let Sparkle replace the app on quit. macOS may request authorization. |
+
+Checks contact GitHub without account credentials. The app verifies both the feed and the archive. Automatic updates need a publicly readable signed release. With a private repository or no release, use the source build or download an available asset in a browser signed in to GitHub. See [how updates work](docs/en/updates.md).
 
 ## Play
 
@@ -70,8 +86,8 @@ The simulator places each supporting paw in desktop coordinates. A joint rig sol
 
 [Architecture](docs/en/architecture.md) · [Tests and media](docs/en/development.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
-The interaction was inspired by [Cat Cursor](https://www.catcursor.space/). Mikan is an independent project with original code, cat artwork and synthesized effects. No assets from the reference app are included.
+Mikan is an independent project with original code, cat artwork and synthesized effects. No assets from the reference app are included.
 
 ## License
 
-Source available under the [Mikan Noncommercial License 1.0](LICENSE). You may study, modify and share the project for noncommercial purposes. Keep the copyright notice and complete license with copies and modified versions. Commercial use requires separate permission.
+Source available under the [Mikan Noncommercial License 1.0](LICENSE). You may study, modify and share the project for noncommercial purposes. Keep the copyright notice and complete license with copies and modified versions. Commercial use requires separate permission. Bundled third-party components retain their own licenses.

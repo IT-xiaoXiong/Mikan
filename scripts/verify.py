@@ -10,10 +10,11 @@ FILES = """
 .gitignore .github/workflows/check.yml .github/ISSUE_TEMPLATE/bug.md
 .github/pull_request_template.md LICENSE README.md README.zh-CN.md
 CONTRIBUTING.md CONTRIBUTING.zh-CN.md CHANGELOG.md
-build.sh test.sh studio.sh scripts/swift.sh scripts/verify.py scripts/package.py
+build.sh test.sh studio.sh scripts/swift.sh scripts/verify.py scripts/package.py scripts/sparkle.sh scripts/appcast.py scripts/test_update.py
 Resources/Info.plist Resources/Mikan.icns Resources/Cats.png Resources/Mikan.metal
 docs/en/architecture.md docs/zh-CN/architecture.md
 docs/en/development.md docs/zh-CN/development.md
+docs/en/updates.md docs/zh-CN/updates.md
 docs/media/cover.png docs/media/cover.gif docs/media/settings.png
 docs/media/mikan.png docs/media/mikan.mp4 docs/media/ginkgo.png docs/media/ginkgo.mp4
 """.split()
@@ -94,7 +95,8 @@ def verify():
     for english, chinese in [("README.md", "README.zh-CN.md"),
                              ("CONTRIBUTING.md", "CONTRIBUTING.zh-CN.md"),
                              ("docs/en/architecture.md", "docs/zh-CN/architecture.md"),
-                             ("docs/en/development.md", "docs/zh-CN/development.md")]:
+                             ("docs/en/development.md", "docs/zh-CN/development.md"),
+                             ("docs/en/updates.md", "docs/zh-CN/updates.md")]:
         require(english in docs[chinese] and chinese in docs[english],
                 f"Missing language switch between {english} and {chinese}")
         require(shared_targets(english) == shared_targets(chinese),

@@ -9,6 +9,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var loginItem: NSMenuItem!
     private let cats = NSMenu(title:"切换猫咪")
     private var paused = false
+    @MainActor private lazy var updates = Updates()
     private var settings: NSWindow?
     private var desktop: Desktop?
     private var renderer: Renderer!
@@ -62,7 +63,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         #endif
     }
 
-    private func makeMenu() {
+    @MainActor private func makeMenu() {
         item=NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
         item.button?.image=NSImage(systemSymbolName:"pawprint.fill",accessibilityDescription:"蜜柑")
         item.button?.toolTip="蜜柑 · Mikan"
@@ -90,6 +91,10 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pauseItem=add("暂停陪伴","pause.fill",#selector(togglePause))
         menu.addItem(.separator())
         loginItem=add("登录时启动","power",#selector(toggleLogin))
+        updates.onReminder = { [weak self] available in
+            self?.item.button?.contentTintColor = available ? .systemOrange : nil
+        }
+        menu.addItem(updates.item)
         menu.addItem(.separator())
         _=add("退出蜜柑","rectangle.portrait.and.arrow.right",#selector(quit),"q")
         item.menu=menu

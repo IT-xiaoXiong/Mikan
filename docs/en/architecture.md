@@ -44,6 +44,10 @@ The desktop uses global points with positive Y up. `Motion.step` receives elapse
 
 [PetView](../../Sources/Mac/PetView.swift) renders a small transparent layer inside a panel covering the current display. It rotates through three scratch buffers and discards outdated positions after a pause or display change. Keep waits for completed GPU work in the offline exporter. On macOS 14 and later a display link requests up to 120 Hz, with lower targets at rest. macOS 13 uses a timer. Presentation timing depends on the display and system load.
 
+## Optional updates
+
+[Updates](../../Sources/Mac/Updates.swift) lives in the Mac layer. Only the standard bundle imports Sparkle. The simulation, renderer, settings preview and QA app never depend on an update server. Sparkle owns the schedule and preferences. See the [trust and distribution model](updates.md).
+
 ## Identity and privacy
 
 [Cat profiles](../../Sources/Core/Cat.swift) own names, palette and stable integer IDs. The same ID indexes saved preferences, the settings portrait strip and the shader. Append new IDs in order and regenerate the portraits. Test an old preferences record before changing [Options](../../Sources/Core/Options.swift).

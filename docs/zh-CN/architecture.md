@@ -44,6 +44,10 @@ flowchart LR
 
 [PetView](../../Sources/Mac/PetView.swift) 在覆盖当前显示器的透明窗口里，只渲染小猫所在的小图层。它轮换使用三组缓冲区，在暂停或切屏后丢弃过期位置。只有离线导出工具需要等待 GPU 完成一帧。macOS 14 起通过显示链接最高请求 120 Hz，静止时降低频率。macOS 13 使用定时器。实际显示间隔会受到屏幕和系统负载影响。
 
+## 可选更新
+
+[更新菜单](../../Sources/Mac/Updates.swift)位于 Mac 层。只有标准包引入 Sparkle。运动模拟、渲染、设置预览和图形测试版都不依赖更新服务。检查周期与偏好由 Sparkle 管理。详见[更新与签名](updates.md)。
+
 ## 身份和隐私
 
 [猫咪档案](../../Sources/Core/Cat.swift) 集中定义名字、配色和固定编号。偏好记录、头像顺序和着色器都用这个编号。新增猫咪时按顺序追加编号并重新生成头像。修改 [Options](../../Sources/Core/Options.swift) 前，用旧版偏好记录做兼容测试。

@@ -2,7 +2,7 @@
 
 [Home](../../README.md) · **English** · [简体中文](../zh-CN/development.md) · [Architecture](architecture.md)
 
-Work from the project root on an Apple Silicon Mac. The deployment target is macOS 13. Use Xcode with a macOS 14.4 or newer SDK for the graphical tests. Building the app needs no package manager. Project verification and packaging use Python 3.9+ with its standard library. GIF and MP4 exports additionally use FFmpeg with the GIF and libx264 encoders.
+Work from the project root on an Apple Silicon Mac. The deployment target is macOS 13. Use Xcode with a macOS 14.4 or newer SDK for the graphical tests. The standard build fetches a pinned Sparkle archive on first use. `./build.sh --offline` creates `.build/offline/Mikan.app` without fetching or linking the updater. See [updates and signing](updates.md). Project verification and packaging use Python 3.9+ with its standard library. GIF and MP4 exports additionally use FFmpeg with the GIF and libx264 encoders.
 
 ## Local checks
 
@@ -54,4 +54,4 @@ python3 scripts/package.py
 (cd dist/public && shasum -a 256 -c SHA256SUMS)
 ```
 
-[The packager](../../scripts/package.py) writes the reviewed files to `Mikan-source.zip`, extracts them, runs the tests and builds the app from that copy. It verifies the unpacked `Mikan-macOS-arm64.zip`, architecture, signature and bundled [license](../../LICENSE). Both archives and the checksums land in `dist/public/`. It never uploads or notarizes a build. The [CI workflow](../../.github/workflows/check.yml) runs the same packaging check and compiles the QA app without opening windows.
+[The packager](../../scripts/package.py) writes the reviewed files to `Mikan-source.zip`, extracts them, runs the tests and builds the app from that copy. It verifies the unpacked `Mikan-macOS-arm64.zip`, architecture, signature and bundled [license](../../LICENSE). Both archives and the checksums land in `dist/public/`. It never uploads or notarizes a build. Signing the update feed is a separate local step. The [CI workflow](../../.github/workflows/check.yml) runs the same packaging check and compiles the QA app without opening windows.

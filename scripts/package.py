@@ -1,7 +1,10 @@
 """Build both release archives from only the reviewed project files. Never uploads."""
 from hashlib import sha256
 from pathlib import Path
+import os
 import subprocess
+import plistlib
+import base64
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZIP_DEFLATED
 
@@ -28,7 +31,8 @@ def package():
         for name in files:
             require((src / name).read_bytes() == (ROOT / name).read_bytes(), f"Source differs: {name}")
         run(src, "./test.sh")
-        run(src, "./build.sh")
+        env = dict(os.environ, MIKAN_SDK_CACHE=str(build / "sparkle"))
+        subprocess.run(["./build.sh"], cwd=src, env=env, check=True)
         app = src / "dist/public/Mikan.app"
         run(src, "ditto", "-c", "-k", "--keepParent", "--norsrc", app, app_zip)
         run(stage, "ditto", "-x", "-k", app_zip, stage)
@@ -36,11 +40,22 @@ def package():
         run(stage, "codesign", "--verify", "--deep", "--strict", restored)
         run(stage, "lipo", restored / "Contents/MacOS/Mikan", "-verify_arch", "arm64")
         resources = restored / "Contents/Resources"
-        require({p.name for p in resources.iterdir()} == {"Mikan.icns", "Mikan.metal", "Cats.png", "LICENSE"},
+        require({p.name for p in resources.iterdir()} == {"Mikan.icns", "Mikan.metal", "Cats.png", "LICENSE", "Sparkle-LICENSE"},
                 "Unexpected app resources")
         require((resources / "LICENSE").read_bytes() == (ROOT / "LICENSE").read_bytes(),
                 "The application must contain the project license")
+        info = plistlib.loads((restored / "Contents/Info.plist").read_bytes())
+        require(info.get("SUEnableAutomaticChecks") is False and
+                info.get("SUAutomaticallyUpdate") is False and
+                info.get("SUSendProfileInfo") is False, "Update checks must be opt-in")
+        require(all(info.get(k) is True for k in ("SURequireSignedFeed",
+                "SURequireFeedBundleIdentifier", "SUVerifyUpdateBeforeExtraction")),
+                "Signed feed, app identity and archive verification required")
+        require(len(base64.b64decode(info["SUPublicEDKey"], validate=True)) == 32 and
+                info["SUFeedURL"].startswith("https://github.com/IT-xiaoXiong/Mikan/releases/"),
+                "Check Sparkle trust settings")
         libs = subprocess.check_output(["otool", "-L", restored / "Contents/MacOS/Mikan"])
+        require(b"@rpath/Sparkle.framework/" in libs, "Missing Sparkle")
         require(b"ScreenCaptureKit" not in libs, "The QA capture framework must stay out of release builds")
 
         out = ROOT / "dist/public"

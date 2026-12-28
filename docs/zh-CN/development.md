@@ -2,7 +2,7 @@
 
 [首页](../../README.zh-CN.md) · [English](../en/development.md) · **简体中文** · [架构说明](architecture.md)
 
-在 Apple Silicon Mac 上进入项目根目录。部署目标为 macOS 13。图形测试需要带 macOS 14.4 或更新 SDK 的 Xcode。构建应用无需包管理器。检查文档和打包使用 Python 3.9 以上版本的标准库。导出 GIF 和 MP4 还需要支持 GIF 和 libx264 编码的 FFmpeg。
+在 Apple Silicon Mac 上进入项目根目录。部署目标为 macOS 13。图形测试需要带 macOS 14.4 或更新 SDK 的 Xcode。标准版首次构建下载固定版本的 Sparkle。执行 `./build.sh --offline` 会生成 `.build/offline/Mikan.app`，不下载或链接更新组件。详见[更新与签名](updates.md)。检查文档和打包使用 Python 3.9 以上版本的标准库。导出 GIF 和 MP4 还需要支持 GIF 和 libx264 编码的 FFmpeg。
 
 ## 本地检查
 
@@ -54,4 +54,4 @@ python3 scripts/package.py
 (cd dist/public && shasum -a 256 -c SHA256SUMS)
 ```
 
-[打包脚本](../../scripts/package.py)把清单内的文件写入 `Mikan-source.zip`，解压后在新目录里运行测试、构建应用。随后解压 `Mikan-macOS-arm64.zip`，检查架构、签名和随包附带的[许可证](../../LICENSE)。两个压缩包及校验值放在 `dist/public/`。脚本不会上传或公证应用。[持续集成工作流](../../.github/workflows/check.yml)执行同样的打包检查并编译测试版，不打开窗口。
+[打包脚本](../../scripts/package.py)把清单内的文件写入 `Mikan-source.zip`，解压后在新目录里运行测试、构建应用。随后解压 `Mikan-macOS-arm64.zip`，检查架构、签名和随包附带的[许可证](../../LICENSE)。两个压缩包及校验值放在 `dist/public/`。脚本不会上传或公证应用。更新清单由维护者在本机单独签名。[持续集成工作流](../../.github/workflows/check.yml)执行同样的打包检查并编译测试版，不打开窗口。
