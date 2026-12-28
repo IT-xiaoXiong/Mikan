@@ -5,22 +5,46 @@
   </picture>
 </p>
 
-<h1 align="center">蜜柑 · 跟着光标跑的 macOS 桌面宠物</h1>
+<h1 align="center">蜜柑 · 跟着光标跑的 macOS 与 Windows 桌面宠物</h1>
 
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong> · <a href="https://github.com/IT-xiaoXiong/Mikan">GitHub</a> · <a href="https://gitee.com/it-xiaoxiong/Mikan">Gitee</a>
 </p>
 
 <p align="center">
-  macOS 13+ &nbsp; · &nbsp; Apple Silicon &nbsp; · &nbsp; Swift + Metal &nbsp; · &nbsp;
+  macOS 13+ &nbsp; · &nbsp; Windows 11 &nbsp; · &nbsp; Swift + Metal / Direct3D 11 &nbsp; · &nbsp;
   <a href="LICENSE">限非商业使用</a>
 </p>
 
-蜜柑是一款原生 **macOS 猫咪鼠标伴侣**，交互灵感来自 [Cat Cursor](https://www.catcursor.space/)。切换应用时，小猫也会跟着你的鼠标一起走。
+蜜柑是一款**macOS 与 Windows 猫咪鼠标伴侣**，交互灵感来自 [Cat Cursor](https://www.catcursor.space/)。切换应用时，小猫也会跟着你的鼠标一起走。
 
 把光标慢慢靠近蜜柑。它先盯着看，往后退几小步，等你停下来，再绕到光标旁边坐下。安静一会儿，它就睡着了。下次动鼠标时，得先等它伸完一个大大的懒腰。
 
 小猫住在透明的桌面窗口里，鼠标点击会穿透到下方的应用。小猫的动作都在本机生成，无需登录或下载模型。后台检查更新默认关闭。
+
+## 选一个版本
+
+从 [Gitee 发行版](https://gitee.com/it-xiaoxiong/Mikan/releases/latest) 或 [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases/latest) 下载。解压后打开对应程序，界面为简体中文。
+
+| 你的电脑 | 下载文件 | 打开设置 |
+| --- | --- | --- |
+| Apple Silicon Mac，macOS 13 或更新版本 | `Mikan-macOS-arm64.zip` | 菜单栏爪印 → 蜜柑设置 |
+| Intel 或 AMD 的 Windows 11 电脑 | `Mikan-Windows-x64.zip` | 右键托盘猫咪 → 蜜柑设置 |
+| Windows 11 Arm，含 Apple Silicon 上的 Parallels | `Mikan-Windows-arm64.zip` | 右键托盘猫咪 → 蜜柑设置 |
+
+Windows 首个预览版免安装，保留系统指针，退出后手动替换程序即可更新。Windows 包尚未签名，Mac 包使用临时签名且未公证。请只使用可信来源的文件。两个 Windows 版本均在 Windows 11 Arm 虚拟机中验证，x64 在兼容模式下运行，仍需 Intel / AMD 实机反馈。
+
+## 在 Windows 上遇见蜜柑
+
+<p align="center"><a href="docs/media/windows.mp4"><img src="docs/media/windows.gif" width="576" alt="Windows 实际绘制的小猫追光标、拍爪和跟打"></a></p>
+
+[观看 19 秒无声视频](docs/media/windows.mp4) · [Windows 使用与构建说明](Windows/README.zh-CN.md)
+
+| ![调整银杏的外观](docs/media/windows-settings.png) | ![蜜柑敲小键盘](docs/media/windows-habits.png) |
+| --- | --- |
+| 点名字即可改名，左侧能预览追跑、拍爪、打滚和打盹。 | 「小心思」里试试跟打、洗脸、扑星、老吴、揣手和蹭蹭。 |
+
+再次打开程序也能进入设置。昵称、大小、描边、光标装饰、动作和声音偏好在本机保存。跟打使用输入节奏和可用的插入点位置，气泡显示爱心。图中和视频里的字母来自预设演示，鼠标轨迹为模拟输入。Windows 不读取实际字母。
 
 ## 认识两只猫
 
@@ -30,7 +54,7 @@
 
 两段视频各约 25 秒，均为中英双语字幕、无声 MP4。它们用模拟鼠标轨迹驱动应用里的动画和渲染代码生成。若页面无法直接播放，可以下载原文件观看。
 
-## 快速开始
+## macOS 快速开始
 
 可以从 [Gitee 发行版](https://gitee.com/it-xiaoxiong/Mikan/releases/latest) 或 [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases/latest) 下载 `Mikan-macOS-arm64.zip`，解压后双击 `Mikan.app`。当前安装包使用临时签名，未经 Apple 公证。若系统拦截下载的副本，可以先检查源码，再在本机编译。
 
@@ -58,7 +82,7 @@ open dist/public/Mikan.app
 
 </details>
 
-## 猫咪的小心思
+## Mac 上的猫咪小心思
 
 <p align="center"><img src="docs/media/activities.png" width="590" alt="银杏两只爪子敲着小键盘，字母气泡飘了起来"></p>
 
@@ -69,7 +93,7 @@ open dist/public/Mikan.app
 - **自己玩**时，它会忽略滚轮、点击、拖拽和晃动，不会在玩完后补做这些动作。想提前结束就点爪印菜单里的「叫回来」。
 - **气泡**默认是爱心。打开「气泡显示实际字母」并在 macOS 中授权辅助功能后，跟打时可以显示 A–Z。只在能识别的多行编辑区显示，单行输入和无法确认的区域使用爱心。切换应用时，已有字母会立即清除，留下的空泡会继续飘散。真实字母会出现在屏幕上，共享屏幕或输入敏感信息前请关闭。
 
-## 更新方式
+## macOS 更新方式
 
 点 **菜单栏爪印 → 版本与更新**。选择「检查更新…」可以单次查询。默认先查 GitHub，遇到网络故障或未发现新版本时再查 Gitee。访问 GitHub 困难时，可以在「更新来源」选择「仅 Gitee」。两个下载入口都能直接在浏览器里打开。
 
@@ -91,11 +115,11 @@ open dist/public/Mikan.app
 | 滚动或快速左右晃动 | 顺着滚动方向打滚，或晃晕后摔倒再爬起来。 |
 | 静置鼠标 | 绕到光标旁坐下。默认空闲 10 秒后睡觉。久置时偶尔醒来散步，停下闻一闻再往前走。 |
 
-**隐私**　应用读取鼠标事件。默认通过按键次数变化识别连续输入。有辅助功能权限时可用插入点位置估算避让范围，无法定位时参考鼠标。只有开启实际字母并出现小键盘时才临时监听按键，遇到系统安全输入时停止。应用不读取编辑区正文，不保存或上传输入记录。暂停时移除监听。只有单独编译的测试程序会截取自己的窗口。
+**macOS 隐私**　应用读取鼠标事件。默认通过按键次数变化识别连续输入。有辅助功能权限时可用插入点位置估算避让范围，无法定位时参考鼠标。只有开启实际字母并出现小键盘时才临时监听按键，遇到系统安全输入时停止。应用不读取编辑区正文，不保存或上传输入记录。暂停时移除监听。只有单独编译的测试程序会截取自己的窗口。
 
 ## 它是怎么动起来的
 
-慢走时，每只支撑脚在桌面上都有自己的落点。骨架根据落点计算关节，再带动肩背与尾巴。Metal 把投影后的轮廓柔和地连在一起，画出毛色、眼睛和表情。
+慢走时，每只支撑脚在桌面上都有自己的落点。骨架根据落点计算关节，再带动肩背与尾巴。macOS 上的 Metal 和 Windows 上的 Direct3D 11 把投影后的轮廓柔和地连在一起，画出毛色、眼睛和表情。
 
 [架构说明](docs/zh-CN/architecture.md) · [测试和媒体导出](docs/zh-CN/development.md) · [参与贡献](CONTRIBUTING.zh-CN.md) · [更新记录](CHANGELOG.md)
 

@@ -40,6 +40,45 @@ class MirrorTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             m.validate("v2.0.0", self.files, feed, self.info)
 
+    def test_both_windows_architectures_required_since_180(self):
+        files = dict(self.files)
+        for xml in ("gitee.xml", "appcast.xml"):
+            files[xml] = files[xml].replace(b"1.2.3", b"1.8.0")
+        info = dict(self.info, CFBundleShortVersionString="1.8.0")
+
+        def validate():
+            m.validate("v1.8.0", files, files["gitee.xml"], info)
+
+        with self.assertRaises(SystemExit):
+            validate()
+        for name in m.WINDOWS:
+            files[name] = name.encode()
+            files["SHA256SUMS"] += f"{sha256(files[name]).hexdigest()}  {name}\n".encode()
+        validate()
+        for name in m.WINDOWS:
+            original = files.pop(name)
+            with self.assertRaises(SystemExit):
+                validate()
+            files[name] = b"wrong"
+            with self.assertRaises(SystemExit):
+                validate()
+            files[name] = original
+
+    def test_description_is_explicit_and_scoped(self):
+        with patch.dict(m.os.environ, GITEE_TOKEN="dummySecret", GITHUB_REF=m.MAIN), \
+             patch.object(m, "ref", return_value="main"), patch.object(m, "git", return_value=b""), \
+             patch.object(m.subprocess, "check_output") as call:
+            call.side_effect = ["Mikan & cats", b'{"description": "Mikan & cats", "private": false}']
+            m.sync_description(True)
+            cmd = call.call_args.args[0]
+            self.assertEqual(cmd[-1], "https://gitee.com/api/v5/repos/it-xiaoxiong/Mikan")
+            self.assertIn("description=Mikan & cats", cmd)
+            self.assertNotIn("dummySecret", str(cmd))
+            self.assertEqual(call.call_args.kwargs.get("input"), b"dummySecret")
+        with patch.dict(m.os.environ, GITEE_TOKEN="test", GITHUB_REF="refs/tags/v1.8.0"):
+            with self.assertRaises(SystemExit):
+                m.sync_description(True)
+
     def test_repair_and_conflict(self):
         stored = {m.APP: self.files[m.APP]}
         uploaded = []

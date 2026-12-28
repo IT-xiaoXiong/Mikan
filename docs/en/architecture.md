@@ -4,6 +4,8 @@
 
 Mikan has one desktop cat. The settings preview and the offline exporter run their own simulations. None of them needs a screen recording to draw the cat.
 
+The [Win32 shell](../../Windows/desktop.c) and [Direct3D renderer](../../Windows/renderer.c) use the same Swift rig. Both settings windows sample [PreviewCycle](../../Sources/Core/PreviewCycle.swift). The diagram shows the Mac platform adapters.
+
 ```mermaid
 flowchart LR
     A[AppKit input] --> M[Motion]

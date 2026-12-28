@@ -57,6 +57,7 @@ private func masthead(_ c: Canvas) -> CGImage {
         g.addLine(to:CGPoint(x:a+28,y:94))
         g.strokePath()
     }
+    c.text("macOS   ·   Windows",size:19,x:512,y:48,color:0x396354,weight:.semibold,centered:true)
     return g.makeImage()!
 }
 

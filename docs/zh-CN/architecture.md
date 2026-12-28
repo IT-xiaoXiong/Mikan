@@ -4,6 +4,8 @@
 
 桌面上只运行一只猫。设置预览和离线导出工具各自运行一份模拟，三者共用同一套骨架和渲染代码。绘制小猫不需要录制桌面。
 
+Windows 的 [Win32 窗口](../../Windows/desktop.c)和 [Direct3D 渲染器](../../Windows/renderer.c)也使用这套 Swift 骨架。两端的设置页都从 [PreviewCycle](../../Sources/Core/PreviewCycle.swift) 取样。下图展示 Mac 的平台接口。
+
 ```mermaid
 flowchart LR
     A[AppKit 鼠标事件] --> M[Motion]

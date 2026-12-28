@@ -2,6 +2,15 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
+## 1.8.0
+
+- First Windows preview for ARM64 and x64 with a transparent desktop overlay, tray menu and a live three-tab settings window. Nicknames and preferences stay local.
+- macOS and Windows share the Swift simulation, rig, preview motions and synthesized effects. Windows uses Direct3D 11 and scripted preview letters. Live typing on Windows only follows timing.
+- Updated the bilingual guides, animations and screenshots. Both release mirrors now verify each Windows archive alongside the source and Mac package.
+- 首次提供 Windows ARM64 和 x64 预览版。新增透明桌宠、托盘菜单与三页实时设置，昵称和偏好保存在本机。
+- macOS 和 Windows 共用 Swift 运动、骨架、预览动作与合成音效。Windows 使用 Direct3D 11，真实跟打只看节奏，预览字母采用示例数据。
+- 更新中英文指南、动画和截图。双源分发同时核对两个 Windows 包、Mac 安装包和源码。
+
 ## 1.7.0
 
 - GitHub and Gitee now host identical builds. In the paw menu, choose automatic source selection or use either host exclusively. Scheduled checks remain off by default.

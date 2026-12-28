@@ -5,14 +5,14 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <title>Mikan</title>
     <sparkle:bundleIdentifier>local.mikan.cursorpet</sparkle:bundleIdentifier>
     <item>
-      <title>Mikan 1.7.0</title>
-      <sparkle:version>14</sparkle:version>
-      <sparkle:shortVersionString>1.7.0</sparkle:shortVersionString>
+      <title>Mikan 1.8.0</title>
+      <sparkle:version>15</sparkle:version>
+      <sparkle:shortVersionString>1.8.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <enclosure url="https://gitee.com/it-xiaoxiong/Mikan/releases/download/v1.7.0/Mikan-macOS-arm64.zip" type="application/octet-stream" length="2239059" sparkle:edSignature="B/e/UEvLVvmV2xCTH78Vhs83qo86RGi1QiZFIUYLKtxVHeGds8KAIqSxsbeH+YIu5vg3k9xWBO4q6+OCcdkJDA=="></enclosure>
+      <enclosure url="https://gitee.com/it-xiaoxiong/Mikan/releases/download/v1.8.0/Mikan-macOS-arm64.zip" type="application/octet-stream" length="2241333" sparkle:edSignature="drlpTIFXKJ00e9ToxAlQXymxfPSUM1PuMw8mJ83v3lJZEDk8UsZAhXlhdh/YiPsmdyrUJ5yxV6gD1GKZIql/CQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: LhcwrzEo+dSJU3vatAn9B4xJhb9uZTEuTiQJW6F4/PC/aSRoAq3giAQ9pMoB9Yr05sWea4sr1d7zOe/Ghrx6DA==
+edSignature: ClDtwxHkJ4VUMsDR4Cv/P+M9YOtQsmTrFOL0j5YEkvb/8E1o9vhxlWlilKEDUJJbLiO5J4TiSH8wBoOzT8xiCQ==
 length: 1035
 -->

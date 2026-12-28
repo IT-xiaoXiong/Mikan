@@ -20,7 +20,14 @@ API = "https://gitee.com/api/v5/repos/it-xiaoxiong/Mikan/releases"
 MAIN = "refs/heads/main"
 FEED = "updates/gitee.xml"
 APP, SOURCE = "Mikan-macOS-arm64.zip", "Mikan-source.zip"
+WINDOWS = ("Mikan-Windows-arm64.zip", "Mikan-Windows-x64.zip")
 FILES = (APP, SOURCE, "SHA256SUMS", "gitee.xml")
+
+
+def windows_files(tag):
+    return WINDOWS if tuple(map(int, tag.removeprefix("v").split("."))) >= (1, 8, 0) else ()
+
+
 NS = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
 
 
@@ -100,7 +107,9 @@ def post(url, token, fields=None, file=None):
 
 def validate(tag, files, feed, info):
     require(files["gitee.xml"] == feed, "Gitee manifest differs from the tagged source")
-    sums = "".join(f"{sha256(files[name]).hexdigest()}  {name}\n" for name in (SOURCE, APP))
+    archives = (SOURCE, APP, *windows_files(tag))
+    require(all(files.get(name) for name in archives), "Missing application or source archive")
+    sums = "".join(f"{sha256(files[name]).hexdigest()}  {name}\n" for name in archives)
     require(files["SHA256SUMS"] == sums.encode(), "Unexpected checksums or file names")
     require(tag == "v" + info["CFBundleShortVersionString"], "Wrong release version")
     signatures = set()
@@ -124,7 +133,7 @@ def github(folder, tag):
                                                "name,tagName,body,isDraft,isPrerelease"]))
     require(meta["tagName"] == tag and not meta["isDraft"] and not meta["isPrerelease"],
             "Only published stable releases can be mirrored")
-    names = (*FILES, "appcast.xml")
+    names = (*FILES, *windows_files(tag), "appcast.xml")
     patterns = [arg for name in names for arg in ("--pattern", name)]
     subprocess.run([*gh, "download", *args, "--dir", folder, *patterns], check=True)
     files = {name: (folder / name).read_bytes() for name in names}
@@ -167,13 +176,32 @@ def attachments(folder, tag, meta, files, token):
     url = f"{API}/{release['id']}/attach_files"
     existing = attachment_names(url)
     # Check every existing file before adding anything. Never replace an asset.
-    for name in sorted(FILES, key=lambda name: name not in existing):
+    for name in sorted((*FILES, *windows_files(tag)), key=lambda name: name not in existing):
         if name not in existing:
             require(token, f"Missing Gitee file: {name}")
             upload_missing(url, token, folder / name)
         require(fetch(f"{GITEE}/releases/download/{tag}/{name}") == files[name],
                 f"Anonymous download differs on Gitee: {name}")
         print("Verified", name, sha256(files[name]).hexdigest())
+
+
+def sync_description(publish):
+    # Invoked separately on main. No tags, branches, releases or access settings.
+    token = os.environ.pop("GITEE_TOKEN", "")
+    require(publish and token and os.getenv("GITHUB_REF") == MAIN, "Use the main-only description job")
+    require(ref("HEAD") == ref(MAIN) and not git("status", "--porcelain"), "Check out a clean main")
+    about = subprocess.check_output(["gh", "repo", "view", REPO, "--json", "description",
+                                    "--jq", ".description"], text=True).strip()
+    require(about and about != "null", "GitHub has no description to sync")
+    endpoint = API.removesuffix("/releases")
+    args = ["curl", "-q", "-fsS", "--proto", "=https", "--max-time", "60", "--request", "PATCH",
+            "--data-urlencode", "access_token@-", "--data-urlencode", "name=Mikan",
+            "--data-urlencode", "description=" + about, endpoint]
+    data = subprocess.check_output(args, input=token.encode())
+    result = json.loads(data)
+    require(result.get("description") == about and result.get("private") is False,
+            "Check the Gitee repository description and visibility")
+    print("Gitee description verified.")
 
 
 def run(tag, publish):
@@ -211,5 +239,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tag", default="")
     parser.add_argument("--publish", action="store_true", help="Allow writes using GITEE_TOKEN")
+    parser.add_argument("--description", action="store_true", help="Only sync the public description")
     args = parser.parse_args()
-    run(args.tag, args.publish)
+    if args.description:
+        require(not args.tag, "Choose either a release or a description update")
+        sync_description(args.publish)
+    else:
+        run(args.tag, args.publish)

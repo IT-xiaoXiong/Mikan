@@ -7,6 +7,10 @@ on:
     types: [published]
   workflow_dispatch:
     inputs:
+      sync_description:
+        description: "Copy the public GitHub repository description only"
+        type: boolean
+        default: false
       tag:
         description: "Stable release to repair (vX.Y.Z). Leave empty for main only."
         type: string
@@ -28,7 +32,7 @@ jobs:
         startsWith(github.ref, 'refs/tags/v')))
     environment: gitee-sync
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -37,7 +41,14 @@ jobs:
           persist-credentials: false
       - name: Check mirror safeguards
         run: python3 scripts/test_mirror.py
+      - name: Copy the public description on explicit request
+        if: github.event_name == 'workflow_dispatch' && inputs.sync_description
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/mirror.py --description --publish
       - name: Fast-forward main and mirror a published release
+        if: github.event_name != 'workflow_dispatch' || !inputs.sync_description
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
           GH_TOKEN: ${{ github.token }}

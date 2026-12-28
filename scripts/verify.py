@@ -12,6 +12,7 @@ FILES = """
 CONTRIBUTING.md CONTRIBUTING.zh-CN.md CHANGELOG.md
 build.sh test.sh studio.sh scripts/swift.sh scripts/verify.py scripts/package.py scripts/sparkle.sh scripts/appcast.py scripts/test_update.py scripts/sync.py
 scripts/mirror.py scripts/test_mirror.py
+scripts/windows_release.py Windows/Readme.txt Windows/Sounds.swift Windows/settings.h Windows/settings.c
 Windows/README.md Windows/README.zh-CN.md Windows/bootstrap.py Windows/build.sh Windows/guest.py
 Windows/Compile.cs Windows/WindowCheck.cs Windows/assets.py Windows/shader.py Windows/notices.py
 Windows/VectorMath.swift Windows/MotionBridge.swift Windows/pet_host.h Windows/pet_host.c
@@ -20,6 +21,7 @@ Resources/Info.plist Resources/Mikan.icns Resources/Cats.png Resources/Mikan.met
 docs/en/architecture.md docs/zh-CN/architecture.md
 docs/en/development.md docs/zh-CN/development.md
 docs/en/updates.md docs/zh-CN/updates.md
+docs/media/windows-settings.png docs/media/windows-habits.png docs/media/windows.gif docs/media/windows.mp4
 docs/media/cover.png docs/media/cover.gif docs/media/settings.png docs/media/activities.png
 docs/media/mikan.png docs/media/mikan.mp4 docs/media/ginkgo.png docs/media/ginkgo.mp4
 """.split()

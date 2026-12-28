@@ -2,6 +2,8 @@
 
 [Home](../../README.md) · **English** · [简体中文](../zh-CN/updates.md) · [Development](development.md)
 
+Select `sync_description` on a manual Sync Gitee run to copy only the public GitHub description. This is independent of releases and code sync.
+
 ## Choose a source
 
 Open **paw menu → 版本与更新** and select **检查更新…** for a single check. Background checks are off by default. In reminder and automatic download modes [Sparkle](https://sparkle-project.org/documentation/) checks daily. Turning checks off cancels future scheduled checks. A staged update may still install on quit.
@@ -27,20 +29,21 @@ For ordinary merges to GitHub `main`, [the mirror](../../scripts/mirror.py) fast
 ## Publish a stable release
 
 1. Increment both versions in [Info.plist](../../Resources/Info.plist), update the changelog and run `python3 scripts/test_mirror.py` and `python3 scripts/package.py` on a Mac. Packaging rebuilds from the public sources, runs tests and checks the app.
+   Prepare the [Windows tools](../../Windows/README.md) and Parallels guest, quit the Windows app and run `python3 scripts/windows_release.py`. This builds both targets, exercises the windows and produces two checksummed ZIPs. Rebuild after changing inputs or archives. Windows updates are manual.
 2. On the signing Mac run `python3 scripts/appcast.py`. [The signer](../../scripts/appcast.py) checks the Keychain public key, signs the app ZIP and two feeds and verifies each signature. Review and commit `updates/gitee.xml`, then merge into `main`. Check the source ZIP against that commit. Tag the tested commit with an annotated tag. Leave the signed assets unchanged.
-3. Use the current version in the example below. Preflight both remotes. Push to GitHub, wait for checks, then publish a stable GitHub release with exactly these five files.
+3. Use the current version in the example below. Preflight both remotes. Push to GitHub, wait for checks, then publish a stable GitHub release with exactly these seven files.
 
 ```sh
-tag=v1.7.0
+tag=v1.8.0
 git tag -a "$tag" -m "Mikan $tag"
 python3 scripts/sync.py --tag "$tag"
 git push --atomic origin main "refs/tags/$tag"
 # Wait for Check Mikan to pass and review the release notes before continuing
 gh release create "$tag" --verify-tag --latest --title "Mikan $tag" --notes-file release-notes.md \
-  dist/signed/"$tag"/{Mikan-macOS-arm64.zip,Mikan-source.zip,SHA256SUMS,appcast.xml,gitee.xml}
+  dist/signed/"$tag"/{Mikan-macOS-arm64.zip,Mikan-Windows-arm64.zip,Mikan-Windows-x64.zip,Mikan-source.zip,SHA256SUMS,appcast.xml,gitee.xml}
 ```
 
-4. Watch [Sync Gitee](https://github.com/IT-xiaoXiong/Mikan/actions/workflows/gitee.yml). It checks the tag, versions, SHA-256 of both archives and download URLs in the signed manifests. It mirrors the notes, both ZIPs, `SHA256SUMS` and `gitee.xml`, verifies anonymous downloads byte for byte and then advances Gitee main. GitHub serves `appcast.xml` from the latest stable release. Gitee serves `updates/gitee.xml` from `main`. Both reference a specific release on their own host.
+4. Watch [Sync Gitee](https://github.com/IT-xiaoXiong/Mikan/actions/workflows/gitee.yml). It checks the tag, versions, SHA-256 of all four archives and download URLs in the signed manifests. It mirrors the notes, all four ZIPs, `SHA256SUMS` and `gitee.xml`, verifies anonymous downloads byte for byte and then advances Gitee main. GitHub serves `appcast.xml` from the latest stable release. Gitee serves `updates/gitee.xml` from `main`. Both reference a specific release on their own host.
 5. To resume an interrupted release, select **Sync Gitee → Run workflow → main** with the same tag. Leave it empty for ordinary commits. Investigate any differing asset, tag conflict or branch divergence. Run `python3 scripts/mirror.py --tag "$tag"` on current main for read-only verification. If Actions is unavailable, use [the local script](../../scripts/sync.py) with `--tag "$tag" --push` once downloads are ready. It pushes refs to both hosts without uploading assets.
 
 The [SDK setup](../../scripts/sparkle.sh) verifies the pinned archive. The app includes `Contents/Resources/Sparkle-LICENSE`. Clients require a signed feed bound to their bundle identifier and verify the archive before extraction. Keep the private key in the login Keychain under `local.mikan.cursorpet.sparkle` with a secure independent backup. Keep it out of CI. Sparkle signing does not provide Apple Developer ID signing or notarization. Forks should use their own bundle identifier, URLs, Keychain account and public key, or build with `--offline`.

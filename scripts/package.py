@@ -21,9 +21,9 @@ def write_sources(path, files):
             archive.write(ROOT / name, "Mikan/" + name)
 
 
-def write_sums(path, source_zip, app_zip):
+def write_sums(path, source_zip, app_zip, *extra):
     path.write_text("".join(f"{sha256(p.read_bytes()).hexdigest()}  {p.name}\n"
-                            for p in (source_zip, app_zip)), encoding="utf-8")
+                            for p in (source_zip, app_zip, *extra)), encoding="utf-8")
 
 
 def package():

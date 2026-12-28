@@ -9,6 +9,7 @@ import subprocess
 import zipfile
 
 from package import write_sources, write_sums
+from windows_release import verified_archives
 from verify import ROOT, require, verify
 
 ACCOUNT = "local.mikan.cursorpet.sparkle"
@@ -58,6 +59,7 @@ def sign():
         require(sorted(packed.namelist()) == ["Mikan/" + f for f in files], "Rebuild the source package")
         for name in files:
             require(packed.read("Mikan/" + name) == (ROOT / name).read_bytes(), f"Rebuild after changing {name}")
+    windows = verified_archives()
     public = tool(sdk / "bin/generate_keys", "--account", ACCOUNT, "-p")
     require(public == info["SUPublicEDKey"], "The signing key does not match this app")
     signer = [sdk / "bin/sign_update", "--account", ACCOUNT]
@@ -88,7 +90,9 @@ def sign():
         src = archive.with_name("Mikan-source.zip")
         sums = archive.with_name("SHA256SUMS")
         write_sources(src, verify())
-        write_sums(sums, src, archive)
+        write_sums(sums, src, archive, *windows)
+        for path in windows:
+            shutil.copyfile(path, target / path.name)
         for path in (src, sums):
             shutil.copyfile(path, source / path.name)
         for path in (archive, archive.with_name("appcast.xml"), archive.with_name("gitee.xml"), src, sums):
