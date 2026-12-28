@@ -80,7 +80,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let picker=NSMenuItem(title:"切换猫咪",action:nil,keyEquivalent:"")
         picker.image=NSImage(systemSymbolName:"pawprint",accessibilityDescription:nil)
         for coat in Coat.allCases {
-            let entry=NSMenuItem(title:coat.name,action:#selector(chooseCat(_:)),keyEquivalent:"")
+            let entry=NSMenuItem(title:prefs.names[coat],action:#selector(chooseCat(_:)),keyEquivalent:"")
             entry.tag=coat.rawValue
             entry.image=CatPortrait.menuIcon(coat)
             entry.target=self
@@ -106,7 +106,11 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func menuWillOpen(_ menu:NSMenu) {
-        for entry in cats.items { entry.state = entry.tag == prefs.options.coat.rawValue ? .on : .off }
+        for entry in cats.items {
+            guard let coat = Coat(rawValue: entry.tag) else { continue }
+            entry.title = prefs.names[coat]
+            entry.state = coat == prefs.options.coat ? .on : .off
+        }
         let status = SMAppService.mainApp.status
         loginItem.state = status == .enabled ? .on : (status == .requiresApproval ? .mixed : .off)
         loginItem.title = status == .requiresApproval ? "登录启动等待系统批准…" : "登录时启动"
@@ -204,6 +208,14 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
                   NSApp.sendAction(action,to:entry.target,from:entry),
                   desktop.options.coat==coat else { exit(6) }
         }
+        guard let menu=item.menu, let silver=cats.item(withTag:Coat.ginkgo.rawValue) else { exit(7) }
+        let names=prefs.names
+        prefs.names.rename(.ginkgo,to:"松饼")
+        menuWillOpen(menu)
+        guard silver.title=="松饼" else { exit(8) }
+        prefs.names=names
+        menuWillOpen(menu)
+        guard silver.title==names[.ginkgo] else { exit(9) }
         print("verified cat picker",cats.items.map(\.title))
         prefs.options=saved
         showSettings()

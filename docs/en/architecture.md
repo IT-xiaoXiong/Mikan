@@ -29,6 +29,8 @@ flowchart LR
 
 These are source groups inside Swift builds. [The shared build script](../../scripts/swift.sh) assembles each target. The tests type-check the simulator and renderer without the app. The [project checks](../../scripts/verify.py) also check imports.
 
+[Nicknames](../../Sources/Mac/CatNames.swift) live in per-user `UserDefaults` keyed by stable `Coat.rawValue`, separate from the animation settings and the application bundle. Preserve the bundle ID, coat IDs and nickname keys across updates. Catalog edits leave local names intact. Media exports use catalog names only.
+
 ## Movement and contact
 
 The desktop uses global points with positive Y up. `Motion.step` receives elapsed seconds, the pointer and the active display bounds. The desktop changes to screen-local coordinates only when placing the drawable. Crossing to a different display resets the motion origin.

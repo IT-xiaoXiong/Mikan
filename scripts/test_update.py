@@ -45,7 +45,8 @@ def exercise(sdk, root, web, base, tamper):
     run("ditto", sdk / "Sparkle.framework", contents / "Frameworks/Sparkle.framework")
     run("swiftc", "-swift-version", "5", "-D", "MIKAN_UPDATES", "-F", sdk,
         "-module-cache-path", ROOT / ".build/modules", "-Xlinker", "-rpath", "-Xlinker",
-        "@executable_path/../Frameworks", "Sources/Mac/Updates.swift", "Tests/UpdateProbe.swift",
+        "@executable_path/../Frameworks", "Sources/Core/Math.swift", "Sources/Core/Cat.swift",
+        "Sources/Mac/CatNames.swift", "Sources/Mac/Updates.swift", "Tests/UpdateProbe.swift",
         "-o", binary, cwd=ROOT)
     public, temporary_key = subprocess.check_output([binary, "--test-key"]).splitlines()
 
@@ -98,6 +99,7 @@ def exercise(sdk, root, web, base, tamper):
         if metadata.is_file() and plistlib.loads(metadata.read_bytes())["CFBundleVersion"] == "2":
             run("codesign", "--verify", "--deep", "--strict", app)
             print("PASS replaced test build 1 with signed build 2")
+            run(binary, "--verify-nickname", timeout=10)
             return
         time.sleep(0.25)
     raise SystemExit("The disposable app was not updated")

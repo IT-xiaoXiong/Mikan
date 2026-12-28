@@ -2,6 +2,11 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
+## 1.5.1
+
+- Give each cat a local nickname from Settings. The menu, portrait and picker show it again after an app update.
+- 在设置里点名字旁的铅笔，给每只猫单独取昵称。昵称只保存在本机，更新后菜单、预览和选猫列表会继续显示。
+
 ## 1.5.0
 
 - Added manual checks, reminders, opt-in signed updates on quit, a GitHub download link and an offline build.

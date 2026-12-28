@@ -32,6 +32,8 @@ Both clips are silent, 25-second MP4s with English and Chinese captions. They re
 
 ## Get started
 
+Download `Mikan-macOS-arm64.zip` from the [latest release](https://github.com/IT-xiaoXiong/Mikan/releases/latest), unzip it and open `Mikan.app`. The app uses an ad hoc signature and has no Apple notarization. If macOS blocks a downloaded copy, review the source and build it locally.
+
 With the source folder open in Terminal on an Apple Silicon Mac, use Xcode's Swift toolchain to build and run the app.
 
 ```sh
@@ -41,9 +43,9 @@ open dist/public/Mikan.app
 
 The standard build downloads a checksum-pinned copy of [Sparkle](https://sparkle-project.org/) on its first build. For an entirely offline build without the updater, run `./build.sh --offline` and open `.build/offline/Mikan.app`.
 
-Already have `Mikan-macOS-arm64.zip`? Unzip it and open `Mikan.app`. Local builds use an ad hoc signature and have no Apple notarization. If macOS blocks a downloaded copy, review the source and build it locally.
-
 Look for the **paw in the menu bar**. The interface is currently in Simplified Chinese. Choose **切换猫咪** to switch between six cats, **蜜柑设置** for settings, **暂停陪伴** to pause, **继续陪伴** to resume or **退出蜜柑** to quit.
+
+Click the pencil beside a cat’s name in **蜜柑设置** to give it a nickname. Each cat keeps its own name in your local Mac user account across switches, restarts and updates. **恢复默认名** restores the selected cat’s default name.
 
 <details>
 <summary><strong>Settings, cursor styles and login</strong></summary>

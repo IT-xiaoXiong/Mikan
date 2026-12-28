@@ -28,7 +28,17 @@ final class UpdateProbe: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         guard let id = bundle.bundleIdentifier, id.hasPrefix("local.mikan.updatetest."),
               let feed = bundle.object(forInfoDictionaryKey: "SUFeedURL") as? String,
               URL(string: feed)?.host == "127.0.0.1" else { exit(10) }
-        if bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String == "2" { exit(0) }
+        var names = CatNames()
+        if bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String == "2" {
+            if CommandLine.arguments.contains("--verify-nickname") {
+                let kept = names[.ginkgo] == "松饼" && names[.rose] == Coat.rose.name
+                clearTestPreferences()
+                guard kept else { exit(22) }
+                print("PASS restarted build 2 with the same local nickname")
+            }
+            exit(0)
+        }
+        names.rename(.ginkgo,to:"松饼")
         let manager = Updates(observer: self)
         self.updates = manager
         guard let menu = manager.item.submenu else { exit(11) }
@@ -75,8 +85,6 @@ final class UpdateProbe: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         if problem.code == 4005 { exit(21) }
         exit(19)
     }
-
-    func applicationWillTerminate(_ notification: Notification) { clearTestPreferences() }
 
     private func clearTestPreferences() {
         if let id = Bundle.main.bundleIdentifier, id.hasPrefix("local.mikan.updatetest.") {

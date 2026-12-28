@@ -11,12 +11,14 @@ final class Preferences: ObservableObject {
             if oldValue != options { changed?(options) }
         }
     }
+    @Published var names: CatNames
     @Published var demo: Demo = .play
     @Published var tab = 0
     var changed: ((Options) -> Void)?
     private let persist: Bool
     init(persist: Bool, preview: Coat? = nil) {
         self.persist=persist
+        names = CatNames(persist: persist)
         var initial = Options()
         if persist, let data=UserDefaults.standard.data(forKey:Self.key),
            let saved=try? JSONDecoder().decode(Options.self,from:data) {

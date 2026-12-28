@@ -19,6 +19,31 @@ extension Checks {
                Set(cats.map(\.englishName)).count == cats.count,
                "unique Chinese and English cat names")
 
+        let suite = "local.mikan.names.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName:suite)!
+        defer { defaults.removePersistentDomain(forName:suite) }
+        var names = CatNames(defaults:defaults)
+        expect(names[.ginkgo] == "银杏" && names.subtitle(for:.ginkgo) == "Ginkgo",
+               "fresh settings use catalog names")
+        names.rename(.ginkgo,to:"  松饼  ")
+        expect(defaults.string(forKey:"mikan.catName.v1.5") == "松饼" &&
+               CatNames(defaults:defaults)[options.coat] == "松饼" &&
+               names.subtitle(for:.ginkgo).lowercased() == "songbing" &&
+               names[.midnight] == Coat.midnight.name,
+               "nicknames follow stable IDs, including old selections and the subtitle")
+        for bad in [" ", "A\nB", "123456789"] { names.rename(.ginkgo,to:bad) }
+        expect(names[.ginkgo] == "松饼", "invalid input leaves a valid nickname intact")
+        var preview = CatNames(defaults:defaults,persist:false)
+        preview.rename(.ginkgo,to:"星星")
+        expect(preview[.ginkgo] == "星星" && CatNames(defaults:defaults)[.ginkgo] == "松饼",
+               "preview changes stay in memory")
+        names.rename(.apricot,to:"星星")
+        names.restore(.ginkgo)
+        let restored = CatNames(defaults:defaults)
+        expect(restored[.ginkgo] == Coat.ginkgo.name && restored[.apricot] == "星星" &&
+               defaults.object(forKey:"mikan.catName.v1.5") == nil,
+               "restore only the chosen cat's catalog name")
+
         // Read the PNG header directly so these checks run without a graphical session.
         let icons = try Data(contentsOf: URL(fileURLWithPath: "Resources/Cats.png"))
         expect(icons.count >= 24 && icons.starts(with: [137,80,78,71,13,10,26,10]),

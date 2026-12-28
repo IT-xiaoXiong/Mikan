@@ -36,6 +36,8 @@ struct SettingsView: View {
     @ObservedObject var prefs: Preferences
     let renderer: Renderer
     private let previewSounds = Foley()
+    @State private var editingName = false
+    @State private var draftName = ""
 
     var body: some View {
         HStack(spacing:0) {
@@ -63,6 +65,45 @@ struct SettingsView: View {
         .ignoresSafeArea()
     }
 
+    private func nameHeading(_ coat: Coat) -> some View {
+        HStack(spacing:6) {
+            Color.clear.frame(width:22,height:22)
+            Text(prefs.names[coat]).font(.system(size:26,weight:.heavy,design:.rounded))
+                .foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.7)
+            Button {
+                draftName = prefs.names[coat]
+                editingName = true
+            } label: {
+                Image(systemName:"pencil").font(.system(size:13,weight:.semibold))
+                    .foregroundStyle(ink.opacity(0.7)).frame(width:22,height:22)
+                    .background(.white.opacity(0.55),in:Circle())
+            }
+            .buttonStyle(.plain).help("修改昵称").accessibilityLabel("修改昵称")
+            .popover(isPresented:$editingName) {
+                VStack(alignment:.leading,spacing:12) {
+                    Text("猫咪昵称").font(.headline)
+                    TextField("1 到 8 个字符",text:$draftName)
+                    Text("昵称只保存在这台 Mac 上，更新后会保留。")
+                        .font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Button("恢复默认名") {
+                            prefs.names.restore(coat)
+                            editingName = false
+                        }
+                        Spacer()
+                        Button("取消") { editingName = false }.keyboardShortcut(.cancelAction)
+                        Button("保存") {
+                            prefs.names.rename(coat,to:draftName)
+                            editingName = false
+                        }.keyboardShortcut(.defaultAction)
+                            .disabled(CatNames.validated(draftName) == nil)
+                    }
+                }.padding(16).frame(width:290)
+            }
+        }.frame(maxWidth:248)
+            .onChange(of:coat) { _ in editingName = false }
+    }
+
     private var portrait: some View {
         let silver = prefs.options.coat == .ginkgo
         let mint = [Color(red:0.933,green:0.965,blue:0.928),Color(red:0.79,green:0.885,blue:0.864)]
@@ -71,10 +112,9 @@ struct SettingsView: View {
                            startPoint:.topLeading,endPoint:.bottomTrailing)
             Circle().fill(Color.white.opacity(0.28)).frame(width:222,height:222).offset(y:1)
             VStack(spacing:2) {
-                Text(prefs.options.coat.name).font(.system(size:26,weight:.heavy,design:.rounded))
-                    .foregroundStyle(ink)
-                Text(prefs.options.coat.englishName.uppercased()).font(.system(size:10,weight:.bold,design:.rounded))
-                    .tracking(3.0).foregroundStyle(silver ? teal : accent)
+                nameHeading(prefs.options.coat)
+                Text(prefs.names.subtitle(for:prefs.options.coat).uppercased()).font(.system(size:10,weight:.bold,design:.rounded))
+                    .tracking(3.0).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth:246).foregroundStyle(silver ? teal : accent)
             }.offset(y:-151)
             PreviewPet(renderer:renderer,options:prefs.options,demo:prefs.demo)
                 .frame(width:267,height:267)
@@ -112,9 +152,10 @@ struct SettingsView: View {
                                     .frame(width:36,height:36).clipShape(Circle())
                                     .padding(3).overlay(Circle().stroke(chosen ? teal : .clear,lineWidth:2))
                             }
-                            Text(item.name).font(.system(size:11.5,weight:chosen ? .semibold : .regular))
+                            Text(prefs.names[item]).font(.system(size:11.5,weight:chosen ? .semibold : .regular))
+                                .lineLimit(1).minimumScaleFactor(0.85)
                         }.frame(width:48).contentShape(Rectangle())
-                    }.buttonStyle(.plain).help(item.description).accessibilityLabel(item.name)
+                    }.buttonStyle(.plain).help(item.description).accessibilityLabel(prefs.names[item])
                         .accessibilityAddTraits(chosen ? .isSelected : [])
                 }
             }

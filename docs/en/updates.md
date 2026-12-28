@@ -20,7 +20,7 @@ The [SDK setup](../../scripts/sparkle.sh) verifies the pinned upstream archive. 
 
 ## Test without publishing
 
-From a logged-in Mac run the following commands. The [test runner](../../scripts/test_update.py) serves two disposable app versions on loopback using a separate bundle identifier and ephemeral signing key. [The probe](../../Tests/UpdateProbe.swift) drives the real menu, checks that the app begins with automatic checks off and verifies replacement on exit. The two negative tests check that altered downloads are rejected and the original signed test app remains intact.
+From a logged-in Mac run the following commands. The [test runner](../../scripts/test_update.py) serves two disposable app versions on loopback using a separate bundle identifier and ephemeral signing key. [The probe](../../Tests/UpdateProbe.swift) drives the real menu, checks that the app begins with automatic checks off and verifies replacement on exit. The new test app then launches and checks the nickname saved by the old version against the same cat ID. The two negative tests check that altered downloads are rejected and the original signed test app remains intact.
 
 ```sh
 python3 scripts/test_update.py

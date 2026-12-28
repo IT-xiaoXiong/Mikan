@@ -32,6 +32,8 @@
 
 ## 快速开始
 
+可以从[最新版本](https://github.com/IT-xiaoXiong/Mikan/releases/latest)下载 `Mikan-macOS-arm64.zip`，解压后双击 `Mikan.app`。当前安装包使用临时签名，未经 Apple 公证。若系统拦截下载的副本，可以先检查源码，再在本机编译。
+
 在 Apple Silicon Mac 上用终端进入源码目录，使用 Xcode 的 Swift 工具链构建并运行。
 
 ```sh
@@ -41,9 +43,9 @@ open dist/public/Mikan.app
 
 标准版首次构建会下载指定版本的 [Sparkle](https://sparkle-project.org/) 并校验文件摘要。想完全离线编译，可以执行 `./build.sh --offline`，再打开 `.build/offline/Mikan.app`。离线版不含自动更新组件。
 
-如果已经拿到 `Mikan-macOS-arm64.zip`，解压后双击 `Mikan.app`。本地构建使用临时签名，未经 Apple 公证。若系统拦截下载的副本，可以先检查源码，再在本机编译。
-
 点菜单栏的**爪印**就能找到蜜柑。应用界面目前为简体中文。在「切换猫咪」里任选六只猫之一，通过「蜜柑设置」调整外观、动作和声音。菜单里还可以暂停、继续陪伴或退出。
+
+在「蜜柑设置」里点猫咪名字旁的铅笔，可以为每只猫单独取昵称。昵称只存在这台 Mac 的当前用户下，切换猫咪、重启或更新应用后都会保留。点「恢复默认名」只会重置当前这只猫。
 
 <details>
 <summary><strong>查看设置截图、光标样式和登录启动说明</strong></summary>
