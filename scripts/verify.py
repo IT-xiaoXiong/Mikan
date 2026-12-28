@@ -12,6 +12,10 @@ FILES = """
 CONTRIBUTING.md CONTRIBUTING.zh-CN.md CHANGELOG.md
 build.sh test.sh studio.sh scripts/swift.sh scripts/verify.py scripts/package.py scripts/sparkle.sh scripts/appcast.py scripts/test_update.py scripts/sync.py
 scripts/mirror.py scripts/test_mirror.py
+Windows/README.md Windows/README.zh-CN.md Windows/bootstrap.py Windows/build.sh Windows/guest.py
+Windows/Compile.cs Windows/WindowCheck.cs Windows/assets.py Windows/shader.py Windows/notices.py
+Windows/VectorMath.swift Windows/MotionBridge.swift Windows/pet_host.h Windows/pet_host.c
+Windows/renderer.h Windows/renderer.c Windows/desktop.c Windows/test.c
 Resources/Info.plist Resources/Mikan.icns Resources/Cats.png Resources/Mikan.metal
 docs/en/architecture.md docs/zh-CN/architecture.md
 docs/en/development.md docs/zh-CN/development.md
@@ -98,6 +102,7 @@ def verify():
                 for link in docs[doc]}
 
     for english, chinese in [("README.md", "README.zh-CN.md"),
+                             ("Windows/README.md", "Windows/README.zh-CN.md"),
                              ("CONTRIBUTING.md", "CONTRIBUTING.zh-CN.md"),
                              ("docs/en/architecture.md", "docs/zh-CN/architecture.md"),
                              ("docs/en/development.md", "docs/zh-CN/development.md"),

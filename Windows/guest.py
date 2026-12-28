@@ -1,0 +1,44 @@
+"""Run one build/test step in the user's logged-in Parallels session."""
+from pathlib import Path
+import argparse
+import os
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def run(command):
+    shared = os.environ.get("MIKAN_WINDOWS_ROOT")
+    if not shared:
+        shared = "\\\\Mac\\Home\\" + str(ROOT.relative_to(Path.home())).replace("/", "\\")
+    code = ("$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new(); "
+            "$p='" + shared.replace("'", "''") + "'; $b=$p+'\\.build\\windows'; "
+            "$d=$p+'\\dist\\Windows'; ")
+    if command == "shaders":
+        code += r"Add-Type -Path ($p+'\Windows\Compile.cs'); [MikanShaders]::Build($b)"
+    elif command == "test":
+        code += r"""
+          foreach($arch in @('aarch64','x86_64')) {
+              & ($b+'\test-'+$arch+'.exe')
+              if ($LASTEXITCODE -ne 0) {throw ('Failed test for '+$arch)}
+          }
+        """
+    elif command == "windows":
+        code += r"""
+          if (Get-Process -Name 'Mikan-ARM64','Mikan-x64' -ErrorAction SilentlyContinue) {
+              throw 'Close the running prototype before the window tests.'
+          }
+          Add-Type -Path ($p+'\Windows\WindowCheck.cs')
+          foreach($arch in @('ARM64','x64')) {
+              [MikanWindowCheck]::Run(($d+'\Mikan-'+$arch+'.exe'))
+          }
+        """
+    vm = os.environ.get("MIKAN_VM", "Windows 11")
+    subprocess.run(["prlctl", "exec", vm, "--current-user", "powershell.exe", "-NoLogo",
+                    "-NoProfile", "-NonInteractive", "-Command", code], check=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["shaders", "test", "windows"])
+    run(parser.parse_args().command)

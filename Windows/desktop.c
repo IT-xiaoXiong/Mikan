@@ -1,0 +1,350 @@
+#define UNICODE
+#define _UNICODE
+#include "renderer.h"
+#include "wasm-rt-impl.h"
+#include "wasm-rt-exceptions.h"
+#include <shellapi.h>
+#include <shellscalingapi.h>
+#include <math.h>
+#include <stdio.h>
+
+enum {
+    TRAY = WM_APP+1, PAUSE = 101, COME, QUIT, ASK, INK, ROLLS, SHAKE, PLAY, TYPE,
+    COAT = 200, SIZE_MENU = 300, DEMO = 400
+};
+static const wchar_t title[] = L"蜜柑 · Mikan for Windows";
+static const wchar_t windowClass[] = L"Mikan.Windows.Prototype";
+static const wchar_t *coats[] = {L"蜜柑 · 橘白", L"奶茶", L"银灰", L"小黑", L"桃酥", L"银杏 · 长毛银渐层"};
+static const wchar_t *activities[] = {L"敲键盘", L"洗脸", L"揣手", L"蹭蹭", L"扑星星", L"炸毛 · 老吴"};
+static const int sizes[] = {64, 86, 112, 144};
+static const int vkeys[] = {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON};
+static const UINT buttons[] = {RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_DOWN,
+                               RI_MOUSE_MIDDLE_BUTTON_DOWN};
+
+static HWND window;
+static NOTIFYICONDATAW tray;
+static UINT taskbarCreated;
+static int coat, sizeIndex = 1, features = OUTLINE|ROLL|STUMBLE|HABITS|TYPING;
+static BOOL paused, inMenu, independent, invited, added, pressed[3];
+static int demo, rate = 60;
+static double frequency, previous, due, demoStart, lastMouse;
+static DWORD lastInput;
+static HMONITOR monitor;
+static RECT area;
+static POINT pointer;
+static float scale = 1;
+
+static double now(void) {
+    LARGE_INTEGER counter;
+    QueryPerformanceCounter(&counter);
+    return counter.QuadPart / frequency;
+}
+
+static void at(int event, int value, POINT pt) {
+    pet_event(event, value, (pt.x-area.left)/scale, (area.bottom-pt.y)/scale);
+}
+
+static void release_buttons(void) {
+    for (int i = 0; i < 3; ++i) {
+        if (pressed[i]) at(BUTTON_UP, i, pointer);
+        pressed[i] = FALSE;
+    }
+}
+
+static void button(int i, BOOL down) {
+    if (pressed[i] == down) return;
+    pressed[i] = down;
+    at(down ? BUTTON_DOWN : BUTTON_UP, i, pointer);
+    lastMouse = now();
+    if (rate < 60) due = 0;
+}
+
+static void raw_mouse(HRAWINPUT input) {
+    RAWINPUT data;
+    UINT n = sizeof(data);
+    if (GetRawInputData(input, RID_INPUT, &data, &n, sizeof(RAWINPUTHEADER)) != sizeof(data)
+        || data.header.dwType != RIM_TYPEMOUSE) return;
+    USHORT flags = data.data.mouse.usButtonFlags;
+    lastMouse = now();
+    if (rate < 60 && lastMouse-previous >= 1./60.) due = 0;
+    if (!flags || !monitor || demo) return;
+    GetCursorPos(&pointer);
+    for (int i = 0; i < 3; ++i) {
+        if (flags & buttons[i]) button(i, TRUE);
+        if (flags & (buttons[i] << 1)) button(i, FALSE);
+    }
+    if (flags & (RI_MOUSE_WHEEL | RI_MOUSE_HWHEEL))
+        at(WHEEL, (SHORT)data.data.mouse.usButtonData, pointer);
+}
+
+// Only an input timestamp and the focused window's caret rectangle, when
+// available. No keyboard device registration, hooks, text or virtual key reads.
+static void typing(double t) {
+    LASTINPUTINFO info = {.cbSize = sizeof(info)};
+    if (!GetLastInputInfo(&info) || lastInput == info.dwTime) return;
+    lastInput = info.dwTime;
+    if ((features & (TYPING|HABITS)) != (TYPING|HABITS) ||
+        t-lastMouse < .15 || pressed[0] || pressed[1] || pressed[2]) return;
+    POINT point = pointer;
+    GUITHREADINFO g = {.cbSize = sizeof(g)};
+    if (GetGUIThreadInfo(0, &g) && g.hwndCaret) {
+        POINT caret = {g.rcCaret.left, g.rcCaret.bottom};
+        if (ClientToScreen(g.hwndCaret, &caret) && PtInRect(&area, caret)) point = caret;
+    }
+    at(KEY_BEAT, 0, point);
+}
+
+static BOOL display(void) {
+    HMONITOR next = MonitorFromPoint(pointer, MONITOR_DEFAULTTONEAREST);
+    if (monitor && (independent || next == monitor)) return TRUE;
+    MONITORINFO mi = {.cbSize = sizeof(mi)};
+    if (!next || !GetMonitorInfoW(next, &mi)) return FALSE;
+    UINT dx, dy;
+    if (FAILED(GetDpiForMonitor(next, MDT_EFFECTIVE_DPI, &dx, &dy))) dx = 96;
+    scale = dx/96.f;
+    area = mi.rcMonitor;
+    monitor = next;
+    lastMouse = now();
+    release_buttons();
+    at(PLACE, 0, pointer);
+    return TRUE;
+}
+
+static BOOL draw(double t) {
+    POINT p;
+    if (!GetCursorPos(&p)) { rate = 12; return TRUE; }
+    if (p.x != pointer.x || p.y != pointer.y) lastMouse = t;
+    pointer = p;
+    if (!display()) { rate = 12; return TRUE; }
+    if (!demo) {
+        // Also handles tablets/VM pointers that only expose the current state.
+        for (int i = 0; i < 3; ++i)
+            button(i, (GetAsyncKeyState(vkeys[i]) & 0x8000) != 0);
+        if (pressed[0] || pressed[1] || pressed[2]) at(DRAG, 0, pointer);
+        typing(t);
+    }
+    float dt = previous > 0 ? (float)(t-previous) : 1.f/60;
+    previous = t;
+    float age = demo ? (float)(t-demoStart) : 0;
+    if (demo && age >= (demo == 4 ? 6.43f : 5.20f)) {
+        demo = 0;
+        age = 0;
+        lastMouse = t;
+    }
+    int side = (int)lroundf(roundf(sizes[sizeIndex]*6.4f/3.55f)*scale);
+    const PetFrame *f = pet_frame(dt, (p.x-area.left)/scale, (area.bottom-p.y)/scale,
+             (area.right-area.left)/scale, (area.bottom-area.top)/scale, side, demo, age);
+    independent = f->independent != 0;
+    invited = f->invited != 0;
+    rate = demo || f->fps >= 60 ? 60 : (int)f->fps;
+    if (using_warp() && rate > 30) rate = 30;
+    if (FAILED(render(f, side))) {
+        // A device may disappear on sleep or a virtual display change.
+        renderer_stop();
+        if (FAILED(renderer_start()) || FAILED(render(f, side))) return FALSE;
+    }
+    int x = area.left + (int)lroundf(f->x*scale) - side/2;
+    int y = area.bottom - (int)lroundf(f->y*scale) - side/2;
+    if (!present(window, x, y)) return FALSE;
+    if (!IsWindowVisible(window)) ShowWindow(window, SW_SHOWNOACTIVATE);
+    return TRUE;
+}
+
+static void configure(void) {
+    pet_config(sizes[sizeIndex], coat, features, 10);
+    swprintf(tray.szTip, ARRAYSIZE(tray.szTip), L"%ls%ls · 右键打开菜单",
+             paused ? L"已暂停 · " : L"", coats[coat]);
+    if (added) Shell_NotifyIconW(NIM_MODIFY, &tray);
+}
+
+static void command(UINT id) {
+    if (id == QUIT) { DestroyWindow(window); return; }
+    if (id == PAUSE) {
+        paused = !paused;
+        demo = 0;
+        release_buttons();
+        at(END_INPUT, 0, pointer);
+        if (paused) ShowWindow(window, SW_HIDE);
+        else monitor = NULL;
+    }
+    if (id == COME || id == ASK || (id >= DEMO && id < DEMO+ARRAYSIZE(activities))) {
+        if (paused) monitor = NULL;
+        paused = FALSE;
+        demo = 0;
+        at(RECALL, 0, pointer);
+        if (id == ASK) {
+            features |= HABITS|TYPING;
+            at(INVITE, !invited, pointer);
+        } else {
+            at(INVITE, 0, pointer);
+        }
+        if (id >= DEMO) {
+            demo = (int)(id-DEMO) + 4;
+            demoStart = now();
+        }
+    }
+    if (id >= COAT && id < COAT+ARRAYSIZE(coats)) coat = id-COAT;
+    if (id >= SIZE_MENU && id < SIZE_MENU+ARRAYSIZE(sizes)) sizeIndex = id-SIZE_MENU;
+    if (id == INK) features ^= OUTLINE;
+    if (id == ROLLS) features ^= ROLL;
+    if (id == SHAKE) features ^= STUMBLE;
+    if (id == PLAY) features ^= HABITS;
+    if (id == TYPE) features ^= TYPING;
+    if ((features & (TYPING|HABITS)) != (TYPING|HABITS)) {
+        at(END_INPUT, 0, pointer);
+        at(INVITE, 0, pointer);
+    }
+    configure();
+    previous = due = 0;
+    lastMouse = now();
+}
+
+static void option(HMENU menu, UINT id, const wchar_t *text, BOOL on) {
+    AppendMenuW(menu, MF_STRING | (on ? MF_CHECKED : 0), id, text);
+}
+static void menu(void) {
+    inMenu = TRUE;
+    release_buttons();
+    HMENU root = CreatePopupMenu(), palette = CreatePopupMenu(), size = CreatePopupMenu();
+    HMENU actions = CreatePopupMenu(), options = CreatePopupMenu();
+    for (UINT i = 0; i < ARRAYSIZE(coats); ++i)
+        option(palette, COAT+i, coats[i], i == (UINT)coat);
+    const wchar_t *names[] = {L"迷你", L"标准", L"大", L"超大"};
+    for (UINT i = 0; i < ARRAYSIZE(sizes); ++i)
+        option(size, SIZE_MENU+i, names[i], i == (UINT)sizeIndex);
+    for (UINT i = 0; i < ARRAYSIZE(activities); ++i)
+        option(actions, DEMO+i, activities[i], demo == (int)i+4);
+    option(options, INK, L"贴纸描边", features & OUTLINE);
+    option(options, ROLLS, L"滚轮打滚", features & ROLL);
+    option(options, SHAKE, L"晃晕", features & STUMBLE);
+    option(options, PLAY, L"自己玩耍", features & HABITS);
+    option(options, TYPE, L"打字避让与跟打（仅节奏）", features & TYPING);
+    AppendMenuW(root, MF_STRING, PAUSE, paused ? L"继续陪伴" : L"暂停并隐藏");
+    AppendMenuW(root, MF_STRING, COME, L"叫回来");
+    AppendMenuW(root, MF_STRING, ASK, invited ? L"取消跟打邀请" : L"下次打字时一起敲键盘");
+    AppendMenuW(root, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(root, MF_POPUP, (UINT_PTR)palette, L"换只猫咪");
+    AppendMenuW(root, MF_POPUP, (UINT_PTR)size, L"大小");
+    AppendMenuW(root, MF_POPUP, (UINT_PTR)actions, L"动作预览");
+    AppendMenuW(root, MF_POPUP, (UINT_PTR)options, L"互动");
+    AppendMenuW(root, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(root, MF_STRING, QUIT, L"退出蜜柑");
+    POINT p;
+    GetCursorPos(&p);
+    SetForegroundWindow(window);
+    UINT id = TrackPopupMenuEx(root, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
+                               p.x, p.y, window, NULL);
+    DestroyMenu(root);
+    PostMessageW(window, WM_NULL, 0, 0);
+    command(id);
+    inMenu = FALSE;
+}
+
+static LRESULT CALLBACK handler(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+    if (taskbarCreated && msg == taskbarCreated) {
+        added = Shell_NotifyIconW(NIM_ADD, &tray);
+        return 0;
+    }
+    switch (msg) {
+    case WM_NCHITTEST: return HTTRANSPARENT;
+    case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+    case WM_DISPLAYCHANGE:
+    case WM_DPICHANGED: monitor = NULL; due = 0; return 0;
+    case WM_INPUT:
+        if (!paused && !inMenu) raw_mouse((HRAWINPUT)lp);
+        break;
+    case TRAY:
+        if (!inMenu && lp == WM_RBUTTONUP) menu();
+        if (!inMenu && lp == WM_LBUTTONUP) command(PAUSE);
+        return 0;
+    case WM_COMMAND: command(LOWORD(wp)); return 0;
+    case WM_DESTROY:
+        if (added) Shell_NotifyIconW(NIM_DELETE, &tray);
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcW(w, msg, wp, lp);
+}
+
+static int run(HINSTANCE instance) {
+    LARGE_INTEGER f;
+    QueryPerformanceFrequency(&f);
+    frequency = (double)f.QuadPart;
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    HICON icon = LoadIconW(instance, MAKEINTRESOURCEW(1));
+    WNDCLASSW wc = {.hInstance = instance, .lpfnWndProc = handler,
+                   .lpszClassName = windowClass, .hIcon = icon};
+    if (!icon || !RegisterClassW(&wc)) return 1;
+    window = CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_LAYERED|WS_EX_NOACTIVATE|
+               WS_EX_TRANSPARENT|WS_EX_TOPMOST, windowClass, title, WS_POPUP, 0, 0, 1, 1,
+               NULL, NULL, instance, NULL);
+    if (!window) return 2;
+    if (FAILED(renderer_start())) return 3;
+    tray.cbSize = sizeof(tray);
+    tray.hWnd = window;
+    tray.uID = 1;
+    tray.uFlags = NIF_ICON|NIF_MESSAGE|NIF_TIP;
+    tray.hIcon = icon;
+    tray.uCallbackMessage = TRAY;
+    taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+    configure();
+    added = Shell_NotifyIconW(NIM_ADD, &tray);
+    if (!added) return 4;
+    RAWINPUTDEVICE mouse = {1, 2, RIDEV_INPUTSINK, window};
+    if (!RegisterRawInputDevices(&mouse, 1, sizeof(mouse))) return 5;
+    HANDLE timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    if (!timer) timer = CreateWaitableTimerW(NULL, FALSE, NULL);
+    if (!timer) return 6;
+    int error = 0;
+    for (;;) {
+        MSG msg;
+        while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) {
+            if (msg.message == WM_QUIT) goto finished;
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        if (paused) { WaitMessage(); continue; }
+        double t = now();
+        if (t >= due) {
+            if (!draw(t)) { error = 7; break; }
+            double period = 1.0 / rate;
+            due += period;
+            if (due <= t || due > t+period) due = t+period;
+        }
+        double remaining = due - now();
+        if (remaining <= 0) continue;
+        LARGE_INTEGER timeout;
+        timeout.QuadPart = -(LONGLONG)ceil(remaining*1.e7);
+        if (!SetWaitableTimer(timer, &timeout, 0, NULL, NULL, FALSE)) { error = 8; break; }
+        MsgWaitForMultipleObjectsEx(1, &timer, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+    }
+finished:
+    CloseHandle(timer);
+    return error;
+}
+
+int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
+    HANDLE lock = CreateMutexW(NULL, FALSE, L"Local\\Mikan.Windows.Prototype.Single");
+    if (!lock) return 1;
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        HWND other = FindWindowW(windowClass, NULL);
+        if (other) PostMessageW(other, WM_COMMAND, COME, 0);
+        CloseHandle(lock);
+        return 0;
+    }
+    wasm_rt_init();
+    wasm_rt_trap_t trap = wasm_rt_impl_try();
+    int status = trap ? 10+(int)trap : 9;
+    if (!trap && pet_start(GetTickCount())) status = run(instance);
+    if (window && IsWindow(window)) DestroyWindow(window);
+    renderer_stop();
+    if (!trap) pet_stop();
+    wasm_rt_free();
+    if (status) {
+        wchar_t text[160];
+        swprintf(text, ARRAYSIZE(text), L"蜜柑未能继续运行（%d）。请检查图形设备和 Windows 通知区域。", status);
+        MessageBoxW(NULL, text, title, MB_ICONERROR);
+    }
+    CloseHandle(lock);
+    return status;
+}

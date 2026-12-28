@@ -1,0 +1,80 @@
+#!/bin/bash
+# From the macOS host. Executables need only Windows at run time.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+b="$PWD/.build/windows"
+sdk="$b/tools/swift-6.4.2-RELEASE_wasm.artifactbundle/swift-6.4.2-RELEASE_wasm/wasm32-unknown-wasip1"
+wabt="$b/tools/wabt-1.0.42"
+zig="$b/tools/ziglang/zig"
+if [[ ! -x "$zig" || ! -x "$wabt/bin/wasm2c" || ! -d "$sdk" ]]; then
+    echo 'First run python3 Windows/bootstrap.py' >&2
+    exit 1
+fi
+export ZIG_GLOBAL_CACHE_DIR="$b/zig-global" ZIG_LOCAL_CACHE_DIR="$b/zig-cache"
+lib="$sdk/swift.xctoolchain/usr/lib"
+wasi="$sdk/WASI.sdk/lib/wasm32-wasip1"
+runtime="$wabt/share/wabt/wasm2c"
+mkdir -p "$b/swift" dist/Windows
+
+echo "Compiling the shared Swift simulator and rig"
+sources=()
+for src in Sources/{Core,Geometry}/*.swift; do
+    out="$b/swift/${src##*/}"
+    sed -E -e 's/^import Foundation$/import WASILibc/' -e '/^import simd$/d' "$src" > "$out"
+    sources+=("$out")
+done
+swiftc -target wasm32-unknown-wasip1 -resource-dir "$lib/swift_static" \
+    -sdk "$sdk/WASI.sdk" -module-cache-path "$b/swift-cache" -swift-version 5 \
+    -wmo -Osize -static-stdlib -parse-as-library -module-name PetCore -c \
+    "${sources[@]}" Windows/{MotionBridge,VectorMath}.swift -o "$b/pet.o"
+# swiftrt registers the generic Swift type metadata used by rig arrays.
+"$zig" wasm-ld --no-entry --export=pet_init --export=pet_config --export=pet_event \
+    --export=pet_frame --export-memory --stack-first -z stack-size=1048576 -O2 --strip-all \
+    -o "$b/core.wasm" "$wasi/crt1-reactor.o" "$lib/swift_static/wasi/wasm32/swiftrt.o" \
+    "$b/pet.o" -L"$lib/swift_static/wasi" -lswiftCore -lswiftWASILibc -L"$wasi" \
+    -lc -lc++ -lc++abi -lwasi-emulated-mman -lwasi-emulated-signal -lwasi-emulated-process-clocks \
+    "$lib/clang/lib/wasip1/libclang_rt.builtins-wasm32.a"
+
+echo "Compiling shaders in Windows"
+python3 Windows/shader.py
+python3 Windows/guest.py shaders
+iconutil -c iconset -o "$b/icon.iconset" Resources/Mikan.icns
+python3 Windows/assets.py
+
+# Split generated C into translation units to bound peak compiler memory.
+"$wabt/bin/wasm2c" -n pet "$b/core.wasm" --num-outputs=16 -o "$b/pet.c"
+opts=(-DWASM_RT_USE_MMAP=0 -DWASM_RT_MEMCHECK_BOUNDS_CHECK=1 -DNDEBUG
+      -I"$wabt/include" -I"$runtime" -I"$b" -O2)
+units=("$b"/pet_{0..15}.c "$runtime"/wasm-rt-{impl,mem-impl,exceptions-impl}.c)
+key=$(shasum -a 256 "$b/core.wasm" Windows/{bootstrap.py,build.sh} | shasum -a 256)
+for arch in aarch64 x86_64; do
+    echo "Building $arch"
+    dir="$b/$arch"
+    mkdir -p "$dir"
+    objects=()
+    for src in "${units[@]}"; do
+        base=${src##*/}
+        objects+=("$dir/${base%.c}.obj")
+    done
+    if [[ ! -e "$dir/cache-key" || $(cat "$dir/cache-key") != "$key" ]] ||
+       ! (for obj in "${objects[@]}"; do [[ -s "$obj" ]] || exit 1; done); then
+        (
+            cd "$dir"
+            printf '%s\0' "${units[@]}" | xargs -0 -P 4 -n 1 "$zig" cc \
+                -target "$arch-windows-gnu" "${opts[@]}" -c
+        )
+        echo "$key" > "$dir/cache-key"
+    fi
+    common=(-target "$arch-windows-gnu" "${opts[@]}" -s -Wall -Wextra -Wno-unused-parameter
+            -Werror -IWindows Windows/pet_host.c Windows/renderer.c "${objects[@]}"
+            "$b/Mikan.res" -luser32 -lgdi32 -ld3d11 -lbcrypt)
+    name=ARM64
+    if [[ "$arch" = x86_64 ]]; then name=x64; fi
+    "$zig" cc "${common[@]}" Windows/desktop.c -Wl,--subsystem,windows -lshell32 -lshcore \
+        -o "dist/Windows/Mikan-$name.exe"
+    "$zig" cc "${common[@]}" Windows/test.c -o "$b/test-$arch.exe"
+done
+
+cp LICENSE dist/Windows/LICENSE.txt
+python3 Windows/notices.py
+echo "Built dist/Windows/Mikan-ARM64.exe and dist/Windows/Mikan-x64.exe"
