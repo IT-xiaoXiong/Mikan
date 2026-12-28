@@ -69,6 +69,22 @@ class MirrorTests(unittest.TestCase):
                 sync()
             self.assertNotIn(m.SOURCE, stored)
 
+    @patch.object(m.subprocess, "run")
+    def test_upload_budget_and_secret(self, invoke):
+        invoke.return_value = subprocess.CompletedProcess([], 0, stdout=b'{"id":1}\n201 128 0.32')
+        for name, size in ((m.APP, 2239059), (m.SOURCE, 12280299)):
+            with (self.root / name).open("wb") as out:
+                out.truncate(size)
+            m.post("https://example.invalid", "dummy", file=self.root / name)
+            args = invoke.call_args.args[0]
+            self.assertNotIn("dummy", " ".join(args))
+            self.assertEqual(invoke.call_args.kwargs["input"], b"dummy")
+            self.assertGreater(int(args[args.index("--max-time") + 1]), size / 10000 + 90)
+            self.assertNotIn("-L", args)
+        invoke.return_value = subprocess.CompletedProcess([], 28, stdout=b"\n000 10879281 900.00")
+        with self.assertRaises(ConnectionError):
+            m.post("https://example.invalid", "dummy", file=self.root / m.SOURCE)
+
     @patch.object(m.time, "sleep")
     def test_timeout_after_upload(self, sleep):
         names = [[], [m.APP]]

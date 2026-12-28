@@ -74,8 +74,11 @@ def fetch(url):
 def post(url, token, fields=None, file=None):
     # The token is a multipart field read from stdin. Never log API bodies or
     # forward authenticated writes on redirects. Reconcile before retrying.
+    # Some hosted runners sustain only ~12 KB/s to Gitee. Allow 6 KiB/s
+    # plus three minutes for setup and server processing, with a hard cap.
+    seconds = min(2400, 180 + (file.stat().st_size + 6143) // 6144) if file else 180
     args = ["curl", "-q", "-sS", "--http1.1", "-H", "Expect:", "--connect-timeout", "20",
-            "--speed-limit", "4096", "--speed-time", "75", "--max-time", "900",
+            "--speed-limit", "4096", "--speed-time", "75", "--max-time", str(seconds),
             "--proto", "=https", "-F", "access_token=<-"]
     for key, value in (fields or {}).items():
         args.extend(["--form-string", key + "=" + value])
