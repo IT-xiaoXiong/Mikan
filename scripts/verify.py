@@ -1,0 +1,109 @@
+"""Validate the public source tree without a network connection or a window server."""
+from pathlib import Path
+import re
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[1]
+
+# Enumerate distributable assets explicitly. A developer's other previews stay local.
+FILES = """
+.gitignore .github/workflows/check.yml .github/ISSUE_TEMPLATE/bug.md
+.github/pull_request_template.md LICENSE README.md README.zh-CN.md
+CONTRIBUTING.md CONTRIBUTING.zh-CN.md CHANGELOG.md
+build.sh test.sh studio.sh scripts/swift.sh scripts/verify.py scripts/package.py
+Resources/Info.plist Resources/Mikan.icns Resources/Cats.png Resources/Mikan.metal
+docs/en/architecture.md docs/zh-CN/architecture.md
+docs/en/development.md docs/zh-CN/development.md
+docs/media/cover.png docs/media/cover.gif docs/media/settings.png
+docs/media/mikan.png docs/media/mikan.mp4 docs/media/ginkgo.png docs/media/ginkgo.mp4
+""".split()
+SWIFT_DIRS = ("Sources/Core", "Sources/Geometry", "Sources/Rendering", "Sources/Mac", "Tests", "Tools")
+BINARY = {".gif", ".icns", ".png", ".mp4"}
+
+
+def require(ok, message):
+    if not ok:
+        raise SystemExit(message)
+
+
+def check_imports(name, contents):
+    allowed = {"Foundation", "simd"}
+    if name.startswith("Sources/Rendering/"):
+        allowed.add("Metal")
+    elif not name.startswith(("Sources/Core/", "Sources/Geometry/")):
+        return
+    imports = re.findall(r"(?m)^[ \t]*(?:@\w+\s+)*import\s+(?:(?:class|struct|func|enum|protocol|var|let|typealias)\s+)?(\w+)", contents)
+    extra = set(imports) - allowed
+    require(not extra, f"{name} imports {sorted(extra)} outside its layer")
+
+
+def links(name, contents, files):
+    targets = re.findall(r'\]\(([^)\s]+)\)|(?:href|src|srcset)="([^"]+)"', contents)
+    normalized = set()
+    for markdown, html in targets:
+        target = (markdown or html).split("#")[0]
+        if not target or target.startswith("https://"):
+            continue
+        path = (ROOT / name).parent.joinpath(target).resolve()
+        require(path in files, f"{name} has a missing or private link to {target}")
+        normalized.add(path.relative_to(ROOT).as_posix())
+    return normalized
+
+
+def verify():
+    names = set(FILES)
+    for folder in SWIFT_DIRS:
+        sources = list((ROOT / folder).glob("*.swift"))
+        require(sources, f"No Swift sources in {folder}")
+        names.update(p.relative_to(ROOT).as_posix() for p in sources)
+    if (ROOT / ".git").exists():
+        raw = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others",
+                                       "--exclude-standard"], cwd=ROOT)
+        candidates = set(raw.decode().split("\0")) - {""}
+        require(candidates == names,
+                f"Review Git files outside the manifest: {sorted(candidates - names)}. "
+                f"Missing from Git: {sorted(names - candidates)}")
+
+    private_terms = ROOT / ".local/exclude-terms.txt"
+    excluded = []
+    if private_terms.is_file():
+        excluded = [s.strip().casefold() for s in private_terms.read_text(encoding="utf-8").splitlines()
+                    if s.strip()]
+    files = {ROOT / name for name in names}
+    docs = {}
+    for name in sorted(names):
+        path = ROOT / name
+        require(path.is_file() and path.resolve() == path and path.stat().st_size,
+                f"Missing, empty or linked file: {name}")
+        require(not any(term in name.casefold() for term in excluded), "Private file name detected")
+        if path.suffix in BINARY:
+            continue
+        text = path.read_text(encoding="utf-8")
+        require(not any(term in text.casefold() for term in excluded), f"Private term in {name}")
+        require(not re.search(r"/(?:Users|home)/[^/\s]+/|file:/{2}|BEGIN [A-Z ]*PRIVATE KEY", text),
+                f"Check local paths or private material in {name}")
+        if path.suffix == ".swift":
+            check_imports(name, text)
+        if path.suffix == ".md":
+            docs[name] = links(name, text, files)
+
+    def shared_targets(doc):
+        return {link.replace("zh-CN/", "en/").replace(".zh-CN.md", ".md")
+                for link in docs[doc]}
+
+    for english, chinese in [("README.md", "README.zh-CN.md"),
+                             ("CONTRIBUTING.md", "CONTRIBUTING.zh-CN.md"),
+                             ("docs/en/architecture.md", "docs/zh-CN/architecture.md"),
+                             ("docs/en/development.md", "docs/zh-CN/development.md")]:
+        require(english in docs[chinese] and chinese in docs[english],
+                f"Missing language switch between {english} and {chinese}")
+        require(shared_targets(english) == shared_targets(chinese),
+                f"Check links and media parity in {english} and {chinese}")
+    require(set(n for n in names if n.startswith("docs/media/")) <= docs["README.md"],
+            "Some public media are missing from the READMEs")
+    print(f"Verified {len(names)} public files, Swift imports and {len(docs)} Markdown documents.")
+    return sorted(names)
+
+
+if __name__ == "__main__":
+    verify()

@@ -1,0 +1,340 @@
+import Foundation
+import simd
+
+extension Rig {
+    private func worldVec(_ v: V3) -> V3 {
+        transform * V3(v.x * squashVec.x, v.y * squashVec.y, v.z * squashVec.z)
+    }
+
+    private func worldDir(_ d: V3) -> V3 {
+        let w = transform * d
+        return w / max(1e-5, simd_length(w))
+    }
+
+    // Build exact 2D conic matrix of a 3D ellipsoid with world center `cw` and
+    // world-space orthonormal axes (ax, ay, az) with radii (rx, ry, rz).
+    private static func makeEllip2D(_ cw: V3, _ ax: V3, _ ay: V3, _ az: V3,
+                                    _ r: V3, _ partID: Float) -> [V4] {
+        let p = project3D(cw)
+        let ex = projectDir(ax), ey = projectDir(ay), ez = projectDir(az)
+        let rx2 = r.x * r.x, ry2 = r.y * r.y, rz2 = r.z * r.z
+        // Covariance M = ex*ex^T*rx2 + ey*ey^T*ry2 + ez*ez^T*rz2 in camera (u, v, w) coords.
+        let m00 = ex.x * ex.x * rx2 + ey.x * ey.x * ry2 + ez.x * ez.x * rz2
+        let m01 = ex.x * ex.y * rx2 + ey.x * ey.y * ry2 + ez.x * ez.y * rz2
+        let m02 = ex.x * ex.z * rx2 + ey.x * ey.z * ry2 + ez.x * ez.z * rz2
+        let m11 = ex.y * ex.y * rx2 + ey.y * ey.y * ry2 + ez.y * ez.y * rz2
+        let m12 = ex.y * ex.z * rx2 + ey.y * ey.z * ry2 + ez.y * ez.z * rz2
+        let m22 = ex.z * ex.z * rx2 + ey.z * ey.z * ry2 + ez.z * ez.z * rz2
+        // Invert 2x2 upper-left block A.
+        let det = max(1e-8, m00 * m11 - m01 * m01)
+        let invDet = 1.0 / det
+        let qxx = m11 * invDet
+        let qxy = -m01 * invDet
+        let qyy = m00 * invDet
+        // w = A^-1 * b, s = m22 - b^T * w.
+        let wx = qxx * m02 + qxy * m12
+        let wy = qxy * m02 + qyy * m12
+        let sDepth = max(1e-6, m22 - (m02 * wx + m12 * wy))
+        // Bounding half-extents of projected ellipse are sqrt(m00), sqrt(m11).
+        let hx = sqrt(max(1e-6, m00))
+        let hy = sqrt(max(1e-6, m11))
+        // Minimum semi-axis for safe interior distance fallback.
+        let trace = m00 + m11
+        let disc = sqrt(max(0, (m00 - m11) * (m00 - m11) + 4 * m01 * m01))
+        let minR = sqrt(max(1e-6, 0.5 * (trace - disc)))
+        let maxR = sqrt(max(1e-6, 0.5 * (trace + disc)))
+        return [
+            V4(p.x, p.y, p.z, partID),
+            V4(qxx, qxy, qyy, sDepth),
+            V4(wx, wy, minR, maxR),
+            V4(p.x - hx - 0.55, p.y - hy - 0.55, p.x + hx + 0.55, p.y + hy + 0.55)
+        ]
+    }
+
+    private static func makeCap2D(_ aw: V3, _ ra: Float, _ bw: V3, _ rb: Float,
+                                  _ partID: Float, _ u0: Float = 0, _ u1: Float = 1) -> [V4] {
+        let a = project3D(aw), b = project3D(bw)
+        let rMax = max(ra, rb) + 0.55
+        return [
+            V4(a.x, a.y, b.x, b.y),
+            V4(ra, rb, a.z, b.z),
+            V4(partID, u0, u1, 0),
+            V4(min(a.x, b.x) - rMax, min(a.y, b.y) - rMax, max(a.x, b.x) + rMax, max(a.y, b.y) + rMax)
+        ]
+    }
+
+    // The silver cat's cheek tufts rotate with her skull. Her bib follows
+    // the shoulders, so it stays behind her chin when she looks around.
+    private func addLongHair(_ caps: inout [V4], _ ellips: inout [V4], amount: Float) {
+        let fade = amount * (1 - 0.47 * pose.sleep)
+        let base = blend(chest,head,0.135) + V3(0,-0.065,0.138 + 0.08 * pose.sit)
+        let bib = V3(0.798,0.59,0.565) * (0.87 + 0.13 * fade)
+        ellips += Self.makeEllip2D(worldPt(base),worldVec(X),worldVec(Y),worldVec(Z),bib,9)
+        func tuft(_ from: V3, _ to: V3, _ radius: Float, _ tag: Float = 0) {
+            caps += Self.makeCap2D(worldPt(from),radius * amount,worldPt(to),0.066,9,tag,tag+1)
+        }
+        let drift = 0.044 * sin(pose.phase * tau) * pose.walk + 0.035 * pose.turn
+        for s: Float in [1,-1] {
+            func cheek(_ a: V3, _ b: V3) {
+                let root = head + headBasis * a
+                let tip = head + headBasis * b
+                tuft(root,blend(root,tip,amount),0.212,2)
+            }
+            cheek(V3(s * 0.618,0.065,0.053),V3(s * 0.908,-0.034,-0.076))
+            cheek(V3(s * 0.626,-0.11,0.096),V3(s * 0.97,-0.266,0.024))
+            cheek(V3(s * 0.496,-0.262,0.135),V3(s * 0.825,-0.504,0.115))
+            tuft(base + V3(s * 0.49,0.098,0.04),
+                 base + V3(s * 0.851 + drift,(-0.196 - 0.035 * s) * fade,0.15),0.291)
+            tuft(base + V3(s * 0.33,-0.145,0.225),
+                 base + V3(s * 0.653 + drift,(-0.431 + 0.027 * s) * fade,0.245),0.289)
+            tuft(base + V3(s * 0.133,-0.183,0.325),
+                 base + V3(s * 0.359 + drift,(-0.546 - 0.021 * s) * fade,0.312),0.298)
+        }
+        tuft(base + V3(0,-0.24,0.346),base + V3(drift - 0.065,-0.631 * fade,0.365),0.277)
+
+        // Tufts lie along the tail at the same joints as the silver gradient.
+        for k in [4,7,9] {
+            let a = tail[k], b = tail[k + 2]
+            let flank = worldVec(V3(k == 7 ? -1 : 1,0.26,0.24))
+            let start = worldPt(V3(a.x,a.y,a.z)) + flank * 0.117
+            let end = worldPt(V3(b.x,b.y,b.z)) + flank * (b.w + 0.048)
+            caps += Self.makeCap2D(start,0.187 * amount,end,0.031,5,Float(k),Float(k + 2))
+        }
+    }
+
+    // Packed buffer matching CatParams in Resources/Mikan.metal.
+    static let capsuleCapacity = 56
+    static let ellipsoidCapacity = 20
+    static let headerCount = 45
+    static let primitiveStride = 4
+    static let uniformCount = headerCount + primitiveStride * (capsuleCapacity + ellipsoidCapacity)
+    static let uniformBytes = uniformCount * MemoryLayout<V4>.stride
+
+    func pack(_ o: Options, pixels: Float, span: Float = canvasSpan, fieldRes: Float = 192) -> [V4] {
+        let pal = o.coat.palette
+        let skull = longHair ? V3(0.853,0.713,0.763) : Self.skullRadii
+        let fluff: Float = longHair ? 1 - 0.55 * pose.tuck : 0
+        let legMelt: Float = lerp(0.128, 0.28, loaf) * (1 - 0.5 * abs(pose.fall)) * (1 - 0.67 * sprawl)
+        let earMelt: Float = 0.10
+        let outlineW: Float = o.outline ? 0.125 : 0.0
+
+        // World basis for skull.
+        let hx = worldVec(headBasis[0])
+        let hy = worldVec(headBasis[1])
+        let hz = worldVec(headBasis[2])
+        let headW = worldPt(head)
+        let headP = project3D(headW)
+        // Inverse mapping: camera-space delta -> un-squashed skull local coords.
+        let camM = simd_float3x3(projectDir(hx), projectDir(hy), projectDir(hz))
+        let camInv = camM.inverse
+        let headFwd = simd_normalize(projectDir(hz))
+        let headUp = simd_normalize(projectDir(hy))
+        let headRight = simd_normalize(projectDir(hx))
+
+        // The auricle fans outward from a wide root, tapering to a soft point.
+        var earEllips = [V4]()
+        var earTips = [V2]()
+        var earBases = [V4]()
+        let earN = 7
+        for s: Float in [1, -1] {
+            let splay = 0.29 + (s > 0 ? earTwitch : -0.5 * earTwitch) + 0.19 * pose.sleep
+                + 0.08 * pose.run * pose.walk - 0.06 * pose.attention + 0.10 * pose.pawPress + 0.106 * fluff
+            let leanFwd = 0.025 - 0.34 * pose.run * pose.walk + 0.16 * pose.attention
+            let baseLocal = V3(s * 0.464, 0.31, 0.0)
+            let baseW = headW + hx * baseLocal.x + hy * baseLocal.y + hz * baseLocal.z
+            earBases.append(V4(project3D(baseW), splay))
+            let earTilt = rot(-s * splay, Z) * rot(leanFwd, X) * rot(s * 0.20, Y)
+            let ex = worldVec(headBasis * earTilt[0])
+            let ey = worldVec(headBasis * earTilt[1])
+            let ez = worldVec(headBasis * earTilt[2])
+            let earH: Float = 0.765 - 0.102 * fluff
+            var tipP = V2.zero
+            for k in 0..<earN {
+                let f = Float(k) / Float(earN - 1)
+                let v = f * (1.32 - 0.32 * f)
+                let h = earH * v
+                let centerLocal = baseLocal + earTilt * V3(0, h, 0)
+                let cw = headW + hx * centerLocal.x + hy * centerLocal.y + hz * centerLocal.z
+                let hw = lerp(0.391, 0.054 + 0.022 * fluff, v)
+                let hh = lerp(0.208, 0.071, v)
+                let th = lerp(0.279, 0.070, v)
+                let partID: Float = s > 0 ? 7 : 8
+                earEllips += Self.makeEllip2D(cw, ex, ey, ez, V3(hw, hh, th), partID)
+                if k == earN - 1 {
+                    let tp = project3D(cw + ey * (hh * 0.45))
+                    tipP = V2(tp.x, tp.y)
+                }
+            }
+            earTips.append(tipP)
+        }
+
+        // Capsules: 7 body + 20 legs + 12 tail = 39 capsules.
+        var caps = [V4]()
+        let rPelvis = lerp(0.545, 0.716, loaf) + 0.105 * fluff - 0.138 * sprawl
+        let rMid = lerp(0.441, 0.664, loaf) - 0.083 * pose.sleep + 0.096 * fluff - 0.081 * sprawl
+        let rChest = lerp(0.528, 0.61, loaf) + 0.086 * fluff - 0.051 * sprawl
+        let rNeck = lerp(0.426, 0.495, loaf) + 0.103 * fluff
+
+        // Body spine quadratic curve (4 segments: pelvis -> mid -> chest).
+        var spinePts = [V4]()
+        var spineWorld = [V3]()
+        for k in 0...4 {
+            let u = Float(k) / 4.0
+            let pw = worldPt(qbez(hip, midCtl, chest, u))
+            let r = (1 - u) * (1 - u) * rPelvis + 2 * u * (1 - u) * rMid + u * u * rChest
+            spineWorld.append(pw)
+            spinePts.append(V4(project3D(pw), r))
+        }
+        for k in 0..<4 {
+            let u0 = Float(k) / 4.0
+            let u1 = Float(k + 1) / 4.0
+            caps += Self.makeCap2D(spineWorld[k], spinePts[k].w, spineWorld[k + 1], spinePts[k + 1].w, 0, u0, u1)
+        }
+        // Neck bridge (3 segments: chest -> head, wide & plump so zero skinny gap!).
+        var prevN = worldPt(chest)
+        var prevR = rChest
+        var prevNU: Float = 1.15
+        for k in 1...3 {
+            let u = Float(k) / 3.0
+            let pw = worldPt(qbez(chest, neckCtl, head, u))
+            let r = lerp(rChest, rNeck, sqrt(u))
+            let nextNU = 1.15 + u * 0.5
+            caps += Self.makeCap2D(prevN, prevR, pw, r, 0, prevNU, nextNU)
+            prevN = pw
+            prevR = r
+            prevNU = nextNU
+        }
+
+        // Legs (4 × 5 = 20 capsules) + 4 rounded foot ellipsoids.
+        var footEllips = [V4]()
+        var legOuts = [V4]()
+        for (idx, l) in limbs.enumerated() {
+            let partID = Float(idx + 1)
+            let attach = l.front ? chest : hip
+            let start = l.socket + (attach - l.socket) * 0.22
+            let ctrl = l.bend * 1.65 - (start + l.ankle) * 0.325
+            let lifted = !l.front && l.side != pose.tailSide ? sprawl : 0
+            let r0 = (l.front ? 0.278 : lerp(0.318, 0.445, loaf)) + fluff * 0.043 - 0.115 * lifted
+            let r1 = (l.front ? 0.229 : lerp(0.265, 0.36, loaf)) + fluff * 0.028 - 0.201 * lifted
+            let r2: Float = 0.193 - 0.043 * lifted
+            var prevP = worldPt(start)
+            var prevLR = r0
+            var prevU: Float = 0
+            for k in 1...5 {
+                let u = Float(k) / 5.0
+                let pw = worldPt(qbez(start, ctrl, l.ankle, u))
+                let r = (1 - u) * (1 - u) * r0 + 2 * u * (1 - u) * r1 + u * u * r2
+                caps += Self.makeCap2D(prevP, prevLR, pw, r, partID, prevU, u)
+                prevP = pw
+                prevLR = r
+                prevU = u
+            }
+            let outD = simd_normalize(projectDir(worldDir(V3(l.side, 0.05, 0.35))))
+            legOuts.append(V4(outD, 0))
+
+            let fDir = worldDir(l.footDir)
+            let fRight = simd_normalize(simd_cross(Y, fDir))
+            let fUp = simd_normalize(simd_cross(fDir, fRight))
+            let flat = idx == 0 ? pose.pawPress * pose.left : idx == 1 ? pose.pawPress * pose.right : 0
+            let radii = V3(0.215 + 0.022 * fluff + 0.049 * flat, 0.185 - 0.028 * flat, 0.275 + 0.060 * flat)
+            footEllips += Self.makeEllip2D(worldPt(l.toe), fRight, fUp, fDir, radii, partID)
+        }
+
+        // Tail (12 capsules).
+        let tailTip2D = projectedTailTip()
+        for k in 0..<12 {
+            let a = tail[k], b = tail[k + 1]
+            let aw = worldPt(V3(a.x, a.y, a.z))
+            let bw = worldPt(V3(b.x, b.y, b.z))
+            caps += Self.makeCap2D(aw, a.w, bw, b.w, 5, Float(k), Float(k + 1))
+        }
+        // One skull, fourteen ear segments, four feet, optional longhair bib.
+        var ellips = Self.makeEllip2D(headW, hx, hy, hz, skull, 6)
+        ellips += earEllips
+        ellips += footEllips
+        if longHair { addLongHair(&caps, &ellips, amount:fluff) }
+        let capCount = Float(caps.count / Self.primitiveStride)
+        let ellipCount = Float(ellips.count / Self.primitiveStride)
+        let capLimit = Self.primitiveStride * Self.capsuleCapacity
+        let ellipLimit = Self.primitiveStride * Self.ellipsoidCapacity
+        precondition(caps.count <= capLimit && ellips.count <= ellipLimit, "CatParams capacity exceeded")
+        caps += repeatElement(V4.zero, count: capLimit - caps.count)
+        ellips += repeatElement(V4.zero, count: ellipLimit - ellips.count)
+
+        // Ground shadow blobs (up to 8 flattened floor ellipses).
+        let shadowAlpha = (1.0 - 0.52 * pose.hop) * 0.16
+        var shadows = [V4]()
+        var sAlphas = [Float](repeating: 0, count: 8)
+        let bodyCenterW = worldPt((hip + chest) * 0.5)
+        let hipW = worldPt(hip), chestW = worldPt(chest)
+        let groundBlobs: [(V3, Float, Float, Float)] = [
+            (bodyCenterW, 0.92 + 0.15 * abs(transform[2].x), 0.52 + 0.12 * abs(transform[2].z), 1.0),
+            (hipW, 0.68, 0.50, 0.72),
+            (chestW, 0.66, 0.50, 0.72),
+            (worldPt(limbs[0].toe), 0.25, 0.20, sat(1.4 - worldPt(limbs[0].toe).y * 2.0)),
+            (worldPt(limbs[1].toe), 0.25, 0.20, sat(1.4 - worldPt(limbs[1].toe).y * 2.0)),
+            (worldPt(limbs[2].toe), 0.26, 0.21, sat(1.4 - worldPt(limbs[2].toe).y * 2.0)),
+            (worldPt(limbs[3].toe), 0.26, 0.21, sat(1.4 - worldPt(limbs[3].toe).y * 2.0)),
+            (headW, 0.72, 0.55, 0.35 * (1 - loaf * 0.2))
+        ]
+        for (i, b) in groundBlobs.enumerated() {
+            let gp = project3D(V3(b.0.x, 0, b.0.z))
+            var pos = V2(gp.x,gp.y), opacity = b.3
+            if i >= 3 && i < 7 && pose.feet.count == 4 {
+                let leg = i - 3
+                let foot = pose.feet[leg]
+                let active = leg == 0 ? pose.left : leg == 1 ? pose.right : 0
+                let w = pose.plantWeight * (1 - active)
+                pos += (foot.offset - V2(0,0.17*camCos) - pos) * w
+                opacity = lerp(opacity,1-smooth(0.01,0.30,foot.lift),w)
+            }
+            shadows.append(V4(pos.x, pos.y, b.1, b.2 * camSin + 0.08))
+            sAlphas[i] = shadowAlpha * opacity
+        }
+
+        let pawLP = projectedToe(0)
+        let pawRP = projectedToe(1)
+        let backP = simd_normalize(projectDir(worldDir(backDir)))
+
+        var header: [V4] = [
+            V4(pixels, span, pose.time, o.outline ? 1 : 0),                 // 0: view
+            V4(capCount, ellipCount, fieldRes, Float(o.coat.rawValue)),                       // 1: counts
+            V4(pal.fur, blink),                                             // 2: fur
+            V4(pal.stripe, earMelt),                                        // 3: stripe
+            V4(pal.rim, legMelt),                                           // 4: rim
+            V4(pal.eye, pal.hollowEye),                                     // 5: eye
+            V4(pal.pupil, pose.look),                                       // 6: pupil
+            V4(pal.lid, -pose.attention * 0.67 - pose.pawPress * 0.58),                                                 // 7: lid
+            V4(pose.sleep, pose.dazed, pose.fall, pose.tuck),               // 8: fx0
+            V4(pose.left, pose.right, pose.hop, pose.grip),                 // 9: fx1
+            V4(pose.happy, pose.mouthOpen, pose.stretch, outlineW),         // 10: fx2
+            V4(earTips[0].x, earTips[0].y, earTips[1].x, earTips[1].y),     // 11: earTips
+            V4(headP, sprawl),                                              // 12: headCenter
+            V4(camInv[0], skull.x),                               // 13: headInv0
+            V4(camInv[1], skull.y),                               // 14: headInv1
+            V4(camInv[2], skull.z),                               // 15: headInv2
+            V4(headFwd, 0),                                                 // 16: headFwd
+            V4(headUp, 0),                                                  // 17: headUp
+            V4(headRight, 0),                                               // 18: headRight
+            V4(backP, 0),                                                   // 19: backDir
+            V4(headP.x, headP.y, pawLP.x, pawLP.y),                         // 20: fxPos0
+            V4(pawRP.x, pawRP.y, pose.leftAge - PawBeat.contact, pose.rightAge - PawBeat.contact)               // 21: fxPos1
+        ]
+        header += spinePts                                                  // 22..26
+        header += legOuts                                                   // 27..30
+        header += shadows                                                   // 31..38
+        header.append(V4(sAlphas[0], sAlphas[1], sAlphas[2], sAlphas[3]))   // 39
+        header.append(V4(sAlphas[4], sAlphas[5], sAlphas[6], sAlphas[7]))   // 40
+        header.append(V4(tailTip2D.x, tailTip2D.y, loaf, fluff))                // 41: tailInfo
+        header.append(earBases[0])                                   // 42: earLBase
+        header.append(earBases[1])                                   // 43: earRBase
+        header.append(V4(pal.mouth, pal.innerEar.x))                        // 44: mouthRGB + innerR
+        precondition(header.count == Self.headerCount, "CatParams header size mismatch")
+        return header + caps + ellips
+    }
+
+    // Backwards-compatible accessor for existing tests that sanity-check finiteness.
+    func uniforms(_ o: Options, pixels: Float, span: Float = canvasSpan) -> [V4] {
+        pack(o, pixels: pixels, span: span)
+    }
+}

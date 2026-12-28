@@ -1,0 +1,41 @@
+import Foundation
+import simd
+
+enum Cue { case pat, hop, rumble, dazed, wake }
+
+// The fingertip accelerates into a short plant, then curls back under the shoulder.
+// All ages are measured from button down (or from the end of waking).
+enum PawBeat {
+    static let contact: Float = 0.185
+    static func amount(_ age: Float) -> Float { window(age, 0, 0.095, 0.265, 0.42) }
+    static func drop(_ age: Float) -> Float {
+        let x = sat((age - 0.108) / (contact - 0.108))
+        return x * x * (1.36 - 0.36 * x)
+    }
+    static func press(_ age: Float) -> Float { window(age, 0.134, contact, 0.222, 0.345) }
+    static func rebound(_ age: Float) -> Float { window(age, 0.248, 0.308, 0.318, 0.416) }
+}
+
+struct Pose {
+    var time: Float = 0, energy: Float = 0.85
+    var yaw: Float = -0.58, look: Float = 0, turn: Float = 0
+    var phase: Float = 0, walk: Float = 0, run: Float = 0
+    var left: Float = 0, right: Float = 0, hop: Float = 0, grip: Float = 0
+    var sit: Float = 0, sleep: Float = 0, stretch: Float = 0
+    var drowsy: Float = 0, gather: Float = 0, sprawl: Float = 0
+    var tailRise: Float = 1, tailCurl: Float = 0
+    var roll: Float = 0, tuck: Float = 0, dazed: Float = 0, fall: Float = 0
+    var stride: Float = 1.95, bend: Float = 0, brake: Float = 0
+    var feet: [PawTarget] = []
+    var plantWeight: Float = 0, footBob: Float = 0, weightShift: Float = 0
+    var backing: Float = 0, attention: Float = 0
+    var backwardStride = V2.zero
+    var pawPress: Float { max(PawBeat.press(leftAge) * left, PawBeat.press(rightAge) * right) }
+    var pawLift: Float { max(left * (1 - PawBeat.drop(leftAge)), right * (1 - PawBeat.drop(rightAge))) }
+    var squash: Float = 1.0, happy: Float = 0, mouthOpen: Float = 0
+    var leftAge: Float = 10, rightAge: Float = 10
+    var tailLag = [Float](repeating: 0, count: 12)
+    var tailDrop = [Float](repeating: 0, count: 12)
+    var simulatedTail = false
+    var tailSide: Float = 1
+}

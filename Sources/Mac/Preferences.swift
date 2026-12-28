@@ -1,0 +1,30 @@
+import Foundation
+import Combine
+
+final class Preferences: ObservableObject {
+    static let key = "mikan.preferences.v1"
+    @Published var options: Options {
+        didSet {
+            if persist, let data=try? JSONEncoder().encode(options) {
+                UserDefaults.standard.set(data,forKey:Self.key)
+            }
+            if oldValue != options { changed?(options) }
+        }
+    }
+    @Published var demo: Demo = .play
+    @Published var tab = 0
+    var changed: ((Options) -> Void)?
+    private let persist: Bool
+    init(persist: Bool, preview: Coat? = nil) {
+        self.persist=persist
+        var initial = Options()
+        if persist, let data=UserDefaults.standard.data(forKey:Self.key),
+           let saved=try? JSONDecoder().decode(Options.self,from:data) {
+            initial = saved
+        }
+        // An optional launch preview leaves the saved appearance alone until
+        // the user explicitly chooses a cat or edits their options.
+        if let preview { initial.coatIndex = preview.rawValue }
+        options = initial
+    }
+}

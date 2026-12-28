@@ -1,0 +1,848 @@
+#include <metal_stdlib>
+using namespace metal;
+
+struct Cap2D {
+    float4 ab;     // ax, ay, bx, by
+    float4 rz;     // ra, rb, az, bz
+    float4 meta;   // partID, aux (spine u / leg u / tail idx)
+    float4 box;    // minU, minV, maxU, maxV
+};
+
+struct Ellip2D {
+    float4 c;      // cu, cv, cz, partID
+    float4 q;      // Qxx, Qxy, Qyy, sDepth
+    float4 w;      // wx, wy, minR, maxR
+    float4 box;    // minU, minV, maxU, maxV
+};
+
+struct CatParams {
+    float4 view;        // pixels, span, time, outlineFlag
+    float4 counts;      // capCount, ellipCount, fieldRes, coatID
+    float4 fur;         // rgb, blink
+    float4 stripe;      // rgb, earMelt
+    float4 rim;         // rgb, legMelt
+    float4 eye;         // rgb, hollowEye
+    float4 pupil;       // rgb, lookX
+    float4 lid;         // rgb, lookY
+    float4 fx0;         // sleep, dizzy, fall, tuck
+    float4 fx1;         // left, right, hop, grip
+    float4 fx2;         // happy, mouthOpen, stretch, outlineW
+    float4 earTips;     // earL.u, earL.v, earR.u, earR.v
+    float4 headCenter;  // u, v, w, side-sleep amount
+    float4 headInv0;    // col 0 + rx
+    float4 headInv1;    // col 1 + ry
+    float4 headInv2;    // col 2 + rz
+    float4 headFwd;
+    float4 headUp;
+    float4 headRight;
+    float4 backDir;
+    float4 fxPos0;      // head.u, head.v, pawL.u, pawL.v
+    float4 fxPos1;      // pawR.u, pawR.v, seconds since left/right ground contact
+    float4 spine[5];
+    float4 legOut[4];
+    float4 shadow[8];
+    float4 sAlpha[2];
+    float4 tailInfo;    // tailTip.u, tailTip.v, loaf, long hair
+    float4 earBase[2];
+    float4 mouthInfo;   // mouthRGB, innerEarScale
+    Cap2D caps[56];
+    Ellip2D ellips[20];
+};
+
+constant float3 kSticker = float3(0.965, 0.965, 0.953);
+constant float3 kAmber = float3(0.918, 0.718, 0.235);
+constant float3 kGold = float3(0.98, 0.68, 0.14);
+constant float3 kDarkText = float3(0.24, 0.24, 0.26);
+
+inline float sq(float x) { return x * x; }
+
+inline float smin(float a, float b, float k) {
+    if (k <= 0.0001) return min(a, b);
+    float h = max(k - abs(a - b), 0.0) / k;
+    return min(a, b) - h * h * k * 0.25;
+}
+
+inline float mask(float d, float aa) {
+    return 1.0 - smoothstep(-aa, aa, d);
+}
+
+inline float line2(float2 p, float2 a, float2 b) {
+    float2 u = b - a;
+    float l2 = dot(u, u);
+    if (l2 < 1e-6) return length(p - a);
+    return length(p - a - u * saturate(dot(p - a, u) / l2));
+}
+
+// Exact 2D tapered capsule (round cone) distance + depth + continuously interpolated parameter u.
+inline float3 capEval(float2 p, constant Cap2D &cap) {
+    float2 a = cap.ab.xy, b = cap.ab.zw;
+    float r1 = cap.rz.x, r2 = cap.rz.y;
+    float u0 = cap.meta.y, u1 = cap.meta.z;
+    float2 pa = p - a, ba = b - a;
+    float l2 = dot(ba, ba);
+    if (l2 < 1e-6) {
+        float dist = length(pa);
+        float rMax = max(r1, r2);
+        float z = (dist < rMax) ? (max(cap.rz.z, cap.rz.w) + sqrt(max(0.0, rMax * rMax - dist * dist))) : -1e5;
+        return float3(dist - rMax, z, u0);
+    }
+    float invL = rsqrt(l2);
+    float l = l2 * invL;
+    float2 dir = ba * invL;
+    float x = dot(pa, dir);
+    float y = abs(pa.x * dir.y - pa.y * dir.x);
+    float bSlope = (r1 - r2) / l;
+    float d;
+    if (abs(bSlope) >= 0.999) {
+        d = min(length(pa) - r1, length(p - b) - r2);
+    } else {
+        float aSlope = sqrt(max(0.0, 1.0 - bSlope * bSlope));
+        float k = aSlope * x - bSlope * y;
+        if (k < 0.0) d = length(pa) - r1;
+        else if (k > aSlope * l) d = length(p - b) - r2;
+        else d = bSlope * x + aSlope * y - r1;
+    }
+    float h = saturate(x / l);
+    float rh = mix(r1, r2, h);
+    float dist2 = dot(pa - ba * h, pa - ba * h);
+    float z = -1e5;
+    if (dist2 < rh * rh) z = mix(cap.rz.z, cap.rz.w, h) + sqrt(max(0.0, rh * rh - dist2));
+    float dA2 = dot(pa, pa);
+    if (dA2 < r1 * r1) z = max(z, cap.rz.z + sqrt(max(0.0, r1 * r1 - dA2)));
+    float2 pb = p - b;
+    float dB2 = dot(pb, pb);
+    if (dB2 < r2 * r2) z = max(z, cap.rz.w + sqrt(max(0.0, r2 * r2 - dB2)));
+    return float3(d, z, mix(u0, u1, h));
+}
+
+// Fast distance-only evaluation for Pass 1 (field generation).
+inline float capDist(float2 p, constant Cap2D &cap) {
+    float2 a = cap.ab.xy, b = cap.ab.zw;
+    float r1 = cap.rz.x, r2 = cap.rz.y;
+    float2 pa = p - a, ba = b - a;
+    float l2 = dot(ba, ba);
+    if (l2 < 1e-6) return length(pa) - max(r1, r2);
+    float invL = rsqrt(l2);
+    float l = l2 * invL;
+    float2 dir = ba * invL;
+    float x = dot(pa, dir);
+    float y = abs(pa.x * dir.y - pa.y * dir.x);
+    float bSlope = (r1 - r2) / l;
+    if (abs(bSlope) >= 0.999) return min(length(pa) - r1, length(p - b) - r2);
+    float aSlope = sqrt(max(0.0, 1.0 - bSlope * bSlope));
+    float k = aSlope * x - bSlope * y;
+    if (k < 0.0) return length(pa) - r1;
+    if (k > aSlope * l) return length(p - b) - r2;
+    return bSlope * x + aSlope * y - r1;
+}
+
+// Exact analytical 2D projected ellipsoid SDF + exact closed-form Schur-complement depth!
+inline float2 ellipEval(float2 p, constant Ellip2D &el) {
+    float2 q = p - el.c.xy;
+    float2 Qq = float2(el.q.x * q.x + el.q.y * q.y, el.q.y * q.x + el.q.z * q.y);
+    float qq = dot(q, Qq);
+    float r = sqrt(max(0.0, qq));
+    float g = length(Qq);
+    float d;
+    if (r < 0.04) {
+        d = -(1.0 - r) * el.w.z;
+    } else {
+        d = (r - 1.0) * r / max(g, 1e-5);
+        d = clamp(d, -el.w.w * 1.4, 10.0);
+    }
+    float z = -1e5;
+    if (qq < 1.0) {
+        z = el.c.z + dot(el.w.xy, q) + sqrt(max(0.0, (1.0 - qq) * el.q.w));
+    }
+    return float2(d, z);
+}
+
+inline float ellipDist(float2 p, constant Ellip2D &el) {
+    float2 q = p - el.c.xy;
+    float2 Qq = float2(el.q.x * q.x + el.q.y * q.y, el.q.y * q.x + el.q.z * q.y);
+    float qq = dot(q, Qq);
+    float r = sqrt(max(0.0, qq));
+    if (r < 0.04) return -(1.0 - r) * el.w.z;
+    return clamp((r - 1.0) * r / max(length(Qq), 1e-5), -el.w.w * 1.4, 10.0);
+}
+
+// Pass 1: Build merged 2D liquid SDF on a compact grid (e.g. 192x192).
+kernel void buildFields(texture2d<float, access::write> out [[texture(0)]],
+                        constant CatParams &c [[buffer(0)]],
+                        uint2 id [[thread_position_in_grid]]) {
+    uint res = out.get_width();
+    if (id.x >= res || id.y >= out.get_height()) return;
+    float span = c.view.y;
+    float2 uv = ((float2(id) + 0.5) / float(res) - 0.5) * float2(span, -span);
+
+    float dBody = 10.0;
+    float dLeg[4] = { 10.0, 10.0, 10.0, 10.0 };
+    float dTail = 10.0;
+    float dSkull = 10.0;
+    float dEarL = 10.0;
+    float dEarR = 10.0;
+    float dRuff = 10.0;
+
+    int capN = int(c.counts.x);
+    for (int i = 0; i < capN; i++) {
+        constant Cap2D &cap = c.caps[i];
+        if (any(uv < cap.box.xy) || any(uv > cap.box.zw)) continue;
+        int part = int(cap.meta.x);
+        float d = capDist(uv, cap);
+        if (part == 0) dBody = smin(dBody, d, 0.14);
+        else if (part >= 1 && part <= 4) dLeg[part - 1] = smin(dLeg[part - 1], d, 0.09);
+        else if (part == 5) dTail = min(dTail, d);
+        else if (part == 9) dRuff = smin(dRuff,d,0.091);
+    }
+
+    int ellN = int(c.counts.y);
+    for (int i = 0; i < ellN; i++) {
+        constant Ellip2D &el = c.ellips[i];
+        if (any(uv < el.box.xy) || any(uv > el.box.zw)) continue;
+        int part = int(el.c.w);
+        float d = ellipDist(uv, el);
+        if (part == 6) dSkull = min(dSkull, d);
+        else if (part == 7) dEarL = smin(dEarL, d, 0.055);
+        else if (part == 8) dEarR = smin(dEarR, d, 0.055);
+        else if (part == 9) dRuff = smin(dRuff,d,0.091);
+        else if (part >= 1 && part <= 4) dLeg[part - 1] = smin(dLeg[part - 1], d, 0.085);
+    }
+
+    // Liquid metaball fusion: blend legs & head into body, and tail ONLY into rump/body (never into ears!).
+    float kLeg = c.rim.w;
+    float kEar = c.stripe.w;
+    float dHead = smin(dSkull, min(dEarL, dEarR), kEar);
+    if (c.tailInfo.w > 0) dBody = smin(dBody,dRuff,0.058);
+    float dBodyTail = smin(dBody, dTail, 0.14);
+    float dAll = smin(dBodyTail, dHead, 0.18);
+    // Keep tail cleanly separated from skull/ears so it never webs into an ear.
+    dAll = min(dAll, dTail);
+    for (int i = 0; i < 4; i++) {
+        dAll = min(dAll, smin(dBody, dLeg[i], kLeg));
+    }
+    // Pairwise mochi melt among legs when loafing/sleeping.
+    float loaf = c.tailInfo.z;
+    if (loaf > 0.05) {
+        float kLoaf = 0.08 + 0.24 * loaf;
+        float dLegs = smin(min(dLeg[0], dLeg[1]), min(dLeg[2], dLeg[3]), kLoaf);
+        dAll = min(dAll, smin(dBody, dLegs, kLeg + 0.10 * loaf));
+    }
+
+    // Gently preserve soft rounded ear tips (partial blend prevents needle-sharp points!).
+    float earDist = min(length(uv - c.earTips.xy), length(uv - c.earTips.zw));
+    float earKeep = 0.42 * (1.0 - smoothstep(0.14, 0.42, earDist));
+    float tailKeep = 0.35 * (1.0 - smoothstep(0.06, 0.22, length(uv - c.tailInfo.xy)));
+    float keep = max(earKeep, tailKeep);
+    if (c.tailInfo.w > 0) {
+        float edge = min(dRuff, dTail);
+        keep = max(keep,0.29 * (1.0 - smoothstep(0.012,0.19,abs(edge))));
+    }
+
+    out.write(float4(dAll, dAll, keep, 0.0), id);
+}
+
+// Pass 2a & 2b: Fast separable Gaussian blur on the SDF creates the signature liquid clay feel!
+constant float kGauss[5] = { 0.227027, 0.1945946, 0.1216216, 0.054054, 0.016216 };
+
+kernel void blurFieldH(texture2d<float, access::read> src [[texture(0)]],
+                       texture2d<float, access::write> dst [[texture(1)]],
+                       uint2 id [[thread_position_in_grid]]) {
+    uint w = src.get_width(), h = src.get_height();
+    if (id.x >= w || id.y >= h) return;
+    float4 center = src.read(id);
+    float acc = center.x * kGauss[0];
+    for (int i = 1; i < 5; i++) {
+        uint lx = uint(max(0, int(id.x) - i));
+        uint rx = min(w - 1, id.x + uint(i));
+        acc += (src.read(uint2(lx, id.y)).x + src.read(uint2(rx, id.y)).x) * kGauss[i];
+    }
+    dst.write(float4(acc, center.y, center.z, 0.0), id);
+}
+
+kernel void blurFieldV(texture2d<float, access::read> src [[texture(0)]],
+                       texture2d<float, access::write> dst [[texture(1)]],
+                       uint2 id [[thread_position_in_grid]]) {
+    uint w = src.get_width(), h = src.get_height();
+    if (id.x >= w || id.y >= h) return;
+    float4 center = src.read(id);
+    float acc = center.x * kGauss[0];
+    for (int i = 1; i < 5; i++) {
+        uint uy = uint(max(0, int(id.y) - i));
+        uint dy = min(h - 1, id.y + uint(i));
+        acc += (src.read(uint2(id.x, uy)).x + src.read(uint2(id.x, dy)).x) * kGauss[i];
+    }
+    // Mix back sharp unblurred SDF around ear tips and tail tip.
+    float finalD = mix(acc, center.y, center.z);
+    dst.write(float4(finalD, center.y, center.z, 0.0), id);
+}
+
+// Reconstruct un-squashed 3D skull-local coordinates directly from front surface depth.
+inline float3 toSkullLocal(float2 uv, float z, constant CatParams &c) {
+    float3 d = float3(uv - c.headCenter.xy, z - c.headCenter.z);
+    return d.x * c.headInv0.xyz + d.y * c.headInv1.xyz + d.z * c.headInv2.xyz;
+}
+
+// Map an eye decal center onto the curved ellipsoid skull surface.
+inline float3 eyeSurfacePoint(float az, float el, float3 r) {
+    float s = sin(az) * cos(el);
+    float u = sin(el);
+    float f = cos(az) * cos(el);
+    float inv = rsqrt(sq(s / r.x) + sq(u / r.y) + sq(f / r.z));
+    return float3(s, u, f) * inv;
+}
+
+// Paint eyes & cute tiny mouth onto the skull surface (never vanishes abruptly on turns!).
+inline float3 paintFace(float3 base, float3 h, float3 r, float aa, constant CatParams &c) {
+    float3 n = normalize(h / (r * r));
+    float3 nCam = n.x * c.headRight.xyz + n.y * c.headUp.xyz + n.z * c.headFwd.xyz;
+    if (nCam.z < 0.04) return base;
+
+    float blink = c.fur.w;
+    float happy = c.fx2.x;
+    bool silver = c.tailInfo.w > 0;
+    float dizzy = c.fx0.y;
+    float lookX = clamp(c.pupil.w, -1.0, 1.0);
+    float lookY = clamp(c.lid.w, -1.0, 1.0);
+    float hollow = c.eye.w;
+    float3 eyeCol = c.eye.rgb;
+    float3 pupilCol = c.pupil.rgb;
+    float3 lidCol = c.lid.rgb;
+    float3 col = base;
+
+    // Two wide-set adorable oval eyes on the curved front cheeks!
+    for (int side = -1; side <= 1; side += 2) {
+        float s = float(side);
+        float az = s * (silver ? 0.473 : 0.535) + lookX * 0.066;
+        float el = 0.045 + lookY * 0.07;
+        float3 ec = eyeSurfacePoint(az, el, r);
+        float3 en = normalize(ec / (r * r));
+        // Tangent frame on skull at eye center.
+        float3 eRight = normalize(cross(float3(0, 1, 0), en));
+        float3 eUp = cross(en, eRight);
+        // Only draw the eye matching the pixel's hemisphere.
+        if (dot(n, en) < 0.60) continue;
+        float3 ecCam = en.x * c.headRight.xyz + en.y * c.headUp.xyz + en.z * c.headFwd.xyz;
+        float eyeVis = smoothstep(0.05, 0.22, ecCam.z);
+        if (eyeVis <= 0.001) continue;
+
+        float3 rel = h - ec;
+        float2 uv = float2(dot(rel, eRight), dot(rel, eUp));
+        float er = silver ? 0.206 : 0.189;
+
+        if (dizzy > 0.45) {
+            float rad = length(uv);
+            float ang = atan2(uv.y, uv.x) + c.view.z * 7.5 * s;
+            float spiral = abs(fract((rad / 0.095) - ang / 6.2831853) - 0.5) * 0.095;
+            float stroke = mask(spiral - 0.022, aa * 0.9) * mask(rad - er * 1.15, aa);
+            col = mix(col, lidCol, stroke * eyeVis);
+            continue;
+        }
+
+        float open = clamp(1.0 - blink, 0.0, 1.0);
+        float closedMask = max(happy, 1.0 - smoothstep(0.28, 0.55, open));
+        if (closedMask > 0.5) {
+            // Happy crescent / sleepy curved lid line.
+            float curve = happy > 0.5 ? -2.4 * sq(uv.x) + 0.05 : 2.1 * sq(uv.x) - 0.03;
+            float dLid = line2(float2(uv.x, uv.y - curve), float2(-er * 0.85, 0), float2(er * 0.85, 0)) - 0.032;
+            col = mix(col, lidCol, mask(dLid, aa * 0.85) * eyeVis);
+        } else {
+            // Open oval eye, softly squishing with blink.
+            float2 eUV = uv / float2(er * 0.98, er * 1.08 * max(0.18, open));
+            float dEye = (length(eUV) - 1.0) * er;
+            if (silver) {
+                // Inked upper lid, a narrow olive iris and two points of light.
+                float2 circle = uv / float2(1.0,max(0.14,open));
+                float radius = length(circle);
+                float d = (radius - er) * max(0.25,open);
+                float3 iris = mix(float3(0.474,0.527,0.292),eyeCol,smoothstep(-0.097,0.098,-uv.y));
+                iris = mix(iris,float3(0.951,0.850,0.490),0.37 * smoothstep(0.09,0.2,-uv.y));
+                float2 offset = float2(lookX * 0.048,lookY * 0.031 + 0.006);
+                float2 pupil = circle - offset;
+                float pupilD = length(pupil * float2(1.026,0.963)) - 0.139;
+                float3 fill = mix(iris,pupilCol,mask(pupilD,aa*0.86));
+                float spark = min(length(pupil + float2(0.047,-0.065)) - 0.036,
+                                  length(pupil - float2(0.044,-0.048)) - 0.015);
+                fill = mix(fill,float3(1,0.995,0.97),mask(spark,aa*0.69) * open);
+                col = mix(col,lidCol,mask(d - (uv.y > 0 ? 0.029 : 0.020),aa)*eyeVis);
+                col = mix(col,fill,mask(d,aa*0.76)*eyeVis);
+            } else if (hollow > 0.5) {
+                // Iconic black cat hollow amber ring eye!
+                float outer = mask(dEye - 0.015, aa * 0.85);
+                float inner = mask(dEye + 0.052, aa * 0.85);
+                float ring = saturate(outer - inner);
+                col = mix(col, pupilCol, inner * eyeVis);
+                col = mix(col, eyeCol, ring * eyeVis);
+            } else {
+                // Warm orange/pastel cat: crisp dark rim, bright cream sclera, big dark pupil + tiny glint!
+                float outlineM = mask(dEye - 0.019, aa * 0.85);
+                float scleraM = mask(dEye + 0.015, aa * 0.85);
+                float2 pOff = float2(lookX * 0.035, lookY * 0.025);
+                float2 pUV = (uv - pOff) / float2(er * 0.75, er * 0.81 * max(0.2, open));
+                float dPupil = (length(pUV) - 1.0) * er * 0.68;
+                float pupilM = mask(dPupil, aa * 0.85);
+                float glintM = mask(length(uv - pOff - float2(-0.047, 0.055)) - 0.034, aa * 0.75);
+                col = mix(col, lidCol, outlineM * eyeVis);
+                col = mix(col, eyeCol, scleraM * eyeVis);
+                col = mix(col, pupilCol, pupilM * eyeVis);
+                col = mix(col, float3(1.0, 0.99, 0.95), glintM * eyeVis * open);
+            }
+        }
+    }
+
+    // Subtle tiny cat mouth ('w' or cute small meow oval) on front/3-quarter view only.
+    if (c.headFwd.z > 0.25 && h.z > 0.2 && h.y < -0.10) {
+        float mouthVis = smoothstep(0.25, 0.58, c.headFwd.z) * (1.0 - 0.56 * c.fx0.x);
+        float2 m = float2(h.x, h.y + 0.257);
+        float2 nose = float2(abs(h.x), h.y + 0.192);
+        float tri = max(nose.x - 0.045 - 0.72 * nose.y, max(nose.y - 0.032, -nose.y - 0.046));
+        if (silver) {
+            float noseD = max(nose.x - 0.069 - 0.77*nose.y,max(nose.y-0.035,-nose.y-0.076));
+            float3 noseCol = mix(float3(0.305,0.151,0.17),float3(0.642,0.347,0.346),smoothstep(-0.05,0.036,nose.y));
+            col = mix(col,noseCol,mask(noseD,aa*0.84)*mouthVis);
+        } else {
+            col = mix(col, mix(c.lid.rgb, float3(0.93, 0.39, 0.32), 0.49), mask(tri, aa) * mouthVis);
+        }
+        float openM = c.fx2.y;
+        if (openM > 0.2) {
+            float dOpen = length(m / float2(0.088, 0.095 * openM)) - 1.0;
+            col = mix(col, c.mouthInfo.rgb, mask(dOpen * 0.08, aa) * mouthVis * smoothstep(0.2, 0.45, openM));
+        } else {
+            float2 mq = float2(abs(m.x), m.y);
+            float arc = abs(length(mq - float2(0.068, 0.030)) - 0.068);
+            float dW = max(arc, mq.y - 0.025);
+            dW = max(dW, mq.x - 0.135);
+            float stroke = dW - 0.017;
+            col = mix(col, c.lid.rgb, mask(stroke, aa * 0.85) * mouthVis * 0.88);
+        }
+    }
+
+    return col;
+}
+
+// Layered soft projected floor shadow (flat, clean sticker aesthetic).
+inline float evalShadow(float2 uv, constant CatParams &c) {
+    float s = 0.0;
+    for (int i = 0; i < 8; i++) {
+        float a = i < 4 ? c.sAlpha[0][i] : c.sAlpha[1][i - 4];
+        if (a <= 0.001) continue;
+        float4 b = c.shadow[i];
+        float2 d = (uv - b.xy) / max(b.zw, float2(0.05));
+        float r2 = dot(d, d);
+        if (r2 < 4.5) s += a * exp(-r2 * 1.45);
+    }
+    return saturate(s * 1.15);
+}
+
+inline float star4(float2 p) {
+    p = abs(p);
+    return min(p.x * 0.40 + p.y, p.y * 0.40 + p.x) + max(p.x, p.y) * 0.09 - 0.46;
+}
+
+inline float zedSDF(float2 p) {
+    return min(line2(p, float2(0.35, 0.45), float2(-0.35, -0.45)),
+               length(float2(max(abs(p.x) - 0.35, 0.0), abs(p.y) - 0.45))) - 0.098;
+}
+
+// Sticker-outlined floating FX (Zzz, dizzy stars, click sparks).
+inline float4 evalFX(float2 uv, constant CatParams &c, float aa) {
+    float4 outFX = float4(0);
+    float2 headP = c.fxPos0.xy;
+
+    // Sleep Zzz with crisp white sticker border!
+    float sleep = c.fx0.x;
+    if (sleep > 0.05) {
+        for (int i = 0; i < 3; i++) {
+            float t = fract(c.view.z * 0.38 + float(i) / 3.0);
+            float2 pos = headP + float2(0.856 + t * 0.396 + 0.08 * sin(t * 6.5), 1.22 + 1.03 * t);
+            float sc = 0.19 + 0.17 * t;
+            float2 q = uv - pos;
+            float d = zedSDF(float2(q.x - 0.22 * q.y, q.y) / sc) * sc;
+            float a = smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.72, 1.0, t)) * sleep;
+            float border = mask(d - 0.055, aa) * a;
+            float ink = mask(d, aa) * a;
+            float4 item = float4(mix(kSticker, kDarkText, ink), border);
+            item.rgb *= item.a;
+            outFX = item + outFX * (1.0 - item.a);
+        }
+    }
+
+    // Dizzy stars orbiting head.
+    float dizzy = c.fx0.y;
+    if (dizzy > 0.02) {
+        for (int i = 0; i < 3; i++) {
+            float ang = c.view.z * 4.4 + float(i) * 2.0943951;
+            float2 pos = headP + float2(0.95 * cos(ang), 1.05 + 0.20 * sin(ang));
+            float sc = 0.15 + 0.07 * sin(ang + 0.3);
+            float d = star4((uv - pos) / sc) * sc;
+            float border = mask(d - 0.048, aa) * dizzy;
+            float fill = mask(d, aa) * dizzy;
+            float4 item = float4(mix(kSticker, kGold, fill), border);
+            item.rgb *= item.a;
+            outFX = item + outFX * (1.0 - item.a);
+        }
+    }
+
+    // Strike ages start at ground contact. A flattened ripple and short strokes fade before recoil.
+    for (int side = 0; side < 2; side++) {
+        float age = side == 0 ? c.fxPos1.z : c.fxPos1.w;
+        if (age < 0.0 || age > 0.128 || c.fx1.w > 0.18 || c.fx0.w > 0.12 || c.fx0.y > 0.1) continue;
+        float t = age / 0.128;
+        float2 center = (side == 0 ? c.fxPos0.zw : c.fxPos1.xy) - float2(0, 0.12);
+        float fade = (1.0 - t) * (1.0 - t);
+        float2 ground = (uv - center) * float2(1.0, 2.8);
+        float ring = abs(length(ground) - (0.38 + 0.39 * t));
+        float alpha = mask(ring - 0.047, aa * 1.65) * fade * 0.9;
+        outFX = float4(kSticker * alpha, alpha) + outFX * (1.0 - alpha);
+        for (int k = 0; k < 3; k++) {
+            float a = (side == 0 ? 0.22 : 2.92) + (float(k) - 1.0) * 0.52;
+            float2 dir = float2(cos(a), sin(a));
+            float r0 = 0.34 + 0.31 * t;
+            float r1 = r0 + 0.19 * (1.0 - t * 0.5);
+            float d = line2(uv, center + dir * r0, center + dir * r1) - 0.036 * (1.0 - 0.28 * t);
+            float border = mask(d - 0.032, aa) * fade;
+            float fill = mask(d, aa) * fade;
+            float4 item = float4(mix(kSticker, kGold, fill), border);
+            item.rgb *= item.a;
+            outFX = item + outFX * (1.0 - item.a);
+        }
+    }
+    return outFX;
+}
+
+// Ginkgo's mask follows the head, the saddle follows the spine and
+// each plume strand carries the longitudinal parameter of its own tail joint.
+constant float3 kPearl = float3(0.997,0.988,0.970);
+constant float3 kSilver = float3(0.716,0.711,0.731);
+
+inline float3 silverFace(float3 h, float aa, constant CatParams &c) {
+    float2 q = float2(abs(h.x),h.y);
+    float front = smoothstep(-0.04,0.385,h.z);
+    float cheek = 1.0 - smoothstep(-0.145,0.215,h.y + 0.065*cos(q.x*8.0));
+    float3 col = mix(kSilver,c.fur.rgb,1.0-smoothstep(0.15,0.65,q.y));
+    col = mix(col,kPearl,0.83*cheek);
+    float maskTop = 0.262 + 0.091*cos(7.5*q.x) - 0.31*q.x;
+    float brow = 1.0 - smoothstep(maskTop-0.001,maskTop+0.157,q.y);
+    col = mix(col,float3(0.954,0.944,0.922),front*brow*0.8);
+    // Dark silver fork at the crown and a slender white blaze on the bridge.
+    float crown = smoothstep(0.09,0.55,q.y);
+    float centre = q.x - (0.024 + 0.044*crown);
+    float fork = abs(q.x - 0.218 + 0.68*sq(q.y-0.22)) - 0.037*crown;
+    float outer = abs(q.x - 0.142 - 0.471*q.y) - 0.044;
+    float tint = max(mask(centre,aa + 0.043),mask(min(fork,max(outer,0.30-q.y)),aa+0.054)*0.51);
+    col = mix(col,c.stripe.rgb,tint*smoothstep(0.104,0.394,q.y)*0.70*front);
+    float bridge = q.x - (0.041 + 0.04 * (1.0-smoothstep(-0.19,0.19,q.y)));
+    float blaze = mask(bridge,aa + 0.015) * (1.0 - smoothstep(0.16,0.309,q.y));
+    float muzzle = (length((q - float2(0.129,-0.292))/float2(0.278,0.218))-1.0)*0.2;
+    col = mix(col,kPearl,max(mask(muzzle,aa+0.016),blaze)*front);
+    float streak = min(line2(q,float2(0.512,-0.075),float2(0.735,-0.112))-0.029,
+                       line2(q,float2(0.538,-0.179),float2(0.788,-0.249))-0.019);
+    col = mix(col,c.stripe.rgb,0.295*mask(streak,aa+0.027)*smoothstep(-0.016,0.15,h.z));
+    float dots = min(length(q-float2(0.224,-0.252)),length(q-float2(0.282,-0.282)));
+    col = mix(col,c.rim.rgb,mask(dots-0.013,aa)*0.75*front);
+    float whisker = min(line2(q,float2(0.315,-0.293),float2(0.772,-0.363)),
+                        line2(q,float2(0.318,-0.345),float2(0.652,-0.491)));
+    return mix(col,c.rim.rgb,mask(whisker-0.009,aa)*0.58*front);
+}
+
+inline float3 silverCoat(int owner, float u, float2 uv, float depth, float edge,
+                         float aa, constant CatParams &c) {
+    float3 col = c.fur.rgb;
+    if (owner == 6) return silverFace(toSkullLocal(uv,depth,c),aa,c);
+    if (owner == 7 || owner == 8) return kSilver;
+    if (owner == 9) {
+        float underChin = 1.0 - smoothstep(0.37,0.942,length(uv-c.headCenter.xy));
+        return mix(kPearl,float3(0.85,0.835,0.832),0.63*underChin);
+    }
+    if (owner == 5) {
+        float plume = smoothstep(0.8,11.95,u);
+        col = mix(float3(0.926,0.916,0.904),float3(0.521,0.508,0.539),plume);
+        float strands = 1.0 - smoothstep(0.002,0.145,abs(edge));
+        return mix(col,kPearl,0.27*strands);
+    }
+    if (owner >= 1 && owner <= 4) {
+        float sock = smoothstep(0.45,0.947,u);
+        float line = min(abs(u-0.53),abs(u-0.694))-0.032;
+        col = mix(c.fur.rgb,kPearl,0.53+0.47*sock);
+        return mix(col,c.rim.rgb,mask(line,aa*1.65)*0.093);
+    }
+    float f = clamp(u*4,0.0,3.999);
+    int i = int(f);
+    float3 mid = mix(c.spine[i].xyz,c.spine[i+1].xyz,fract(f));
+    float dorsal = dot(float3(uv,depth)-mid,c.backDir.xyz);
+    // A silver shaded coat is white at the roots. Only the ends on
+    // top of the saddle have a smoky cast, with no tabby bands.
+    float saddle = smoothstep(-0.23,0.48,dorsal + 0.035*cos(13*u) - 0.49*c.headCenter.w);
+    float belly = max(c.headCenter.w,smoothstep(0.68,1.12,u)) * (1.0-smoothstep(0.23,0.97,dorsal));
+    col = mix(float3(0.967,0.956,0.933),kSilver,saddle);
+    return mix(col,kPearl,belly);
+}
+
+// 3D-wrapped stripes, depth-tested occlusion rim lines, curved skull eyes, layered shadow & FX.
+kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
+                         texture2d<float, access::write> out [[texture(1)]],
+                         constant CatParams &c [[buffer(0)]],
+                         uint2 id [[thread_position_in_grid]]) {
+    uint W = out.get_width(), H = out.get_height();
+    if (id.x >= W || id.y >= H) return;
+
+    float span = c.view.y;
+    float px = span / float(W);
+    float aa = max(px * 0.85, 0.004);
+    float2 uv = ((float2(id) + 0.5) / float(W) - 0.5) * float2(span, -span);
+
+    // Bilinear sample the blurred 2D liquid SDF.
+    constexpr sampler s(coord::normalized, filter::linear, address::clamp_to_edge);
+    float2 texUV = (float2(id) + 0.5) / float2(W, H);
+    float dBlur = field.sample(s, texUV).x;
+
+    float outlineW = c.fx2.w;
+    float stickerM = c.view.w > 0.5 ? mask(dBlur - outlineW, aa) : mask(dBlur, aa);
+    float bodyM = mask(dBlur, aa);
+
+    float4 result = float4(0.0);
+
+    // Fast path for empty background pixels: only shadow & FX.
+    if (stickerM <= 0.001) {
+        float sh = evalShadow(uv, c);
+        result = sh * float4(0.14, 0.10, 0.13, 1.0);
+        float4 fx = evalFX(uv, c, aa);
+        out.write(fx + result * (1.0 - fx.a), id);
+        return;
+    }
+
+    float3 coatColor = kSticker;
+
+    if (bodyM > 0.001) {
+        // Compute exact per-part minimum distance and front-most surface depth!
+        float dPart[10];
+        float zPart[10];
+        float auxPart[10];
+        for (int i = 0; i < 10; i++) { dPart[i] = 10.0; zPart[i] = -1e5; auxPart[i] = 0.0; }
+
+        float2 plumeUV = 0.0;
+        int capN = int(c.counts.x);
+        for (int i = 0; i < capN; i++) {
+            constant Cap2D &cap = c.caps[i];
+            if (any(uv < cap.box.xy) || any(uv > cap.box.zw)) continue;
+            int part = int(cap.meta.x);
+            float3 dzu = capEval(uv, cap);
+            if (dzu.x < dPart[part]) dPart[part] = dzu.x;
+            if (part == 5 && c.tailInfo.w > 0 && dzu.x < 0.08) {
+                float w = sq(0.08 - dzu.x);
+                plumeUV += float2(dzu.z,1.0) * w;
+            }
+            if (dzu.y > zPart[part]) { zPart[part] = dzu.y; auxPart[part] = dzu.z; }
+        }
+
+        int ellN = int(c.counts.y);
+        for (int i = 0; i < ellN; i++) {
+            constant Ellip2D &el = c.ellips[i];
+            if (any(uv < el.box.xy) || any(uv > el.box.zw)) continue;
+            int part = int(el.c.w);
+            float2 dz = ellipEval(uv, el);
+            if (dz.x < dPart[part]) dPart[part] = dz.x;
+            if (dz.y > zPart[part]) {
+                zPart[part] = dz.y;
+                if (c.tailInfo.w > 0 && part >= 1 && part <= 4) auxPart[part] = 1.0;
+            }
+        }
+
+        // Winning front-most hard part, or nearest part inside melted liquid fillet bridges.
+        int owner = -1;
+        float bestZ = -1e4;
+        for (int i = 0; i < 10; i++) {
+            if (dPart[i] <= 0.002 && zPart[i] > bestZ) {
+                bestZ = zPart[i];
+                owner = i;
+            }
+        }
+        bool inFillet = (owner < 0);
+        if (inFillet) {
+            float bestD = 10.0;
+            for (int i = 0; i < 10; i++) {
+                if (dPart[i] < bestD) { bestD = dPart[i]; owner = i; }
+            }
+            bestZ = zPart[owner];
+        }
+
+        float3 col = c.fur.rgb;
+        float3 stripeCol = c.stripe.rgb;
+        bool isBlackCat = c.eye.w > 0.5;
+
+        // Clean flat tabby stripes & markings (skip noisy stripes on black cat).
+        bool silver = c.tailInfo.w > 0;
+        if (silver) {
+            if (owner == 5 && plumeUV.y > 1e-5) auxPart[5] = plumeUV.x / plumeUV.y;
+            col = inFillet ? mix(c.fur.rgb,kPearl,0.54)
+                           : silverCoat(owner,auxPart[owner],uv,bestZ,dPart[owner],aa,c);
+        } else if (!inFillet && !isBlackCat) {
+            if (owner == 0) {
+                // Smooth body dorsal stripes directly from continuous capsule parameter `auxPart[0]`!
+                float bodyU = auxPart[0];
+                if (bodyU < 0.99) {
+                    // Find interpolated spine center & tangent at `bodyU` for clean dorsal roll-off.
+                    float segF = clamp(bodyU * 4.0, 0.0, 3.999);
+                    int k = int(segF);
+                    float hf = segF - float(k);
+                    float3 pCenter = mix(c.spine[k].xyz, c.spine[k + 1].xyz, hf);
+                    float3 sTan = normalize(c.spine[k + 1].xyz - c.spine[k].xyz + float3(0, 0, 1e-5));
+                    float3 pSurf = float3(uv, bestZ);
+                    float3 rad = pSurf - pCenter;
+                    rad -= sTan * dot(rad, sTan);
+                    float3 upP = c.backDir.xyz - sTan * dot(c.backDir.xyz, sTan);
+                    float upLen = length(upP);
+                    float rLen = length(rad);
+                    float dorsum = (upLen > 1e-3 && rLen > 1e-3) ? dot(rad / rLen, upP / upLen) : 1.0;
+                    // Fade out at rump hemisphere (bodyU near 0) and neck so there's no solid butt blotch!
+                    float endFade = smoothstep(0.03, 0.10, bodyU) * smoothstep(0.99, 0.88, bodyU);
+                    float dorsalGate = smoothstep(-0.06, 0.44, dorsum) * (1.0 - 0.45 * c.fx0.w);
+                    float stripeD = 1.0;
+                    float marks[5] = { 0.14, 0.34, 0.54, 0.74, 0.92 };
+                    float widths[5] = { 0.036, 0.044, 0.044, 0.044, 0.036 };
+                    for (int m = 0; m < 5; m++) {
+                        float halfW = widths[m] * dorsalGate;
+                        if (halfW > 0.004) {
+                            stripeD = min(stripeD, abs(bodyU - marks[m]) - halfW);
+                        }
+                    }
+                    float maskS = mask(stripeD, aa * 1.4) * smoothstep(-0.06, 0.16, dorsum) * endFade;
+                    col = mix(col, stripeCol, maskS * 0.92);
+                }
+            } else if (owner >= 1 && owner <= 4) {
+                // Two cute curved tabby bands cleanly wrapped along continuous leg `u`!
+                float u = auxPart[owner];
+                if (u > 0.86) {
+                    float sock = smoothstep(0.88, 0.97, u);
+                    col = mix(col, float3(1.0, 0.932, 0.805), 0.87 * sock);
+                }
+                if (u > 0.30 && u < 0.92) {
+                    float dBand = min(abs(u - 0.52), abs(u - 0.76)) - 0.044;
+                    float edgeFade = smoothstep(-0.01, 0.04, -dPart[owner]);
+                    col = mix(col, stripeCol, mask(dBand, aa * 1.5) * edgeFade * 0.78);
+                }
+            } else if (owner == 5) {
+                // Smooth continuous tail rings + cute dark tail tip.
+                float f = auxPart[5];
+                float ring = min(min(abs(f - 2.4), abs(f - 4.7)), min(abs(f - 7.0), abs(f - 9.2))) - 0.42;
+                float tip = 10.6 - f;
+                col = mix(col, stripeCol, mask(min(ring, tip), aa * 2.5));
+            } else if (owner == 6) {
+                // Forehead & cheek tabby stripes in exact skull-local 3D space!
+                float3 h = toSkullLocal(uv, bestZ, c);
+                float2 q = float2(abs(h.x), h.y);
+                float muzzle = length((q - float2(0.086, -0.318)) / float2(0.233, 0.166)) - 1.0;
+                float chin = mask(muzzle * 0.19, aa * 1.2) * smoothstep(0.27, 0.51, h.z);
+                col = mix(col, float3(1.0, 0.938, 0.83), chin * 0.87);
+                if (h.y > 0.28 && h.z > -0.15) {
+                    float cBar = abs(q.x) - 0.053 * smoothstep(0.285, 0.46, q.y) * smoothstep(0.70, 0.58, q.y);
+                    float sBar = abs(q.x - 0.205 - 0.21 * (q.y - 0.46)) - 0.045 * smoothstep(0.32, 0.45, q.y) * smoothstep(0.68, 0.57, q.y);
+                    col = mix(col, stripeCol, mask(min(cBar, sBar), aa * 1.1));
+                }
+                if (q.x > 0.52 && h.y < 0.02 && h.y > -0.44) {
+                    float w1 = line2(q, float2(0.56, -0.096), float2(0.81, -0.17)) - 0.024;
+                    float w2 = line2(q, float2(0.535, -0.225), float2(0.764, -0.31)) - 0.022;
+                    col = mix(col, stripeCol, mask(min(w1, w2), aa * 1.1));
+                }
+            }
+        }
+        if (!inFillet && (owner == 7 || owner == 8)) {
+            // Rotate the ear lining with the independent flick of each ear.
+            float3 h = toSkullLocal(uv, bestZ, c);
+            float s = owner == 7 ? 1.0 : -1.0;
+            float tilt = c.earBase[owner - 7].w;
+            float2 p = float2(s * h.x - 0.464, h.y - 0.31);
+            float2 ear = float2(p.x*cos(tilt) - p.y*sin(tilt), p.x*sin(tilt) + p.y*cos(tilt));
+            if (silver) ear.y *= 1.126;
+            float2 local = float2(ear.x + 0.022, ear.y - 0.246);
+            float shape = max(abs(local.x) + local.y * 0.433 - 0.181,
+                              max(0.028 + 0.40 * local.x * local.x - local.y, local.y - 0.408));
+            float face = c.headFwd.z + 0.20 * s * c.headRight.z;
+            float visible = smoothstep(0.03, 0.44, face) * smoothstep(-0.11, 0.014, h.z);
+            float3 blush = isBlackCat ? float3(0.65,0.439,0.426) : float3(1.0,0.706,0.627);
+            if (silver) {
+                float lock = abs(local.y + local.x * 0.36 - 0.113);
+                blush = mix(float3(0.921,0.668,0.66),kPearl,0.63*mask(lock-0.014,aa));
+            }
+            col = mix(col, blush, mask(shape, aa * 1.18) * visible * 0.94);
+        }
+
+        if (silver && c.headCenter.w > 0.35 && (owner == 3 || owner == 4)) {
+            // The last four limb ellipsoids follow the two ears. Only the
+            // upturned back paw exposes its pads during the side nap.
+            float2 toe = c.ellips[15 + owner - 1].c.xy;
+            float visible = smoothstep(0.38,0.89,c.headCenter.w) *
+                            smoothstep(0.48,0.9,toe.y - c.spine[0].y);
+            float2 p = uv - toe;
+            float pad = length(float2(p.x,(p.y+0.025)*1.17))-0.086;
+            float toes = min(length(float2(abs(p.x)-0.083,p.y-0.065))-0.029,
+                             length(p-float2(0,0.098))-0.034);
+            col = mix(col,float3(0.90,0.567,0.568),visible*mask(min(pad,toes),aa));
+        }
+
+        // Only the open, raised paw shows its pads. They disappear as the
+        // wrist rolls over for contact. No texture or separate sprite is needed.
+        if ((owner == 1 || owner == 2) && c.fx1.z < 0.05) {
+            float age = owner == 1 ? c.fxPos1.z : c.fxPos1.w;
+            float amount = owner == 1 ? c.fx1.x : c.fx1.y;
+            float visible = amount * (1.0 - smoothstep(-0.075, -0.026, age));
+            if (visible > 0.01) {
+                float2 hand = owner == 1 ? c.fxPos0.zw : c.fxPos1.xy;
+                float2 q = uv - hand;
+                float pad = length(float2(q.x, (q.y + 0.041)*1.18)) - 0.091;
+                float beans = min(length(float2(abs(q.x)-0.10,q.y-0.072)),
+                                  length(float2(q.x,q.y-0.127))) - 0.039;
+                col = mix(col, float3(0.966,0.484,0.444), visible * mask(min(pad,beans), aa*0.85));
+            }
+        }
+
+        // Paint curved 3D skull-mapped eyes & mouth strictly when the skull is in front!
+        if (owner == 6) {
+            float3 r = float3(c.headInv0.w, c.headInv1.w, c.headInv2.w);
+            float3 h = toSkullLocal(uv, zPart[6], c);
+            col = paintFace(col, h, r, aa, c);
+        }
+
+        // Crisp hand-inked self-occlusion rim lines where a front part overlaps another behind it!
+        if (!inFillet) {
+            float zBehind = -1e5;
+            int behindPart = -1;
+            for (int i = 0; i < 10; i++) {
+                if (i == owner || dPart[i] > 0.03 || zPart[i] <= -1e4) continue;
+                if (zPart[i] > zBehind) { zBehind = zPart[i]; behindPart = i; }
+            }
+            if (behindPart >= 0) {
+                float gap = bestZ - zBehind;
+                float edgeIn = -dPart[owner];
+                float awayFromSticker = smoothstep(0.020, 0.080, -dBlur);
+                float behindSoft = smoothstep(0.03, -0.04, dPart[behindPart]);
+                float gapLo = (owner == 6 || owner == 5) ? 0.08 : 0.16;
+                float gapHi = (owner == 6 || owner == 5) ? 0.26 : 0.36;
+                float partGain = behindSoft;
+                if (owner >= 1 && owner <= 4 && behindPart == 0) partGain *= (1.0 - 0.50 * c.tailInfo.z);
+                if (owner == 6 && (behindPart == 7 || behindPart == 8)) partGain *= 0.65;
+                if ((owner == 7 || owner == 8) && behindPart == 6) partGain *= 0.65;
+                partGain *= (1.0 - 0.55 * c.fx0.w);
+                if (silver) {
+                    if (owner==9 || behindPart==9) partGain *= owner==6 ? 0.42 : 0.21;
+                    if (owner >= 1 && owner <= 4 && behindPart == 0) partGain *= 0.6;
+                }
+                float rimWidth = max(0.030, px * 1.15);
+                float rimMask = mask(edgeIn - rimWidth, aa) * smoothstep(gapLo, gapHi, gap) * awayFromSticker * partGain;
+                col = mix(col, c.rim.rgb, rimMask * 0.88);
+            }
+        }
+
+        if (silver) {
+            // Warm ink at the inside edge keeps white fur legible on a white desktop.
+            float ink = mask(-dBlur - max(0.021,px*0.9),aa);
+            col = mix(col,c.rim.rgb,0.66*ink);
+        }
+        coatColor = mix(kSticker, col, bodyM);
+    }
+
+    float4 cat = float4(coatColor * stickerM, stickerM);
+    float sh = evalShadow(uv, c) * (1.0 - stickerM);
+    result = cat + sh * float4(0.14, 0.10, 0.13, 1.0);
+    float4 fx = evalFX(uv, c, aa);
+    out.write(fx + result * (1.0 - fx.a), id);
+}

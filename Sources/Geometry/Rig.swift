@@ -1,0 +1,421 @@
+import Foundation
+import simd
+
+// Periodic Hermite spline for continuous gallop foot trajectories.
+private func keyPose(_ keys: [V2], _ phase: Float) -> V2 {
+    let n = keys.count
+    let f = (phase - floor(phase)) * Float(n)
+    let i = Int(f) % n
+    let t = f - floor(f)
+    let a = keys[(i + n - 1) % n], b = keys[i], c = keys[(i + 1) % n], d = keys[(i + 2) % n]
+    let start = (c - a) * 0.5, end = (d - b) * 0.5
+    return b + (c - b) * (t * t * (3 - 2 * t)) + (start * (1 - t) - end * t) * (t * (1 - t))
+}
+
+struct Limb {
+    var socket: V3
+    var bend: V3
+    var ankle: V3
+    var toe: V3
+    var footDir: V3
+    var side: Float
+    var front: Bool
+}
+
+// 3D-posed cute chunky feline rig projected analytically into 2D capsule + ellipsoid primitives
+// for liquid metaball SDF rendering on Metal.
+struct Rig {
+    let pose: Pose
+    let longHair: Bool
+    let sprawl: Float
+    let transform: simd_float3x3
+    let squashVec: V3
+    let headBasis: simd_float3x3
+    let root: V3
+    let hip, chest, belly, head: V3
+    let midCtl, neckCtl: V3
+    let backDir: V3
+    var limbs = [Limb]()
+    var tail = [V4]()
+    let blink, earTwitch, breath: Float
+    let loaf: Float
+
+    // Rounded kitten cheeks, with room below the chin for the raised forepaw.
+    static let skullRadii = V3(0.864, 0.688, 0.732)
+    static let upperLen: Float = 0.44
+    static let foreLen: Float = 0.44
+    static let thighLen: Float = 0.44
+    static let shinLen: Float = 0.42
+
+    func worldPt(_ p: V3) -> V3 {
+        let local = V3(p.x * squashVec.x, (p.y - 0.90) * squashVec.y, p.z * squashVec.z)
+        return transform * local + V3(0, 0.90, 0) + root
+    }
+
+    // Position used by the rendered foot ellipsoid, before adding the screen origin.
+    func projectedToe(_ leg: Int) -> V2 {
+        let p = project3D(worldPt(limbs[leg].toe))
+        return V2(p.x, p.y)
+    }
+
+    func projectedTailTip() -> V2 {
+        let tip = tail[12]
+        let p = project3D(worldPt(V3(tip.x,tip.y,tip.z)))
+        return V2(p.x,p.y)
+    }
+
+    init(_ p: Pose, coat: Coat = .apricot) {
+        pose = p
+        longHair = coat.longHair
+        sprawl = longHair ? p.sprawl : 0
+        let flank = sprawl * p.tailSide
+        let t = p.time
+        let nap = max(p.sleep,p.drowsy), sit = p.sit, curl = p.tuck, run = p.run
+        let gait = p.walk * (1 - sit)
+        let play = p.energy
+        let reach = max(p.grip, p.stretch)
+        let pat = p.pawPress, liftPaw = p.pawLift
+        let attentive = p.attention * (1 - nap) * (1 - reach)
+        loaf = max(sit, nap)
+
+        let beat = p.phase * tau
+        let bound = run * gait
+        let push = -cos(beat)
+        let flight = smooth(0.16, 0.92, push)
+        let pendulum = sin(beat * 2 - 0.24)
+        let hopArc = 0.20 * flight + 0.095 * max(-push, 0)
+        let weight = p.plantWeight
+        let liftBody = lerp(0.048 * pendulum * gait, (0.083 * p.footBob - 0.03 * gait), weight)
+        let bounce = (liftBody * (1 - run) + hopArc * bound) * (0.75 + 0.34 * play)
+        let spring = p.hop * (0.34 + 0.20 * play)
+        let pant = sin(t * 2.04 + sin(t * 0.88) * 0.46)
+        breath = pant * (0.024 + 0.015 * nap)
+
+        let lidT = (t + 0.18 * sin(t * 0.84)).truncatingRemainder(dividingBy: 4.55)
+        let quick = window(lidT, 2.35, 2.43, 2.46, 2.57)
+        let double = window(lidT, 2.71, 2.77, 2.80, 2.89) * smooth(0, 0.42, sin(t * 0.61))
+        blink = max(p.sleep, curl, quick, double, p.stretch * 0.92)
+        let flick = t.truncatingRemainder(dividingBy: 6.9)
+        earTwitch = sin(flick * 32) * window(flick, 0.85, 0.95, 1.1, 1.36) * 0.13 - run * gait * 0.07
+
+        let sq = min(1.30, max(0.75, p.squash))
+        let kxz = 1.0 / sqrt(sq)
+        squashVec = V3(kxz, sq, kxz)
+
+        let lean = p.turn * (0.07 + 0.04 * play)
+        // Wind the active shoulder back while loading the opposite foot. The
+        // shoulder line sweeps forward, but neither the pelvis nor the feet spin.
+        let swat = p.left - p.right
+        let wind = swat * liftPaw, drive = swat * pat
+        let twist = 0.42 * wind - 0.49 * drive
+        let shoulder = rot(twist, Y) * rot(0.275 * wind - 0.205 * drive, Z)
+        let wobble = sin(p.time * 14) * p.dazed * (1 - p.fall)
+        // On a tumble/fall, flop sideways onto the flank with face toward viewer and chubby paws kicking!
+        let tilt = p.fall * 1.48 + wobble * 0.19 - lean * 0.44
+        transform = rot(p.yaw - 0.661 * flank, Y) * rot(tilt, Z) * rot(p.roll, X)
+        root = V3(0, spring + 0.05 * curl + 0.08 * p.fall, 0)
+
+        // Keep the waist flexible, with a longer line of action in flight.
+        let shift = lerp(gait * sin(beat) * 0.036, 0.079 * p.weightShift, weight) * (1 - run)
+        let extend = push * bound
+        let bend = p.bend * (1 - nap) * (1 - sit)
+        let rearY = 0.95 + bounce - 0.075 * bound * sin(beat + 0.60) - 0.07 * p.brake
+        let rearZ = -0.654 - 0.24 * extend + 0.11 * abs(bend) - 0.08 * attentive
+        var hind = V3(-shift + 0.30 * sin(bend), rearY, rearZ)
+        hind = blend(hind, V3(0, 0.60, -0.44), sit)
+        hind = blend(hind, V3(0.066 * p.tailSide, 0.536, -0.748), nap)
+        hind = blend(hind, V3(0, 0.581, -0.808), sprawl)
+        hind = blend(hind, V3(0, 1.00, -0.34), curl)
+        hind = blend(hind, V3(0, 0.92, -0.58), p.fall)
+        hind.y += p.grip * 0.06 + attentive * 0.024
+        hind = blend(hind, V3(0,1.307,-0.758), p.stretch)
+        hind += V3(0,0.095,0.06) * p.gather
+        hind.x -= 0.046 * wind + 0.025 * drive
+
+        let frontY = 1.075 + bounce + 0.09 * bound * sin(beat - 0.38) - 0.08 * p.brake
+        var fore = V3(shift + 0.05 * sin(bend), frontY, 0.552 + 0.18 * extend)
+        fore = blend(fore, V3(0, 1.256, 0.20), sit)
+        fore = blend(fore, V3(0, 0.455, 0.528), nap)
+        fore = blend(fore, V3(0, 0.553, 0.627), sprawl)
+        fore = blend(fore, V3(0, 0.64, 0.54), p.grip)
+        fore = blend(fore, V3(0, 0.469, 0.919), p.stretch)
+        fore += V3(0,0.16,-0.055) * p.gather
+        fore.y += breath + 0.16 * p.hop + 0.085 * liftPaw - 0.21 * pat - 0.08 * attentive
+        fore.z += 0.21 * pat - 0.065 * liftPaw - 0.085 * attentive
+        fore.x += -0.196 * wind + 0.138 * drive
+        fore = blend(fore, V3(0, 1.24, 0.18), curl)
+        fore = blend(fore, V3(0, 0.96, 0.44), p.fall)
+
+        let spineDir = simd_normalize(fore - hind)
+        let upFrac = smooth(0.05, 0.85, spineDir.y)
+        // Always point backDir outward toward world +Y / away from belly (never flip sign!).
+        var bDir = V3(0, 1 - upFrac * 0.85, -upFrac * 0.85)
+        bDir = bDir - spineDir * simd_dot(bDir, spineDir)
+        backDir = simd_length(bDir) > 1e-4 ? simd_normalize(bDir) : Y
+
+        let spineLen = simd_distance(hind, fore)
+        let arch = min(0.26, max(-0.08, 0.06 + (1.12 - spineLen) * 0.28 - extend * 0.15 + breath * 0.8))
+        midCtl = (hind + fore) * 0.5 + backDir * (arch + 0.36 * p.gather - 0.112 * p.stretch) + V3(-0.08 * bend - 0.09 * wind, 0, 0)
+        hip = hind
+        chest = fore
+        belly = midCtl
+
+        // Counterbalance the raised paw, keeping the eyes on the target.
+        let lift = max(p.left, p.right)
+        let headPull: Float = 0.85
+        let baseHead = V3(p.look * 0.18 - 0.24 * wind + 0.073 * drive, 1.828, 0.90)
+        var targetHead = baseHead + V3(0, -bounce * 0.35 - 0.11 * bound + 0.06 * p.brake - 0.06 * lift + 0.06 * p.hop, 0.07 * bound)
+        targetHead = blend(targetHead, V3(0, 1.996 + breath * 0.9, 0.435), sit)
+        let peek = nap - p.sleep
+        targetHead = blend(targetHead, V3(-0.13 * p.tailSide, 0.81 + breath * 0.28 + 0.42 * peek, 1.216), nap)
+        targetHead = blend(targetHead, V3(0.04 * p.tailSide, 0.657 + 0.15 * breath, 1.56), sprawl)
+        targetHead = blend(targetHead, V3(0, 1.18, 0.96), p.grip)
+        targetHead = blend(targetHead, V3(0, 0.941, 1.494), p.stretch)
+        targetHead += V3(0,0.092,-0.116) * p.gather
+        targetHead = blend(targetHead, V3(0, 1.32, 0.36), curl)
+        targetHead = blend(targetHead, V3(0, 1.32, 0.88), p.fall)
+        targetHead.z += 0.135 * pat - 0.09 * attentive - 0.14 * p.hop
+        targetHead.y += 0.08 * p.hop - 0.205 * pat + 0.13 * liftPaw - 0.13 * attentive
+        head = blend(fore, targetHead, headPull)
+        neckCtl = fore + spineDir * 0.22
+
+        let nod = -0.10 + bound * 0.11 + 0.05 * pendulum * gait + 0.10 * p.brake + lift * 0.05 + p.grip * 0.12 + p.sleep * 0.059 - p.gather * 0.15 + curl * 0.85 - p.fall * 0.18
+        let cock = 0.05 * sin(t * 1.65) + p.turn * 0.14 + 0.15 * wind - 0.143 * drive + wobble * 0.26 + p.sleep * p.tailSide * 0.246 - p.fall * 0.28
+        let glance = longHair ? p.tailSide * (0.174 * sit + 0.05 * nap) : 0
+        let faceYaw = p.look + nap * p.tailSide * 0.076 + 0.41 * twist + glance
+        headBasis = rot(lerp(faceYaw, 1.02 * p.tailSide, sprawl), Y)
+                  * rot(nod + 0.17 * pat + 0.18 * attentive - sprawl * 0.198, X)
+                  * rot(cock + 0.105 * attentive + flank * 0.48, Z)
+
+        // Four short chubby legs with 2-bone IK.
+        for i in 0..<4 {
+            let front = i < 2
+            let s: Float = i % 2 == 0 ? 1 : -1
+            let attach = front ? fore : hind
+            let socketOffset = front
+                ? V3(s * 0.33, -0.05, 0.08 + 0.10 * upFrac)
+                : V3(s * (0.35 + 0.08 * loaf), -0.14, -0.04)
+            let socket = attach + (front ? shoulder * socketOffset : socketOffset)
+            let off: Float = [0, 0.5, 0.74, 0.24][i]
+            let fraction = p.phase + off - floor(p.phase + off)
+            let stance: Float = 0.59
+            let swing = sat((fraction - stance) / (1 - stance))
+            let inAir = sin(.pi * swing)
+            let advance = fraction < stance ? 0.5 - fraction / stance : smooth(0, 1, swing) - 0.5
+            let stepLength = p.stride * stance
+            let arc = (0.14 + 0.06 * p.stride) * max(0, inAir) * (1.1 - 0.25 * swing)
+            let boundPhase = p.phase + s * 0.045
+            let takeoff = front
+                ? keyPose([V2(-0.40, 0.25), V2(-0.07, 0.39), V2(0.47, 0.43), V2(0.82, 0.26),
+                           V2(0.70, 0.08), V2(0.26, 0), V2(-0.29, 0), V2(-0.64, 0.12)], boundPhase)
+                : keyPose([V2(0.56, 0.18), V2(0.27, 0), V2(-0.27, 0), V2(-0.72, 0.11),
+                           V2(-0.82, 0.30), V2(-0.50, 0.40), V2(0.08, 0.39), V2(0.52, 0.29)], boundPhase)
+            let strideZ = lerp(stepLength, p.backwardStride.y * stance, p.backing)
+            let z = lerp(advance * strideZ, takeoff.x * (front ? 1.27 : 1.24), run)
+            let y = lerp(arc * (1 - p.backing * 0.21), max(0, takeoff.y) * 1.09, run)
+            var foot = V3(s * 0.38, 0.17 + y * gait, (front ? 0.65 : -0.62) + z * gait)
+            let sidestep = max(-1.08, min(1.08, p.backwardStride.x))
+            foot.x += sidestep * stance * advance * p.backing * gait
+            foot.x += (front ? 0.06 : 0.35) * sin(bend)
+            foot.x += p.turn * advance * gait * (front ? 0.16 : 0.38)
+            foot.z -= s * p.turn * gait * (front ? 0.10 : 0.05)
+            // Sitting / sleeping loaf: paws tuck snugly right under the chubby body.
+            foot = blend(foot, V3(s * (front ? 0.29 : 0.43), 0.16, front ? 0.626 : -0.05), sit)
+            // Invert the actual camera and current body transform. This holds
+            // a planted pad still through a turn, even under lean and squash.
+            if weight > 0 && p.feet.count == 4 {
+                let target = p.feet[i]
+                let toeDirection = simd_normalize(V3(s * 0.06, 0, 1))
+                let neutral = V3(s * 0.38, 0.17, front ? 0.70 : -0.57)
+                let world = transform * ((neutral - V3(0,0.90,0)) * squashVec) + root + V3(0,0.90,0)
+                let projection = project3D(world)
+                let delta = target.offset - V2(projection.x,projection.y)
+                // Restore floor height along the camera ray without moving the
+                // projected toe. Bound depth corrections on steep turns.
+                let alongRay = min(0.30, max(-0.30, (0.17 - world.y - delta.y * camCos) / camSin))
+                let error = V3(delta.x, delta.y * camCos + alongRay * camSin + target.lift,
+                               -delta.y * camSin + alongRay * camCos)
+                let toe = neutral + (transform.transpose * error) / squashVec
+                foot = blend(foot, toe - toeDirection * 0.05, weight)
+            }
+            foot = blend(foot, V3(s * (front ? 0.31 : 0.43), 0.145, front ? 1.40 + 0.058 * s : -0.42), nap)
+
+            var footDir = V3(s * 0.06, 0, 1)
+            if front {
+                let swipe = i == 0 ? p.left : p.right
+                let age = i == 0 ? p.leftAge : p.rightAge
+                let drop = PawBeat.drop(age)
+                let recoil = PawBeat.rebound(age)
+                let nearSide = smooth(0.04, 0.86, -s * sin(p.yaw))
+                let high = V3(s * (1.15 + 0.39 * nearSide), 1.37 + 0.595 * nearSide, 1.16 - 0.30 * nearSide)
+                // Project weight through the shoulder and open the elbow on contact.
+                // Compensate the body's squash to keep the pad on the floor.
+                let floor = 0.90 + (0.163 - 0.90) / sq
+                let plant = V3(s * (0.145 + 0.17 * nearSide), floor + 0.19 * recoil, 1.956 - 0.21 * recoil)
+                // The wrist sweeps out around the supporting foreleg before the pad lands.
+                let arcOut = V3(s * 0.18, 0.035, 0.34) * (4 * drop * (1 - drop))
+                let strike = blend(high, plant, drop) + arcOut
+                let hopTarget = V3(s * 1.20, 1.48, 1.11)
+                foot = blend(foot, strike, swipe)
+                foot = blend(foot, hopTarget, p.hop)
+                let reachTarget = V3(s * (0.34 - 0.10 * p.grip), 0.18 + p.grip * 0.08, 1.53 + 0.71 * p.stretch)
+                foot = blend(foot, reachTarget, reach)
+                let pad = blend(V3(s * 0.22, 0.91, 0.36), V3(s * 0.06, -0.06, 1), drop)
+                footDir = blend(footDir, pad, swipe)
+                footDir = blend(footDir, V3(s * 0.45, 0.52, 0.72), p.hop)
+            } else {
+                foot.y += p.hop * 0.12
+                foot.z -= p.hop * 0.18
+            }
+            if sprawl > 0 {
+                // One arm drapes over the belly, the other lies on the floor.
+                // The far hind foot is loose in the air, toes pointing out.
+                let near = s == p.tailSide
+                let rest: V3
+                if front {
+                    rest = near ? V3(s * 1.06,0.142,0.545) : V3(-s * 0.795,1.054,0.144)
+                } else {
+                    rest = near ? V3(s * 1.027,0.174,-1.787) : V3(s * 0.208,1.729,-1.488)
+                }
+                foot = blend(foot,rest,sprawl)
+                let toes = near ? V3(s,0,front ? 0.245 : -0.48) : V3(-s * 0.4,0.52,-0.82)
+                footDir = blend(footDir,toes,sprawl)
+            }
+            // Tuck legs tightly inside the spinning ball during scroll-roll!
+            foot = blend(foot, V3(s * 0.26, 1.02, front ? 0.22 : -0.16), curl)
+            // Cute stubby paddling legs visibly kicking out on a dizzy flop!
+            if p.fall > 0.01 {
+                let wave = 0.16 * sin(t * 10.5 + Float(i) * 1.6)
+                let fallFoot = V3(s * 0.46, 0.05 + wave * 0.55, front ? 0.58 + wave * 0.4 : -0.52 - wave * 0.4)
+                foot = blend(foot, fallFoot, p.fall)
+            }
+
+            let ankle = foot - simd_normalize(footDir) * 0.09
+            let extensionScale = 1 + 0.15 * bound + (front ? 0.35 * max(reach, pat) : 0)
+            let l1 = (front ? Self.upperLen : Self.thighLen) * extensionScale
+            let l2 = (front ? Self.foreLen : Self.shinLen) * extensionScale
+            let toAnkle = ankle - socket
+            var dist = simd_length(toAnkle)
+            let maxReach = (l1 + l2) * 0.985
+            let aEff = dist > maxReach ? l1 * min(dist / maxReach, 1.5) : l1
+            let bEff = dist > maxReach ? l2 * min(dist / maxReach, 1.5) : l2
+            dist = max(abs(aEff - bEff) + 0.02, min(dist, aEff + bEff - 0.01))
+            let dir = toAnkle / max(1e-4, simd_length(toAnkle))
+            let along = min(aEff, max(-aEff, (aEff * aEff - bEff * bEff + dist * dist) / (2 * dist)))
+            let perpLen = sqrt(max(0.0001, aEff * aEff - along * along))
+            var hint = front ? V3(0, 0, -1) : V3(0, 0, 1)
+            hint -= dir * simd_dot(hint, dir)
+            hint.x += s * 0.22
+            if front { hint.x += s * (i == 0 ? p.left : p.right) * 0.58 }
+            let hintN = simd_normalize(hint)
+            var knee = socket + dir * along + hintN * perpLen
+            if sprawl > 0 {
+                let near = s == p.tailSide
+                let folded: V3
+                if front {
+                    folded = near ? V3(s * 0.677,0.244,0.659) : V3(-s * 0.418,1.034,0.525)
+                } else {
+                    folded = near ? V3(s * 0.779,0.305,-1.208) : V3(s * 0.157,1.246,-1.134)
+                }
+                knee = blend(knee,folded,sprawl)
+            }
+            let toe = ankle + simd_normalize(footDir) * 0.14
+            limbs.append(Limb(socket: socket, bend: knee, ankle: ankle, toe: toe,
+                              footDir: simd_normalize(footDir), side: s, front: front))
+        }
+
+        // Long sweeping 12-segment tail (total ~2.05 units), grounded cleanly when sitting/sleeping.
+        var point = hind + V3(0, 0.12 - 0.08 * loaf, -0.34 - 0.04 * loaf)
+        let low = smooth(0.02, 0.99, sat(sit + nap))
+        let side: Float = p.tailSide
+        let segCount = 12
+        for i in 0...segCount {
+            let u = Float(i) / Float(segCount)
+            let radius: Float
+            if longHair {
+                let plume = 0.236 + 0.106 * smooth(0.03,0.58,u) - 0.123 * smooth(0.75,1,u)
+                radius = plume * (1 - 0.17 * curl)
+            } else {
+                radius = lerp(0.202, 0.139, smooth(0.11, 0.98, u)) + 0.008 * smooth(0.81,1,u)
+            }
+            var joint = point
+            if longHair && sit > 0 {
+                // Fan the plume out beside the haunch instead of pointing
+                // straight at the camera. Ease the tip over the front edge.
+                let wave = 0.10 * sin(t * 1.74 - 2.3 * u)
+                let drape = qbez(hind + V3(0,0.045,-0.23),V3(side * 2.19,0.31,-1.31),
+                                 V3(side * (2.21 + wave),0.253,0.181 + wave),u)
+                joint = blend(joint,drape,sit)
+            }
+            if sprawl > 0 {
+                // Lay the plume behind the outstretched feet, curled at the end.
+                let relaxed = qbez(hind + V3(0,0.05,-0.32), V3(-0.82 * p.tailSide,0.24,-2.385),
+                                   V3(0.53 * p.tailSide,0.275 + 0.035 * sin(t * 1.63),-2.22),u)
+                joint = blend(point,relaxed,sprawl)
+            }
+            tail.append(V4(joint, radius))
+            if i == segCount { break }
+            let idx = min(11, i)
+            let lag = p.tailLag[idx]
+            let trail = p.simulatedTail ? p.tailDrop[idx] : bound
+            let slow = sin(t * 2.26 - 2.60 * u + 0.28 * sin(t * 0.93))
+            let tipFlick = sin(t * 4.5 - 3.2 * u) * u * u * 0.12
+            let walking = 0.62 + 1.05 * sin(u * 1.95) + 0.30 * u * u + 0.16 * slow
+            let running = 0.14 + 0.34 * u + 0.18 * sin(beat - 3.2 * u - 0.45)
+            let elevation = lerp(walking, running, trail) + reach * 0.16 + 0.22 * p.brake * u
+            let wave = (0.14 + 0.24 * u) * slow + tipFlick + 0.15 * sin(beat - 2.1 * u) * gait
+            let fan = cos(p.yaw)
+            // In a head-on view lead the tail out beside the hip before lifting
+            // it, so its tip doesn't visually grow out of the ear.
+            let sideArc = 0.16 + 1.94 * (1 - smooth(0.22, 0.84, u))
+            let fanOut = fan > 0 ? fan * fan * sideArc : -0.39 * fan * fan
+            let curve = wave * play * (1 - 0.68 * trail) + fanOut * (1 - 0.78 * trail) + 0.45 * p.hop * side
+            let radial = cos(elevation)
+            let lifted = V3(-sin(lag) * max(0.32, abs(radial)) + curve,
+                            sin(elevation), -cos(lag) * radial)
+            let sweep = longHair ? -0.26 + 1.87 * smooth(0.17,0.965,u) + 0.14 * slow
+                                 : -0.95 + 1.48 * u + 0.22 * slow
+            let settle = -1.25 * smooth(0.08, 0.40, point.y)
+            let tucked = V3(side * cos(sweep), settle + 0.10 * slow * u, sin(sweep))
+            var dir = blend(lifted, tucked, low)
+            let wind = -1.0 + 3.8 * u
+            dir = blend(dir, V3(0.86 * cos(wind), -0.45 + u * 0.40, sin(wind)), curl)
+            // After +85° Z tilt, local -X points downward toward the floor with a soft curl!
+            if p.fall > 0.01 {
+                let flopDir = V3(-0.62 - 0.32 * sin(u * 3.0), 0.25 * cos(u * 2.5), -0.68)
+                dir = blend(dir, flopDir, p.fall)
+            }
+            // Fold the tail around the sleeping flank. Keep the last two
+            // joints free for a small, independent twitch by the front paws.
+            let wrapAngle = 0.12 + 2.045 * smooth(0.005,0.91,u)
+            let curled = V3(side * cos(wrapAngle),
+                            settle + 0.19 * smooth(0.77,1,u) * (1 + slow),
+                            sin(wrapAngle))
+            dir = blend(dir, curled, nap)
+            let raise = smooth(0.18 * u, 0.82 + 0.18 * u, p.stretch)
+            let tip = -0.25 + 0.56 * u + 0.19 * slow
+            dir = blend(dir, V3(0.068 * side, 1, tip), raise)
+            if p.tailRise < 1 {
+                // Unwind around the rump, then stand the tail up. Pitch and
+                // azimuth avoid interpolating through a zero-length direction.
+                let up = smooth(0.025 + 0.245 * u,0.72 + 0.28 * u,p.tailRise)
+                let sweep = wrapAngle * (1 - smooth(0.02 + 0.11 * u,0.64 + 0.26 * u,p.tailRise))
+                let pitch = lerp(atan(curled.y),1.503,up)
+                let arc = V3(side * cos(sweep) * cos(pitch), sin(pitch),
+                             sin(sweep) * cos(pitch) + tip * up)
+                dir = blend(dir, arc, p.tailCurl)
+            }
+            let length = lerp(0.169, 0.148, sat(trail)) + 0.052 * nap * (1 - raise)
+            let segLen = longHair ? length * (0.946 + 0.054 * nap + 0.115 * sit) : length
+            point += dir * (segLen / max(0.001, simd_length(dir)))
+            if curl > 0.2 {
+                // Keep rolled tail wrapped neatly along the body sphere.
+                point.y = max(point.y, 0.52)
+            } else if p.fall > 0.2 {
+                point.y = max(point.y, 0.30)
+            } else {
+                point.y = max(point.y, radius + 0.02)
+            }
+        }
+    }
+}

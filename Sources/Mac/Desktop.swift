@@ -1,0 +1,374 @@
+import AppKit
+import QuartzCore
+
+private final class Overlay: NSPanel {
+    init(size: CGFloat) {
+        super.init(contentRect: NSRect(x:0,y:0,width:size,height:size),
+                   styleMask:[.borderless,.nonactivatingPanel], backing:.buffered,defer:false)
+        isReleasedWhenClosed = false
+        backgroundColor = .clear
+        isOpaque = false
+        hasShadow = false
+        ignoresMouseEvents = true
+        hidesOnDeactivate = false
+        isFloatingPanel = true
+        isMovable = false
+        animationBehavior = .none
+        level = NSWindow.Level(rawValue:NSWindow.Level.statusBar.rawValue + 2)
+        collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.stationary,.ignoresCycle]
+        isExcludedFromWindowsMenu = true
+        isRestorable = false
+        acceptsMouseMovedEvents = false
+        setAccessibilityElement(false)
+    }
+    override var canBecomeMain: Bool { false }
+    override var canBecomeKey: Bool { false }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+
+private final class Pointer {
+    private var marker: CALayer?
+    private var hiddenByUs = false
+    private var style = 0
+    private var last = NSPoint(x:-99999,y:-99999)
+    private(set) var fallback = false
+
+    func reset() {
+        if hiddenByUs { CGDisplayShowCursor(CGMainDisplayID()); hiddenByUs = false }
+        marker?.removeFromSuperlayer()
+        marker = nil
+        style = 0
+        fallback = false
+        last = NSPoint(x:-99999,y:-99999)
+    }
+
+    func track(_ p: NSPoint, _ cursor: Int, in host: NSPanel) {
+        guard cursor != 0 || style != 0 else { return }
+        let local = NSPoint(x: p.x - host.frame.minX, y: p.y - host.frame.minY)
+        if style != cursor {
+            reset()
+            guard cursor != 0 else { return }
+            let image = NSImage(size:NSSize(width:32,height:32),flipped:false) { _ in
+                let dark = NSColor(red:0.20, green:0.12, blue:0.16, alpha:1)
+                let orange = NSColor(red:1, green:0.53, blue:0.21, alpha:1)
+                if cursor == 2, let icon = NSImage(systemSymbolName:"pawprint.fill", accessibilityDescription:nil) {
+                    let rect=NSRect(x:4,y:6,width:24,height:24)
+                    let config = NSImage.SymbolConfiguration(paletteColors:[dark])
+                    let edge = NSImage.SymbolConfiguration(paletteColors:[.white])
+                    for i in 0..<12 {
+                        let a=CGFloat(i)*CGFloat.pi/6
+                        icon.withSymbolConfiguration(edge)?.draw(in: rect.offsetBy(dx:1.5*cos(a),dy:1.5*sin(a)))
+                    }
+                    icon.withSymbolConfiguration(config)?.draw(in:rect)
+                }
+                for (r,color) in [(cursor == 2 ? 4.0 : 6.0,NSColor.white),
+                                  (cursor == 2 ? 3.1 : 4.8,dark),
+                                  (cursor == 2 ? 2.3 : 3.1,orange)] {
+                    color.setFill()
+                    NSBezierPath(ovalIn:NSRect(x:16-r,y:16-r,width:r*2,height:r*2)).fill()
+                }
+                return true
+            }
+            guard let root = host.contentView?.layer, host.isVisible else { return }
+            let icon = CALayer()
+            icon.contentsScale = host.backingScaleFactor
+            icon.bounds = CGRect(x:0,y:0,width:32,height:32)
+            var rect = icon.bounds
+            guard let cg = image.cgImage(forProposedRect:&rect,context:nil,hints:nil) else { return }
+            icon.contents = cg
+            icon.position = local
+            icon.zPosition = 1
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            root.addSublayer(icon)
+            CATransaction.commit()
+            CATransaction.flush()
+            marker = icon
+            style = cursor
+            if CGDisplayHideCursor(CGMainDisplayID()) == .success {
+                hiddenByUs = true
+            } else {
+                fallback = true
+            }
+        }
+        if cursor != 0 && local != last {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            marker?.position = local
+            CATransaction.commit()
+            last = local
+        }
+    }
+    deinit { reset() }
+}
+
+private extension NSPoint {
+    var vector: V2 { V2(Float(x),Float(y)) }
+}
+
+final class Desktop: NSObject {
+    private let panel = Overlay(size:160)
+    private let pet: PetView
+    private let pointer = Pointer()
+    private var motion = Motion()
+    private let sounds = Foley()
+    private var handlers = [Any]()
+    private var clock: Timer?
+    private var link: AnyObject?
+    private var running: Bool { tickRate > 0 }
+    private var tickRate = 0
+    private var previous: CFTimeInterval = 0
+    private var paused = false
+    private var asleep = false
+    private var display: NSScreen?
+    private(set) var framesSubmitted = 0
+    private(set) var options: Options
+    var cursorFallback: Bool { pointer.fallback }
+
+    init(_ renderer: Renderer, options: Options) {
+        self.options = options
+        pet = PetView(renderer, onDesktop:true)
+        super.init()
+        panel.contentView = pet
+        let hub=NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+            hub.addObserver(self,selector:#selector(suspend),name:name,object:nil)
+        }
+        for name in [NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            hub.addObserver(self,selector:#selector(wake),name:name,object:nil)
+        }
+        hub.addObserver(self,selector:#selector(spaceDidChange),name:NSWorkspace.activeSpaceDidChangeNotification,object:nil)
+        NotificationCenter.default.addObserver(self,selector:#selector(reconfigure),
+             name:NSApplication.didChangeScreenParametersNotification,object:nil)
+    }
+
+    func configure(_ new: Options) {
+        options = new
+        if !new.sounds { sounds.stop() }
+        if !paused && !asleep { frame() }
+    }
+
+    func setPaused(_ value: Bool) {
+        paused = value
+        if value || asleep { stop() } else { start() }
+    }
+    @objc private func suspend() { asleep = true; stop() }
+    @objc private func wake() { asleep = false; if !paused { start() } }
+    @objc private func reconfigure() {
+        pointer.reset()
+        display = nil
+        if running { frame() }
+    }
+    @objc private func spaceDidChange() {
+        if running { panel.orderFrontRegardless(); reconfigure() }
+    }
+
+    func start() {
+        guard !running && !asleep && !paused else { return }
+        previous = CACurrentMediaTime() - 1.0/60
+        motion = Motion()
+        display = nil
+        let events: NSEvent.EventTypeMask = [.leftMouseDown,.leftMouseUp,.rightMouseDown,.rightMouseUp,
+            .otherMouseDown,.otherMouseUp,.scrollWheel,.leftMouseDragged,.rightMouseDragged,.otherMouseDragged,.mouseMoved]
+        if let global = NSEvent.addGlobalMonitorForEvents(matching:events,handler:{ [weak self] e in
+            self?.handle(e)
+        }) { handlers.append(global) }
+        if let local = NSEvent.addLocalMonitorForEvents(matching:events,handler:{ [weak self] e in
+            self?.handle(e)
+            return e
+        }) { handlers.append(local) }
+        schedule(60)
+        frame()
+    }
+
+    func stop() {
+        pointer.reset()
+        pet.discardPendingFrames()
+        panel.orderOut(nil)
+        clock?.invalidate()
+        clock = nil
+        if #available(macOS 14, *) { (link as? CADisplayLink)?.invalidate() }
+        link = nil
+        tickRate = 0
+        handlers.forEach { NSEvent.removeMonitor($0) }
+        handlers.removeAll()
+        sounds.stop()
+    }
+
+    @objc private func refresh() { frame() }
+    private func schedule(_ targetFps: Int) {
+        let maxFps = max(60, min(120, display?.maximumFramesPerSecond ?? 60))
+        let fps = min(targetFps, maxFps)
+        guard tickRate != fps else { return }
+        tickRate = fps
+        if #available(macOS 14, *) {
+            // Keep a single CADisplayLink alive and only adjust its rate range to avoid recreation hitches.
+            let minFps = Float(fps >= 60 ? max(30, fps / 2) : fps)
+            let range = CAFrameRateRange(minimum: minFps, maximum: Float(fps), preferred: Float(fps))
+            if let existing = link as? CADisplayLink {
+                existing.preferredFrameRateRange = range
+                return
+            }
+            clock?.invalidate()
+            clock = nil
+            let displayLink = panel.displayLink(target: self, selector: #selector(refresh))
+            displayLink.preferredFrameRateRange = range
+            displayLink.add(to: .main, forMode: .common)
+            link = displayLink
+            return
+        }
+        clock?.invalidate()
+        let timer = Timer(timeInterval: 1 / Double(fps), repeats: true) { [weak self] _ in self?.frame() }
+        timer.tolerance = fps < 30 ? 0.005 : 0.0005
+        RunLoop.main.add(timer, forMode: .common)
+        clock = timer
+    }
+
+    private func handle(_ event: NSEvent) {
+        guard running else { return }
+        let p=NSEvent.mouseLocation
+        #if MIKAN_QA
+        if checkInput {
+            switch event.type {
+            case .leftMouseDown,.rightMouseDown,.otherMouseDown: observed.insert(event.buttonNumber)
+            case .scrollWheel: observed.insert(3)
+            default: break
+            }
+        }
+        #endif
+        switch event.type {
+        case .leftMouseDown,.rightMouseDown,.otherMouseDown:
+            motion.button(event.buttonNumber,down:true,at:p.vector)
+        case .leftMouseUp,.rightMouseUp,.otherMouseUp:
+            motion.button(event.buttonNumber,down:false,at:p.vector)
+        case .scrollWheel:
+            if event.momentumPhase.isEmpty {
+                let dx=event.scrollingDeltaX,dy=event.scrollingDeltaY
+                motion.scroll(Float(abs(dy)>=abs(dx) ? dy : dx), enabled:options.rolls)
+            }
+        case .leftMouseDragged,.rightMouseDragged,.otherMouseDragged:
+            motion.drag(to:p.vector)
+        default: break
+        }
+        if options.cursor != 0 { pointer.track(p,options.cursor,in:panel) }
+        if tickRate < 60 {
+            // The time since the last sleeping frame predates this gesture.
+            // Never skip the first part of an eyelid opening or a paw lift.
+            previous = max(previous, CACurrentMediaTime() - 1.0/60)
+            frame()
+        }
+    }
+
+    private func frame() {
+        let now=CACurrentMediaTime()
+        let dt=Float(now-previous)
+        previous=now
+        var mouse=NSEvent.mouseLocation
+        #if MIKAN_QA
+        if simulate, let f=display?.frame {
+            let elapsed = now - testStart
+            mouse=NSPoint(x:f.midX+280*sin(elapsed*2.1),y:f.midY+112*cos(elapsed*2.96))
+            callbackTimes.append(now)
+        }
+        callbacks += 1
+        #endif
+        if display?.frame.contains(mouse) != true {
+            display = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main
+            motion.place(at:mouse.vector, options)
+        }
+        guard let display else { pointer.reset(); panel.orderOut(nil); return }
+        let f=display.frame
+        let area=V4(Float(f.minX),Float(f.minY),Float(f.maxX),Float(f.maxY))
+        motion.step(dt,mouse:mouse.vector,bounds:area,options:options)
+        #if MIKAN_QA
+        if checkInput {
+            let p=motion.pose
+            if p.left>0.5 && p.right==0 { responses.insert(0) }
+            if p.right>0.5 && p.left==0 { responses.insert(1) }
+            if p.hop>0.45 { responses.insert(2) }
+            if p.tuck>0.6 { responses.insert(3) }
+        }
+        observedFps.insert(motion.fps)
+        #endif
+        // Use global coordinates for motion and screen-local points for the layer.
+        let side = CGFloat((options.unit * canvasSpan).rounded())
+        let rect = CGRect(x:CGFloat(motion.center.x) - f.minX - side/2,
+                          y:CGFloat(motion.center.y) - f.minY - side/2,
+                          width:side,height:side)
+        #if MIKAN_QA
+        let positionStart = CACurrentMediaTime()
+        #endif
+        if panel.frame != f {
+            #if MIKAN_QA
+            repositionCount += 1
+            #endif
+            pointer.reset()
+            pet.discardPendingFrames()
+            panel.setFrame(f, display:false)
+        }
+        #if MIKAN_QA
+        positionCost.append((CACurrentMediaTime() - positionStart) * 1000)
+        #endif
+        if !panel.isVisible { panel.orderFrontRegardless() }
+        if pet.draw(motion.pose, options: options, span:canvasSpan, frame:rect) { framesSubmitted += 1 }
+        pointer.track(mouse,options.cursor,in:panel)
+        if let cue=motion.cue {
+            motion.cue=nil
+            if options.sounds { sounds.play(cue,options.volume) }
+        }
+        schedule(motion.fps)
+        #if MIKAN_QA
+        if simulate { renderCost.append((CACurrentMediaTime()-now)*1000) }
+        #endif
+    }
+
+    #if MIKAN_QA
+    private var testStart = 0.0
+    private var callbackTimes: [CFTimeInterval] = []
+    private var positionCost: [Double] = []
+    private var renderCost: [Double] = []
+    private var repositionCount = 0
+    var simulate = false {
+        didSet {
+            testStart = CACurrentMediaTime()
+            repositionCount = 0
+            pet.presentationTimes.removeAll()
+            positionCost.removeAll()
+        }
+    }
+    func reportPacing() {
+        func profile(_ label: String, _ samples: [Double]) {
+            let sorted = samples.sorted()
+            guard !sorted.isEmpty else { return }
+            func p(_ fraction: Double) -> Double { sorted[Int(Double(sorted.count-1)*fraction)] }
+            print(String(format:"%@ n=%d p50=%.2f p95=%.2f p99=%.2f max=%.2f ms >20ms=%d >33ms=%d",
+                         label,samples.count,p(0.50),p(0.95),p(0.99),p(1),samples.filter{$0>20}.count,samples.filter{$0>33.33}.count))
+        }
+        func intervals(_ ticks: [Double]) -> [Double] {
+            let sorted = ticks.sorted()
+            return zip(sorted.dropFirst(),sorted).map { ($0-$1)*1000 }
+        }
+        profile("present",intervals(pet.presentationTimes.filter { $0 >= testStart }))
+        profile("callback",intervals(callbackTimes))
+        profile("move",positionCost)
+        profile("main work",renderCost)
+        print("window origin changes",repositionCount,"target",tickRate)
+    }
+    var checkInput = false
+    var observed=Set<Int>()
+    var responses=Set<Int>()
+    var observedFps=Set<Int>()
+    var callbacks = 0
+    var previousFrames = 0
+    func statistics() -> String {
+        let summary = String(format:"ticks %d, queued %d, presented %d, drawable wait+encode %.2f ms, GPU %.2f ms",
+                     callbacks,framesSubmitted-previousFrames,pet.presented,pet.waitTime*1000,pet.drawTime*1000)
+        callbacks=0; previousFrames=framesSubmitted; pet.presented=0; pet.waitTime=0; pet.drawTime=0
+        return summary
+    }
+    #endif
+    var windowNumber: Int { panel.windowNumber }
+    var diagnostics: String {
+        "frames=\(framesSubmitted) visible=\(panel.isVisible) transparent=\(!panel.isOpaque) passThrough=\(panel.ignoresMouseEvents) key=\(panel.isKeyWindow) fps=\(tickRate) size=\(panel.frame.size) monitors=\(handlers.count)"
+    }
+}

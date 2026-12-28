@@ -1,0 +1,51 @@
+# How a pointer event becomes a paw print
+
+[Home](../../README.md) · **English** · [简体中文](../zh-CN/architecture.md) · [Development](development.md)
+
+Mikan has one desktop cat. The settings preview and the offline exporter run their own simulations. None of them needs a screen recording to draw the cat.
+
+```mermaid
+flowchart LR
+    A[AppKit input] --> M[Motion]
+    T[Scripted input] --> M
+    M --> F[Footsteps and tail]
+    F --> P[Pose]
+    P --> R[Rig]
+    R --> U[Packed geometry]
+    U --> G[Metal renderer]
+    G --> V[PetView]
+    G --> S[Studio]
+```
+
+## Where a change belongs
+
+| Layer | Responsibility | Dependency boundary |
+| --- | --- | --- |
+| [Core](../../Sources/Core/Motion.swift) | Turn input samples and elapsed time into motion, paw targets, posture and sound cues. | Foundation and simd. Owns no windows, display clock or GPU state. |
+| [Geometry](../../Sources/Geometry/Rig.swift) | Solve joints, project shapes and pack a frame. | Adds Core. Runs on the CPU. |
+| [Rendering](../../Sources/Rendering/Renderer.swift) | Encode the field, blur and compositing passes. | Adds Geometry and Metal. The caller supplies the texture and scratch space. |
+| [Mac](../../Sources/Mac/Desktop.swift) | Manage the panel, input monitors, pointer, preferences, UI and audio. | Owns the display clock and calls the layers above. |
+| [Tools](../../Tools/Studio.swift) | Draw stills and videos with the same renderer. | No desktop windows, login registration or saved preferences. |
+
+These are source groups inside Swift builds. [The shared build script](../../scripts/swift.sh) assembles each target. The tests type-check the simulator and renderer without the app. The [project checks](../../scripts/verify.py) also check imports.
+
+## Movement and contact
+
+The desktop uses global points with positive Y up. `Motion.step` receives elapsed seconds, the pointer and the active display bounds. The desktop changes to screen-local coordinates only when placing the drawable. Crossing to a different display resets the motion origin.
+
+- An approaching pointer can pass over the cat. Slow retreat holds the heading. Once the pointer stops, the simulator plans a return arc from the actual stopping point.
+- [Footsteps](../../Sources/Core/Footsteps.swift) holds a supporting paw in desktop space until lift-off. The rig maps this anchor back into the moving body. A gallop can have an airborne phase.
+- [TailDynamics](../../Sources/Core/TailDynamics.swift) advances twelve damped segments in steps no longer than 1/120 s. A reversal reaches the tip later than the shoulders.
+- [Pose](../../Sources/Core/Pose.swift) carries the left and right paw ages. The projected impact and sound cue share the same contact time. During a wake-up the body stays in place through the stretch and then chases the latest pointer position.
+
+## Frame layout and presentation
+
+[The Swift packer](../../Sources/Geometry/RigPacking.swift) and [Metal shader](../../Resources/Mikan.metal) agree on a header of 45 `float4` values, room for 56 capsules and 20 ellipsoids, four vectors per shape. The allocation is 349 vectors, or 5,584 bytes. Counts in the header tell the shader how many entries are live. [Contract tests](../../Tests/Contracts.swift) check field order, sizes and capacities. Update all three together.
+
+[PetView](../../Sources/Mac/PetView.swift) renders a small transparent layer inside a panel covering the current display. It rotates through three scratch buffers and discards outdated positions after a pause or display change. Keep waits for completed GPU work in the offline exporter. On macOS 14 and later a display link requests up to 120 Hz, with lower targets at rest. macOS 13 uses a timer. Presentation timing depends on the display and system load.
+
+## Identity and privacy
+
+[Cat profiles](../../Sources/Core/Cat.swift) own names, palette and stable integer IDs. The same ID indexes saved preferences, the settings portrait strip and the shader. Append new IDs in order and regenerate the portraits. Test an old preferences record before changing [Options](../../Sources/Core/Options.swift).
+
+The desktop observes mouse events, lets them pass through and removes monitors on pause. It balances its cursor hide requests on stop. Keep keyboard input, screen capture and event logging out of the desktop release. Window capture is confined to a separately compiled test target.

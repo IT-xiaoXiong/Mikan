@@ -1,0 +1,25 @@
+# Generated builds, exports and machine-local inputs
+/.build/
+/dist/
+/Preview/
+/项目需求.md
+/.local/
+.csi/
+.codegraph/
+.codex/
+.agents/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.DS_Store
+._*
+.env
+.env.*
+*.p12
+*.p8
+*.mobileprovision
+*.provisionprofile
+*.zip
+__pycache__/
+*.pyc

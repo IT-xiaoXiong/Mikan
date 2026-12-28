@@ -1,0 +1,62 @@
+import Foundation
+
+extension Checks {
+    // A v1 record from a previous format must decode without losing any settings.
+    static func testContracts() throws {
+        let legacy = #"{"size":116,"coatIndex":5,"cursor":2,"energy":1,"sleepDelay":12,"rolls":false,"stumbles":true,"outline":false,"sounds":true,"volume":0.4}"#
+        let options = try JSONDecoder().decode(Options.self, from: Data(legacy.utf8))
+        expect(options == Options(size:116, coatIndex:5, cursor:2, energy:1, sleepDelay:12,
+                                  rolls:false, stumbles:true, outline:false, sounds:true, volume:0.4),
+               "restore all v1 options without migration")
+        let original: [Coat] = [.apricot, .milkTea, .smoke, .midnight, .rose, .ginkgo]
+        expect(original.enumerated().allSatisfy { $0.element.rawValue == $0.offset } &&
+               Coat.allCases.map(\.rawValue) == Array(Coat.allCases.indices),
+               "preserve stored cat IDs and portrait order")
+        expect(Options(coatIndex: -1).coat == .apricot && Options(coatIndex: 999).coat == .apricot,
+               "unknown ID falls back to Mikan")
+        let cats = Coat.allCases
+        expect(Set(cats.map(\.name)).count == cats.count &&
+               Set(cats.map(\.englishName)).count == cats.count,
+               "unique Chinese and English cat names")
+
+        // Read the PNG header directly so these checks run without a graphical session.
+        let icons = try Data(contentsOf: URL(fileURLWithPath: "Resources/Cats.png"))
+        expect(icons.count >= 24 && icons.starts(with: [137,80,78,71,13,10,26,10]),
+               "portrait strip is a PNG")
+        let width = icons[16..<20].reduce(0) { $0 * 256 + Int($1) }
+        let height = icons[20..<24].reduce(0) { $0 * 256 + Int($1) }
+        expect(height > 0 && width == height * cats.count, "one square portrait per cat")
+
+        // Verify the Metal declaration too. Equal total byte counts alone miss field swaps.
+        let metal = try String(contentsOfFile: "Resources/Mikan.metal", encoding: .utf8)
+        let compact = metal.replacingOccurrences(of: #"//[^\n]*|/\*[\s\S]*?\*/|\s+"#,
+                                                 with: "", options: .regularExpression)
+        func matches(_ type: String, _ fields: [String], _ end: String = "") -> Bool {
+            let body = fields.map { "float4\($0);" }.joined()
+            return compact.contains("struct\(type){\(body)\(end)};")
+        }
+        let header = [
+            "view", "counts", "fur", "stripe", "rim", "eye", "pupil", "lid",
+            "fx0", "fx1", "fx2", "earTips", "headCenter", "headInv0", "headInv1",
+            "headInv2", "headFwd", "headUp", "headRight", "backDir", "fxPos0",
+            "fxPos1", "spine[5]", "legOut[4]", "shadow[8]", "sAlpha[2]", "tailInfo",
+            "earBase[2]", "mouthInfo"
+        ]
+        let shapes = "Cap2Dcaps[\(Rig.capsuleCapacity)];Ellip2Dellips[\(Rig.ellipsoidCapacity)];"
+        expect(matches("Cap2D", ["ab","rz","meta","box"]) &&
+               matches("Ellip2D", ["c","q","w","box"]) &&
+               matches("CatParams", header, shapes), "Metal field order and array capacities")
+        expect(Rig.primitiveStride == 4 && Rig.headerCount == 45 &&
+               Rig.uniformBytes == (45 + 4 * (Rig.capsuleCapacity + Rig.ellipsoidCapacity)) * 16,
+               "Swift buffer matches Metal float4 stride")
+        for cat in cats {
+            var o = options
+            o.coatIndex = cat.rawValue
+            let data = Rig(Pose(), coat:cat).pack(o, pixels:316, fieldRes:160)
+            expect(data.count == Rig.uniformCount && data[0].x == 316 &&
+                   data[1].z == 160 && data[1].w == Float(cat.rawValue) &&
+                   data[1].x <= Float(Rig.capsuleCapacity) && data[1].y <= Float(Rig.ellipsoidCapacity),
+                   "buffer header and shape limits for \(cat.englishName)")
+        }
+    }
+}

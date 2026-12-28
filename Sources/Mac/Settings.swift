@@ -1,0 +1,170 @@
+import AppKit
+import SwiftUI
+
+enum CatPortrait {
+    private static let icons: [Coat:NSImage] = {
+        guard let url=Bundle.main.url(forResource:"Cats",withExtension:"png"),
+              let image=NSImage(contentsOf:url),
+              let strip=image.cgImage(forProposedRect:nil,context:nil,hints:nil),
+              strip.width == strip.height * Coat.allCases.count else { return [:] }
+        let side=strip.height
+        var result=[Coat:NSImage]()
+        for cat in Coat.allCases {
+            let rect=CGRect(x:cat.rawValue * side,y:0,width:side,height:side)
+            guard let face=strip.cropping(to:rect) else { continue }
+            result[cat]=NSImage(cgImage:face,size:NSSize(width:36,height:36))
+        }
+        return result
+    }()
+
+    static func image(_ cat: Coat) -> NSImage? { icons[cat] }
+    static func menuIcon(_ cat: Coat) -> NSImage? {
+        guard let face=icons[cat] else { return nil }
+        return NSImage(size:NSSize(width:18,height:18),flipped:false) { box in
+            NSBezierPath(ovalIn:box).addClip()
+            face.draw(in:box)
+            return true
+        }
+    }
+}
+
+private let accent=Color(red:0.85, green:0.365, blue:0.108)
+private let ink=Color(red:0.26,green:0.185,blue:0.148)
+private let teal=Color(red:0.055,green:0.515,blue:0.465)
+
+struct SettingsView: View {
+    @ObservedObject var prefs: Preferences
+    let renderer: Renderer
+    private let previewSounds = Foley()
+
+    var body: some View {
+        HStack(spacing:0) {
+            portrait
+            VStack(alignment:.leading,spacing:20) {
+                Picker("偏好设置",selection:$prefs.tab) {
+                    Text("外观").tag(0)
+                    Text("动作与声音").tag(1)
+                }.pickerStyle(.segmented).labelsHidden()
+                if prefs.tab==0 { appearance } else { behavior }
+                Spacer(minLength:0)
+                Divider()
+                HStack {
+                    Image(systemName:"cursorarrow.motionlines").foregroundStyle(.secondary)
+                    Text("猫咪会让鼠标穿透，照常点击下方窗口。")
+                        .font(.system(size:11.5)).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal,28).padding(.top,36).padding(.bottom,22)
+            .frame(width:366,height:446)
+            .background(Color(nsColor:.windowBackgroundColor))
+        }
+        .frame(width:636,height:446)
+        .tint(teal)
+        .ignoresSafeArea()
+    }
+
+    private var portrait: some View {
+        let silver = prefs.options.coat == .ginkgo
+        let mint = [Color(red:0.933,green:0.965,blue:0.928),Color(red:0.79,green:0.885,blue:0.864)]
+        return ZStack {
+            LinearGradient(colors:silver ? mint : [Color(red:1,green:0.963,blue:0.853),Color(red:0.99,green:0.844,blue:0.675)],
+                           startPoint:.topLeading,endPoint:.bottomTrailing)
+            Circle().fill(Color.white.opacity(0.28)).frame(width:222,height:222).offset(y:1)
+            VStack(spacing:2) {
+                Text(prefs.options.coat.name).font(.system(size:26,weight:.heavy,design:.rounded))
+                    .foregroundStyle(ink)
+                Text(prefs.options.coat.englishName.uppercased()).font(.system(size:10,weight:.bold,design:.rounded))
+                    .tracking(3.0).foregroundStyle(silver ? teal : accent)
+            }.offset(y:-151)
+            PreviewPet(renderer:renderer,options:prefs.options,demo:prefs.demo)
+                .frame(width:267,height:267)
+                .offset(y:3)
+            HStack(spacing:3) {
+                ForEach(Demo.allCases,id:\.rawValue) { item in
+                    Button { prefs.demo=item } label: {
+                        Text(item.name)
+                            .font(.system(size:12,weight:prefs.demo==item ? .bold : .medium))
+                            .foregroundStyle(ink)
+                            .frame(width:48,height:28)
+                            .background(Capsule().fill(prefs.demo==item ? Color.white.opacity(0.94) : Color.clear))
+                    }.buttonStyle(.plain)
+                }
+            }.padding(4).background(Capsule().fill(Color.white.opacity(0.41))).offset(y:157)
+        }.frame(width:270,height:446).clipped()
+    }
+    private func header(_ label: String, _ value:String="") -> some View {
+        HStack {
+            Text(label).font(.system(size:13,weight:.semibold))
+            Spacer()
+            Text(value).font(.system(size:12).monospacedDigit()).foregroundStyle(.secondary)
+        }
+    }
+    @ViewBuilder private var appearance: some View {
+        VStack(spacing:13) {
+            header("选择猫咪",prefs.options.coat.description)
+            HStack(spacing:4) {
+                ForEach(Coat.allCases,id:\.rawValue) { item in
+                    let chosen = prefs.options.coat==item
+                    Button { prefs.options.coatIndex=item.rawValue } label: {
+                        VStack(spacing:4) {
+                            if let image=CatPortrait.image(item) {
+                                Image(nsImage:image).resizable().interpolation(.high)
+                                    .frame(width:36,height:36).clipShape(Circle())
+                                    .padding(3).overlay(Circle().stroke(chosen ? teal : .clear,lineWidth:2))
+                            }
+                            Text(item.name).font(.system(size:11.5,weight:chosen ? .semibold : .regular))
+                        }.frame(width:48).contentShape(Rectangle())
+                    }.buttonStyle(.plain).help(item.description).accessibilityLabel(item.name)
+                        .accessibilityAddTraits(chosen ? .isSelected : [])
+                }
+            }
+        }
+        VStack(spacing:8) {
+            header("大小","\(Int(prefs.options.size)) pt")
+            Slider(value:$prefs.options.size,in:56...184,step:2).accessibilityLabel("猫咪大小")
+        }
+        Toggle("奶白描边",isOn:$prefs.options.outline).toggleStyle(.switch).controlSize(.small)
+            .frame(maxWidth:.infinity,alignment:.leading)
+        Divider()
+        VStack(spacing:10) {
+            header("光标样式")
+            Picker("光标样式",selection:$prefs.options.cursor) {
+                Label("系统",systemImage:"cursorarrow").tag(0)
+                Label("圆点",systemImage:"smallcircle.filled.circle").tag(1)
+                Label("爪印",systemImage:"pawprint.fill").tag(2)
+            }.pickerStyle(.segmented).labelsHidden()
+        }
+    }
+    @ViewBuilder private var behavior: some View {
+        VStack(spacing:9) {
+            header("追赶速度与摆尾幅度","\(Int((prefs.options.energy*100).rounded()))%")
+            Slider(value:$prefs.options.energy,in:0...1,step:0.05).accessibilityLabel("动作活力")
+        }
+        HStack {
+            Text("空闲多久后睡觉")
+            Spacer()
+            Picker("等待时间",selection:$prefs.options.sleepDelay) {
+                ForEach([10,20,45,60,120,300],id:\.self) { x in
+                    Text(x<60 ? "\(x) 秒" : "\(x/60) 分钟").tag(Float(x))
+                }
+            }.labelsHidden().frame(width:104)
+        }
+        HStack(spacing:23) {
+            Toggle("滚轮打滚",isOn:$prefs.options.rolls)
+            Toggle("晃动摔倒",isOn:$prefs.options.stumbles)
+        }.toggleStyle(.switch).controlSize(.small)
+        Divider()
+        VStack(spacing:12) {
+            HStack {
+                Toggle("互动音效",isOn:$prefs.options.sounds).toggleStyle(.switch).controlSize(.small)
+                Spacer()
+                Button("试听") { previewSounds.play(.wake,prefs.options.volume) }
+            }
+            HStack {
+                Image(systemName:"speaker.fill")
+                Slider(value:$prefs.options.volume,in:0...1).accessibilityLabel("音量")
+                Image(systemName:"speaker.wave.3.fill")
+            }.foregroundStyle(.secondary)
+        }
+    }
+}

@@ -1,0 +1,57 @@
+# Build, test and export
+
+[Home](../../README.md) · **English** · [简体中文](../zh-CN/development.md) · [Architecture](architecture.md)
+
+Work from the project root on an Apple Silicon Mac. The deployment target is macOS 13. Use Xcode with a macOS 14.4 or newer SDK for the graphical tests. Building the app needs no package manager. Project verification and packaging use Python 3.9+ with its standard library. GIF and MP4 exports additionally use FFmpeg with the GIF and libx264 encoders.
+
+## Local checks
+
+```sh
+./test.sh
+./build.sh
+python3 scripts/verify.py
+```
+
+The motion tests run without a window server. Simulations at 30, 60 and 120 Hz cover slow steps, retreat, turning and waking. During planted steps the allowed projected drift is below 0.08 pt before rasterization. [Contract tests](../../Tests/Contracts.swift) cover old preferences, the portrait strip and the shader layout. [Verification](../../scripts/verify.py) checks layer imports, local document links, bilingual navigation and the public file list. You can list private names, one per line, in the ignored `.local/exclude-terms.txt` to catch them in public filenames and text. Review screenshots and video frames separately.
+
+To try Ginkgo on launch, quit any running copy of Mikan and run `open dist/public/Mikan.app --args --preview-ginkgo`. The launch override alone leaves saved settings unchanged. Choosing a cat or editing preferences saves the current selection.
+
+## Local graphical checks
+
+Use a logged-in graphical session with Metal. The QA bundle has its own identifier and does not save preferences. Each process exits after its check.
+
+```sh
+./build.sh --qa
+qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
+"$qa" --preview-ginkgo --input-run
+"$qa" --preview-ginkgo --motion-run
+"$qa" --preview-ginkgo
+```
+
+- The first run posts three clicks and a scroll only to the test app's event queue. It checks the matching actions and loads five synthesized sounds.
+- The second replays a pointer path for about six seconds after warm-up. Compare `present` intervals across runs on the same display. `callback` measures display callbacks, while `main work` ends at renderer submission. Offline MP4 frame rates do not measure desktop performance.
+- The last run switches cats and exercises pause and resume. On macOS 14.4+ it also captures its own windows to `.build/`. Inspect `appearance.png` before using it as [the settings screenshot](../media/settings.png).
+
+For a desktop change, also try an edge of the screen, a second display when available, switching Spaces and quitting with the custom cursor enabled. Automated display bounds cannot verify a physical screen hand-off.
+
+## Media
+
+| Command | Output |
+| --- | --- |
+| `./studio.sh cover` | Animated README cover and still fallback |
+| `./studio.sh film` or `./studio.sh ginkgo` | A 60 fps demonstration with both caption languages |
+| `./studio.sh cats` | The settings portrait strip and Ginkgo still |
+| `./studio.sh art` | The application icon and Mikan still |
+| `./studio.sh steps` | A local half-speed contact study in `Preview/` |
+| `./studio.sh poses` or `./studio.sh bench` | Local pose sheet or renderer timing samples |
+
+[Studio](../../Tools/Studio.swift) uses the same Metal code as the app. [The demonstration](../../Tools/Artwork.swift) shortens the wait for sleep. The [cover](../../Tools/Cover.swift) frames two independent simulations.
+
+## Prepare a local distribution
+
+```sh
+python3 scripts/package.py
+(cd dist/public && shasum -a 256 -c SHA256SUMS)
+```
+
+[The packager](../../scripts/package.py) writes the reviewed files to `Mikan-source.zip`, extracts them, runs the tests and builds the app from that copy. It verifies the unpacked `Mikan-macOS-arm64.zip`, architecture, signature and bundled [license](../../LICENSE). Both archives and the checksums land in `dist/public/`. It never uploads or notarizes a build. The [CI workflow](../../.github/workflows/check.yml) runs the same packaging check and compiles the QA app without opening windows.
