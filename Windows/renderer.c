@@ -15,13 +15,19 @@ static ID3D11VertexShader *vs;
 static ID3D11PixelShader *fields, *blurH, *blurV, *composite;
 static ID3D11SamplerState *sampler;
 static ID3D11Buffer *constants;
-static Surface a, b, final;
-static ID3D11Texture2D *staging;
-static HDC dc;
-static HBITMAP bitmap;
-static HGDIOBJ previous;
-static BYTE *bits;
-static int width, warp;
+static Surface a, b;
+typedef struct {
+    Surface final;
+    ID3D11Texture2D *staging;
+    HDC dc;
+    HBITMAP bitmap;
+    HGDIOBJ previous;
+    BYTE *bits;
+    int width;
+} Output;
+static Output desktop, preview;
+static Output *current = &desktop;
+static int warp;
 
 #define TRY(expr) do { HRESULT result = (expr); if (FAILED(result)) return result; } while (0)
 #define RELEASE(obj) do { if (obj) { IUnknown_Release((IUnknown*)(obj)); (obj) = NULL; } } while (0)
@@ -33,21 +39,25 @@ static void release_surface(Surface *s) {
 }
 
 static void release_output(void) {
-    if (previous) SelectObject(dc, previous);
-    if (bitmap) DeleteObject(bitmap);
-    previous = NULL;
-    bitmap = NULL;
-    bits = NULL;
-    release_surface(&final);
-    RELEASE(staging);
-    width = 0;
+    if (current->previous) SelectObject(current->dc, current->previous);
+    if (current->bitmap) DeleteObject(current->bitmap);
+    current->previous = NULL;
+    current->bitmap = NULL;
+    current->bits = NULL;
+    release_surface(&current->final);
+    RELEASE(current->staging);
+    current->width = 0;
 }
 
 void renderer_stop(void) {
     if (ctx) ID3D11DeviceContext_ClearState(ctx);
-    release_output();
-    if (dc) DeleteDC(dc);
-    dc = NULL;
+    for (int i = 0; i < 2; ++i) {
+        current = i ? &preview : &desktop;
+        release_output();
+        if (current->dc) DeleteDC(current->dc);
+        current->dc = NULL;
+    }
+    current = &desktop;
     release_surface(&a);
     release_surface(&b);
     RELEASE(constants);
@@ -75,14 +85,14 @@ static HRESULT surface(Surface *s, int size, BOOL field) {
         d.BindFlags = 0;
         d.Usage = D3D11_USAGE_STAGING;
         d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-        TRY(ID3D11Device_CreateTexture2D(device, &d, NULL, &staging));
+        TRY(ID3D11Device_CreateTexture2D(device, &d, NULL, &current->staging));
     }
     return S_OK;
 }
 
 static HRESULT output(int side) {
     release_output();
-    TRY(surface(&final, side, FALSE));
+    TRY(surface(&current->final, side, FALSE));
     BITMAPINFO info = {0};
     info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     info.bmiHeader.biWidth = side;
@@ -90,11 +100,11 @@ static HRESULT output(int side) {
     info.bmiHeader.biPlanes = 1;
     info.bmiHeader.biBitCount = 32;
     info.bmiHeader.biCompression = BI_RGB;
-    bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, (void**)&bits, NULL, 0);
-    if (!bitmap || !bits) return E_OUTOFMEMORY;
-    previous = SelectObject(dc, bitmap);
-    if (!previous) return E_FAIL;
-    width = side;
+    current->bitmap = CreateDIBSection(current->dc, &info, DIB_RGB_COLORS, (void**)&current->bits, NULL, 0);
+    if (!current->bitmap || !current->bits) return E_OUTOFMEMORY;
+    current->previous = SelectObject(current->dc, current->bitmap);
+    if (!current->previous) return E_FAIL;
+    current->width = side;
     return S_OK;
 }
 
@@ -130,8 +140,9 @@ HRESULT renderer_start(void) {
     ID3D11DeviceContext_VSSetShader(ctx, vs, NULL, 0);
     ID3D11DeviceContext_PSSetConstantBuffers(ctx, 0, 1, &constants);
     ID3D11DeviceContext_PSSetSamplers(ctx, 0, 1, &sampler);
-    dc = CreateCompatibleDC(NULL);
-    return dc ? S_OK : E_FAIL;
+    desktop.dc = CreateCompatibleDC(NULL);
+    preview.dc = CreateCompatibleDC(NULL);
+    return desktop.dc && preview.dc ? S_OK : E_FAIL;
 }
 
 static void pass(ID3D11PixelShader *shader, Surface *src, Surface *dst, int side) {
@@ -146,29 +157,36 @@ static void pass(ID3D11PixelShader *shader, Surface *src, Surface *dst, int side
 }
 
 HRESULT render(const PetFrame *f, int side) {
-    if (side != width) TRY(output(side));
+    if (side != current->width) TRY(output(side));
     ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource*)constants, 0, NULL, f->uniforms, 0, 0);
     pass(fields, NULL, &a, FIELD);
     for (int i = 0; i < 2; ++i) {
         pass(blurH, &a, &b, FIELD);
         pass(blurV, &b, &a, FIELD);
     }
-    pass(composite, &a, &final, side);
+    pass(composite, &a, &current->final, side);
     ID3D11DeviceContext_OMSetRenderTargets(ctx, 0, NULL, NULL);
-    ID3D11DeviceContext_CopyResource(ctx, (ID3D11Resource*)staging, (ID3D11Resource*)final.texture);
+    ID3D11DeviceContext_CopyResource(ctx, (ID3D11Resource*)current->staging, (ID3D11Resource*)current->final.texture);
     D3D11_MAPPED_SUBRESOURCE map;
-    TRY(ID3D11DeviceContext_Map(ctx, (ID3D11Resource*)staging, 0, D3D11_MAP_READ, 0, &map));
+    TRY(ID3D11DeviceContext_Map(ctx, (ID3D11Resource*)current->staging, 0, D3D11_MAP_READ, 0, &map));
     for (int y = 0; y < side; ++y)
-        memcpy(bits + y * side * 4, (BYTE*)map.pData + y * map.RowPitch, side * 4);
-    ID3D11DeviceContext_Unmap(ctx, (ID3D11Resource*)staging, 0);
+        memcpy(current->bits + y * side * 4, (BYTE*)map.pData + y * map.RowPitch, side * 4);
+    ID3D11DeviceContext_Unmap(ctx, (ID3D11Resource*)current->staging, 0);
     return S_OK;
 }
 
 BOOL present(HWND hwnd, int x, int y) {
     POINT dst = {x, y}, src = {0};
-    SIZE size = {width, width};
+    SIZE size = {current->width, current->width};
     BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-    return UpdateLayeredWindow(hwnd, NULL, &dst, &size, dc, &src, 0, &blend, ULW_ALPHA);
+    return UpdateLayeredWindow(hwnd, NULL, &dst, &size, current->dc, &src, 0, &blend, ULW_ALPHA);
 }
-const unsigned char *pixels(void) { return bits; }
+const unsigned char *pixels(void) { return current->bits; }
 int using_warp(void) { return warp; }
+
+const unsigned char *render_preview(const PetFrame *frame, int side) {
+    current = &preview;
+    HRESULT hr = render(frame, side);
+    current = &desktop;
+    return SUCCEEDED(hr) ? preview.bits : NULL;
+}

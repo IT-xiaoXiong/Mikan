@@ -21,8 +21,8 @@ int pet_start(uint32_t seed) {
     return w2c_pet_pet_init(&core, seed) == sizeof(((PetFrame*)0)->uniforms);
 }
 void pet_stop(void) { wasm2c_pet_free(&core); }
-void pet_config(float size, int coat, int flags, float nap) {
-    w2c_pet_pet_config(&core, size, coat, flags, nap);
+void pet_config(float size, int coat, int flags, float nap, float energy) {
+    w2c_pet_pet_config(&core, size, coat, flags, nap, energy);
 }
 void pet_event(int kind, int value, float x, float y) {
     w2c_pet_pet_event(&core, kind, value, x, y);
@@ -59,3 +59,9 @@ u32 wasi(fd_write)(Host *h, u32 fd, u32 vec, u32 n, u32 dst) { return WASI_BADF;
 u32 wasi(path_open)(Host *h, u32 fd, u32 a, u32 b, u32 c, u32 d, u64 e, u64 f, u32 g, u32 dst) {
     return WASI_BADF;
 }
+
+const PetFrame *pet_preview(int demo, float elapsed, int pixels) {
+    u32 addr = w2c_pet_pet_preview(&core, demo, elapsed, pixels);
+    return region(addr, sizeof(PetFrame));
+}
+int pet_cue(void) { return w2c_pet_pet_cue(&core); }

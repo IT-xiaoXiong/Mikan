@@ -1,6 +1,9 @@
 // Run against a freshly launched test process, never against an arbitrary app.
 using System;
 using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -35,8 +38,65 @@ public static class MikanWindowCheck {
         Rect r;
         return GetWindowRect(w,out r) ? r.Width : 0;
     }
-    public static void Run(string path) {
-        Process proc = Process.Start(new ProcessStartInfo(path) { UseShellExecute = false });
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)] static extern IntPtr FindWindowW(string cls, string name);
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr w, out Rect r);
+    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr w,IntPtr dc,uint flags);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr w);
+    static void Click(IntPtr w,int x,int y) {
+        double k=GetDpiForWindow(w)/96.0;
+        int xy=((int)(y*k)<<16)|(int)(x*k);
+        PostMessageW(w,0x201,1,xy);
+        PostMessageW(w,0x202,0,xy);
+        Thread.Sleep(180);
+    }
+    static void Capture(IntPtr w, string folder, string name) {
+        if (String.IsNullOrEmpty(folder)) return;
+        Rect r;
+        Require(GetClientRect(w,out r),"settings size");
+        using(var img=new Bitmap(r.r,r.b,PixelFormat.Format24bppRgb)) {
+            using(Graphics canvas=Graphics.FromImage(img)) {
+                IntPtr dc=canvas.GetHdc();
+                Require(PrintWindow(w,dc,1),"capture settings client area");
+                canvas.ReleaseHdc(dc);
+            }
+            Require(img.GetPixel(r.r-16,r.b-16).R>200,"empty settings frame");
+            img.Save(Path.Combine(folder,name+".png"),ImageFormat.Png);
+        }
+    }
+    static void CheckPanel(IntPtr pet,uint pid,string output) {
+        PostMessageW(pet,0x111,110,0);
+        IntPtr w=IntPtr.Zero;
+        Wait(delegate {
+            w=FindWindowW("Mikan.Windows.Settings",null);
+            return w!=IntPtr.Zero && IsWindowVisible(w);
+        },"open settings");
+        uint owner;
+        GetWindowThreadProcessId(w,out owner);
+        Require(owner==pid,"wrong settings process");
+        Thread.Sleep(650);
+        Capture(w,output,"windows-settings");
+        int before=Width(pet);
+        Click(w,401,161);
+        Click(w,650,272);
+        Wait(delegate {return Width(pet)>before;},"size slider");
+        Click(w,562,50);
+        Click(w,506,232);
+        Click(w,664,136);
+        Capture(w,output,"windows-motion");
+        Click(w,676,50);
+        Thread.Sleep(1620);
+        Capture(w,output,"windows-habits");
+        Click(w,211,450);
+        PostMessageW(w,0x10,0,0);
+        Wait(delegate {return !IsWindowVisible(w);},"close settings");
+        Wait(delegate { return IsWindowVisible(pet); },"closing settings hid pet");
+        Console.WriteLine("PASS preferences: live resize, three tabs, preview, independent close");
+    }
+    public static void Run(string path) { Run(path,null); }
+    public static void Run(string path, string output) {
+        var info = new ProcessStartInfo(path) { UseShellExecute = false };
+        info.EnvironmentVariables["MIKAN_WINDOW_TEST"]="1";
+        Process proc = Process.Start(info);
         IntPtr w = IntPtr.Zero;
         Wait(delegate {
             proc.Refresh();
@@ -74,9 +134,13 @@ public static class MikanWindowCheck {
             Wait(delegate { return Width(w)<bigger; }, "restore size");
             Console.WriteLine("PASS {0} overlay, nonactivation, hit test, tray pause/resume, {1}->{2}px, preview",
                               proc.ProcessName,r.Width,bigger);
+            CheckPanel(w,pid,output);
             PostMessageW(w,0x111,103,0);
             Require(proc.WaitForExit(4000) && proc.ExitCode==0, "quit");
             Console.WriteLine("PASS normal exit");
-        } finally { SetThreadDpiAwarenessContext(old); }
+        } finally {
+            if (!proc.HasExited) PostMessageW(w,0x111,103,0);
+            SetThreadDpiAwarenessContext(old);
+        }
     }
 }

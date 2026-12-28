@@ -28,7 +28,7 @@ def run(command):
           if (Get-Process -Name 'Mikan-ARM64','Mikan-x64' -ErrorAction SilentlyContinue) {
               throw 'Close the running prototype before the window tests.'
           }
-          Add-Type -Path ($p+'\Windows\WindowCheck.cs')
+          Add-Type -ReferencedAssemblies 'System.Drawing' -Path ($p+'\Windows\WindowCheck.cs')
           foreach($arch in @('ARM64','x64')) {
               [MikanWindowCheck]::Run(($d+'\Mikan-'+$arch+'.exe'))
           }

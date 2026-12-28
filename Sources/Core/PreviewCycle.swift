@@ -1,0 +1,89 @@
+import Foundation
+
+enum Demo: Int, CaseIterable {
+    case play, reach, roll, nap, keyboard, grooming, hunt, puff, loaf, nuzzle
+    static let normal: [Demo] = [.play,.reach,.roll,.nap]
+    static let activities: [Demo] = [.keyboard,.grooming,.hunt,.puff,.loaf,.nuzzle]
+    var name: String { ["追跑","拍爪","打滚","打盹","跟打","洗脸","扑星","老吴","揣手","蹭蹭"][rawValue] }
+    var pastime: Pastime? {
+        switch self {
+        case .keyboard: return .keyboard
+        case .grooming: return .wash
+        case .hunt: return .hunt
+        case .puff: return .puff
+        case .loaf: return .loaf
+        case .nuzzle: return .nuzzle
+        default: return nil
+        }
+    }
+
+    func pose(_ time: Float, energy: Float) -> Pose {
+        var p=Pose()
+        p.time=time
+        p.energy=energy
+        p.yaw = -0.52+0.111*sin(time*1.66)
+        p.look = 0.105+0.134*sin(time*2.22)
+        let t=time.truncatingRemainder(dividingBy: 3.32)
+        switch self {
+        case .play, .nap, .keyboard, .grooming, .hunt, .puff, .loaf, .nuzzle: break // Driven by Motion in the live preview.
+        case .reach:
+            let both=window(t,1.88,2.02,2.21,2.48)
+            p.leftAge = t - 0.15
+            p.rightAge = t - 0.91
+            p.left=max(both, PawBeat.amount(p.leftAge))
+            p.right=max(both, PawBeat.amount(p.rightAge))
+            p.squash = 1 - 0.052 * p.pawPress + 0.026 * p.pawLift
+            p.hop=both
+            p.mouthOpen = both * 0.45
+        case .roll:
+            let u=sat((t-0.46)/0.84)
+            p.tuck=window(u,0,0.22,0.76,1)
+            p.roll=tau*smooth(0.095,0.93,u)
+            p.yaw=0.88
+        }
+        return p
+    }
+}
+
+// Identical demo trajectories on the Mac and Windows settings pages.
+struct PreviewCycle {
+    var options=Options()
+    var demo=Demo.play
+    var motion=Motion()
+    var activity=ActivityPreview()
+    var lastSample:Float=0
+    mutating func sample(_ t:Float) -> Pose {
+        if let selected = demo.pastime { return activity.sample(selected,time:t) }
+        if demo == .nap {
+            // Show the actual desktop sequence on a shorter idle timer.
+            var preview = options
+            preview.sleepDelay = 3.9
+            let spot = V2(750,540), bounds = V4(0,0,1512,982)
+            if lastSample == 0 {
+                for _ in 0..<25 { motion.step(0.1,mouse:spot,bounds:bounds,options:preview) }
+            }
+            if motion.idle >= 6.25 { motion.arouse() }
+            motion.step(min(0.05,max(0.001,t-lastSample)),mouse:spot,bounds:bounds,options:preview)
+            lastSample = t
+            return motion.pose
+        }
+        guard demo == .play else { return demo.pose(t,energy:options.energy) }
+        // Replay real pointer motion, including the settling turn. Only the
+        // preview camera stays centred. Size and energy use the desktop controls.
+        if lastSample == 0 {
+            for _ in 0..<29 {
+                motion.step(0.1,mouse:V2(750,540),bounds:V4(0,0,1512,982),options:options)
+            }
+        }
+        let phase=max(0,t.truncatingRemainder(dividingBy:10.65) - 1.35)
+        let march=smooth(0.7,2.72,phase)
+        let run=smooth(2.9,4.05,phase)
+        let reverse=smooth(4.21,5.5,phase)
+        let turn=smooth(5.55,6.45,phase)
+        let x:Float=750 - 162*march + 409*run - 247*reverse
+        let y:Float=540 - 54*march - 49*run - 38*reverse + 141*turn
+        motion.step(min(0.05,max(0.001,t-lastSample)),mouse:V2(x,y),bounds:V4(0,0,1512,982),options:options)
+        lastSample=t
+        return motion.pose
+    }
+}

@@ -4,6 +4,7 @@ private var motion = Motion()
 private var options = Options()
 private let frame = UnsafeMutablePointer<Float>.allocate(capacity: 16 + Rig.uniformCount * 4)
 private var preview = ActivityPreview()
+private var cycle = PreviewCycle()
 
 @_cdecl("pet_init")
 public func petInit(_ seed: UInt32) -> Int32 {
@@ -14,7 +15,7 @@ public func petInit(_ seed: UInt32) -> Int32 {
 }
 
 @_cdecl("pet_config")
-public func petConfig(_ size: Float, _ coat: Int32, _ flags: Int32, _ nap: Float) {
+public func petConfig(_ size: Float, _ coat: Int32, _ flags: Int32, _ nap: Float, _ energy: Float) {
     options.size = size
     options.coatIndex = Int(coat)
     options.outline = flags & 1 != 0
@@ -22,6 +23,7 @@ public func petConfig(_ size: Float, _ coat: Int32, _ flags: Int32, _ nap: Float
     options.stumbles = flags & 4 != 0
     options.habits = CompanionOptions(independent: flags & 8 != 0, typing: flags & 16 != 0)
     options.sleepDelay = nap
+    options.energy = energy
 }
 
 @_cdecl("pet_event")
@@ -49,7 +51,6 @@ public func petFrame(_ dt: Float, _ x: Float, _ y: Float, _ width: Float, _ heig
         pose = preview.sample(Pastime.allCases[Int(demo)-1],time:age)
     }
     let packed = Rig(pose,coat:options.coat).pack(options,pixels:pixels,fieldRes:res)
-    precondition(packed.count == Rig.uniformCount)
     frame[0] = motion.center.x
     frame[1] = motion.center.y
     frame[2] = Float(motion.fps)
@@ -66,8 +67,39 @@ public func petFrame(_ dt: Float, _ x: Float, _ y: Float, _ width: Float, _ heig
     frame[13] = pose.dazed
     frame[14] = pose.activity.keyboard.reveal
     frame[15] = motion.invited ? 1 : 0
+    return copyUniforms(packed)
+}
+
+private func copyUniforms(_ packed: [V4]) -> UnsafePointer<Float> {
+    precondition(packed.count == Rig.uniformCount)
     packed.withUnsafeBytes { src in
         UnsafeMutableRawPointer(frame+16).copyMemory(from:src.baseAddress!,byteCount:src.count)
     }
     return UnsafePointer(frame)
+}
+
+@_cdecl("pet_preview")
+public func petPreview(_ demo: Int32, _ elapsed: Float, _ pixels: Float) -> UnsafePointer<Float> {
+    let selected = Demo(rawValue:Int(demo)) ?? .play
+    if selected != cycle.demo || cycle.options.coat != options.coat || elapsed == 0 {
+        cycle = PreviewCycle(options:options,demo:selected)
+    }
+    cycle.options = options
+    let pose = cycle.sample(elapsed)
+    let span = canvasSpan - (options.size - Options().size)/160
+    return copyUniforms(Rig(pose,coat:options.coat).pack(options,pixels:pixels,span:span,fieldRes:160))
+}
+
+@_cdecl("pet_cue")
+public func petCue() -> Int32 {
+    defer { motion.cue = nil }
+    switch motion.cue {
+    case .pat: return 1
+    case .hop: return 2
+    case .rumble: return 3
+    case .dazed: return 4
+    case .wake: return 5
+    case .yowl: return 6
+    case nil: return 0
+    }
 }

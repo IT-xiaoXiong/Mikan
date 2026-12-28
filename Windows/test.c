@@ -20,7 +20,7 @@ static void event(int kind, int v) { pet_event(kind, v, x, y); }
 
 static void scenario(int coat) {
     CHECK(pet_start(42));
-    pet_config(86, coat, OUTLINE|ROLL|STUMBLE, 10);
+    pet_config(86, coat, OUTLINE|ROLL|STUMBLE, 10, .85f);
     event(PLACE, 0);
     int seen = 0;
     for (int i = 0; i < 1620; ++i) {
@@ -47,7 +47,7 @@ static void scenario(int coat) {
     }
     printf("coat=%d gesture flags=0x%03x\n", coat, seen);
     CHECK(seen == 511);
-    pet_config(86, coat, 31, 10);
+    pet_config(86, coat, 31, 10, .85f);
     event(INVITE, 1);
     int keyboard = 0;
     for (int i = 0; i < 720; ++i) {
@@ -94,7 +94,7 @@ int main(int argc, char **argv) {
     FILE *sheet = NULL;
     if (argc == 2) { sheet = fopen(argv[1], "wb"); CHECK(sheet); }
     for (int i = 0; i < 6; ++i) {
-        pet_config(86, i, 31, 10);
+        pet_config(86, i, 31, 10, .85f);
         event(PLACE, 0);
         for (int k = 0; k < 165; ++k) tick(0, 0);
         paint(tick(0, 0), sheet);
@@ -104,6 +104,10 @@ int main(int argc, char **argv) {
         paint(tick(demo, 1.75f), sheet);
     }
     if (sheet) fclose(sheet);
+    for (int demo = 0; demo < 10; ++demo) {
+        for (int k = 0; k < 75; ++k) pet_preview(demo, k/30.f, SIDE);
+        paint(pet_preview(demo, 2.5f, SIDE), NULL);
+    }
     DWORD start = GetTickCount();
     for (int i = 0; i < 120; ++i) {
         x = 650 + 280*sinf(i/26.f);

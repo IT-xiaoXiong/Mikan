@@ -1,6 +1,7 @@
 #define UNICODE
 #define _UNICODE
 #include "renderer.h"
+#include "settings.h"
 #include "wasm-rt-impl.h"
 #include "wasm-rt-exceptions.h"
 #include <shellapi.h>
@@ -14,7 +15,6 @@ enum {
 };
 static const wchar_t title[] = L"蜜柑 · Mikan for Windows";
 static const wchar_t windowClass[] = L"Mikan.Windows.Prototype";
-static const wchar_t *coats[] = {L"蜜柑 · 橘白", L"奶茶", L"银灰", L"小黑", L"桃酥", L"银杏 · 长毛银渐层"};
 static const wchar_t *activities[] = {L"敲键盘", L"洗脸", L"揣手", L"蹭蹭", L"扑星星", L"炸毛 · 老吴"};
 static const int sizes[] = {64, 86, 112, 144};
 static const int vkeys[] = {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON};
@@ -24,7 +24,7 @@ static const UINT buttons[] = {RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_
 static HWND window;
 static NOTIFYICONDATAW tray;
 static UINT taskbarCreated;
-static int coat, sizeIndex = 1, features = OUTLINE|ROLL|STUMBLE|HABITS|TYPING;
+static HINSTANCE module;
 static BOOL paused, inMenu, independent, invited, added, pressed[3];
 static int demo, rate = 60;
 static double frequency, previous, due, demoStart, lastMouse;
@@ -83,7 +83,7 @@ static void typing(double t) {
     LASTINPUTINFO info = {.cbSize = sizeof(info)};
     if (!GetLastInputInfo(&info) || lastInput == info.dwTime) return;
     lastInput = info.dwTime;
-    if ((features & (TYPING|HABITS)) != (TYPING|HABITS) ||
+    if ((prefs.flags & (TYPING|HABITS)) != (TYPING|HABITS) ||
         t-lastMouse < .15 || pressed[0] || pressed[1] || pressed[2]) return;
     POINT point = pointer;
     GUITHREADINFO g = {.cbSize = sizeof(g)};
@@ -131,9 +131,11 @@ static BOOL draw(double t) {
         age = 0;
         lastMouse = t;
     }
-    int side = (int)lroundf(roundf(sizes[sizeIndex]*6.4f/3.55f)*scale);
+    int side = (int)lroundf(roundf(prefs.size*6.4f/3.55f)*scale);
     const PetFrame *f = pet_frame(dt, (p.x-area.left)/scale, (area.bottom-p.y)/scale,
              (area.right-area.left)/scale, (area.bottom-area.top)/scale, side, demo, age);
+    int cue = pet_cue();
+    if ((prefs.flags & SOUND) && !demo && cue && !settings_has_pointer(pointer)) play_cue(cue);
     independent = f->independent != 0;
     invited = f->invited != 0;
     rate = demo || f->fps >= 60 ? 60 : (int)f->fps;
@@ -146,25 +148,33 @@ static BOOL draw(double t) {
     int x = area.left + (int)lroundf(f->x*scale) - side/2;
     int y = area.bottom - (int)lroundf(f->y*scale) - side/2;
     if (!present(window, x, y)) return FALSE;
-    if (!IsWindowVisible(window)) ShowWindow(window, SW_SHOWNOACTIVATE);
+    marker_update(p, scale, !independent && !demo);
+    if (settings_has_pointer(p)) {
+        if (IsWindowVisible(window)) ShowWindow(window, SW_HIDE);
+    } else if (!IsWindowVisible(window)) ShowWindow(window, SW_SHOWNOACTIVATE);
     return TRUE;
 }
 
 static void configure(void) {
-    pet_config(sizes[sizeIndex], coat, features, 10);
+    pet_config(prefs.size, prefs.coat, prefs.flags, prefs.wait, prefs.energy/100.f);
     swprintf(tray.szTip, ARRAYSIZE(tray.szTip), L"%ls%ls · 右键打开菜单",
-             paused ? L"已暂停 · " : L"", coats[coat]);
+             paused ? L"已暂停 · " : L"", pet_name(prefs.coat));
     if (added) Shell_NotifyIconW(NIM_MODIFY, &tray);
 }
 
 static void command(UINT id) {
+    if (id == SETTINGS) { settings_open(module); return; }
     if (id == QUIT) { DestroyWindow(window); return; }
     if (id == PAUSE) {
         paused = !paused;
         demo = 0;
         release_buttons();
         at(END_INPUT, 0, pointer);
-        if (paused) ShowWindow(window, SW_HIDE);
+        if (paused) {
+            ShowWindow(window, SW_HIDE);
+            marker_update(pointer, scale, FALSE);
+            PlaySoundW(NULL, NULL, 0);
+        }
         else monitor = NULL;
     }
     if (id == COME || id == ASK || (id >= DEMO && id < DEMO+ARRAYSIZE(activities))) {
@@ -173,7 +183,7 @@ static void command(UINT id) {
         demo = 0;
         at(RECALL, 0, pointer);
         if (id == ASK) {
-            features |= HABITS|TYPING;
+            prefs.flags |= HABITS|TYPING;
             at(INVITE, !invited, pointer);
         } else {
             at(INVITE, 0, pointer);
@@ -183,22 +193,33 @@ static void command(UINT id) {
             demoStart = now();
         }
     }
-    if (id >= COAT && id < COAT+ARRAYSIZE(coats)) coat = id-COAT;
-    if (id >= SIZE_MENU && id < SIZE_MENU+ARRAYSIZE(sizes)) sizeIndex = id-SIZE_MENU;
-    if (id == INK) features ^= OUTLINE;
-    if (id == ROLLS) features ^= ROLL;
-    if (id == SHAKE) features ^= STUMBLE;
-    if (id == PLAY) features ^= HABITS;
-    if (id == TYPE) features ^= TYPING;
-    if ((features & (TYPING|HABITS)) != (TYPING|HABITS)) {
+    if (id >= COAT && id < COAT+ARRAYSIZE(prefs.names)) prefs.coat = id-COAT;
+    if (id >= SIZE_MENU && id < SIZE_MENU+ARRAYSIZE(sizes)) prefs.size = sizes[id-SIZE_MENU];
+    if (id == INK) prefs.flags ^= OUTLINE;
+    if (id == ROLLS) prefs.flags ^= ROLL;
+    if (id == SHAKE) prefs.flags ^= STUMBLE;
+    if (id == PLAY) prefs.flags ^= HABITS;
+    if (id == TYPE) prefs.flags ^= TYPING;
+    if ((prefs.flags & (TYPING|HABITS)) != (TYPING|HABITS)) {
         at(END_INPUT, 0, pointer);
         at(INVITE, 0, pointer);
     }
     configure();
+    if (id == ASK || (id >= INK && id < DEMO)) settings_save();
+    settings_refresh();
     previous = due = 0;
     lastMouse = now();
 }
 
+void settings_action(int action) { command(action ? ASK : COME); }
+void settings_changed(void) {
+    if ((prefs.flags & (HABITS|TYPING)) != (HABITS|TYPING)) {
+        at(END_INPUT, 0, pointer);
+        at(INVITE, 0, pointer);
+    }
+    configure();
+    due = 0;
+}
 static void option(HMENU menu, UINT id, const wchar_t *text, BOOL on) {
     AppendMenuW(menu, MF_STRING | (on ? MF_CHECKED : 0), id, text);
 }
@@ -207,18 +228,21 @@ static void menu(void) {
     release_buttons();
     HMENU root = CreatePopupMenu(), palette = CreatePopupMenu(), size = CreatePopupMenu();
     HMENU actions = CreatePopupMenu(), options = CreatePopupMenu();
-    for (UINT i = 0; i < ARRAYSIZE(coats); ++i)
-        option(palette, COAT+i, coats[i], i == (UINT)coat);
+    for (UINT i = 0; i < ARRAYSIZE(prefs.names); ++i)
+        option(palette, COAT+i, pet_name(i), i == (UINT)prefs.coat);
     const wchar_t *names[] = {L"迷你", L"标准", L"大", L"超大"};
     for (UINT i = 0; i < ARRAYSIZE(sizes); ++i)
-        option(size, SIZE_MENU+i, names[i], i == (UINT)sizeIndex);
+        option(size, SIZE_MENU+i, names[i], sizes[i] == prefs.size);
     for (UINT i = 0; i < ARRAYSIZE(activities); ++i)
         option(actions, DEMO+i, activities[i], demo == (int)i+4);
-    option(options, INK, L"贴纸描边", features & OUTLINE);
-    option(options, ROLLS, L"滚轮打滚", features & ROLL);
-    option(options, SHAKE, L"晃晕", features & STUMBLE);
-    option(options, PLAY, L"自己玩耍", features & HABITS);
-    option(options, TYPE, L"打字避让与跟打（仅节奏）", features & TYPING);
+    option(options, INK, L"贴纸描边", prefs.flags & OUTLINE);
+    option(options, ROLLS, L"滚轮打滚", prefs.flags & ROLL);
+    option(options, SHAKE, L"晃晕", prefs.flags & STUMBLE);
+    option(options, PLAY, L"自己玩耍", prefs.flags & HABITS);
+    option(options, TYPE, L"打字避让与跟打（仅节奏）", prefs.flags & TYPING);
+    AppendMenuW(root, MF_STRING, SETTINGS, L"蜜柑设置…");
+    SetMenuDefaultItem(root, SETTINGS, FALSE);
+    AppendMenuW(root, MF_SEPARATOR, 0, NULL);
     AppendMenuW(root, MF_STRING, PAUSE, paused ? L"继续陪伴" : L"暂停并隐藏");
     AppendMenuW(root, MF_STRING, COME, L"叫回来");
     AppendMenuW(root, MF_STRING, ASK, invited ? L"取消跟打邀请" : L"下次打字时一起敲键盘");
@@ -266,7 +290,7 @@ static LRESULT CALLBACK handler(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(w, msg, wp, lp);
 }
 
-static int run(HINSTANCE instance) {
+static int run(HINSTANCE instance, BOOL showSettings) {
     LARGE_INTEGER f;
     QueryPerformanceFrequency(&f);
     frequency = (double)f.QuadPart;
@@ -287,6 +311,8 @@ static int run(HINSTANCE instance) {
     tray.hIcon = icon;
     tray.uCallbackMessage = TRAY;
     taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+    module = instance;
+    settings_load();
     configure();
     added = Shell_NotifyIconW(NIM_ADD, &tray);
     if (!added) return 4;
@@ -295,6 +321,7 @@ static int run(HINSTANCE instance) {
     HANDLE timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     if (!timer) timer = CreateWaitableTimerW(NULL, FALSE, NULL);
     if (!timer) return 6;
+    if (showSettings) settings_open(instance);
     int error = 0;
     for (;;) {
         MSG msg;
@@ -328,15 +355,16 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
     if (!lock) return 1;
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         HWND other = FindWindowW(windowClass, NULL);
-        if (other) PostMessageW(other, WM_COMMAND, COME, 0);
+        if (other) PostMessageW(other, WM_COMMAND, SETTINGS, 0);
         CloseHandle(lock);
         return 0;
     }
     wasm_rt_init();
     wasm_rt_trap_t trap = wasm_rt_impl_try();
     int status = trap ? 10+(int)trap : 9;
-    if (!trap && pet_start(GetTickCount())) status = run(instance);
+    if (!trap && pet_start(GetTickCount())) status = run(instance, lstrcmpiA(args,"--settings")==0);
     if (window && IsWindow(window)) DestroyWindow(window);
+    settings_close();
     renderer_stop();
     if (!trap) pet_stop();
     wasm_rt_free();
