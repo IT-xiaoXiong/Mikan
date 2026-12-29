@@ -2,29 +2,47 @@
 // existing right/up coordinate system. No Windows handles cross this boundary.
 private var motion = Motion()
 private var options = Options()
-private let frame = UnsafeMutablePointer<Float>.allocate(capacity: 16 + Rig.uniformCount * 4)
+private let itemOffset = 16 + Rig.uniformCount * 4
+private let frame = UnsafeMutablePointer<Float>.allocate(capacity:itemOffset + 8)
+private var shelfHeight: Float = 0
+private var shelfEdge = 0
 private var preview = ActivityPreview()
 private var cycle = PreviewCycle()
+private let practice = KeyboardPractice()
+private var lowerCorner = V2.zero
 
 @_cdecl("pet_init")
 public func petInit(_ seed: UInt32) -> Int32 {
     motion = Motion(companionSeed: UInt64(seed) + 1)
     preview = ActivityPreview()
+    shelfHeight = 0
+    shelfEdge = 0
+    practice.setActive(false)
     options = Options()
     return Int32(Rig.uniformBytes)
 }
 
 @_cdecl("pet_config")
-public func petConfig(_ size: Float, _ coat: Int32, _ flags: Int32, _ nap: Float, _ energy: Float) {
+public func petConfig(_ size: Float, _ coat: Int32, _ flags: Int32, _ nap: Float, _ energy: Float) -> Float {
     options.size = size
     options.coatIndex = Int(coat)
     options.outline = flags & 1 != 0
     options.rolls = flags & 2 != 0
     options.stumbles = flags & 4 != 0
     options.habits = CompanionOptions(independent: flags & 8 != 0, typing: flags & 16 != 0)
+    options.habits.mode = Company(rawValue:Int((flags >> 6) & 3)) ?? .follow
+    options.habits.bubbles = flags & 256 == 0 ? .hearts : .off
+    options.chaseSpeed = ChaseSpeed(rawValue:Int((flags >> 12) & 3)) ?? .brisk
+    options.stepSize = StepSize(rawValue:Int((flags >> 14) & 3)) ?? .open
+    options.nature = Temperament(rawValue:Int((flags >> 9) & 7)-1) ?? options.coat.traits.nature
+    options.top.scope = ActivityScope(rawValue:Int((flags >> 16) & 3)) ?? .both
     options.sleepDelay = nap
     options.energy = energy
+    return options.topSpeed
 }
+
+@_cdecl("pet_needs_surface")
+public func petNeedsSurface() -> Int32 { motion.needsWindow(options) ? 1 : 0 }
 
 @_cdecl("pet_event")
 public func petEvent(_ kind: Int32, _ value: Int32, _ x: Float, _ y: Float) {
@@ -38,6 +56,27 @@ public func petEvent(_ kind: Int32, _ value: Int32, _ x: Float, _ y: Float) {
     case 6: motion.endInput()
     case 7: motion.invite(value != 0)
     case 8: motion.recall()
+    case 9:
+        if let action = Pastime(rawValue:Int(value)) { motion.play(action) }
+    case 10: motion.context.pointer = PointerRole(rawValue:Int(value)) ?? .arrow
+    case 11:
+        lowerCorner = p
+        if value == 1 { motion.context.editor = nil } else { motion.context.window = nil }
+    case 12:
+        if x > lowerCorner.x && y > lowerCorner.y {
+            let rect = V4(lowerCorner.x,lowerCorner.y,x,y)
+            if value == 1 { motion.context.editor = rect } else { motion.context.window = rect }
+        }
+    case 13: practice.setActive(value != 0)
+    case 14: practice.press(UInt8(clamping:value),shifted:x != 0)
+    case 15:
+        shelfHeight = max(0,y)
+        shelfEdge = Int(value)
+    case 16:
+        if let scene = TopScenario(rawValue:Int(value)), TopScenario.activities.contains(scene) {
+            motion.triggerTop(scene)
+        }
+    case 17: motion.protectInput(value != 0)
     default: break
     }
 }
@@ -45,16 +84,28 @@ public func petEvent(_ kind: Int32, _ value: Int32, _ x: Float, _ y: Float) {
 @_cdecl("pet_frame")
 public func petFrame(_ dt: Float, _ x: Float, _ y: Float, _ width: Float, _ height: Float,
                      _ pixels: Float, _ res: Float, _ demo: Int32, _ age: Float) -> UnsafePointer<Float> {
-    motion.step(dt,mouse:V2(x,y),bounds:V4(0,0,width,height),options:options)
+    // Coordinates include the monitor, so moving across devices and mouse
+    // hits share the same origin. Reserve the taskbar only in the walkable area.
+    let shelf = PerchZones.taskbar(width:width,height:height,edge:shelfEdge,thickness:shelfHeight)
+    let floor: Float = abs(shelfEdge) == 1 && shelf != nil ? shelfHeight : 0
+    let ceiling: Float = abs(shelfEdge) == 2 && shelf != nil ? height-shelfHeight : height
+    motion.step(dt,mouse:V2(x,y),bounds:V4(0,floor,width,ceiling),options:options,perch:shelf)
     var pose = motion.pose
     if demo > 0, demo <= Pastime.allCases.count {
-        pose = preview.sample(Pastime.allCases[Int(demo)-1],time:age)
+        pose = preview.sample(Pastime.allCases[Int(demo)-1],time:age,bubbles:options.habits.bubbles)
+        // A tray demo is still drawn over real buttons. Only an isolated
+        // settings preview gets to use the full canvas.
+        pose.clearance = motion.pose.visibleClearance
+        pose.opacity = motion.pose.opacity
     }
-    let packed = Rig(pose,longHair:options.isLongHair).pack(options,pixels:pixels,fieldRes:res)
+    let size = motion.effectiveSize
+    let scale = pixels/(options.unit*canvasSpan).rounded()
+    let side = size != options.size ? max(32,((size/3.55*canvasSpan).rounded()*scale).rounded()) : pixels
+    let packed = Rig(pose,coat:options.rigCoat).pack(options,pixels:side,fieldRes:res)
     frame[0] = motion.center.x
     frame[1] = motion.center.y
     frame[2] = Float(motion.fps)
-    frame[3] = motion.independent ? 1 : 0
+    frame[3] = motion.independent || motion.detached ? 1 : 0
     frame[4] = pose.walk
     frame[5] = pose.run
     frame[6] = pose.sleep
@@ -67,7 +118,23 @@ public func petFrame(_ dt: Float, _ x: Float, _ y: Float, _ width: Float, _ heig
     frame[13] = pose.dazed
     frame[14] = pose.activity.keyboard.reveal
     frame[15] = motion.invited ? 1 : 0
+    describe(demo == 0 ? motion.worldActor : nil,side:side,scene:motion.onTop ? motion.topStage.scenario : nil)
     return copyUniforms(packed)
+}
+
+private func describe(_ item: WorldActor?, side: Float, scene: TopScenario? = nil) {
+    let p = frame + itemOffset
+    p[0] = -1
+    for i in 1...4 { p[i] = 0 }
+    p[5] = side
+    p[6] = scene.map { Float($0.rawValue) } ?? -1
+    p[7] = Float(motion.pastime?.rawValue ?? -1)
+    guard let item, item.reveal > 0 && item.opacity > 0 else { return }
+    p[0] = Float(PropFrames.index(item))
+    p[1] = item.position.x
+    p[2] = item.position.y
+    p[3] = PropFrames.span*item.scale*item.pop
+    p[4] = sat(item.reveal*item.opacity)
 }
 
 private func copyUniforms(_ packed: [V4]) -> UnsafePointer<Float> {
@@ -80,14 +147,24 @@ private func copyUniforms(_ packed: [V4]) -> UnsafePointer<Float> {
 
 @_cdecl("pet_preview")
 public func petPreview(_ demo: Int32, _ elapsed: Float, _ pixels: Float) -> UnsafePointer<Float> {
-    let selected = Demo(rawValue:Int(demo)) ?? .play
-    if selected != cycle.demo || cycle.options.coat != options.coat || elapsed == 0 {
+    let id = Int(demo)
+    let guide = id-Demo.desktop.count
+    let selected = Demo.desktop.indices.contains(id) ? Demo.desktop[id] :
+        Demo.guides.indices.contains(guide) ? Demo.guides[guide] : .play
+    if selected != cycle.demo || cycle.options.coat != options.coat ||
+        cycle.options.habits.bubbles != options.habits.bubbles || elapsed == 0 {
         cycle = PreviewCycle(options:options,demo:selected)
     }
     cycle.options = options
-    let pose = cycle.sample(elapsed)
-    let span = canvasSpan - (options.size - Options().size)/160
-    return copyUniforms(Rig(pose,longHair:options.isLongHair).pack(options,pixels:pixels,span:span,fieldRes:160))
+    let pose = selected == .keyboard && practice.active ? practice.sample(elapsed) : cycle.sample(elapsed)
+    var actor = cycle.previewItem
+    if var item = actor {
+        item.position = V2(repeating:0.5) + item.position/cycle.span
+        item.scale /= cycle.span
+        actor = item
+    }
+    describe(actor,side:pixels)
+    return copyUniforms(Rig(pose,coat:options.rigCoat).pack(options,pixels:pixels,span:cycle.span,fieldRes:160))
 }
 
 @_cdecl("pet_cue")

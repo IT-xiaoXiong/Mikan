@@ -16,7 +16,7 @@
    - Token 使用 `SecRandomCopyBytes` 生成 32 字节十六进制串，保存在 `UserDefaults` 的本机键 `mikan.bridgeToken.v1`，同时写入 `~/.mikan/bridge.json`（权限 `0600`）供本地 `mikan_mcp.py` 自动发现端口与 Token（不纳入 Git 仓库）；
    - `callbackUrl` 严格校验 scheme 白名单（`https`, `http`, `orca`, `vscode`, `cursor`, `raycast`），拒绝 `file`、`javascript` 等高风险 scheme。
 3. **着色器与测试零破坏**：
-   - 模块 2 不再改动 `CatParams` 布局（沿用模块 1 冻结后的 365 向量）；
+   - 模块 2 不再改动 `CatParams` 布局（沿用模块 1 冻结后的 370 向量）；
    - 新增的 `scripts/mikan_mcp.py` 需同步登记到 [verify.py](../../../scripts/verify.py) 的 `FILES` 清单中，且使用 Python 3.9+ 标准库零三方依赖。
 
 ---

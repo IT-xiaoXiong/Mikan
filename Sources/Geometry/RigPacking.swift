@@ -101,15 +101,17 @@ extension Rig {
     // Packed buffer matching CatParams in Resources/Mikan.metal.
     static let capsuleCapacity = 56
     static let ellipsoidCapacity = 20
-    static let headerCount = 52 + KeyBubble.capacity + 4
+    static let headerCount = 58 + KeyBubble.capacity + 3
     static let primitiveStride = 4
     static let uniformCount = headerCount + primitiveStride * (capsuleCapacity + ellipsoidCapacity)
     static let uniformBytes = uniformCount * MemoryLayout<V4>.stride
 
     func pack(_ o: Options, pixels: Float, span: Float = canvasSpan, fieldRes: Float = 192) -> [V4] {
         let pal = o.resolvedPalette
-        let skull = longHair ? V3(0.853,0.713,0.763) : Self.skullRadii
-        let fluff: Float = longHair ? 1 - 0.55 * pose.tuck : 0
+        let profile = o.rigCoat.traits
+        let skull = profile.skull
+        let fluff: Float = profile.mane * (1 - 0.55 * pose.tuck)
+        let act = pose.activity.performance
         let legMelt: Float = lerp(0.128, 0.28, loaf) * (1 - 0.5 * abs(pose.fall)) * (1 - 0.67 * sprawl)
         let earMelt: Float = 0.10
         let outlineW: Float = o.outline ? 0.125 : 0.0
@@ -139,6 +141,8 @@ extension Rig {
         for s: Float in [1, -1] {
             let splay = 0.29 + 0.61*pose.activity.puff + (s > 0 ? earTwitch : -0.5 * earTwitch) + 0.19 * pose.sleep
                 + 0.08 * pose.run * pose.walk - 0.06 * pose.attention + 0.10 * pose.pawPress + 0.106 * fluff
+                + 0.51 * pose.flinch + 0.23*act.pet + (s == pose.activity.side ? 0.41*act.scratch : 0)
+                + s*pose.activity.side*0.15*act.rollChest
             let leanFwd = 0.025 - 0.38*pose.activity.puff - 0.34 * pose.run * pose.walk + 0.16 * pose.attention
             // 贴刘海的一只耳朵向头顶收，避免歪头时耳根被切掉。
             let baseLocal = V3(s * (s == -pose.peekSide ? 0.27 : 0.464), 0.31, 0.0)
@@ -148,7 +152,7 @@ extension Rig {
             let ex = worldVec(headBasis * earTilt[0])
             let ey = worldVec(headBasis * earTilt[1])
             let ez = worldVec(headBasis * earTilt[2])
-            let earH: Float = 0.765 - 0.102 * fluff
+            let earH: Float = (0.765 - 0.102 * fluff) * profile.ears
             var tipP = V2.zero
             for k in 0..<earN {
                 let f = Float(k) / Float(earN - 1)
@@ -174,7 +178,7 @@ extension Rig {
         var caps = [V4]()
         caps.reserveCapacity(capLimit)
         let rPelvis = lerp(0.545, 0.716, loaf) + 0.105 * fluff - 0.138 * sprawl
-        let rMid = 0.079*pose.activity.puff + lerp(0.441, 0.664, loaf) - 0.083 * pose.sleep + 0.096 * fluff - 0.081 * sprawl
+        let rMid = 0.079*pose.activity.puff + lerp(0.441, 0.664, loaf) - 0.083 * pose.sleep + 0.096 * fluff - 0.081 * sprawl + 0.095*act.rollHip
         let rChest = lerp(0.528, 0.61, loaf) + 0.086 * fluff - 0.051 * sprawl
         let rNeck = lerp(0.426, 0.495, loaf) + 0.103 * fluff
 
@@ -184,7 +188,7 @@ extension Rig {
         for k in 0...4 {
             let u = Float(k) / 4.0
             let pw = worldPt(qbez(hip, midCtl, chest, u))
-            let r = (1 - u) * (1 - u) * rPelvis + 2 * u * (1 - u) * rMid + u * u * rChest
+            let r = ((1 - u) * (1 - u) * rPelvis + 2 * u * (1 - u) * rMid + u * u * rChest) * profile.width
             spineWorld.append(pw)
             spinePts.append(V4(project3D(pw), r))
         }
@@ -216,9 +220,11 @@ extension Rig {
             let start = l.socket + (attach - l.socket) * 0.22
             let ctrl = l.bend * 1.65 - (start + l.ankle) * 0.325
             let lifted = !l.front && l.side != pose.tailSide ? sprawl : 0
-            let r0 = (l.front ? 0.278 : lerp(0.318, 0.445, loaf)) + fluff * 0.043 - 0.115 * lifted
-            let r1 = (l.front ? 0.229 : lerp(0.265, 0.36, loaf)) + fluff * 0.028 - 0.201 * lifted
-            let r2: Float = 0.193 - 0.043 * lifted
+            let turned = l.front ? act.rollChest : act.rollHip
+            let r0 = (l.front ? 0.278 : lerp(0.318, 0.445, loaf)) + fluff * 0.043 - 0.115 * lifted - 0.028*turned
+            let r1 = (l.front ? 0.229 : lerp(0.265, 0.36, loaf)) + fluff * 0.028 - 0.201 * lifted - 0.047*turned
+            let typing = l.front ? pose.activity.keyboard.reveal : 0
+            let r2: Float = 0.193 - 0.043 * lifted - 0.042*typing
             var prevP = worldPt(start)
             var prevLR = r0
             var prevU: Float = 0
@@ -231,14 +237,19 @@ extension Rig {
                 prevLR = r
                 prevU = u
             }
-            let outD = simd_normalize(projectDir(worldDir(V3(l.side, 0.05, 0.35))))
-            legOuts.append(V4(outD, 0))
-
             let fDir = worldDir(l.footDir)
+            // The little pads turn with a raised paw and disappear when it
+            // takes weight. Keep the existing four vectors in both shaders.
+            let padUp = simd_normalize(V3(0.68*fDir.x,0.78,0))
+            let rolled = smooth(0.48,0.93,turned) * smooth(0.40,0.68,l.toe.y)
+            let curled = l.side == pose.activity.side ? (l.front ? 0.78*act.pullPaws.x : 0.52*act.pullPaws.y) : 0
+            let show = max(rolled,curled)
+            legOuts.append(V4(padUp,show))
             let fRight = simd_normalize(simd_cross(Y, fDir))
             let fUp = simd_normalize(simd_cross(fDir, fRight))
             let flat = idx == 0 ? pose.pawPress * pose.left : idx == 1 ? pose.pawPress * pose.right : 0
-            let radii = V3(0.215 + 0.022 * fluff + 0.049 * flat, 0.185 - 0.028 * flat, 0.275 + 0.060 * flat)
+            let radii = V3(0.215 + 0.022 * fluff + 0.049 * flat - 0.044*typing,
+                           0.185 - 0.028 * flat, 0.275 + 0.060 * flat - 0.027*typing)
             Self.appendEllip2D(&ellips, worldPt(l.toe), fRight, fUp, fDir, radii, partID)
         }
 
@@ -264,7 +275,7 @@ extension Rig {
         ellips += repeatElement(V4.zero, count: ellipLimit - ellips.count)
 
         // Ground shadow blobs (up to 8 flattened floor ellipses).
-        let shadowAlpha = (1.0 - 0.52 * pose.hop) * 0.16
+        let shadowAlpha = (1.0 - 0.52 * pose.hop) * 0.16 * (1-0.72*act.leap) * (1-act.perch)
         var shadows = [V4]()
         var sAlphas = [Float](repeating: 0, count: 8)
         let bodyCenterW = worldPt((hip + chest) * 0.5)
@@ -304,16 +315,16 @@ extension Rig {
 
         var header: [V4] = [
             V4(pixels, span, pose.time, o.outline ? 1 : 0),                 // 0: view
-            V4(capCount, ellipCount, fieldRes, Float(o.coat.rawValue)),                       // 1: counts
+            V4(capCount, ellipCount, fieldRes, Float(o.rigCoat.rawValue)),                       // 1: counts
             V4(pal.fur, blink),                                             // 2: fur
             V4(pal.stripe, earMelt),                                        // 3: stripe
             V4(pal.rim, legMelt),                                           // 4: rim
             V4(pal.eye, pal.hollowEye),                                     // 5: eye
             V4(pal.pupil, pose.look),                                       // 6: pupil
-            V4(pal.lid, -pose.attention * 0.67 - pose.pawPress * 0.58 - pose.activity.keyboard.reveal * 0.6 + pose.activity.peek * 0.72),                                                 // 7: lid
+            V4(pal.lid, -pose.attention * 0.67 - pose.pawPress * 0.58 - pose.activity.keyboard.reveal * 0.6 + pose.activity.peek * 0.72 + act.beg*0.85 + pose.interest*0.5),
             V4(pose.sleep, pose.dazed, pose.fall, pose.tuck),               // 8: fx0
             V4(max(pose.left,hook), max(pose.right,-hook), pose.hop, pose.grip), // 9: fx1
-            V4(max(pose.happy,pose.activity.rub), max(pose.mouthOpen,pose.activity.lick,pose.activity.call,pose.activity.chew*0.63), pose.stretch, outlineW),         // 10: fx2
+            V4(max(pose.happy,pose.activity.rub,act.content), max(pose.mouthOpen,pose.activity.lick,pose.activity.call,pose.activity.chew*0.63,act.sneeze), pose.stretch, outlineW),
             V4(earTips[0].x, earTips[0].y, earTips[1].x, earTips[1].y),     // 11: earTips
             V4(headP, sprawl),                                              // 12: headCenter
             V4(camInv[0], skull.x),                               // 13: headInv0
@@ -337,15 +348,21 @@ extension Rig {
         header.append(earBases[1])                                   // 43: earRBase
         header.append(V4(pal.mouth, pal.innerEar.x))                        // 44: mouthRGB + innerR
         let pad = pose.activity.keyboard
-        header.append(V4(pad.reveal,pad.press.x,pad.press.y,pose.opacity))
+        header.append(V4(pad.reveal,pad.light.x,pad.light.y,pose.opacity))
         header.append(KeyLayout.grid)
         header += KeyLayout.runs
         header.append(V4(pad.targets[0].x,pad.targets[0].y,pad.targets[1].x,pad.targets[1].y))
         for bubble in pad.bubbles { header.append(bubble.packed) }
         header += repeatElement(V4.zero,count:KeyBubble.capacity - pad.bubbles.count)
+        let excitement = max(pose.activity.puff,act.focused,pose.interest,pose.flinch,0.78*pose.walk*pose.run)
+        header.append(V4(excitement,act.tongue,act.rollChest,act.beg))
+        header.append(act.external ? .zero : act.ball)
+        header.append(V4(act.external ? 0 : act.box,act.hiss,act.peek,act.perch))
+        header.append(V4(Float(profile.pattern.rawValue),profile.ears,act.rollHip,o.habits.bubbles == .hearts ? 1 : 0))
+        header.append(pose.visibleClearance)
         // 顶部 UV 以有效体型为单位。补偿宿主将画布边长取整到整点的误差。
         let side = (pose.renderSize > 0 ? pose.renderSize : o.size) / 3.55 * span
-        header.append(pose.notchClip * (side / max(1,side.rounded())))    // 57: notchClip
+        header.append(pose.notchClip * (side / max(1,side.rounded())))    // 62: notchClip
         if let cat = o.activeCustomCat {
             header.append(V4(Float(cat.pattern.rawValue),cat.socks ? 1 : 0,
                              Float(cat.hat.rawValue),Float(cat.neck.rawValue)))

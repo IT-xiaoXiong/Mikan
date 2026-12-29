@@ -18,7 +18,17 @@ final class Preferences: ObservableObject {
     @Published var names: CatNames
     @Published var demo: Demo = .play
     @Published var tab = 0
+    @Published private(set) var replay = 0
+    private var previousPreview = Demo.play
+    func teach(_ lesson: PlayLesson = .stroke) {
+        if demo.lesson == nil { previousPreview = demo }
+        demo = Demo.guides[lesson.rawValue]
+        replay += 1
+    }
+    func finishLesson() { demo = previousPreview }
+    @Published var letterState = LetterState.waiting
     var changed: ((Options) -> Void)?
+    var perform: ((Pastime) -> Void)?
     private let defaults: UserDefaults?
     init(renderer: Renderer, defaults: UserDefaults?, preview: Coat? = nil) {
         self.defaults = defaults

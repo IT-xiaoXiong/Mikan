@@ -31,17 +31,37 @@ extension Checks {
         updated.top.sizeMode = .cozy
         let cozy = try JSONDecoder().decode(Options.self,from:JSONEncoder().encode(updated))
         expect(cozy == updated && !cozy.top.chaseAndToys,"大号体型与追逐开关持久化")
-        let cues: [Cue] = [.pat,.hop,.rumble,.dazed,.wake,.yowl,.munch,.scratch,.chirp]
-        expect(Cue.allCases == cues && cues.map(\.rawValue) == Array(1...9),
-               "Swift 桥接和 WAV 导出保持九个音效编号")
+        let cues: [Cue] = [.pat,.hop,.rumble,.dazed,.wake,.yowl,.munch,.scratch,.chirp,.purr,.click,.toy,.hiss]
+        expect(Cue.allCases == cues && cues.map(\.rawValue) == Array(1...13),
+               "Swift 桥接和 WAV 导出保持十三个音效编号")
         expect(Demo.topSleep.rawValue == 13 && Demo.top.map(\.topScene) ==
                [.notchPeek,.topEat,.litter,.butterfly,.fish,.boxHide],"保留蜷睡预览编号并按顺序展示六种精选场景")
-        let original: [Coat] = [.apricot, .milkTea, .smoke, .midnight, .rose, .ginkgo]
-        expect(original.enumerated().allSatisfy { $0.element.rawValue == $0.offset } &&
+        let original: [Coat] = [.apricot, .milkTea, .smoke, .midnight, .rose, .ginkgo, .cloud, .sesame, .roll]
+        expect(Coat.allCases == original && original.enumerated().allSatisfy { $0.element.rawValue == $0.offset } &&
                Coat.allCases.map(\.rawValue) == Array(Coat.allCases.indices),
                "preserve stored cat IDs and portrait order")
         expect(Options(coatIndex: -1).coat == .apricot && Options(coatIndex: 999).coat == .apricot,
                "unknown ID falls back to Mikan")
+        var combined = Options(coatIndex:Coat.roll.rawValue)
+        combined.nature = .shy
+        combined.chaseSpeed = .swift
+        combined.stepSize = .compact
+        combined.habits.mode = .roam
+        combined.habits.bubbles = .off
+        let official = combined
+        let draft = CustomCatRecipe(pattern:.solid)
+        combined.activeCustomCat = draft
+        let record = try JSONEncoder().encode(combined)
+        var reopened = try JSONDecoder().decode(Options.self,from:record)
+        expect(reopened.customCatID == draft.id && reopened.activeCustomCat == nil &&
+               reopened.chaseSpeed == .swift && reopened.stepSize == .compact &&
+               reopened.habits.mode == .roam && reopened.habits.bubbles == .off,
+               "自定义猫 ID 与 2.2 陪伴模式、气泡、速度和步幅一起往返")
+        reopened.activeCustomCat = draft
+        expect(reopened == combined && reopened.rigCoat == .apricot && !reopened.isLongHair,
+               "从花卷切到短毛配方不继承短尾和官方花纹")
+        reopened.select(.roll)
+        expect(reopened == official && reopened.nature == .shy,"切回官方猫恢复独立性格")
         let cats = Coat.allCases
         expect(Set(cats.map(\.name)).count == cats.count &&
                Set(cats.map(\.englishName)).count == cats.count,
@@ -93,36 +113,40 @@ extension Checks {
             "fx0", "fx1", "fx2", "earTips", "headCenter", "headInv0", "headInv1",
             "headInv2", "headFwd", "headUp", "headRight", "backDir", "fxPos0",
             "fxPos1", "spine[5]", "legOut[4]", "shadow[8]", "sAlpha[2]", "tailInfo",
-            "earBase[2]", "mouthInfo", "keyboard", "grid", "rows[4]", "strikes", "bubbles[5]", "notchClip",
-            "coatStyle", "stripe2", "neckAnchor"
+            "earBase[2]", "mouthInfo", "keyboard", "grid", "rows[4]", "strikes", "bubbles[5]",
+            "mood","ball","props","traits","clearance","notchClip","coatStyle","stripe2","neckAnchor"
         ]
         let shapes = "Cap2Dcaps[\(Rig.capsuleCapacity)];Ellip2Dellips[\(Rig.ellipsoidCapacity)];"
         expect(matches("Cap2D", ["ab","rz","meta","box"]) &&
                matches("Ellip2D", ["c","q","w","box"]) &&
                matches("CatParams", header, shapes), "Metal field order and array capacities")
-        expect(Rig.primitiveStride == 4 && Rig.headerCount == 61 && Rig.uniformCount == 365 &&
-               Rig.uniformBytes == (61 + 4 * (Rig.capsuleCapacity + Rig.ellipsoidCapacity)) * 16,
+        expect(Rig.primitiveStride == 4 && Rig.headerCount == 66 && Rig.uniformCount == 370 &&
+               Rig.uniformBytes == (66 + 4 * (Rig.capsuleCapacity + Rig.ellipsoidCapacity)) * 16,
                "Swift buffer matches Metal float4 stride")
         var peek = Pose()
         peek.renderSize = 31
         peek.notchClip = V4(-1,-2,3,2)
-        let clip = Rig(peek).pack(options,pixels:112)[57]
+        let clip = Rig(peek).pack(options,pixels:112)[62]
         let side = peek.renderSize / 3.55 * canvasSpan
         expect(clip == peek.notchClip * (side / side.rounded()), "裁切框使用顶部画布实际比例")
         var custom = options
         let recipe = CustomCatRecipe(pattern:.calico,longHair:true,socks:true,hat:.crown,neck:.bell)
         custom.activeCustomCat = recipe
-        let rig = Rig(peek,longHair:custom.isLongHair)
+        let rig = Rig(peek,coat:custom.rigCoat)
         let packed = rig.pack(custom,pixels:112)
-        expect(packed[58] == V4(3,1,3,1) && packed[59] == V4(recipe.pat2.vector,1) &&
-               packed[60] == V4(project3D(rig.worldPt(rig.chest)),packed[60].w) &&
-               packed[60].w.isFinite && packed[41].w > 0 &&
+        expect(packed[63] == V4(3,1,3,1) && packed[64] == V4(recipe.pat2.vector,1) &&
+               packed[65] == V4(project3D(rig.worldPt(rig.chest)),packed[65].w) &&
+               packed[65].w.isFinite && packed[41].w > 0 &&
                V3(packed[2].x,packed[2].y,packed[2].z) == recipe.fur.vector,"自定义花纹、配色、长毛与胸颈锚点按约定打包")
         for cat in cats {
             var o = options
             o.coatIndex = cat.rawValue
             let data = Rig(Pose(), coat:cat).pack(o, pixels:316, fieldRes:160)
-            expect(data.count == Rig.uniformCount && data[0].x == 316 && data[57...60].allSatisfy({ $0 == .zero }) &&
+            var diy = o
+            diy.activeCustomCat = recipe
+            let fromCatalog = Rig(peek,coat:diy.rigCoat).pack(diy,pixels:112)
+            expect(fromCatalog == packed,"自定义长毛猫渲染不受上次官方猫影响 \(cat.name)")
+            expect(data.count == Rig.uniformCount && data[0].x == 316 && data[62...65].allSatisfy({ $0 == .zero }) &&
                    data[1].z == 160 && data[1].w == Float(cat.rawValue) &&
                    data[1].x <= Float(Rig.capsuleCapacity) && data[1].y <= Float(Rig.ellipsoidCapacity),
                    "buffer header and shape limits for \(cat.englishName)")

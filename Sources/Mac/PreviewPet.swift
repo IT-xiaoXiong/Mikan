@@ -6,6 +6,7 @@ struct PreviewPet: NSViewRepresentable {
     let renderer: Renderer
     var options: Options
     var demo: Demo
+    let practice: KeyboardPractice
 
     final class Loop {
         var timer: Timer?
@@ -44,14 +45,13 @@ struct PreviewPet: NSViewRepresentable {
             bezel.addSublayer(notch)
             pet.layer?.insertSublayer(bezel,at:0)
         }
-        let timer=Timer(timeInterval:1.0/60,repeats:true) { [weak loop,weak pet] _ in
-            guard let loop, let pet, let window = pet.window, window.isVisible else { return }
+        let timer=Timer(timeInterval:1.0/60,repeats:true) { [weak loop,weak pet,practice] _ in
+            guard let loop, let pet, let window=pet.window, window.isVisible else { return }
             #if !MIKAN_QA
-            // QA 只采集本进程窗口，即使被其他窗口遮挡也需要完整预览帧。
             guard window.occlusionState.contains(.visible) else { return }
             #endif
             let t=Float(CACurrentMediaTime()-loop.begin)
-            let p=loop.cycle.sample(t)
+            let p=practice.active && loop.cycle.demo == .keyboard ? practice.sample(t) : loop.cycle.sample(t)
             if fixedCamera {
                 // 让道具和猫共用预览相机。追逐时同时容纳两个物件，疯跑时拉远到全宽。
                 let n = PreviewCycle.notch
@@ -97,8 +97,14 @@ struct PreviewPet: NSViewRepresentable {
                 pet.draw(p,options:loop.cycle.options,frame:frame,clip:pet.bounds,actor:actor)
                 return
             }
-            let span = canvasSpan - (loop.cycle.options.size - Options().size) / 160
-            pet.draw(p,options:loop.cycle.options,span:span)
+            var item = loop.cycle.previewItem
+            if var prop = item {
+                let scale = Float(pet.bounds.width)/loop.cycle.span
+                prop.scale *= scale
+                prop.position = V2(Float(pet.bounds.midX),Float(pet.bounds.midY)) + prop.position*scale
+                item = prop
+            }
+            pet.draw(p,options:loop.cycle.options,span:loop.cycle.span,actor:item)
         }
         RunLoop.main.add(timer, forMode:.common)
         loop.timer=timer
@@ -107,7 +113,8 @@ struct PreviewPet: NSViewRepresentable {
     func updateNSView(_ view:PetView, context:Context) {
         let loop=context.coordinator
         if loop.cycle.demo != demo || loop.cycle.options.coat != options.coat ||
-            loop.cycle.options.customCatID != options.customCatID {
+            loop.cycle.options.customCatID != options.customCatID ||
+            loop.cycle.options.habits.bubbles != options.habits.bubbles {
             loop.cycle = PreviewCycle(options:options,demo:demo)
             loop.begin = CACurrentMediaTime()
         }
@@ -116,4 +123,56 @@ struct PreviewPet: NSViewRepresentable {
     static func dismantleNSView(_ nsView:PetView, coordinator:Loop) {
         coordinator.timer?.invalidate()
     }
+}
+
+// This button, not a global or window event monitor, receives the trial.
+struct PracticeButton: NSViewRepresentable {
+    let practice: KeyboardPractice
+    final class Button: NSButton {
+        var practice: KeyboardPractice?
+        override var acceptsFirstResponder: Bool { true }
+        @objc func toggle() {
+            guard practice?.active != true else { stop(); return }
+            guard window?.makeFirstResponder(self) == true else { return }
+            practice?.setActive(true)
+            title = "试按中 · Esc"
+        }
+        @objc func stop() {
+            practice?.setActive(false)
+            title = "试按键"
+        }
+        @objc func windowResigned(_ note: Notification) { stop() }
+        override func resignFirstResponder() -> Bool {
+            stop()
+            return super.resignFirstResponder()
+        }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let hub = NotificationCenter.default
+            hub.removeObserver(self,name:NSWindow.didResignKeyNotification,object:nil)
+            if let window {
+                hub.addObserver(self,selector:#selector(windowResigned(_:)),name:NSWindow.didResignKeyNotification,object:window)
+            } else { stop() }
+        }
+        override func keyDown(with event: NSEvent) {
+            guard practice?.active == true, window?.firstResponder === self else {
+                super.keyDown(with:event)
+                return
+            }
+            if event.keyCode == 53 { stop(); return }
+            guard !event.isARepeat, event.modifierFlags.intersection([.command,.option,.control]).isEmpty else { return }
+            let key = Typing.resolve(code:event.keyCode,characters:event.charactersIgnoringModifiers)
+            practice?.press(key,shifted:event.modifierFlags.contains(.shift))
+        }
+    }
+    func makeNSView(context: Context) -> Button {
+        let button = Button(title:"试按键",target:nil,action:#selector(Button.toggle))
+        button.target=button
+        button.controlSize = .small
+        button.bezelStyle = .rounded
+        button.practice = practice
+        return button
+    }
+    func updateNSView(_ view: Button, context: Context) {}
+    static func dismantleNSView(_ view: Button, coordinator: ()) { view.stop() }
 }

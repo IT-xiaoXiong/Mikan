@@ -18,6 +18,8 @@ To try Ginkgo on launch, quit any running copy of Mikan and run `open dist/publi
 
 ## Local graphical checks
 
+On a Mac with Metal, run `MIKAN_PIXEL_REFERENCE=b6ca1b7 ./test.sh` to include the [catalog pixel regression](../../Tests/CatalogPixels.swift). It exports the specified local Git revision and uses the same GPU and optimization settings for both versions. It compares 3,564 BGRA frames across nine cats, 44 previews, three sizes and three sample times.
+
 Use a logged-in graphical session with Metal. The QA bundle has its own identifier and does not save preferences. Each process exits after its check.
 
 ```sh
@@ -25,16 +27,23 @@ Use a logged-in graphical session with Metal. The QA bundle has its own identifi
 qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 "$qa" --preview-ginkgo --input-run
 "$qa" --preview-ginkgo --motion-run
+"$qa" --preview-ginkgo --habits
+"$qa" --hover-run
 "$qa" --preview-ginkgo --top-run
 "$qa" --preview-ginkgo --studio-run
+"$qa" --preview-ginkgo --guide
 "$qa" --preview-ginkgo
 ```
 
-- The first run posts three clicks and a scroll only to the test app's event queue. It checks the matching actions and loads nine synthesized sounds.
+- The first run posts three clicks and a scroll only to the test app's event queue. It checks the matching actions and loads thirteen synthesized sounds.
 - The second replays a pointer path for about six seconds after warm-up. Compare `present` intervals across runs on the same display. `callback` measures display callbacks, while `main work` ends at renderer submission. Offline MP4 frame rates do not measure desktop performance.
-- The third run checks fifteen actions in two menu groups, three sizes, click-through, recall and disabled zones. Inspect the six settings previews and the cat layer in `.build/top-*.png` on macOS 14.4+.
-- The fourth run uses temporary preferences for recipe recovery and the library limit. It checks file and PNG drops, editor focus, Select All, multiline paste and import, four Metal previews, thumbnail updates, menu switching and deletion. Inspect `.build/studio-*.png` on macOS 14.4+.
-- The last run switches cats and exercises pause and resume. On macOS 14.4+ it also captures its own windows to `.build/`. Inspect `appearance.png` before using it as [the settings screenshot](../media/settings.png).
+- The third run switches cats and exercises pause and resume. On macOS 14.4+ it also captures its own windows to `.build/`. Inspect `appearance.png` before using it as [the settings screenshot](../media/settings.png).
+- The fourth run (macOS 14.4+) measures the alpha of the QA overlay alone before, during and after a synthetic hover. It leaves the physical pointer and other windows untouched.
+- The fifth run checks fifteen actions in two menu groups, three sizes, click-through, recall and disabled zones. Inspect the six settings previews and the cat layer in `.build/top-*.png` on macOS 14.4+.
+- The sixth run uses temporary preferences for recipe recovery and the library limit. It checks file and PNG drops, editor focus, Select All, multiline paste and import, four Metal previews, thumbnail updates, menu switching and deletion. Inspect `.build/studio-*.png` on macOS 14.4+.
+- The seventh run checks gesture lessons and the last one checks the motion and sound tab.
+- [Companion checks](../../Tests/Companion22Tests.swift) cover the diagonal speed cap, contact drift, modes, games and key positions. [Window checks](../../Tests/WindowPlayTests.swift) cover both approach directions, the order of paw contacts, 17 random activities on a rim and delayed hover clearance.
+- [Exploration tests](../../Tests/ExplorationTests.swift) cover nine speed and stride pairs, gestures, twelve simulated minutes per mode, six props, both yarn outcomes, eye covering and bar visits.
 
 For a desktop change, also try an edge of the screen, a second display when available, switching Spaces and quitting with the custom cursor enabled. Automated display bounds cannot verify a physical screen hand-off.
 
@@ -42,7 +51,11 @@ For a desktop change, also try an edge of the screen, a second display when avai
 
 | Command | Output |
 | --- | --- |
-| `./studio.sh cover` | Animated README cover and still fallback |
+| `./studio.sh focus glance keys` | Metal pixel check, hover comparison, four-reaction video and key positions |
+| `./studio.sh gestures finds rebound privacy` | Gesture lessons, six props, a rebound close-up and simulated typing with eye covering |
+| `./studio.sh life practice pursuit` | New cat GIF, typing practice and diagonal sprint |
+| `./studio.sh ledge visits` | Window and editor jumps, six window visits and a still |
+| `./studio.sh cover` | Classic swat and stretch animation and still. Overwrites the current README cover. |
 | `./studio.sh film` or `./studio.sh ginkgo` | A 60 fps demonstration with both caption languages |
 | `./studio.sh cats` | The settings portrait strip and Ginkgo still |
 | `./studio.sh art` | The application icon and Mikan still |
@@ -50,7 +63,9 @@ For a desktop change, also try an edge of the screen, a second display when avai
 | `./studio.sh steps` | A local half-speed contact study in `Preview/` |
 | `./studio.sh poses` or `./studio.sh bench` | Local pose sheet or renderer timing samples |
 
-[Studio](../../Tools/Studio.swift) uses the same Metal code as the app. [The demonstration](../../Tools/Artwork.swift) shortens the wait for sleep. The [cover](../../Tools/Cover.swift) frames two independent simulations.
+[Studio](../../Tools/Studio.swift) uses the same Metal code as the app. [The demonstration](../../Tools/Artwork.swift) shortens the wait for sleep. The [classic cover](../../Tools/Cover.swift) frames two independent simulations.
+
+The 2.2 README uses a separate 9.4-second loop. The yarn rebound on the left and simulated Pinyin and eye covering on the right share a timeline. The GIF runs at 20 fps at 960 × 300. The still captures the jump and covered eyes together. Use `./studio.sh rebound privacy` to export the two individual clips at normal speed.
 
 ## Prepare a local distribution
 

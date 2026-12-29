@@ -115,6 +115,7 @@ struct CatStudioView: View {
         CustomCatRecipe(name:"蓝眼布偶",pattern:.colorpoint,fur:RGBColor(0xFFF6EE),pat1:RGBColor(0x958786),eye:RGBColor(0x66B6E5),longHair:true),
         CustomCatRecipe(name:"金渐层",pattern:.shaded,fur:RGBColor(0xFFF0CF),pat1:RGBColor(0xD0873C),eye:RGBColor(0x7DB89A),longHair:true)
     ]
+    @State private var practice = KeyboardPractice()
     let store: CustomCatStore
     @ObservedObject var draft: CatStudioDraft
     let close: () -> Void
@@ -163,7 +164,7 @@ struct CatStudioView: View {
                 .foregroundStyle(ink).padding(.top,43)
             ZStack {
                 Circle().fill(.white.opacity(0.36)).frame(width:248,height:248)
-                PreviewPet(renderer:store.renderer,options:previewOptions,demo:draft.demo)
+                PreviewPet(renderer:store.renderer,options:previewOptions,demo:draft.demo,practice:practice)
                     .id(draft.demo.topScene != nil).frame(width:314,height:314)
             }
             HStack(spacing:3) {

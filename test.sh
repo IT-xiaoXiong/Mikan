@@ -6,5 +6,24 @@ source scripts/swift.sh
 # Keep the simulator independent, then verify each additional layer in order.
 swiftc "${swift_flags[@]}" -typecheck "${core[@]}"
 swiftc "${swift_flags[@]}" -typecheck "${rendering[@]}"
-swiftc "${swift_flags[@]}" "${geometry[@]}" Sources/Mac/CatNames.swift Tests/{MotionTests,Contracts,ActivityTests,CustomCatTests}.swift -o .build/tests
+swiftc "${swift_flags[@]}" "${geometry[@]}" Sources/Mac/CatNames.swift Tests/{MotionTests,Contracts,ActivityTests,Companion22Tests,ExplorationTests,WindowPlayTests,RollTests,CustomCatTests}.swift -o .build/tests
 .build/tests
+
+# 仅图形回归需要 Metal 和本地基准提交。常规测试和源码包仍可离线运行。
+if [[ -n "${MIKAN_PIXEL_REFERENCE:-}" ]]; then
+    pixel_dir=$(mktemp -d "$PWD/.build/pixels.XXXXXX")
+    trap 'rm -rf "$pixel_dir"' EXIT
+    mkdir "$pixel_dir/base" "$pixel_dir/frames"
+    ref=$(git rev-parse --verify --end-of-options "$MIKAN_PIXEL_REFERENCE^{commit}")
+    git archive "$ref" Sources/Core Sources/Geometry Sources/Rendering Resources/Mikan.metal |
+        tar -x -C "$pixel_dir/base"
+    pixel_test="$PWD/Tests/CatalogPixels.swift"
+    check_catalog_pixels() (
+        cd "$1"
+        swiftc "${swift_flags[@]}" -target arm64-apple-macosx13.0 -O -whole-module-optimization \
+            Sources/{Core,Geometry,Rendering}/*.swift "$pixel_test" -o "$pixel_dir/$2"
+        "$pixel_dir/$2" "$2" "$pixel_dir/frames"
+    )
+    check_catalog_pixels "$pixel_dir/base" record
+    check_catalog_pixels "$PWD" compare
+fi

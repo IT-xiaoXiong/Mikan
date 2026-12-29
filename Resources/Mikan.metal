@@ -2,7 +2,9 @@
 using namespace metal;
 
 // 官方猫编译时去掉自定义分支，避免合成运算重排引起颜色舍入差异。
-constant bool enableCustom [[function_constant(0)]];
+#ifndef MIKAN_CUSTOM
+#define MIKAN_CUSTOM 0
+#endif
 
 struct Cap2D {
     float4 ab;     // ax, ay, bx, by
@@ -42,17 +44,22 @@ struct CatParams {
     float4 fxPos0;      // head.u, head.v, pawL.u, pawL.v
     float4 fxPos1;      // pawR.u, pawR.v, seconds since left/right ground contact
     float4 spine[5];
-    float4 legOut[4];
+    float4 legOut[4];   // paw pad orientation and visibility during a roll
     float4 shadow[8];
     float4 sAlpha[2];
     float4 tailInfo;    // tailTip.u, tailTip.v, loaf, long hair
     float4 earBase[2];
     float4 mouthInfo;   // mouthRGB, innerEarScale
-    float4 keyboard;    // reveal, left and right key travel, cat opacity
+    float4 keyboard;    // reveal, left and right key illumination, cat opacity
     float4 grid;        // pitch, row height, board y, foreshortening
     float4 rows[4];     // first column, last column, row y, half width
     float4 strikes;     // active key center for each paw
     float4 bubbles[5];  // position, normalized age, temporary glyph
+    float4 mood;        // pupil response, tongue, belly, raised wrists
+    float4 ball;        // yarn center, winding angle, visibility
+    float4 props;       // box, hiss, peek, window ledge
+    float4 traits;      // coat pattern, ear size, belly roll, anonymous bubbles
+    float4 clearance;   // pointer in cat space, clear radius and end of feather
     float4 notchClip;   // minU, minV, maxU, maxV
     float4 coatStyle;   // 花纹、白袜、头饰、颈饰
     float4 stripe2;     // 第二斑纹 RGB、自定义标记
@@ -319,6 +326,8 @@ inline float3 paintFace(float3 base, float3 h, float3 r, float aa, constant CatP
     float3 eyeCol = c.eye.rgb;
     float3 pupilCol = c.pupil.rgb;
     float3 lidCol = c.lid.rgb;
+    float dilation = c.mood.x;
+    if (c.traits.x == 7 && blink > 0.45) lidCol = float3(0.86,0.93,0.75);
     float3 col = base;
 
     // Two wide-set adorable oval eyes on the curved front cheeks!
@@ -366,11 +375,12 @@ inline float3 paintFace(float3 base, float3 h, float3 r, float aa, constant CatP
                 float2 circle = uv / float2(1.0,max(0.14,open));
                 float radius = length(circle);
                 float d = (radius - er) * max(0.25,open);
-                float3 iris = mix(float3(0.474,0.527,0.292),eyeCol,smoothstep(-0.097,0.098,-uv.y));
-                iris = mix(iris,float3(0.951,0.850,0.490),0.37 * smoothstep(0.09,0.2,-uv.y));
+                bool blue = c.traits.x == 6;
+                float3 iris = mix(blue ? float3(0.119,0.32,0.58) : float3(0.474,0.527,0.292),eyeCol,smoothstep(-0.097,0.098,-uv.y));
+                iris = mix(iris,blue ? float3(0.76,0.99,1.0) : float3(0.951,0.850,0.490),0.37 * smoothstep(0.09,0.2,-uv.y));
                 float2 offset = float2(lookX * 0.048,lookY * 0.031 + 0.006);
                 float2 pupil = circle - offset;
-                float pupilD = length(pupil * float2(1.026,0.963)) - 0.139;
+                float pupilD = length(pupil * float2(1.026-0.12*dilation,0.963)) - (0.134+0.024*dilation);
                 float3 fill = mix(iris,pupilCol,mask(pupilD,aa*0.86));
                 float spark = min(length(pupil + float2(0.047,-0.065)) - 0.036,
                                   length(pupil - float2(0.044,-0.048)) - 0.015);
@@ -380,16 +390,17 @@ inline float3 paintFace(float3 base, float3 h, float3 r, float aa, constant CatP
             } else if (hollow > 0.5) {
                 // Iconic black cat hollow amber ring eye!
                 float outer = mask(dEye - 0.015, aa * 0.85);
-                float inner = mask(dEye + 0.052, aa * 0.85);
+                float inner = mask(dEye + 0.052-0.029*dilation, aa * 0.85);
                 float ring = saturate(outer - inner);
                 col = mix(col, pupilCol, inner * eyeVis);
                 col = mix(col, eyeCol, ring * eyeVis);
+                col = mix(col, kSticker, mask(length(uv-float2(-0.047,0.064))-0.031,aa)*open*eyeVis);
             } else {
                 // Warm orange/pastel cat: crisp dark rim, bright cream sclera, big dark pupil + tiny glint!
                 float outlineM = mask(dEye - 0.019, aa * 0.85);
                 float scleraM = mask(dEye + 0.015, aa * 0.85);
                 float2 pOff = float2(lookX * 0.035, lookY * 0.025);
-                float2 pUV = (uv - pOff) / float2(er * 0.75, er * 0.81 * max(0.2, open));
+                float2 pUV = (uv - pOff) / float2(er * (0.72+0.17*dilation), er * (0.79+0.093*dilation) * max(0.2, open));
                 float dPupil = (length(pUV) - 1.0) * er * 0.68;
                 float pupilM = mask(dPupil, aa * 0.85);
                 float glintM = mask(length(uv - pOff - float2(-0.047, 0.055)) - 0.034, aa * 0.75);
@@ -425,6 +436,27 @@ inline float3 paintFace(float3 base, float3 h, float3 r, float aa, constant CatP
             dW = max(dW, mq.x - 0.135);
             float stroke = dW - 0.017;
             col = mix(col, c.lid.rgb, mask(stroke, aa * 0.85) * mouthVis * 0.88);
+        }
+        if (c.props.y > 0.001) {
+            float2 jaw = float2(abs(m.x),m.y+0.062);
+            float openJaw = length(jaw*float2(0.79,1.08))-0.139;
+            float teeth = max(abs(jaw.x-0.092)-0.018-0.37*jaw.y,abs(jaw.y-0.036)-0.069);
+            float3 pink = mix(float3(0.31,0.145,0.193),float3(1.0,0.56,0.61),
+                              mask(length(jaw+float2(0.0,0.157))-0.10,aa));
+            col = mix(col,mix(pink,kSticker,mask(teeth,aa)),mask(openJaw,aa)*c.props.y*mouthVis);
+        }
+        if (c.mood.y > 0.001) {
+            float2 p = m + float2(0.0,0.037 + 0.061*c.mood.y);
+            float tongue = length(p*float2(1.0,0.92))-0.076*c.mood.y;
+            col = mix(col,float3(0.97,0.498,0.568),mask(tongue,aa)*mouthVis);
+            col = mix(col,c.mouthInfo.rgb,mask(tongue,aa)*mask(abs(p.x)-0.008,aa)*mouthVis*0.45);
+        }
+        if (!silver && h.z>0.08) {
+            float2 q = float2(abs(h.x),h.y);
+            float whiskers = min(line2(q,float2(0.337,-0.273),float2(0.758,-0.322)),
+                                 line2(q,float2(0.327,-0.327),float2(0.665,-0.473)));
+            float3 ink = c.traits.x==7 || hollow>0.5 ? float3(0.90,0.84,0.79) : c.rim.rgb;
+            col = mix(col,ink,0.64*mask(whiskers-0.011,aa)*mouthVis);
         }
     }
 
@@ -560,7 +592,7 @@ inline float3 silverCoat(int owner, float u, float2 uv, float depth, float edge,
                          float aa, constant CatParams &c) {
     float3 col = c.fur.rgb;
     // 渐层共用银杏的背部渐变，毛尖和毛根由配方指定。
-    bool custom = enableCustom && c.stripe2.w > 0.5;
+    bool custom = MIKAN_CUSTOM && c.stripe2.w > 0.5;
     if (custom && owner != 0) {
         float tip = 0.0;
         if (owner == 6) {
@@ -643,6 +675,72 @@ inline float3 customCoat(int owner, float u, float2 uv, float depth, float aa, c
         col = mix(col,c.stripe.rgb,amount);
     }
     return col;
+}
+
+// Markings are in skull and spine coordinates so they follow head turns,
+// breathing and each bend of the waist, including when the cat rolls over.
+inline float3 markedCoat(int owner, float u, float2 uv, float z, float aa, constant CatParams &c) {
+    bool cloud = c.traits.x == 6;
+    bool tux = c.traits.x == 7;
+    bool patches = c.traits.x == 8;
+    float3 ink = float3(0.208,0.182,0.176);
+    float3 milk = float3(0.996,0.963,0.907);
+    float3 base = c.fur.rgb;
+    if (owner == 6) {
+        float3 h = toSkullLocal(uv,z,c);
+        float2 q = float2(abs(h.x),h.y);
+        float visible = smoothstep(0.015,0.34,h.z);
+        float blaze = mask(q.x+0.59*h.y-0.178-0.24*smoothstep(0.05,0.36,-h.y),aa+0.016);
+        float chin = 1-smoothstep(-0.44,-0.11,h.y+0.17*sq(q.x));
+        if (cloud) {
+            float shading = smoothstep(0.23,0.72,q.x+0.39*q.y);
+            base = mix(float3(0.668,0.712,0.776),c.stripe.rgb,0.81*shading);
+            base = mix(base,kPearl,max(blaze,chin)*visible);
+        } else if (tux) {
+            float bib = 1.0-smoothstep(-0.06,0.02,q.y+1.04*q.x-0.12);
+            float cheek = mask(length((q-float2(0.152,-0.335))*float2(1,1.16))-0.255,aa);
+            base = mix(base,kPearl,max(bib,max(cheek,chin))*visible);
+        } else if (patches) {
+            float orange = length((h.xy-float2(-0.579,0.535))*float2(0.86,1.13))-0.56;
+            float black = length((h.xy-float2(0.662,0.446))*float2(0.89,1.04))-0.52;
+            base = mix(milk,c.stripe.rgb,mask(orange+0.048*cos(10*h.x),aa));
+            base = mix(base,ink,mask(black+0.065*sin(8*h.y),aa));
+            base = mix(base,c.stripe.rgb,mask(length(h.xy-float2(0.576,-0.25))-0.114,aa)*visible);
+        } else {
+            float muzzle = mask(length((q-float2(0.112,-0.308))*float2(0.85,1.17))-0.219,aa);
+            base = mix(base,milk,0.22*muzzle*visible);
+        }
+    } else if (owner==7 || owner==8) {
+        if (cloud) base = c.stripe.rgb;
+        if (patches) base = owner == 7 ? ink : c.stripe.rgb;
+    } else if (owner == 9) {
+        base = kPearl;
+    } else if (owner == 5) {
+        if (cloud) base = mix(float3(0.796,0.825,0.862),c.stripe.rgb,smoothstep(0.3,9.7,u));
+        if (patches) base = mix(ink,c.stripe.rgb,smoothstep(7.5,8.5,u));
+    } else if (owner == 0) {
+        float f = clamp(u*4,0.0,3.999);
+        int k = int(f);
+        float3 mid = mix(c.spine[k].xyz,c.spine[k+1].xyz,fract(f));
+        float3 radial = float3(uv,z)-mid;
+        float back = dot(radial,c.backDir.xyz);
+        float3 axis = normalize(c.spine[k+1].xyz-c.spine[k].xyz+float3(0,0,0.0001));
+        float flank = dot(radial,cross(axis,c.backDir.xyz));
+        if (cloud) base = mix(kPearl,float3(0.747,0.787,0.846),smoothstep(-0.2,0.47,back-0.38*u));
+        if (tux) base = mix(base,kPearl,smoothstep(0.68,0.89,u-0.78*back-0.32*abs(flank)));
+        if (patches) {
+            float2 q = float2(u,flank);
+            float saddle = mask(length((q-float2(0.25,0.18))*float2(1.57,0.91))-0.47,aa);
+            float patch = mask(length((q-float2(0.79,-0.29))*float2(1.62,0.96))-0.46,aa);
+            base = mix(base,ink,saddle*smoothstep(-0.34,0.0,back));
+            base = mix(base,c.stripe.rgb,patch*smoothstep(-0.26,0.05,back));
+        }
+    } else if (tux) {
+        base = mix(base,kPearl,smoothstep(0.62,0.77,u));
+    } else if (patches && owner==3) {
+        base = mix(c.stripe.rgb,base,smoothstep(0.12,0.55,u));
+    }
+    return base;
 }
 
 inline float roundRect(float2 p, float2 size, float radius) {
@@ -728,6 +826,15 @@ inline float4 soaps(float2 uv, constant CatParams &c, float aa) {
         float3 col = mix(float3(0.964,0.994,1.0),film,0.13+0.87*rim);
         col = mix(col,float3(1.0),saturate(shine+border*0.85+inner*0.89));
         float ink = letterInk(p,int(bubble.w),a*0.77)*smoothstep(0.05,0.16,t);
+        if (bubble.w == 0 && c.traits.w > 0.5) {
+            float which = floor(fract(float(i)*0.417 + 0.09)*3);
+            if (which == 1) ink = mask(star4(p/0.61)*0.61,a);
+            if (which == 2) {
+                float fish = length((p-float2(0.096,0))*float2(0.86,1.26))-0.40;
+                float fin = max(abs(p.y)+0.97*p.x+0.21,-p.x-0.58);
+                ink = mask(min(fish,fin),a)*(1-mask(length(p-float2(0.283,0.041))-0.055,a));
+            }
+        }
         col = mix(col,bubble.w>0.5 ? float3(0.21,0.25,0.34):float3(0.93,0.44,0.56),ink);
         float alpha = fade*mask(d-1.045,a)*saturate(0.58+0.37*rim+0.51*ink+shine);
         layer = float4(col*alpha,alpha) + layer*(1.0-alpha);
@@ -741,9 +848,10 @@ inline float4 keyboardAt(float2 uv, constant CatParams &c, float aa) {
     if (k <= 0.001 || uv.y > -0.61 || uv.y < -2.40) return 0;
     float2 p = (uv + float2(0,-c.grid.z-0.41*(1-k))) / (0.68+0.32*k+0.046*sin(k*3.14159));
     p.x *= 1.0+c.grid.w*p.y;
-    if (abs(p.x)>1.77) return 0;
-    float frame = roundRect(p+float2(0,0.056),float2(1.555,0.49),0.135);
-    float top = roundRect(p-float2(0,0.029),float2(1.529,0.434),0.111);
+    float boardW = c.rows[0].w*c.grid.x, boardH = 2.5*c.grid.y;
+    if (abs(p.x)>boardW+0.34) return 0;
+    float frame = roundRect(p+float2(0,0.051),float2(boardW+0.122,boardH+0.093),0.135);
+    float top = roundRect(p-float2(0,0.028),float2(boardW+0.093,boardH+0.034),0.111);
     float border = c.view.w > 0.5 ? 0.064 : 0.018;
     float3 col = mix(kSticker,float3(0.20,0.34,0.37),mask(frame,aa));
     col = mix(col,float3(0.38,0.68,0.67),mask(frame+0.037,aa));
@@ -768,19 +876,19 @@ inline float4 keyboardAt(float2 uv, constant CatParams &c, float aa) {
         }
         center = float2(unit*c.grid.x,run.z);
     } else {
-        space = abs(colX)<2.75;
-        width = space ? 5.5 : 1.0;
-        float unit = space ? 0.0 : sign(colX)*clamp(round(abs(colX)-0.25)+0.25,3.25,7.25);
+        space = abs(colX)<2.5;
+        width = space ? 5.0 : 1.0;
+        float unit = space ? 0.0 : sign(colX)*clamp(round(abs(colX)),3.0,7.0);
         center = float2(unit*c.grid.x,2*c.grid.y);
-        split = unit == -6.25;
+        split = unit == -6.0;
         if (split) center.y += p.y>center.y ? c.grid.y/4 : -c.grid.y/4;
     }
     float2 key = p - center;
     float press = max(distance(center,c.strikes.xy) < 0.01 ? c.keyboard.y : 0.0,
                       distance(center,c.strikes.zw) < 0.01 ? c.keyboard.z : 0.0);
-    float2 size = float2(width*c.grid.x*0.5-0.013,split ? 0.034 : 0.066);
+    float2 size = float2(width*c.grid.x*0.5-0.013,c.grid.y*(split ? 0.21 : 0.42));
     float base = roundRect(key,size,split ? 0.015 : 0.030);
-    float travel = (split ? 0.012 : 0.025)*(1.0-1.18*press);
+    float travel = (split ? 0.012 : 0.029)*(1.0-1.18*smoothstep(0.62,1.0,press));
     float cap = roundRect(key-float2(0,travel),size-float2(0.003,0.005),split ? 0.014 : 0.027);
     float keys = mask(top+0.035,aa);
     col = mix(col,float3(0.27,0.46,0.47),mask(base,aa)*keys);
@@ -789,7 +897,9 @@ inline float4 keyboardAt(float2 uv, constant CatParams &c, float aa) {
     if (wide && row==2 && center.x<0) plastic = float3(1,0.63,0.52);
     if (wide && row==0) plastic = float3(1,0.75,0.80);
     if (row==4 && center.x < -4.75*c.grid.x) plastic = float3(0.85,0.80,1.0);
-    col = mix(col,mix(plastic,float3(1,0.47,0.18),press),mask(cap,aa*0.77)*keys);
+    col = mix(col,mix(plastic,float3(1,0.42,0.095),press),mask(cap,aa*0.77)*keys);
+    float rim = mask(abs(base)-0.016,aa)*press;
+    col = mix(col,float3(1.0,0.82,0.26),rim);
     float alpha = mask(frame-border,aa)*k;
     float shade = mask(frame+0.036,aa+0.15)*0.21*k*(1-alpha);
     return float4(col*alpha + shade*float3(0.15,0.17,0.21),alpha+shade);
@@ -852,29 +962,103 @@ inline float4 expressions(float2 uv, constant CatParams &c, float aa) {
     return 0;
 }
 
+inline float4 propsAt(float2 uv, constant CatParams &c, float aa, float4 body) {
+    float4 result = body;
+    if (c.ball.w > 0.001) {
+        float2 p = uv-c.ball.xy;
+        float swirl = c.ball.z;
+        float2 q = float2(cos(swirl)*p.x+sin(swirl)*p.y,cos(swirl)*p.y-sin(swirl)*p.x);
+        float d = length(p)-0.367;
+        float coil = abs(fract((q.x+0.152+1.18*sq(q.y))*8.5)-0.5)*0.117;
+        float crossCoil = abs(fract((q.y+0.87*q.x-0.72*sq(q.x))*7.9)-0.5)*0.126;
+        float yarn = mix(coil,crossCoil,mask(abs(q.y-0.73*q.x)-0.176,aa));
+        float3 color = mix(float3(0.973,0.441,0.421),float3(1.0,0.748,0.565),mask(yarn-0.020,aa));
+        color = mix(float3(0.596,0.229,0.253),color,mask(d+0.027,aa));
+        float2 stringP = float2(p.x*(c.ball.x<0.0 ? -1.0:1.0),p.y);
+        float stringD = max(abs(stringP.y+0.312+0.072*sin(stringP.x*9.3+0.29*swirl))-0.026,
+                            max(stringP.x+0.023,-stringP.x-0.904));
+        color = mix(float3(0.894,0.346,0.335),color,mask(d,aa));
+        float edge = min(d,stringD);
+        float a = c.ball.w*mask(edge-0.054,aa);
+        result = float4(mix(kSticker,color,mask(edge,aa))*a,a)+result*(1-a);
+    }
+    if (c.props.x > 0.001) {
+        float reveal = c.props.x;
+        float2 p = float2(uv.x,uv.y+1.47)/(0.77+0.23*reveal);
+        p.y += 0.33*(1-reveal);
+        float3 paper = float3(0.938,0.672,0.371);
+        float3 crease = float3(0.536,0.303,0.184);
+        float3 flap = float3(1.0,0.818,0.538);
+        float back = roundRect(p-float2(0,1.08),float2(1.32,0.52),0.098);
+        float wing = roundRect(float2(abs(p.x)-1.38,p.y-1.43+0.42*(abs(p.x)-1.38)),float2(0.36,0.16),0.077);
+        float4 rear = 0;
+        float d = min(back,wing);
+        float3 paperBack = mix(crease,flap,mask(wing+0.04,aa));
+        rear.a = reveal*mask(d-0.064,aa);
+        rear.rgb = mix(kSticker,paperBack,mask(d,aa))*rear.a;
+        result += rear*(1-result.a);
+        float front = roundRect(float2(p.x*(1.0-0.055*p.y),p.y-0.637),float2(1.26,0.637),0.085);
+        float fold = roundRect(float2(p.x,p.y-1.196),float2(1.387,0.106),0.042);
+        float tape = max(abs(p.x+0.62)-0.139,0.831+0.024*cos(36*p.x)-p.y);
+        float3 col = mix(paper,flap,mask(tape,aa));
+        col = mix(crease,col,mask(front+0.034,aa));
+        col = mix(col,crease,mask(fold,aa));
+        col = mix(col,flap,mask(fold+0.033,aa));
+        // A small stamped fish and the folded paper seam.
+        float2 mark = p-float2(0.53,0.49);
+        float fish = length(mark*float2(0.76,1.24))-0.194;
+        float tail = max(abs(mark.y)+mark.x+0.175,-mark.x-0.323);
+        col = mix(col,crease,mask(min(fish,tail),aa));
+        col = mix(col,paper,mask(length(mark-float2(0.112,0.031))-0.033,aa));
+        float edge = min(front,fold);
+        float paw = min(length(uv-c.fxPos0.zw),length(uv-c.fxPos1.xy));
+        float overLip = smoothstep(-0.46,-0.25,uv.y)*c.props.z;
+        float a = reveal*mask(edge-0.061,aa)*(1-overLip*mask(paw-0.205,aa));
+        result = float4(mix(kSticker,col,mask(edge,aa))*a,a)+result*(1-a);
+    }
+    return result;
+}
+
 inline float4 effects(float2 uv, constant CatParams &c, float aa, float4 body, float visible) {
     float4 board = keyboardAt(uv,c,aa);
     if (board.a > 0.001 && visible > 0.0) {
         // The rear row sits in front of the chest but under the wrists.
         // Keep the body's sticker outline from hiding the space bar.
         float2 a = uv-c.fxPos0.zw, b = uv-c.fxPos1.xy;
-        a.y = min(a.y,0.0);
-        b.y = min(b.y,0.0);
+        // Tuck the lower part of the sticker behind the lit keycap.
+        // The toe is 0.235 units above the switch at contact.
+        a.y = 1.54*min(a.y,0.0);
+        b.y = 1.54*min(b.y,0.0);
         float hand = 1.0 - smoothstep(0.285,0.376,min(length(a),length(b)));
         board *= 1.0 - visible * mix(1.0,hand,smoothstep(0.55,0.95,c.keyboard.x));
     }
     float4 bubbles = soaps(uv,c,aa);
     float4 under = board + body*(1.0-board.a);
+    if (c.props.x+c.ball.w > 0.001) under = propsAt(uv,c,aa,under);
     float4 fx = evalFX(uv,c,aa);
     float4 result = fx + under*(1-fx.a);
     float4 expression = expressions(uv,c,aa);
     result = expression + result*(1.0-expression.a);
-    float opacity = c.keyboard.w;
+    // Clear the final premultiplied pixel, including the tail, shadows,
+    // keyboard and bubbles. A zero width disables this for previews.
+    float visibility = c.keyboard.w;
+    if (c.clearance.w < 0) {
+        // A high-contrast demonstration dot. Only the settings rehearsal
+        // supplies a negative value, never a system pointer position.
+        float radius = length(uv-c.clearance.xy);
+        float edge = radius-c.clearance.z;
+        float opacity = -c.clearance.w*mask(edge-0.064,aa);
+        float3 color = mix(float3(0.30,0.19,0.14),float3(1.0,0.99,0.95),mask(edge-0.041,aa));
+        color = mix(color,float3(1.0,0.37,0.075),mask(edge,aa));
+        result = float4(color*opacity,opacity)+result*(1.0-opacity);
+    } else if (c.clearance.w > 0) {
+        visibility *= smoothstep(c.clearance.z,c.clearance.w,length(uv-c.clearance.xy));
+    }
     if (c.notchClip.z > c.notchClip.x) {
         float2 outside = max(c.notchClip.xy - uv, uv - c.notchClip.zw);
-        opacity *= smoothstep(0.0, c.view.y / c.view.x, max(outside.x, outside.y));
+        visibility *= smoothstep(0.0, c.view.y / c.view.x, max(outside.x, outside.y));
     }
-    return (bubbles + result*(1-bubbles.a))*opacity;
+    return (bubbles + result*(1-bubbles.a))*visibility;
 }
 
 // 贴纸使用头骨的投影方向，与皮毛共用深度、描边开关、透明度和刘海裁切。
@@ -990,7 +1174,7 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
 
     float4 result = float4(0.0);
 
-    bool custom = enableCustom && c.stripe2.w > 0.5;
+    bool custom = MIKAN_CUSTOM && c.stripe2.w > 0.5;
     bool decorated = custom && (c.coatStyle.z > 0.5 || c.coatStyle.w > 0.5);
     // Fast path for empty background pixels: only shadow & FX.
     if (stickerM <= 0.001 && !decorated) {
@@ -1065,13 +1249,17 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
 
         // Clean flat tabby stripes & markings (skip noisy stripes on black cat).
         bool silver = c.tailInfo.w > 0;
-        if (silver && owner == 5 && plumeUV.y > 1e-5) auxPart[5] = plumeUV.x / plumeUV.y;
+        if (custom && silver && owner == 5 && plumeUV.y > 1e-5) auxPart[5] = plumeUV.x / plumeUV.y;
         if (custom && c.coatStyle.x > 0.5) {
             if (!inFillet) {
                 if (c.coatStyle.x > 4.5) col = silverCoat(owner,auxPart[owner],uv,bestZ,dPart[owner],aa,c);
                 else col = customCoat(owner,auxPart[owner],uv,bestZ,aa,c);
             }
+        } else if (!custom && (c.traits.x >= 6 || c.traits.x == 2)) {
+            if (owner == 5 && plumeUV.y > 1e-5) auxPart[5] = plumeUV.x / plumeUV.y;
+            col = markedCoat(owner,auxPart[owner],uv,bestZ,aa,c);
         } else if (!custom && silver) {
+            if (owner == 5 && plumeUV.y > 1e-5) auxPart[5] = plumeUV.x / plumeUV.y;
             col = inFillet ? mix(c.fur.rgb,kPearl,0.54)
                            : silverCoat(owner,auxPart[owner],uv,bestZ,dPart[owner],aa,c);
         } else if (!inFillet && !isBlackCat) {
@@ -1159,6 +1347,7 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
             float tilt = c.earBase[owner - 7].w;
             float2 p = float2(s * h.x - 0.464, h.y - 0.31);
             float2 ear = float2(p.x*cos(tilt) - p.y*sin(tilt), p.x*sin(tilt) + p.y*cos(tilt));
+            ear.y /= c.traits.y;
             if (silver) ear.y *= 1.126;
             float2 local = float2(ear.x + 0.022, ear.y - 0.246);
             float shape = max(abs(local.x) + local.y * 0.433 - 0.181,
@@ -1174,13 +1363,25 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
             col = mix(col, blush, mask(shape, aa * 1.18) * visible * 0.94);
         }
 
-        if (silver && c.headCenter.w > 0.35 && (owner == 3 || owner == 4)) {
+        if (owner == 0 && c.mood.z > 0.001) {
+            // A warm oval follows the ventral surface, preserving the
+            // darker flank and the original coat as the cat rolls back.
+            float u = clamp(auxPart[0],0.0,1.0);
+            float3 middle = mix(c.spine[0].xyz,c.spine[4].xyz,u);
+            float underside = dot(middle-float3(uv,bestZ),c.backDir.xyz);
+            float tummy = smoothstep(0.04,0.36,underside-0.88*sq(u-0.52));
+            float3 soft = mix(kPearl,float3(1.0,0.877,0.819),0.45*tummy);
+            col = mix(col,soft,0.96*tummy*c.mood.z);
+        }
+        if ((owner == 3 || owner == 4) && (c.headCenter.w > 0.35 || c.traits.z > 0.35)) {
             // The last four limb ellipsoids follow the two ears. Only the
             // upturned back paw exposes its pads during the side nap.
             float2 toe = c.ellips[15 + owner - 1].c.xy;
-            float visible = smoothstep(0.38,0.89,c.headCenter.w) *
-                            smoothstep(0.48,0.9,toe.y - c.spine[0].y);
+            float visible = max(smoothstep(0.38,0.89,c.headCenter.w),c.legOut[owner-1].w) *
+                            smoothstep(0.28,0.72,toe.y - c.spine[0].y);
             float2 p = uv - toe;
+            float2 up = mix(float2(0,1),c.legOut[owner-1].xy,c.traits.z);
+            p = float2(p.x*up.y-p.y*up.x,dot(p,up));
             float pad = length(float2(p.x,(p.y+0.025)*1.17))-0.086;
             float toes = min(length(float2(abs(p.x)-0.083,p.y-0.065))-0.029,
                              length(p-float2(0,0.098))-0.034);
@@ -1193,9 +1394,12 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
             float age = owner == 1 ? c.fxPos1.z : c.fxPos1.w;
             float amount = owner == 1 ? c.fx1.x : c.fx1.y;
             float visible = amount * (1.0 - smoothstep(-0.075, -0.026, age));
+            visible = max(visible,max(c.mood.w,c.legOut[owner-1].w));
             if (visible > 0.01) {
                 float2 hand = owner == 1 ? c.fxPos0.zw : c.fxPos1.xy;
                 float2 q = uv - hand;
+                float2 up = mix(float2(0,1),c.legOut[owner-1].xy,c.mood.z);
+                q = float2(q.x*up.y-q.y*up.x,dot(q,up));
                 float pad = length(float2(q.x, (q.y + 0.041)*1.18)) - 0.091;
                 float beans = min(length(float2(abs(q.x)-0.10,q.y-0.072)),
                                   length(float2(q.x,q.y-0.127))) - 0.039;
@@ -1232,7 +1436,7 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
                 partGain *= (1.0 - 0.55 * c.fx0.w);
                 if (silver) {
                     if (owner==9 || behindPart==9) partGain *= owner==6 ? 0.42 : 0.21;
-                    if (owner >= 1 && owner <= 4 && behindPart == 0) partGain *= 0.6;
+                    if (owner >= 1 && owner <= 4 && behindPart == 0) partGain *= 0.6+0.4*c.mood.z;
                 }
                 float rimWidth = max(0.030, px * 1.15);
                 float rimMask = mask(edgeIn - rimWidth, aa) * smoothstep(gapLo, gapHi, gap) * awayFromSticker * partGain;
@@ -1240,7 +1444,7 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
             }
         }
 
-        if (silver) {
+        if (silver || c.traits.x >= 7) {
             // Warm ink at the inside edge keeps white fur legible on a white desktop.
             float ink = mask(-dBlur - max(0.021,px*0.9),aa);
             col = mix(col,c.rim.rgb,0.66*ink);

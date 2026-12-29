@@ -1,26 +1,88 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/cover.png">
-    <img src="docs/media/cover.gif" width="100%" alt="Mikan bats at the pointer while Ginkgo wakes up and stretches">
+    <img src="docs/media/cover.gif" width="100%" alt="Mikan leaps straight up when the yarn bounces back. Ginkgo types along, then covers both eyes when a password field appears.">
   </picture>
 </p>
 
-<h1 align="center">Mikan · A cursor cat for macOS and Windows</h1>
+<h1 align="center">Mikan · A cat that chases your cursor</h1>
 
 <p align="center">
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="https://github.com/IT-xiaoXiong/Mikan">GitHub</a> · <a href="https://gitee.com/it-xiaoxiong/Mikan">Gitee</a>
 </p>
 
 <p align="center">
-  macOS 13+ &nbsp; · &nbsp; Windows 11 &nbsp; · &nbsp; Swift + Metal / Direct3D 11 &nbsp; · &nbsp;
-  <a href="LICENSE">Noncommercial use</a>
+  macOS 13+ &nbsp; · &nbsp; Windows 11 &nbsp; · &nbsp; Runs locally &nbsp; · &nbsp; <a href="LICENSE">Noncommercial use</a>
 </p>
 
-Mikan is a **desktop pet for macOS and Windows** inspired by [Cat Cursor](https://www.catcursor.space/). A tiny cat follows your mouse across apps while you work.
+**Mikan started it.** One swat sends the yarn rolling. When it bounces back, all four paws fly off the ground. Only after landing does Mikan let out a startled yowl. Ginkgo taps along while you type and covers both eyes when the app detects a password field.
 
-Move the pointer slowly towards Mikan. The cat watches, takes a few steps back and waits. Leave the pointer still and Mikan walks around it, sits down and eventually falls asleep. On waking, there's time for one big stretch before the chase resumes.
+<p align="center">
+  <a href="docs/media/rebound.mp4"><strong>The rebound · 9s</strong></a> &nbsp; · &nbsp;
+  <a href="docs/media/privacy.mp4"><strong>Ginkgo covers both eyes · 7s</strong></a> &nbsp; · &nbsp;
+  <a href="docs/media/finds.mp4"><strong>Six little discoveries · 12s</strong></a>
+</p>
 
-The cat lives in a transparent, click-through window. Your clicks still reach the app underneath. The pet runs locally without an account or a downloaded model. Background update checks are off by default.
+Mikan is a free **desktop pet for macOS and Windows** inspired by [Cat Cursor](https://www.catcursor.space/). Approach slowly and the cat backs up, eyes on the pointer. Pause and it walks around you to find a seat. After a nap, the chase has to wait for one long stretch.
+
+The cat follows you across apps. Your clicks pass through to the app underneath. No account or model download is needed. Background update checks are off by default.
+
+> **You’re looking at the 2.2 development build.** To try the new tricks, build from source on [macOS](#get-started-on-macos) or follow the [Windows build guide](Windows/README.md). For ready-to-run builds, see [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases/latest) or [Gitee Releases](https://gitee.com/it-xiaoxiong/Mikan/releases/latest). The release notes list what’s in each download.
+
+## Nine cats, three ways to keep you company
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/visits.png">
+    <img src="docs/media/life.gif" width="860" alt="Cloud hides in a box, Sesame begs and Hanami chases a ball of yarn">
+  </picture>
+</p>
+
+Cloud, a blue bicolor Ragdoll, hides in a box. Sesame, the tuxedo cat, reaches up for a hug. Hanami, a short-tailed calico, chases yarn. **All nine cats know these tricks.** Give each one a nickname and choose from six temperaments in **外观** to change how often they pick each game.
+
+| Companion mode | What to expect |
+| --- | --- |
+| 黏人 · Follow | Mostly follows you, with occasional outings. Tiny corrections leave the cat seated. |
+| 自由 · Roam | Walks, sprints and naps all over the display. The cat sometimes follows you briefly. Scrolling leaves play uninterrupted. |
+| 安静 · Quiet | Usually rests in a corner. Occasional walks, snacks and visits are still possible, along with optional typing avoidance. |
+
+Switch from the menu or **蜜柑设置 → 小心思**. In Roam or Quiet, choose **叫来陪我一会儿** for a brief visit. In Follow you can disable independent play with **空闲时自己玩**.
+
+For [longer bounds across the screen](docs/media/pursuit.mp4), try **飞奔** and **大步** under **动作与声音**. Chase speed and stride length have separate controls. The defaults are **轻快** and **舒展**.
+
+The cat can run to the edge of the screen and hop up to the Mac menu bar or the top edge of the Windows taskbar. It might stroll, wash its face or nap before jumping back down. Set the play area in **顶部乐园** on Mac or **任务栏** on Windows.
+
+### Play with the pointer
+
+[![Follow the orange dot to pet the cat, ask for a hug, coax a pounce or get a startled yowl](docs/media/gestures.gif)](docs/media/gestures.mp4)
+
+Open **逗一逗 → 怎么逗猫** in the paw menu or use the button at the bottom of Settings. Follow the orange dot **without clicking**. For a first try, select Follow, enable independent play and wait until the cat is awake and still. Gently stroke the forehead back and forth twice with an ordinary arrow, or hover above the ears for about 0.7 seconds. Give the cat a little time between games.
+
+### Things to discover
+
+[![A box, toy fish, yarn, food bowl, water and litter tray](docs/media/finds.png)](docs/media/finds.mp4)
+
+The cat walks or runs to each new object to hide in a box, bat a fish, eat, drink or dig. Yarn bounces off the display edge. The cat may catch it or [spring straight up, land and yowl in surprise](docs/media/rebound.mp4). Discoveries are most frequent in Roam and rare in Quiet. Choose **逗一逗** for an immediate game or explore the 30 desktop previews in Settings.
+
+### Passing, hovering and clicking
+
+![The cat stays visible on a passing pointer, reveals a simulated close button after a pause and steps aside](docs/media/focus.png)
+
+[Watch all four reactions at normal speed](docs/media/glance.mp4)
+
+A quick pass, stroke, normal click or drag leaves the cat opaque. Hold the pointer still over the cat for about a quarter of a second to uncover the target. The cat may step aside, tilt its head, peek, blink or sniff. Lingering text and precision cursors still get extra space. Clicks always pass through. An ordinary click will never trigger a hiss.
+
+### Find a windowsill
+
+[![Six cats on window edges rolling over in their sleep, washing, bowing, calling out, showing their bellies and hissing](docs/media/visits.png)](docs/media/visits.mp4)
+
+Choose **逗一逗 → 窗边**. The cat faces the top of the foreground window, lowers its shoulders, raises its hips and jumps. Front paws catch the rim, hind feet land, then the cat turns and takes a few steps. Let it pick an activity or ask for a two-paw bow (**拜托啦**) or a belly roll (**翻肚皮**). Moving or closing the window sends it back down.
+
+When there is no room above a window and typing assistance is enabled, a focused edit field can serve as a perch after a pause. This requires existing Accessibility access on Mac. Windows recognizes a subset of standard text controls. Typing sends the cat off the field. Without a suitable surface, a manual request becomes a peek from the side of the screen. Mikan uses system geometry. It never scans screenshots for words or lines.
+
+[Six window visits](docs/media/visits.mp4) · [Jump and clear the editor](docs/media/ledge.mp4) · [Diagonal sprint](docs/media/pursuit.mp4) · [Keyboard practice](docs/media/practice.mp4)
+
+**About the clips**　Mikan’s own renderer draws the silent demos using simulated window frames, keys and pointer paths. A simulated focus flag triggers the eye-covering scene. If a GitHub MP4 page only shows **View raw**, use that link or the download icon to save the video.
 
 ## Choose a build
 
@@ -32,7 +94,7 @@ Download from [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases/l
 | Windows 11 on Intel or AMD | `Mikan-Windows-x64.zip` | Right-click the tray cat → 蜜柑设置 |
 | Windows 11 Arm, including Parallels on Apple Silicon | `Mikan-Windows-arm64.zip` | Right-click the tray cat → 蜜柑设置 |
 
-The first Windows preview is portable and keeps your system pointer. Quit before replacing it with a newer build. Windows builds are unsigned. The Mac build uses an ad hoc signature without Apple notarization. Only run copies you trust. Both Windows programs were tested on Windows 11 Arm in Parallels, with x64 under emulation. Native Intel and AMD feedback is welcome.
+The Windows preview is portable and keeps your system pointer. Quit before replacing it with a newer build. Windows builds are unsigned. The Mac build uses an ad hoc signature without Apple notarization. Only run copies you trust. Both Windows programs were tested on Windows 11 Arm in Parallels, with x64 under emulation. Native Intel and AMD feedback is welcome.
 
 ## Meet Mikan on Windows
 
@@ -40,11 +102,13 @@ The first Windows preview is portable and keeps your system pointer. Quit before
 
 [Watch the silent 19-second clip](docs/media/windows.mp4) · [Windows guide and build instructions](Windows/README.md)
 
-| ![Ginkgo’s appearance settings](docs/media/windows-settings.png) | ![Mikan typing on the miniature keyboard](docs/media/windows-habits.png) |
+| ![Ginkgo’s appearance settings](docs/media/windows-settings.png) | ![Cloud typing on the miniature keyboard](docs/media/windows-habits.png) |
 | --- | --- |
-| Click the name to edit it. Preview running, swatting, rolling and napping. | Try typing, washing, pouncing, calling out, loafing and nuzzling in 小心思. |
+| Click the name to edit it. Preview running, swatting, rolling and napping. | Use 小心思 to adjust companion mode, typing assistance and bubbles. |
 
-Opening the app again also brings up settings. Windows remembers nicknames, size, outline, pointer decorations, motion and sound locally. Live typing uses timing and the available caret position, and shows hearts. The video uses a scripted pointer path. Letters in the screenshots and video are scripted too. Windows does not read typed letters.
+Open **任务栏** in Settings to choose the desktop, both areas or just the taskbar. The cat walks, plays and naps along the edge of a horizontal taskbar. It returns to the desktop if no usable strip is reserved, including vertical or hidden taskbars. The cat can cover its eyes for standard Windows password boxes. Web and custom controls may not expose the flag.
+
+Opening the app again also brings up settings. Windows remembers nicknames, size, outline, pointer decorations, motion and sound locally. Live typing uses timing and the available caret position. Choose symbols or just paw movements. The video uses scripted letters and a simulated pointer path. Only the focused **试按键** control in Settings responds to actual keys on Windows.
 
 ## Meet the cats
 
@@ -69,7 +133,7 @@ The standard build downloads a checksum-pinned copy of [Sparkle](https://sparkle
 
 Mikan appears in the Dock by default. Click its icon or reopen the app to bring up settings. You can hide the icon under **外观**. If the paw is crowded out of the menu bar, reopen the app and use **退出蜜柑** at the bottom of the window to quit.
 
-Look for the **paw in the menu bar**. The interface is currently in Simplified Chinese. Choose **切换猫咪** to switch between six catalog cats and your saved cats, **蜜柑设置** for settings, **暂停陪伴** to pause, **继续陪伴** to resume or **退出蜜柑** to quit.
+Look for the **paw in the menu bar**. The interface is currently in Simplified Chinese. Choose **切换猫咪** to switch between nine catalog cats and your saved cats, **蜜柑设置** for settings, **暂停陪伴** to pause, **继续陪伴** to resume or **退出蜜柑** to quit.
 
 Open **蜜柑设置 → 顶部乐园** to choose desktop only, both places (the default), or the menu bar only. With **贴合刘海**, the cat lowers its tail to fill the menu bar. **舒适大号** is around 60 pt. **保持原大小** keeps the desktop size. Both larger modes let paws extend below the bar. When you point at its side of the bar, the cat switches sides. Chase it twice and it hides behind the notch. You can switch to fading in place or turn avoidance off. Disabling all three zones pauses visits.
 
@@ -86,7 +150,7 @@ Click the pencil beside a cat’s name in **蜜柑设置** to give it a nickname
 
 <p align="center"><img src="docs/media/settings.png" width="590" alt="Mikan settings with Ginkgo selected and the system pointer enabled"></p>
 
-Under **外观**, choose a cat, size, outline and cursor. **系统** keeps the system pointer. **圆点** and **爪印** add a dot or paw at the click location. macOS may keep its own pointer visible too. Under **动作与声音**, adjust energy, sleep delay, rolling, dizzy spells and sound. Try **打盹** to preview a nap.
+Under **外观**, choose a cat, size, outline and cursor. **系统** keeps the system pointer. **圆环** and **爪印** place a hollow ring around the click location. Recognized text and resize cursors keep their system shape. macOS may keep its own pointer visible too. Under **动作与声音**, adjust energy, sleep delay, rolling, dizzy spells and sound. Try **打盹** to preview a nap.
 
 Sound and launch at login are off by default. Move the app to Applications before enabling **登录时启动**. To remove it, turn off that option, quit and delete the app.
 
@@ -101,17 +165,19 @@ Go to **蜜柑设置 → 外观 → 我的自定义猫咪** and click **＋ 捏�
 - **复制分享码** creates an offline `MIKAN1-` code containing the name, appearance and personality. Paste it in the same box to preview. Importing while editing replaces the current draft.
 - Click **保存并换上这只猫** to save and switch. Store up to 24 cats locally. Click a portrait under Appearance to switch or use the adjacent **…** menu to edit or delete. The menu bar paw also lists saved cats.
 
-## A mind of their own on Mac
+## Typing and staying out of the way on Mac
 
-<p align="center"><img src="docs/media/activities.png" width="590" alt="Ginkgo taps a tiny keyboard as bubbles with letters float up"></p>
+<p align="center"><img src="docs/media/activities.png" width="590" alt="Ginkgo typing with heart and star bubbles"></p>
 
-Open **蜜柑设置 → 小心思** to preview typing, face washing, star chasing, a startled puff and yowl, loafing and nuzzling. The preview uses sample letters. Turn off **让猫咪自己玩** to keep the original pointer interactions.
+1. Go to **蜜柑设置 → 小心思 → 跟打 → 试按键**. Try Q, A, Z, P, Space and Return. The paws reach across rows and the key lights on contact. The space bar faces the cat. Esc or moving focus ends practice. No global permission is required for this test.
+2. Enable **打字时让路或跟打** and choose **下次一起打字** from the paw menu for a one-time invitation. Type in a multiline editor, wait for the cat to sit down and keep typing. Left to itself, the cat may step away, nap, wander or fetch its keyboard. A passing caret dims the cat. If the caret stays close, the cat packs up, walks clear and resumes typing.
+3. **可爱气泡** follows the rhythm with hearts, stars and fish. **只敲键盘** hides the bubbles. **实际字母** requires macOS Accessibility access and shows A–Z only in recognized multiline editors. Mikan maps physical US QWERTY positions, including Pinyin keystrokes. Space produces a heart. When only rhythm is available or a multiline editor cannot be verified, the cat can only show symbols. Digits, punctuation, Return, Delete, Tab and arrows have paw targets without displaying their contents. Up to five bubbles rise from the keys and fade.
 
-- **While you type**, the cat makes room, then takes a nap, explores or brings out a little keyboard. If the cat is already clear, it can type in place. A passing caret briefly dims the cat. If you keep typing under the keyboard, the cat moves aside and resumes. After typing, move the pointer a little farther to invite the cat back. To try the keyboard once, choose **下次一起打字** in the paw menu. Type a few keys in a multiline editor, then keep typing once the cat has settled.
-- **Paws** reach for their own side of a staggered QWERTY keyboard, with the space bar nearest the cat. With letter input enabled and authorized, the cat can also reach the number row, punctuation, Return, Delete, Tab and arrow keys. The other paw helps with Shift combinations. Spaces produce hearts. Numbers and punctuation light up keys without displaying text. A bubble rises from the key on contact and fades as it floats. Fast bursts may skip bubbles. Up to five are visible at once.
-- **During long breaks**, the cat sometimes wakes up, stretches, walks over to sniff something and heads off to another spot before returning.
-- **During play**, the cat ignores scrolling, clicks, drags and shakes. Those inputs never queue up. Choose **叫回来** in the paw menu to call the cat back early.
-- **Bubbles** show hearts by default. Enable **气泡显示实际字母** and grant Accessibility access for A–Z in recognized multiline editors. Single-line fields and unknown contexts use hearts. When focus changes and letters are cleared, the empty bubbles keep floating. Other people can see these letters, so turn this off before screen sharing or entering anything sensitive.
+[Watch a simulated Pinyin and eye-covering example](docs/media/privacy.mp4)
+
+Settings receives practice keys directly. For live typing, check **小心思 → 上次检测**. If one event is missing, Mikan can check once for a single letter still held down. This requires existing permission, the same verified multiline editor, a visible cat keyboard and no secure input. Released keys, ambiguous input and focus changes cannot supply a letter.
+
+Recognized password fields and Secure Event Input suspend typing and clear the bubbles. The desktop cat closes its eyes and raises both paws. Custom controls may omit the password flag. Actual letters are visible on screen. Switch to symbols or paws before entering sensitive information or sharing your screen. Switching apps clears any letters. An ad hoc signature change may require granting access again.
 
 ## macOS updates
 
@@ -130,6 +196,9 @@ Both hosts serve the same application ZIP. Checks use no account credentials. Th
 | Try this | Watch for |
 | --- | --- |
 | Move, then stop | A walk turns into a run. The shoulders turn before the hips and the tail follows. |
+| Stroke the forehead a few times or pause just overhead | A nuzzle or a two-paw reach. |
+| Sweep across the front paws, then pull away | A crouch, a wiggle and a pounce. |
+| Make two quick passes close by and pause | A puff, an “老吴” call and a little jaw chatter. Teasing again later may get a hiss. Continuous shaking triggers a tumble. |
 | Left, right or middle click | A left or right swat, or a two-paw pounce. |
 | Drag, then release | Both paws grip and let go. |
 | Scroll or shake the pointer quickly | A roll in the scroll direction, or a dizzy tumble and recovery. |

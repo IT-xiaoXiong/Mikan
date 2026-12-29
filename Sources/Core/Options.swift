@@ -1,9 +1,39 @@
 import Foundation
 
+enum Company: Int, Codable, CaseIterable {
+    case follow, roam, quiet
+    var name: String { ["黏人","自由","安静"][rawValue] }
+    var help: String {
+        switch self {
+        case .follow: return "平时跟着你，偶尔跑去逛逛、吃饭或玩玩具。"
+        case .roam: return "满屏散步、奔跑、玩耍和休息，偶尔过来跟你一会儿。"
+        case .quiet: return "大多在角落休息，偶尔换个地方、找点吃的或来看看你。"
+        }
+    }
+}
+
+enum Bubbles: Int, CaseIterable {
+    case hearts, letters, off
+    var name: String { ["可爱气泡","实际字母","只敲键盘"][rawValue] }
+}
+
 struct CompanionOptions: Codable, Equatable {
     var independent = true
     var typing = true
     var letters = false
+    // Optional storage decodes the original three-flag document unchanged.
+    private(set) var hideBubbles: Bool?
+    private(set) var company: Company?
+    var mode: Company {
+        get { company ?? .follow }
+        set { company = newValue }
+    }
+    var bubbles: Bubbles {
+        get { hideBubbles == true ? .off : letters ? .letters : .hearts }
+        set { letters = newValue == .letters; hideBubbles = newValue == .off }
+    }
+    var canPlay: Bool { mode == .roam || (mode == .follow && independent) }
+    var canType: Bool { typing && (mode != .follow || independent) }
 }
 
 enum ActivityScope: Int, Codable, CaseIterable {
@@ -33,6 +63,18 @@ struct TopPlayOptions: Codable, Equatable {
     var hasZone: Bool { freeRoam || notchZone || trayZone }
 }
 
+enum ChaseSpeed: Int, Codable, CaseIterable {
+    case classic, brisk, swift
+    var name: String { ["原速","轻快","飞奔"][rawValue] }
+    var factor: Float { [1,1.12,1.30][rawValue] }
+}
+
+enum StepSize: Int, Codable, CaseIterable {
+    case compact, open, long
+    var name: String { ["小步","舒展","大步"][rawValue] }
+    var factor: Float { [1,1.24,1.40][rawValue] }
+}
+
 struct Options: Codable, Equatable {
     var size: Float = 86
     var coatIndex = 0
@@ -47,6 +89,15 @@ struct Options: Codable, Equatable {
     var volume: Float = 0.32
     // Keep earlier settings documents decodable without resetting the selected cat.
     private(set) var companion: CompanionOptions?
+    private(set) var personalities: [Int:Temperament]?
+    var nature: Temperament {
+        get { personalities?[coat.rawValue] ?? coat.traits.nature }
+        set {
+            var values = personalities ?? [:]
+            values[coat.rawValue] = newValue == coat.traits.nature ? nil : newValue
+            personalities = values.isEmpty ? nil : values
+        }
+    }
     var habits: CompanionOptions {
         get { companion ?? CompanionOptions() }
         set { companion = newValue }
@@ -61,17 +112,33 @@ struct Options: Codable, Equatable {
         get { dockIcon ?? true }
         set { dockIcon = newValue }
     }
+    private(set) var savedSpeed: ChaseSpeed?
+    private(set) var savedStride: StepSize?
+    var chaseSpeed: ChaseSpeed {
+        get { savedSpeed ?? .brisk }
+        set { savedSpeed = newValue }
+    }
+    var stepSize: StepSize {
+        get { savedStride ?? .open }
+        set { savedStride = newValue }
+    }
+
     // 偏好只保存本机档案 ID。编辑同一 ID 时，运行态配方也参与相等性判断。
     private enum CodingKeys: String, CodingKey {
         case size, coatIndex, cursor, energy, sleepDelay, rolls, stumbles, outline, sounds, volume
-        case companion, topPlay, dockIcon, customCatID
+        case companion, personalities, topPlay, dockIcon, savedSpeed, savedStride, customCatID
     }
     private(set) var customCatID: String?
     var activeCustomCat: CustomCatRecipe? {
         didSet { customCatID = activeCustomCat?.id }
     }
     var resolvedPalette: CoatPalette { activeCustomCat?.palette ?? coat.palette }
-    var isLongHair: Bool { activeCustomCat?.longHair ?? coat.longHair }
+    // 自定义猫沿用基础短毛或长毛骨架，避免继承上次官方猫的短尾、耳高及专属花纹。
+    var rigCoat: Coat {
+        guard let cat = activeCustomCat else { return coat }
+        return cat.longHair ? .ginkgo : .apricot
+    }
+    var isLongHair: Bool { rigCoat.longHair }
     var resolvedPersonality: CatPersonality { activeCustomCat?.personality ?? CatPersonality() }
 
     mutating func select(_ official: Coat) {
@@ -80,4 +147,12 @@ struct Options: Codable, Equatable {
     }
 
     var unit: Float { size / 3.55 }
+    // Points per second. Crossing a larger desktop never increases this cap.
+    var topSpeed: Float {
+        let effort = sat(energy)
+        let scale = chaseSpeed.factor
+        // Bigger cats already have long bounds. Protect the time it takes
+        // to read their takeoff, even on a small display.
+        return min(lerp(415,680,effort)*scale,unit*lerp(14.5,26.8,effort)*scale)
+    }
 }

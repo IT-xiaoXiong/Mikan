@@ -53,23 +53,23 @@ final class Renderer {
         else { throw RenderError.unavailable }
         self.device = device
         self.queue = queue
-        let library = try device.makeLibrary(source: String(contentsOf: shader, encoding: .utf8), options: nil)
+        let source = try String(contentsOf:shader,encoding:.utf8)
+        let library = try device.makeLibrary(source:source,options:nil)
+        // 在编译源代码时分开两条合成路径，保留官方猫的浮点运算顺序。
+        let custom = MTLCompileOptions()
+        custom.preprocessorMacros = ["MIKAN_CUSTOM":NSNumber(value:1)]
+        let customLibrary = try device.makeLibrary(source:source,options:custom)
         guard let fBuild = library.makeFunction(name: "buildFields"),
               let fBlurH = library.makeFunction(name: "blurFieldH"),
-              let fBlurV = library.makeFunction(name: "blurFieldV")
+              let fBlurV = library.makeFunction(name: "blurFieldV"),
+              let fComp = library.makeFunction(name: "compositeCat"),
+              let fCustom = customLibrary.makeFunction(name: "compositeCat")
         else { throw RenderError.pipeline }
         buildFields = try device.makeComputePipelineState(function: fBuild)
         blurH = try device.makeComputePipelineState(function: fBlurH)
         blurV = try device.makeComputePipelineState(function: fBlurV)
-        func makeComposite(custom: Bool) throws -> MTLComputePipelineState {
-            let values = MTLFunctionConstantValues()
-            var enabled = custom
-            values.setConstantValue(&enabled,type:.bool,index:0)
-            let function = try library.makeFunction(name:"compositeCat",constantValues:values)
-            return try device.makeComputePipelineState(function:function)
-        }
-        composite = try makeComposite(custom:false)
-        customComposite = try makeComposite(custom:true)
+        composite = try device.makeComputePipelineState(function:fComp)
+        customComposite = try device.makeComputePipelineState(function:fCustom)
     }
 
     func texture(_ size: Int, shared: Bool = false) -> MTLTexture? {
@@ -94,7 +94,7 @@ final class Renderer {
               let cmd = queue.makeCommandBuffer(),
               let encoder = cmd.makeComputeCommandEncoder()
         else { return nil }
-        let params = Rig(pose, longHair: options.isLongHair).pack(options, pixels: Float(target.width), span: span, fieldRes: Float(scratch.fieldRes))
+        let params = Rig(pose, coat: options.rigCoat).pack(options, pixels: Float(target.width), span: span, fieldRes: Float(scratch.fieldRes))
         _ = params.withUnsafeBytes { raw in
             precondition(raw.count == Rig.uniformBytes)
             return memcpy(scratch.uniforms.contents(), raw.baseAddress!, raw.count)

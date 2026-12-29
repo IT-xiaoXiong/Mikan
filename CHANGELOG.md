@@ -2,6 +2,23 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
+## 2.2.0 · Unreleased / 尚未发布
+
+- The cat stays visible for quick passes, petting, clicks and drags. A short hover opens a gap at the pointer. Follow the orange dot in the four new gesture lessons.
+- Front paws catch the window edge before the hind feet land. Cats can walk, wash, roll over, nap or bow on a ledge. Typing clears supported edit fields.
+- During a belly roll the shoulders settle first, the front paws curl in and the hind feet kick in turn. The tail curls around the feet on the desktop and hangs behind the hips on a ledge.
+- All nine coats share 30 desktop previews, three chase speeds and three stride lengths. Follow, Roam and Quiet mix pointer visits, exploration and naps at different rates.
+- Discover a box, toy fish, yarn, food, water or a litter tray. Returning yarn can prompt a catch or a jump straight up, then a yowl and a little jaw chatter.
+- Thanks to [wangxuanran66](https://github.com/IT-xiaoXiong/Mikan/pull/1) for the macOS menu bar playground. Windows uses the horizontal taskbar edge. Automatic trips include the approach, jump and return.
+- Both settings windows support focused keyboard practice. In supported macOS editors, opt-in letters follow physical A–Z positions during Pinyin input. Windows follows timing across apps. The desktop cat covers its eyes for recognized password fields.
+- 普通划过、摸头、点击和拖动时小猫保持可见。停稳后才在指针尖留出空隙。跟着橙点学摸头、求抱抱、追扑和「老吴」。
+- 小猫转身翘臀起跳，前爪扒稳、后脚落地后沿窗边走动。可在窗沿洗脸、翻身、睡觉或双爪拜托。重新打字时让出输入框。
+- 翻肚皮时先侧躺，再收起前爪、交替蹬腿，歇一会儿才撑起身子。睡着翻身时，尾巴在桌面上绕着后脚弯，在窗沿上从后胯自然垂下。
+- 九只猫共享 30 种桌面动作预览。追赶速度和步幅各有三档。黏人、自由和安静模式会以不同频率跟随、探索和打盹。
+- 屏幕各处会出现纸箱、玩具鱼、毛线球、食碗、水碗和猫砂盆。球弹回来时，小猫有时接住，有时原地蹦起，落地后喊「老吴」、嚼两下缓缓神。
+- 感谢 [wangxuanran66](https://github.com/IT-xiaoXiong/Mikan/pull/1) 带来的 macOS 菜单栏乐园。Windows 对应横向任务栏边缘。自主出游时会走近、起跳，再跳回桌面。
+- 双端设置可试按键。Mac 可选择在已识别的多行编辑区跟随拼音的 A–Z 实体键位。Windows 跨应用只跟随节奏。识别到密码框时，桌面猫会捂眼。
+
 ## 1.8.0
 
 - First Windows preview for ARM64 and x64 with a transparent desktop overlay, tray menu and a live three-tab settings window. Nicknames and preferences stay local.

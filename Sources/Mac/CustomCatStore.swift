@@ -99,7 +99,7 @@ final class CustomCatStore: ObservableObject {
         context.clip()
         context.setFillColor(red:1,green:0.94,blue:0.84,alpha:1)
         context.fill(frame)
-        let rig = Rig(pose,longHair:cat.longHair)
+        let rig = Rig(pose,coat:options.rigCoat)
         let head = project3D(rig.worldPt(rig.head))
         let unit: CGFloat = 29, side = CGFloat(canvasSpan)*unit
         context.draw(image,in:CGRect(x:36-CGFloat(head.x)*unit-side/2,y:32-CGFloat(head.y)*unit-side/2,width:side,height:side))

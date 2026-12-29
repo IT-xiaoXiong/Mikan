@@ -34,7 +34,7 @@ For ordinary merges to GitHub `main`, [the mirror](../../scripts/mirror.py) fast
 3. Use the current version in the example below. Preflight both remotes. Push to GitHub, wait for checks, then publish a stable GitHub release with exactly these seven files.
 
 ```sh
-tag=v1.8.0
+tag=v$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
 git tag -a "$tag" -m "Mikan $tag"
 python3 scripts/sync.py --tag "$tag"
 git push --atomic origin main "refs/tags/$tag"
