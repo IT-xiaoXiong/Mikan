@@ -125,7 +125,8 @@ struct Rig {
         // On a tumble/fall, flop sideways onto the flank with face toward viewer and chubby paws kicking!
         let tilt = p.fall * 1.48 + wobble * 0.19 - lean * 0.44
         transform = rot(p.yaw - 0.661 * flank, Y) * rot(tilt, Z) * rot(p.roll, X)
-        let floorLift: Float = compact ? 0.05 + 0.30 * nap : 0
+        let rollLift = (0.27 * (1-cos(p.roll)) + 0.25*sin(p.roll)) * curl
+        let floorLift: Float = compact ? 0.05 + 0.30 * nap + rollLift : 0
         root = V3(0.36*a.side*a.spring, floorLift + spring + 0.05 * curl + 0.08 * p.fall + 0.25*a.spring, 0)
 
         // Keep the waist flexible, with a longer line of action in flight.
@@ -168,6 +169,7 @@ struct Rig {
         fore = blend(fore, V3(0, 1.24, 0.18), curl)
         fore = blend(fore, V3(0, 0.96, 0.44), p.fall)
         fore.x -= p.peekSide * 0.42
+        if compact { fore.y += 0.21*pat + 0.045*bound }
 
         let spineDir = simd_normalize(fore - hind)
         let upFrac = smooth(0.05, 0.85, spineDir.y)
@@ -215,7 +217,12 @@ struct Rig {
         targetHead.z += 0.135 * pat - 0.09 * attentive - 0.14 * p.hop
         targetHead.y += 0.08 * p.hop - 0.205 * pat + 0.13 * liftPaw - 0.13 * attentive
         // 走路时收颈，腾空时屈身，给耳尖留出空间，头部本身保留圆形。
-        if compact { targetHead.y -= (0.21 + 0.52*p.hop + 0.31*gait*(1-run) + 0.14*bound) * (1-nap) }
+        if compact {
+            let duck = 0.25 + 0.56*p.hop + 0.31*gait*(1-run) + 0.14*bound
+            let highPaw = 0.38*a.peek + 0.24*liftPaw + 0.32*abs(p.turn)
+            let seated: Float = peeking ? 0 : 0.18*sit
+            targetHead.y -= (duck + highPaw + seated) * (1-nap)
+        }
         head = blend(fore, targetHead, headPull)
         neckCtl = fore + spineDir * 0.22
 
@@ -373,6 +380,12 @@ struct Rig {
 
             foot.x += s * 0.136*a.puff
             foot.y += a.spring * (front ? 0.28 : 0.12)
+            if compact && front && !peeking {
+                // 顶部拍击沿菜单栏向前伸，爪垫最低点贴住走廊底线。
+                let forward = foot.z * cos(p.yaw) - foot.x * sin(p.yaw)
+                let floor = 0.90 + (0.41*forward*kxz - 0.91 - floorLift)/sq
+                foot.y = max(foot.y,floor)
+            }
             let ankle = foot - simd_normalize(footDir) * 0.09
             let extensionScale = 1 + 0.15 * bound + (front ? 0.35 * max(reach, pat) : 0)
             let l1 = (front ? Self.upperLen : Self.thighLen) * extensionScale
@@ -455,7 +468,12 @@ struct Rig {
                 joint = blend(joint,tucked,nap)
             }
             let extra = bristle*(0.105 + 0.109*sin(.pi*u) + 0.026*cos(27*u))
-            if compact { joint.y -= 0.36 * u * u * (1 - loaf) }
+            if compact { joint.y += u*u*(0.24*sit - 0.36*(1-loaf)) }
+            if compact && curl > 0 {
+                // 抱球翻滚时，把尾巴环在后腿外侧，随躯干一起转动。
+                let wrapped = qbez(hind + V3(0,0,-0.16),V3(side*1.1,0.84,-0.59),V3(side*0.57,1,0.41),u)
+                joint = blend(joint,wrapped,curl)
+            }
             tail.append(V4(joint, radius + extra))
             if i == segCount { break }
             let idx = min(11, i)

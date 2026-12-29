@@ -1,7 +1,10 @@
 import Foundation
 import simd
 
-enum Cue { case pat, hop, rumble, dazed, wake, yowl, munch }
+// Windows 桥接和 WAV 资源共用编号，新增音效只在末尾追加。
+enum Cue: Int32, CaseIterable {
+    case pat = 1, hop, rumble, dazed, wake, yowl, munch, scratch, chirp
+}
 
 // The fingertip accelerates into a short plant, then curls back under the shoulder.
 // All ages are measured from button down (or from the end of waking).

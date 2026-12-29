@@ -58,8 +58,8 @@ extension Checks {
         var drained = true
         for _ in 0..<600 {
             advance(1,work,bar)
-            if let bowl = pet.worldActor {
-                drained = drained && bowl.kind == .bowl && bowl.position.x > bar.trayZone.x &&
+            if let bowl = pet.worldActor, bowl.kind == .bowl {
+                drained = drained && bowl.position.x > bar.trayZone.x &&
                           bowl.progress <= remaining && bowl.progress >= 0
                 remaining = bowl.progress
             }
@@ -69,7 +69,8 @@ extension Checks {
             if pet.cue == .munch { munches += 1; pet.cue = nil }
         }
         expect(ran && jumped && licked && munches == 6 && drained && remaining == 0 &&
-               pet.worldActor == nil && pet.topStage.scenario == .notchPeek,"跨刘海干饭，六拍咀嚼、舔嘴、空碗收起")
+               pet.worldActor?.kind != .bowl && [.litter,.topWash].contains(pet.topStage.scenario),
+               "跨刘海干饭，六拍咀嚼、舔嘴、收碗后如厕或洗脸")
 
         pet = Motion()
         advance(60,work,plain)
@@ -178,9 +179,9 @@ extension Checks {
         advance(20,work,bar)
         expect(pet.topStage.paused && pet.pose.opacity == 0 && pet.worldActor?.opacity == 0,
                "仅顶部关闭所有区域时猫和碗一起暂停")
-        o.top = TopPlayOptions(scope:.topOnly,dailyLife:false)
+        o.top = TopPlayOptions(scope:.topOnly,dailyLife:false,chaseAndToys:false)
         advance(120,work,bar)
-        expect(pet.topStage.scenario == .topRoam && pet.worldActor == nil,"关闭生活起居仅巡逻")
+        expect(pet.topStage.scenario == .topRoam && pet.worldActor == nil,"关闭生活起居和追逐玩耍后仅巡逻")
 
         // 直接量投影包围盒。去掉 SDF 搜索余量，再加回贴纸描边和画布取整。
         for coat in [Coat.apricot,.ginkgo] {
@@ -202,12 +203,12 @@ extension Checks {
                        (data[22].x-edge)*side < 0,"\(coat) 侧边 \(side) 完整露出头部、双耳和扒边爪，臀部留在刘海内")
             }
             var fits = true
-            for scene: TopScenario in [.notchPeek,.topSleep,.topRoam,.topEat,.vaultJump,.notchTunnel] {
+            for scene in TopScenario.activities + [.vaultJump,.notchTunnel] {
                 pet = Motion()
                 pet.triggerTop(scene)
-                for i in 0..<180 {
-                    let z = i < 120 ? bar : plain
-                    advance(1,work,z)
+                for i in 0..<400 {
+                    let z = i < 360 ? bar : plain
+                    pet.step(1/30,mouse:work,bounds:bounds,options:o,perch:z)
                     let data = Rig(pet.pose,coat:coat).pack(o,pixels:96)
                     let unit = (pet.effectiveSize / 3.55 * canvasSpan).rounded() / canvasSpan
                     for j in stride(from:Rig.headerCount+3,to:Rig.uniformCount,by:4) where data[j] != .zero {
@@ -221,8 +222,74 @@ extension Checks {
         }
     }
 
+    static func testTopActivities() {
+        let bounds = V4(0,0,1512,982)
+        let z = PerchZones(barMinY:944,barMaxY:982,barHeight:38,notch:V4(660,944,852,982),
+                           leftZone:V4(0,944,660,982),trayZone:V4(852,944,1512,982),
+                           ownStatusIcon:V4(1310,946,1336,980))
+        var o = Options()
+        o.top.scope = .topOnly
+        let work = V2(280,320)
+        for scene: TopScenario in [.litter,.bird,.yarn,.topWash,.topHunt,.tapIcon] {
+            var pet = Motion()
+            pet.triggerTop(scene)
+            var sounds = [Cue]()
+            var stages = Set<Float>()
+            var departed = false, returned = false, jumped = false, rolled = false
+            var washed = false, batted = false, happy = false, bounced = false
+            var previous: WorldActor?
+            for _ in 0..<900 {
+                pet.step(1/60,mouse:work,bounds:bounds,options:o,perch:z)
+                if let cue = pet.cue { sounds.append(cue); pet.cue = nil }
+                let p = pet.pose
+                if pet.topStage.scenario != scene && pet.topStage.scenario != .vaultJump { break }
+                jumped = jumped || pet.topStage.scenario == .vaultJump
+                washed = washed || (p.activity.wipe > 0.8 && p.sit == 1)
+                batted = batted || (p.activity.bat > 0.8 && p.activity.peek > 0.8)
+                happy = happy || (p.happy == 1 && abs(pet.center.x-1323) < 30)
+                rolled = rolled || (p.tuck > 0.9 && abs(p.roll) > 1)
+                if let actor = pet.worldActor {
+                    if actor.kind == .litter { stages.insert(actor.progress) }
+                    if let prev = previous, actor.kind == .yarn && prev.velocity.x > 0 && actor.velocity.x < 0 {
+                        bounced = bounced || (abs(actor.position.x-660) < actor.scale &&
+                                              abs(actor.velocity.x/prev.velocity.x+0.84) < 0.02)
+                    }
+                    previous = actor
+                } else if scene == .litter && p.run == 1 {
+                    if pet.center.x < 90 { departed = true }
+                    if departed && pet.center.x > 1400 { returned = true }
+                }
+            }
+            expect(pet.topStage.scenario != scene && (previous == nil || pet.worldActor?.kind != previous?.kind),
+                   "\(scene) 完成后交还调度并收起原道具")
+            switch scene {
+            case .litter:
+                expect(stages.isSuperset(of:[0,0.3,0.6,0.9]) && sounds.filter { $0 == .scratch }.count >= 6 &&
+                       returned,"刨砂、蹲下、埋砂后收盆并跨刘海往返")
+            case .bird:
+                expect(jumped && sounds == [.chirp,.chirp,.hop],"小鸟两次鸣叫，猫跨越刘海飞扑")
+            case .yarn:
+                expect(rolled && bounced && (3...4).contains(sounds.filter { $0 == .pat }.count),
+                       "球撞刘海弹回，猫追拍并翻滚抱球")
+            case .topWash: expect(washed,"顶部坐下抹脸")
+            case .topHunt: expect(batted,"顶部坐定扑星")
+            case .tapIcon: expect(happy && sounds == [.pat,.pat],"抵达自身爪印，拍两下后眯眼")
+            default: break
+            }
+
+            pet = Motion()
+            pet.triggerTop(scene)
+            for _ in 0..<20 { pet.step(1/60,mouse:work,bounds:bounds,options:o,perch:z) }
+            let x = pet.worldActor?.position.x ?? pet.center.x
+            for _ in 0..<12 { pet.step(1/60,mouse:V2(x,965),bounds:bounds,options:o,perch:z) }
+            expect(pet.topStage.scenario == .dodgeOpposite && pet.worldActor == nil,
+                   "\(scene) 鼠标靠近猫或道具，立即腾空并收起道具")
+        }
+    }
+
     static func testActivities() throws {
         testTopStage()
+        testTopActivities()
         let origin = V2(550,440)
         let bounds = V4(0,0,1512,982)
         var o = Options()

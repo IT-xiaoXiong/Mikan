@@ -93,14 +93,5 @@ public func petPreview(_ demo: Int32, _ elapsed: Float, _ pixels: Float) -> Unsa
 @_cdecl("pet_cue")
 public func petCue() -> Int32 {
     defer { motion.cue = nil }
-    switch motion.cue {
-    case .pat: return 1
-    case .hop: return 2
-    case .rumble: return 3
-    case .dazed: return 4
-    case .wake: return 5
-    case .yowl: return 6
-    case .munch: return 7
-    case nil: return 0
-    }
+    return motion.cue?.rawValue ?? 0
 }
