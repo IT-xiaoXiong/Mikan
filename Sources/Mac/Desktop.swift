@@ -366,6 +366,7 @@ final class Desktop: NSObject {
         #endif
         if !panel.isVisible { panel.orderFrontRegardless() }
         var clip: CGRect?
+        // 舒适大号和原尺寸由骨架对齐顶边，保留下沿探出的脚掌和下巴。
         if motion.onTop, options.top.sizeMode == .fitNotch, let perch {
             let height = CGFloat(perch.corridorHeight)
             clip = CGRect(x:0,y:f.height-height,width:f.width,height:height)

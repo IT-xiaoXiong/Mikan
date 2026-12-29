@@ -17,7 +17,7 @@ extension Checks {
         }
         advance(40,work,bar)
         expect(pet.pose.peekSide == -1 && pet.pose.peekTilt > 0.3 && pet.pose.look < 0 &&
-               abs(pet.pose.notchClip.x + 0.56) < 0.001 && pet.fps == 30,"从左侧歪头扒边，裁切框使用局部坐标")
+               abs(pet.pose.notchClip.x - 0.45) < 0.001 && pet.fps == 30,"从左侧歪头扒边，中心在刘海外")
         advance(2,V2(1250,400),bar)
         expect(pet.pose.look > 0 && pet.pose.peekSide == -1,"眼神跟随工作区光标，不换边")
         advance(7,left,bar)
@@ -73,15 +73,30 @@ extension Checks {
 
         pet = Motion()
         advance(60,work,plain)
-        expect(pet.center.x >= bounds.z && pet.pose.notchClip == .zero,"普通屏从右边缘探头")
+        expect(pet.center.x < bounds.z && bounds.z-pet.center.x < 8 && pet.pose.notchClip == .zero,"普通屏从右边缘探头")
         advance(50,right,plain)
-        expect(pet.center.x <= bounds.x && pet.pose.peekSide == 1,"普通屏换到对面边缘")
+        expect(pet.center.x > bounds.x && pet.center.x-bounds.x < 8 && pet.pose.peekSide == 1,"普通屏换到对面边缘")
         pet.triggerTop(.notchTunnel)
         advance(1,work,plain)
         expect(pet.topStage.scenario == .topRoam,"普通屏地道降级巡逻")
         o.top.sizeMode = .keepSize
         advance(1,work,bar)
         expect(pet.effectiveSize == o.size && pet.pose.renderSize == o.size,"保持桌面原尺寸")
+        var tall = bar
+        tall.barHeight = 38
+        tall.barMinY = tall.barMaxY - 38
+        o.top.sizeMode = .cozy
+        advance(20,work,tall)
+        expect(abs(pet.effectiveSize-62.7) < 0.01,"38 pt 刘海使用舒适大号")
+        o.top.sizeMode = .fitNotch
+        advance(20,work,tall)
+        let fitted = pet.effectiveSize
+        let v1 = floor(38 * canvasSpan / 4.2) / canvasSpan * 3.55
+        expect((1.4...1.45).contains(fitted/v1),"贴合刘海的走跑体型放大 40% 至 45%")
+        pet.triggerTop(.notchPeek)
+        advance(30,work,tall)
+        expect(abs(pet.effectiveSize/fitted-1.12) < 0.015,"偷看时进一步放大圆脸")
+        o.top.sizeMode = .keepSize
         o.top.avoidance = .fade
         pet.triggerTop(.topSleep)
         advance(60,V2(1440,957),bar)
@@ -171,6 +186,21 @@ extension Checks {
         for coat in [Coat.apricot,.ginkgo] {
             o = Options(size:184,coatIndex:coat.rawValue)
             o.top.scope = .topOnly
+            for side: Float in [-1,1] {
+                pet = Motion()
+                advance(40,V2(756 + side*440,400),bar)
+                let rig = Rig(pet.pose,coat:coat)
+                let data = rig.pack(o,pixels:128)
+                let edge = side < 0 ? data[57].x : data[57].z
+                let paw = rig.projectedToe(side < 0 ? 1 : 0)
+                let skull = Rig.headerCount + Rig.capsuleCapacity * Rig.primitiveStride
+                let visible = (0..<15).allSatisfy { i in
+                    let box = data[skull + i*4 + 3]
+                    return side < 0 ? box.z - 0.425 < edge : box.x + 0.425 > edge
+                }
+                expect(visible && (data[12].x-edge)*side > 1 && (paw.x-edge)*side > 0.3 &&
+                       (data[22].x-edge)*side < 0,"\(coat) 侧边 \(side) 完整露出头部、双耳和扒边爪，臀部留在刘海内")
+            }
             var fits = true
             for scene: TopScenario in [.notchPeek,.topSleep,.topRoam,.topEat,.vaultJump,.notchTunnel] {
                 pet = Motion()

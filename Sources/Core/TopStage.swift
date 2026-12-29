@@ -61,22 +61,24 @@ private struct TopCorridor {
         if let icon = zones.ownStatusIcon, icon.z > x - 1.5 * unit {
             x = max(zones.trayZone.x + 4 * unit, icon.x - 1.5 * unit)
         }
-        return V2(x,y - 1.12 * unit)
+        return V2(x,y - 0.79 * unit)
     }
 
-    init(_ zones: PerchZones, size: Float, fit: Bool) {
+    init(_ zones: PerchZones, size: Float, fit: Bool, peeking: Bool) {
         self.zones = zones
         self.size = size
-        // 站姿、肉垫、描边和低弧腾空各自留出投影空间。原尺寸时从屏幕顶边向下排。
-        let footOffset = 1.93 * size / 3.55
-        y = fit ? zones.barMinY + footOffset : zones.barMaxY - 2.22 * size / 3.55
+        // 按实际取整的画布对齐脚底。大号只对齐顶边，允许脚掌探出菜单栏。
+        let scale = (size / 3.55 * canvasSpan).rounded() / canvasSpan
+        let offset: Float = peeking ? 1.32 : 1.51
+        let headroom: Float = peeking ? 1.38 : size < 66 ? 1.54 : 2.28
+        y = fit ? zones.barMinY + offset * scale : zones.barMaxY - headroom * scale
     }
 
     func peekX(side: Float, extend: Float) -> Float {
         let edge: Float
         if let n = zones.notch { edge = side < 0 ? n.x : n.z }
         else { edge = side < 0 ? zones.trayZone.z : zones.leftZone.x }
-        return edge - side * lerp(2.8,0.56,extend) * unit
+        return edge - side * lerp(2.2,-0.45,extend) * unit
     }
 
     func landing(_ side: Float) -> Float {
@@ -130,11 +132,15 @@ struct TopStage {
     }
 
     func effectiveSize(options o: Options, perch: PerchZones) -> Float {
-        guard active, o.top.sizeMode == .fitNotch else { return o.size }
-        // 脚下 1.93 单位，加上抬尾和描边所需的 2.27 单位。先取整画布，避免宿主四舍五入后超高。
-        let maxSide = floor(perch.corridorHeight * canvasSpan / 4.2)
-        let fit = min(44,maxSide / canvasSpan * 3.55)
-        return fit * lerp(0.9,1,smooth(0,0.18,visitAge))
+        guard active else { return o.size }
+        switch o.top.sizeMode {
+        case .keepSize: return o.size
+        case .cozy: return min(o.size,max(54,perch.corridorHeight * 1.65))
+        case .fitNotch:
+            let extra: Float = scene == .notchPeek ? 1.12 : 1
+            let side = floor(perch.corridorHeight * canvasSpan * extra / 3.02)
+            return min(60,side / canvasSpan * 3.55) * lerp(0.9,1,smooth(0,0.18,visitAge))
+        }
     }
 
     private mutating func choose(_ top: TopPlayOptions) -> TopScenario {
@@ -230,7 +236,8 @@ struct TopStage {
         let delta = mouse - center
         p.look = 0.48 * delta.x / max(80,simd_length(delta))
         p.peekSide = peekSide
-        p.peekTilt = peekExtend * (0.34 + 0.05 * peekSide * p.look)
+        let breath = 0.95 + 0.05 * sin(age * 1.6)
+        p.peekTilt = peekExtend * (0.36 * breath + 0.04 * peekSide * p.look)
         p.yaw = 0
         p.sit = 1
         p.attention = smooth(0,240,-delta.y)
@@ -372,9 +379,9 @@ struct TopStage {
                 } else if moved { next = scene == .notchHide ? .topRoam : scene }
             } else { next = top.allows(.notchPeek) ? .notchPeek : choose(top) }
         }
-        if first { scene = next }
+        if let next { scene = next }
         let size = effectiveSize(options:o,perch:z)
-        let lane = TopCorridor(z,size:size,fit:top.sizeMode == .fitNotch)
+        let lane = TopCorridor(z,size:size,fit:top.sizeMode == .fitNotch,peeking:scene == .notchPeek)
         if let next {
             begin(next,in:lane,from:first || moved ? startX : center.x)
         }

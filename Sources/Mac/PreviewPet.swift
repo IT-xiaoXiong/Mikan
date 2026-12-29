@@ -51,9 +51,9 @@ struct PreviewPet: NSViewRepresentable {
             if fixedCamera {
                 // 固定虚拟刘海，让跨越位移和藏在边缘的部分都能在预览中看清。
                 let n = PreviewCycle.notch
-                let zoom: CGFloat = loop.cycle.demo == .topPeek ? 3.2 : 1.63
+                let zoom: CGFloat = loop.cycle.demo == .topPeek ? 3.8 : 1.48
                 let width = CGFloat(n.z-n.x)*zoom, height = CGFloat(n.w-n.y)*zoom
-                let x = loop.cycle.demo == .topPeek ? pet.bounds.midX-14 : pet.bounds.midX-width/2
+                let x = loop.cycle.demo == .topPeek ? pet.bounds.midX+34 : pet.bounds.midX-width/2
                 let rect = CGRect(x:x,y:pet.bounds.midY-height/2,width:width,height:height)
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)

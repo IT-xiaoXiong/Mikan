@@ -11,7 +11,7 @@ enum ActivityScope: Int, Codable, CaseIterable {
 }
 
 enum TopSizeMode: Int, Codable, CaseIterable {
-    case fitNotch = 0, keepSize = 1
+    case fitNotch = 0, keepSize = 1, cozy = 2
 }
 
 enum TopAvoidanceMode: Int, Codable, CaseIterable {

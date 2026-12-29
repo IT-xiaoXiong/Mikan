@@ -69,6 +69,8 @@ struct Rig {
         longHair = coat.longHair
         sprawl = longHair ? p.sprawl : 0
         let a = p.activity
+        let compact = p.renderSize > 0 && p.renderSize < 66 && a.puff < 0.01 && p.stretch < 0.01
+        let peeking = p.peekSide != 0
         let pad = a.keyboard
         let hands = smooth(0.26,0.93,pad.reveal)
         let strike = pad.press, hover = pad.lift
@@ -95,7 +97,7 @@ struct Rig {
         let weight = p.plantWeight
         let liftBody = lerp(0.048 * pendulum * gait, (0.083 * p.footBob - 0.03 * gait), weight)
         let bounce = (liftBody * (1 - run) + hopArc * bound) * (0.75 + 0.34 * play)
-        let spring = p.hop * (0.34 + 0.20 * play)
+        let spring = p.hop * (compact ? 0.15 : 0.34 + 0.20 * play)
         let pant = sin(t * 2.04 + sin(t * 0.88) * 0.46)
         breath = pant * (0.024 + 0.015 * nap)
 
@@ -108,7 +110,7 @@ struct Rig {
         earTwitch = sin(flick * 32) * window(flick, 0.85, 0.95, 1.1, 1.36) * 0.13 - run * gait * 0.07
                     + 0.135*a.peek - 0.08*a.wipe + 0.030*tap
 
-        let sq = min(1.30, max(0.75, p.squash))
+        let sq = min(1.30, max(0.75, p.squash * (compact ? 0.94 : 1)))
         let kxz = 1.0 / sqrt(sq)
         squashVec = V3(kxz, sq, kxz)
 
@@ -123,7 +125,8 @@ struct Rig {
         // On a tumble/fall, flop sideways onto the flank with face toward viewer and chubby paws kicking!
         let tilt = p.fall * 1.48 + wobble * 0.19 - lean * 0.44
         transform = rot(p.yaw - 0.661 * flank, Y) * rot(tilt, Z) * rot(p.roll, X)
-        root = V3(0.36*a.side*a.spring, spring + 0.05 * curl + 0.08 * p.fall + 0.25*a.spring, 0)
+        let floorLift: Float = compact ? 0.05 + 0.30 * nap : 0
+        root = V3(0.36*a.side*a.spring, floorLift + spring + 0.05 * curl + 0.08 * p.fall + 0.25*a.spring, 0)
 
         // Keep the waist flexible, with a longer line of action in flight.
         let shift = lerp(gait * sin(beat) * 0.036, 0.079 * p.weightShift, weight) * (1 - run)
@@ -144,6 +147,7 @@ struct Rig {
         hind.y += 0.20*a.puff
         hind.z += 0.12*a.puff
         hind.x -= 0.046 * wind + 0.025 * drive
+        hind.x -= p.peekSide * 0.95
 
         let frontY = 1.075 + bounce + 0.09 * bound * sin(beat - 0.38) - 0.08 * p.brake
         var fore = V3(shift + 0.05 * sin(bend), frontY, 0.552 + 0.18 * extend)
@@ -163,6 +167,7 @@ struct Rig {
         fore.x += -0.196 * wind + 0.138 * drive
         fore = blend(fore, V3(0, 1.24, 0.18), curl)
         fore = blend(fore, V3(0, 0.96, 0.44), p.fall)
+        fore.x -= p.peekSide * 0.42
 
         let spineDir = simd_normalize(fore - hind)
         let upFrac = smooth(0.05, 0.85, spineDir.y)
@@ -189,8 +194,11 @@ struct Rig {
         targetHead.z += 0.15*a.call - 0.11*a.puff
         targetHead.y -= 0.54*a.sniff
         targetHead.z += 0.22*a.sniff
-        targetHead.x += p.peekSide * p.peekTilt * 2.4
-        targetHead.y -= p.eating * (0.16 + 0.22 * a.sniff)
+        if peeking {
+            targetHead.x += p.peekSide * (1.25 + 0.035*sin(t*1.6))
+            targetHead.y -= 0.49
+        }
+        targetHead.y -= p.eating * 0.09
         targetHead.z += p.eating * (0.09 + 0.12 * a.sniff)
         targetHead.y += 0.17*a.peek - 0.164*a.wash - 0.115*a.lick - 0.10*hands
         targetHead.y -= 0.042*dip + 0.41*a.rub
@@ -206,6 +214,8 @@ struct Rig {
         targetHead = blend(targetHead, V3(0, 1.32, 0.88), p.fall)
         targetHead.z += 0.135 * pat - 0.09 * attentive - 0.14 * p.hop
         targetHead.y += 0.08 * p.hop - 0.205 * pat + 0.13 * liftPaw - 0.13 * attentive
+        // 走路时收颈，腾空时屈身，给耳尖留出空间，头部本身保留圆形。
+        if compact { targetHead.y -= (0.21 + 0.52*p.hop + 0.31*gait*(1-run) + 0.14*bound) * (1-nap) }
         head = blend(fore, targetHead, headPull)
         neckCtl = fore + spineDir * 0.22
 
@@ -274,6 +284,11 @@ struct Rig {
                 foot = blend(foot, toe - toeDirection * 0.05, weight)
             }
             foot = blend(foot, V3(s * (front ? 0.31 : 0.43), 0.145, front ? 1.40 + 0.058 * s : -0.42), nap)
+            if peeking {
+                foot.x -= p.peekSide * (front ? 0.53 : 0.95)
+                foot.z -= 0.34
+                foot.y += 0.14
+            }
 
             var footDir = V3(s * 0.06, 0, 1)
             if front {
@@ -309,7 +324,7 @@ struct Rig {
                 foot = blend(foot,V3(s*0.22,0.19,0.30),tuck)
                 if s == p.peekSide {
                     let hook = sat(p.peekTilt / 0.32)
-                    foot = blend(foot,V3(s*0.86,0.83,1.17),hook)
+                    foot = blend(foot,V3(s*0.15,0.72,1.10),hook)
                     footDir = blend(footDir,V3(-s*0.44,0.44,0.78),hook)
                 }
                 if s == a.side {
@@ -440,6 +455,7 @@ struct Rig {
                 joint = blend(joint,tucked,nap)
             }
             let extra = bristle*(0.105 + 0.109*sin(.pi*u) + 0.026*cos(27*u))
+            if compact { joint.y -= 0.36 * u * u * (1 - loaf) }
             tail.append(V4(joint, radius + extra))
             if i == segCount { break }
             let idx = min(11, i)
@@ -447,8 +463,10 @@ struct Rig {
             let trail = p.simulatedTail ? p.tailDrop[idx] : bound
             let slow = sin(t * 2.26 - 2.60 * u + 0.28 * sin(t * 0.93))
             let tipFlick = sin(t * 4.5 - 3.2 * u) * u * u * 0.12
-            let walking = 0.62 + 1.05 * sin(u * 1.95) + 0.30 * u * u + 0.16 * slow
-            let running = 0.14 + 0.34 * u + 0.18 * sin(beat - 3.2 * u - 0.45)
+            let walking = compact ? 0.14 + 0.34 * sin(u * 1.8) + 0.12 * slow
+                : 0.62 + 1.05 * sin(u * 1.95) + 0.30 * u * u + 0.16 * slow
+            let running = compact ? 0.06 + 0.16 * u + 0.10 * sin(beat - 3.2 * u - 0.45)
+                : 0.14 + 0.34 * u + 0.18 * sin(beat - 3.2 * u - 0.45)
             let elevation = lerp(walking, running, trail) + reach * 0.16 + 0.22 * p.brake * u
             let wave = (0.14 + 0.24 * u) * slow + tipFlick + 0.15 * sin(beat - 2.1 * u) * gait
             let fan = cos(p.yaw)
