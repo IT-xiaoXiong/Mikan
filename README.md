@@ -1,30 +1,35 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/cover.png">
-    <img src="docs/media/cover.gif" width="100%" alt="Mikan bats at the pointer while Ginkgo wakes up and stretches">
+    <img src="docs/media/cover.gif" width="100%" alt="Mikan leaps straight up when the yarn bounces back. Ginkgo types along, then covers both eyes when a password field appears.">
   </picture>
 </p>
 
-<h1 align="center">Mikan · A cursor cat for macOS and Windows</h1>
+<h1 align="center">Mikan · A cat that chases your cursor</h1>
 
 <p align="center">
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="https://github.com/IT-xiaoXiong/Mikan">GitHub</a> · <a href="https://gitee.com/it-xiaoxiong/Mikan">Gitee</a>
 </p>
 
 <p align="center">
-  macOS 13+ &nbsp; · &nbsp; Windows 11 &nbsp; · &nbsp; Swift + Metal / Direct3D 11 &nbsp; · &nbsp;
-  <a href="LICENSE">Noncommercial use</a>
+  macOS 13+ &nbsp; · &nbsp; Windows 11 &nbsp; · &nbsp; Runs locally &nbsp; · &nbsp; <a href="LICENSE">Noncommercial use</a>
 </p>
 
-Mikan is a **desktop pet for macOS and Windows** inspired by [Cat Cursor](https://www.catcursor.space/). A tiny cat follows your mouse across apps while you work.
+**Mikan started it.** One swat sends the yarn rolling. When it bounces back, all four paws fly off the ground. Only after landing does Mikan let out a startled yowl. Ginkgo taps along while you type and covers both eyes when the app detects a password field.
 
-Move the pointer slowly towards Mikan. The cat watches, takes a few steps back and waits. Leave the pointer still and Mikan walks around it, sits down and eventually falls asleep. On waking, there's time for one big stretch before the chase resumes.
+<p align="center">
+  <a href="docs/media/rebound.mp4"><strong>The rebound · 9s</strong></a> &nbsp; · &nbsp;
+  <a href="docs/media/privacy.mp4"><strong>Ginkgo covers both eyes · 7s</strong></a> &nbsp; · &nbsp;
+  <a href="docs/media/finds.mp4"><strong>Six little discoveries · 12s</strong></a>
+</p>
 
-The cat lives in a transparent, click-through window. Your clicks still reach the app underneath. The pet runs locally without an account or a downloaded model. Background update checks are off by default.
+Mikan is a free **desktop pet for macOS and Windows** inspired by [Cat Cursor](https://www.catcursor.space/). Approach slowly and the cat backs up, eyes on the pointer. Pause and it walks around you to find a seat. After a nap, the chase has to wait for one long stretch.
 
-## Try 2.2
+The cat follows you across apps. Your clicks pass through to the app underneath. No account or model download is needed. Background update checks are off by default.
 
-**Development build** · The clips below show this branch. Release downloads may still point to an earlier build. Build from this branch to try the new behaviors.
+> **You’re looking at the 2.2 development build.** To try the new tricks, build from source on [macOS](#get-started-on-macos) or follow the [Windows build guide](Windows/README.md). For ready-to-run builds, see [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases/latest) or [Gitee Releases](https://gitee.com/it-xiaoxiong/Mikan/releases/latest). The release notes list what’s in each download.
+
+## Nine cats, three ways to keep you company
 
 <p align="center">
   <picture>
@@ -33,7 +38,7 @@ The cat lives in a transparent, click-through window. Your clicks still reach th
   </picture>
 </p>
 
-All nine cats share the same tricks. Try Cloud the blue bicolor Ragdoll, Sesame the tuxedo, Hanami the short-tailed calico or Ginkgo the silver longhair. Under **外观**, choose a nickname and one of six temperaments per cat. Temperament changes which games come up more often.
+Cloud, a blue bicolor Ragdoll, hides in a box. Sesame, the tuxedo cat, reaches up for a hug. Hanami, a short-tailed calico, chases yarn. **All nine cats know these tricks.** Give each one a nickname and choose from six temperaments in **外观** to change how often they pick each game.
 
 | Companion mode | What to expect |
 | --- | --- |
@@ -41,11 +46,15 @@ All nine cats share the same tricks. Try Cloud the blue bicolor Ragdoll, Sesame 
 | 自由 · Roam | Walks, sprints and naps all over the display. The cat sometimes follows you briefly. Scrolling leaves play uninterrupted. |
 | 安静 · Quiet | Usually rests in a corner. Occasional walks, snacks and visits are still possible, along with optional typing avoidance. |
 
-Switch from the menu or **蜜柑设置 → 小心思**. In Roam or Quiet, choose **叫来陪我一会儿** for a brief visit. In Follow you can disable independent play with **空闲时自己玩**. Under **动作与声音**, adjust speed and stride separately. The defaults are **轻快** and **舒展**. Try **飞奔** and **大步** for longer bounds.
+Switch from the menu or **蜜柑设置 → 小心思**. In Roam or Quiet, choose **叫来陪我一会儿** for a brief visit. In Follow you can disable independent play with **空闲时自己玩**.
+
+For [longer bounds across the screen](docs/media/pursuit.mp4), try **飞奔** and **大步** under **动作与声音**. Chase speed and stride length have separate controls. The defaults are **轻快** and **舒展**.
+
+The cat can run to the edge of the screen and hop up to the Mac menu bar or the top edge of the Windows taskbar. It might stroll, wash its face or nap before jumping back down. Set the play area in **顶部乐园** on Mac or **任务栏** on Windows.
 
 ### Play with the pointer
 
-[![Follow the orange dot to pet the cat, invite a stretch, tease or surprise it](docs/media/gestures.gif)](docs/media/gestures.mp4)
+[![Follow the orange dot to pet the cat, ask for a hug, coax a pounce or get a startled yowl](docs/media/gestures.gif)](docs/media/gestures.mp4)
 
 Open **逗一逗 → 怎么逗猫** in the paw menu or use the button at the bottom of Settings. Follow the orange dot **without clicking**. For a first try, select Follow, enable independent play and wait until the cat is awake and still. Gently stroke the forehead back and forth twice with an ordinary arrow, or hover above the ears for about 0.7 seconds. Give the cat a little time between games.
 
@@ -73,7 +82,7 @@ When there is no room above a window and typing assistance is enabled, a focused
 
 [Six window visits](docs/media/visits.mp4) · [Jump and clear the editor](docs/media/ledge.mp4) · [Diagonal sprint](docs/media/pursuit.mp4) · [Keyboard practice](docs/media/practice.mp4)
 
-The silent clips use Mikan’s motion and rendering code with synthetic window frames, key positions and pointer paths.
+**About the clips**　Mikan’s own renderer draws the silent demos using simulated window frames, keys and pointer paths. A simulated focus flag triggers the eye-covering scene. If a GitHub MP4 page only shows **View raw**, use that link or the download icon to save the video.
 
 ## Choose a build
 

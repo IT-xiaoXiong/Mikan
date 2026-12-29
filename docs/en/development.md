@@ -48,7 +48,7 @@ For a desktop change, also try an edge of the screen, a second display when avai
 | `./studio.sh gestures finds rebound privacy` | Gesture lessons, six props, a rebound close-up and simulated typing with eye covering |
 | `./studio.sh life practice pursuit` | New cat GIF, typing practice and diagonal sprint |
 | `./studio.sh ledge visits` | Window and editor jumps, six window visits and a still |
-| `./studio.sh cover` | Animated README cover and still fallback |
+| `./studio.sh cover` | Classic swat and stretch animation and still. Overwrites the current README cover. |
 | `./studio.sh film` or `./studio.sh ginkgo` | A 60 fps demonstration with both caption languages |
 | `./studio.sh cats` | The settings portrait strip and Ginkgo still |
 | `./studio.sh art` | The application icon and Mikan still |
@@ -56,7 +56,9 @@ For a desktop change, also try an edge of the screen, a second display when avai
 | `./studio.sh steps` | A local half-speed contact study in `Preview/` |
 | `./studio.sh poses` or `./studio.sh bench` | Local pose sheet or renderer timing samples |
 
-[Studio](../../Tools/Studio.swift) uses the same Metal code as the app. [The demonstration](../../Tools/Artwork.swift) shortens the wait for sleep. The [cover](../../Tools/Cover.swift) frames two independent simulations.
+[Studio](../../Tools/Studio.swift) uses the same Metal code as the app. [The demonstration](../../Tools/Artwork.swift) shortens the wait for sleep. The [classic cover](../../Tools/Cover.swift) frames two independent simulations.
+
+The 2.2 README uses a separate 9.4-second loop. The yarn rebound on the left and simulated Pinyin and eye covering on the right share a timeline. The GIF runs at 20 fps at 960 × 300. The still captures the jump and covered eyes together. Use `./studio.sh rebound privacy` to export the two individual clips at normal speed.
 
 ## Prepare a local distribution
 

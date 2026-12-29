@@ -48,7 +48,7 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 | `./studio.sh gestures finds rebound privacy` | 橙点手势、六种道具、惊跳近景和模拟拼音与捂眼 |
 | `./studio.sh life practice pursuit` | 三只新猫动图、跟打和对角线追逐视频 |
 | `./studio.sh ledge visits` | 窗口及输入框起跳、六段窗边动作与预览图 |
-| `./studio.sh cover` | README 动图和静态封面 |
+| `./studio.sh cover` | 经典拍爪与睡醒封面，会覆盖当前 README 封面 |
 | `./studio.sh film` 或 `./studio.sh ginkgo` | 每秒 60 帧的中英双语字幕演示 |
 | `./studio.sh cats` | 设置头像条和银杏静态图 |
 | `./studio.sh art` | 应用图标和蜜柑静态图 |
@@ -56,7 +56,9 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 | `./studio.sh steps` | 本地 `Preview/` 目录中的半速落脚分镜 |
 | `./studio.sh poses` 或 `./studio.sh bench` | 本地姿势图集或渲染耗时采样 |
 
-[Studio](../../Tools/Studio.swift) 使用应用自身的 Metal 代码。[演示视频](../../Tools/Artwork.swift)缩短了等待入睡的时间。[封面](../../Tools/Cover.swift)中的两只猫分别运行自己的模拟。
+[Studio](../../Tools/Studio.swift) 使用应用自身的 Metal 代码。[演示视频](../../Tools/Artwork.swift)缩短了等待入睡的时间。[经典封面](../../Tools/Cover.swift)里的两只猫分别运行自己的模拟。
+
+2.2 首页采用单独编排的双猫循环，左边是毛线球反弹，右边是模拟拼音和捂眼。两侧共用一条 9.4 秒的时间线。动图为 960 × 300、每秒 20 帧，静态版选取了腾空与捂眼重叠的一帧。要单独导出两段原速视频，请使用 `./studio.sh rebound privacy`。
 
 ## 生成本地分发包
 
