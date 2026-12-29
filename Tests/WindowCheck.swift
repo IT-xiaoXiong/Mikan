@@ -119,6 +119,54 @@ func verifyBridge(_ prefs: Preferences, settings: NSWindow, directory: URL, clea
 
 // 只检查本进程的独立气泡、设置和透明猫咪窗口。
 @MainActor
+private func clickWindow(_ window: NSWindow, x: CGFloat, y: CGFloat) {
+    for type in [NSEvent.EventType.leftMouseDown,.leftMouseUp] {
+        let event = NSEvent.mouseEvent(with:type,location:NSPoint(x:x,y:y),modifierFlags:[],
+            timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,context:nil,
+            eventNumber:1,clickCount:1,pressure:1)!
+        NSApp.postEvent(event,atStart:false)
+    }
+}
+
+// Click the actual SwiftUI controls in our own QA window, including both
+// directions of each sibling link. Never send a system-wide mouse event.
+@MainActor
+func verifyNavigation(_ prefs: Preferences, settings: NSWindow) async {
+    let language = Interface.english ? "en" : "zh"
+    let original = prefs.options
+    let targets: [(CGFloat,CGFloat,SettingsPage)] = [
+        (0,0,.appearance), (456,548,.motion), (635,508,.habits),
+        (546,548,.playground), (456,548,.habits), (635,508,.motion),
+        (635,548,.general), (635,508,.reminders), (370,548,.appearance),
+        (635,548,.reminders), (635,508,.general), (456,548,.motion)
+    ]
+    do {
+        var seen = Set<SettingsPage>()
+        for (x,y,page) in targets {
+            if x > 0 { clickWindow(settings,x:x,y:y) }
+            try await Task.sleep(nanoseconds:x == 0 ? 1_600_000_000 : 380_000_000)
+            guard prefs.page == page, prefs.options == original,
+                  settings.frame.size == NSSize(width:708,height:SettingsView.height) else {
+                print("Unexpected navigation",x,y,"wanted",page,"found",prefs.page)
+                exit(141)
+            }
+            if seen.insert(page).inserted {
+                if page == .habits {
+                    try await Task.sleep(nanoseconds:1_100_000_000)
+                    verifyPractice(in:settings)
+                }
+                if #available(macOS 14.4, *) {
+                    try await captureFrames([settings.windowNumber:"navigation-\(language)-\(page)"])
+                }
+            }
+        }
+        guard seen == Set(SettingsPage.allCases), SettingsSection.allCases.count == 4 else { exit(142) }
+        print("Verified four sections, all pages, return selection and unchanged preferences",language)
+        NSApp.terminate(nil)
+    } catch { print("Settings navigation failed",error); exit(143) }
+}
+
+@MainActor
 func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
     let reminders = pet.reminders
     let bubble = reminders.panel
@@ -143,12 +191,7 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
                                      pet.windowNumber:"reminders-pill"])
         }
         func click(_ x: CGFloat, _ y: CGFloat = 24, in window: NSWindow = bubble) {
-            for type in [NSEvent.EventType.leftMouseDown,.leftMouseUp] {
-                let event = NSEvent.mouseEvent(with:type,location:NSPoint(x:x,y:y),modifierFlags:[],
-                    timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,context:nil,
-                    eventNumber:1,clickCount:1,pressure:1)!
-                NSApp.postEvent(event,atStart:false)
-            }
+            clickWindow(window,x:x,y:y)
         }
         let pillClick = Date()
         click(126)
@@ -288,7 +331,7 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         try await Task.sleep(nanoseconds:250_000_000)
         guard !bubble.isVisible && reminders.queue.active == nil else { exit(115) }
         print("verified announcement close, persistent approval, per-source withdrawal and acknowledgement")
-        click(654,163,in:settings)
+        click(654,129,in:settings)
         try await Task.sleep(nanoseconds:700_000_000)
         guard let sheet = settings.attachedSheet, sheet.isVisible,
               sheet.frame.width <= settings.frame.width, sheet.frame.height <= settings.frame.height else { exit(103) }
@@ -326,7 +369,7 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         rule.sticky = true
         reminders.rules[0] = rule
         try await Task.sleep(nanoseconds:200_000_000)
-        click(642,470,in:settings)
+        click(642,436,in:settings)
         try await Task.sleep(nanoseconds:600_000_000)
         guard let editor = settings.attachedSheet, editor.isVisible, editor.frame.height <= settings.frame.height,
               let root = editor.contentView else { exit(116) }

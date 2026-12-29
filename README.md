@@ -38,7 +38,7 @@ The cat follows you across apps. Your clicks pass through to the app underneath.
   </picture>
 </p>
 
-Cloud, a blue bicolor Ragdoll, hides in a box. Sesame, the tuxedo cat, reaches up for a hug. Hanami, a short-tailed calico, chases yarn. **All thirteen cats know these tricks.** Meet four newcomers, too. Cocoa has dark points, Opal has mismatched eyes and a white coat, Toast has short legs, and Lilac has folded ears. Try a tiny mandarin or a bow in **Look → Accessory**. Give each one a nickname and choose from six temperaments in **Look** to change how often they pick each game.
+Cloud, a blue bicolor Ragdoll, hides in a box. Sesame, the tuxedo cat, reaches up for a hug. Hanami, a short-tailed calico, chases yarn. **All thirteen cats know these tricks.** Meet four newcomers, too. Cocoa has dark points, Opal has mismatched eyes and a white coat, Toast has short legs, and Lilac has folded ears. Try a tiny mandarin or a bow in **Cat → Accessory**. Give each one a nickname and choose from six temperaments in **Cat** to change how often they pick each game.
 
 | Companion mode | What to expect |
 | --- | --- |
@@ -46,17 +46,17 @@ Cloud, a blue bicolor Ragdoll, hides in a box. Sesame, the tuxedo cat, reaches u
 | Roam | Walks, sprints and naps all over the display. The cat sometimes follows you briefly. Scrolling leaves play uninterrupted. |
 | Quiet | Picks a spot along the bottom edge, usually near either side. Occasionally changes beds, finds a snack or comes over. Typing avoidance is still available. |
 
-Switch from the menu or **Mikan settings → Habits**. In Roam or Quiet, choose **Come keep me company** for a brief visit. In Close you can disable independent play with **Play alone when idle**.
+Switch from the menu or **Mikan settings → Interact → Habits**. In Roam or Quiet, choose **Come keep me company** for a brief visit. In Close you can disable independent play with **Play alone when idle**.
 
-For [longer bounds across the screen](docs/media/pursuit.mp4), try **Sprint** and **Long** under **Motion**. Chase speed and stride length have separate controls. The defaults are **Brisk** and **Easy**.
+For [longer bounds across the screen](docs/media/pursuit.mp4), try **Sprint** and **Long** under **Interact → Motion & sound**. Chase speed and stride length have separate controls. The defaults are **Brisk** and **Easy**.
 
-The cat can run to the edge of the screen and hop up to the Mac menu bar or the top edge of the Windows taskbar. It might stroll, wash its face or nap before jumping back down. Set the play area in **Top bar** on Mac or **Taskbar** on Windows.
+The cat can run to the edge of the screen and hop up to the Mac menu bar or the top edge of the Windows taskbar. It might stroll, wash its face or nap before jumping back down. Set the play area in **Play** on either platform.
 
 ### Play with the pointer
 
 [![Follow the orange dot to pet the cat, ask for a hug, coax a pounce or get a startled yowl](docs/media/gestures.gif)](docs/media/gestures.mp4)
 
-Open **Play → Play guide** in the paw menu or use the button at the bottom of Settings. Follow the orange dot **without clicking**. For a first try, select Close, enable independent play and wait until the cat is awake and still. Gently stroke the forehead back and forth twice with an ordinary arrow, or hover above the ears for about 0.7 seconds. Give the cat a little time between games.
+Open **Play → Play guide** in the paw menu or use the button at the bottom of Settings. Follow the orange dot **without clicking**. For a first try, select Close, enable independent play and wait until the cat is awake and still. Move the arrow onto the cat. It pauses for about a second and watches your hand. Stroke the forehead back and forth twice, or hover above the ears for about 0.7 seconds. Move away to resume the chase. A slow, steady approach still prompts small backward steps. Give the cat a little time between games.
 
 **Stay for one more game.** The guide has eight lessons. Open **Play → Play together** for a laser dot, a feather wand or a fish. The feather trails your pointer. Pull away as the cat crouches and see where it lands. Click, start typing or hold still for about nine seconds to put the toy away.
 
@@ -106,7 +106,7 @@ Discoveries are most frequent in Roam and rare in Quiet. Choose **Play** for an 
 
 [Watch all four reactions at normal speed](docs/media/glance.mp4)
 
-In **Motion → Hover**, the default **Step aside** keeps the cat solid. While following, the cat makes room on foot and may tilt its head, blink or lean in for a sniff. **Cutout** reveals the button under the pointer. **Outline** leaves a fine contour. Set the delay to 0.25, 0.45 (default) or 0.80 seconds.
+In **Interact → Motion & sound → Hover**, the default **Step aside** keeps the cat solid. While following, the cat makes room on foot and may tilt its head, blink or lean in for a sniff. **Cutout** reveals the button under the pointer. **Outline** leaves a fine contour. Set the delay to 0.25, 0.45 (default) or 0.80 seconds.
 
 Quick passes, clicks, dragging and play gestures leave the coat intact. A cat that walks up to a parked pointer can take a nap there without fading. Clicks always pass through. Typing and bar avoidance work independently.
 
@@ -136,7 +136,7 @@ The Windows preview is portable and keeps your system pointer. Quit before repla
 
 ## When you need to focus
 
-In **Focus**, opt into hiding the cat for fullscreen windows or selected apps. You can also enable `Control + Option + M` on Mac or `Ctrl + Alt + M` on Windows to pause or resume. Switching away or leaving fullscreen brings the cat back unless you paused it yourself. During a chase the cat can run across the seam between adjacent displays.
+In **Work**, opt into hiding the cat for fullscreen windows or selected apps. You can also enable `Control + Option + M` on Mac or `Ctrl + Alt + M` on Windows to pause or resume. Switching away or leaving fullscreen brings the cat back unless you paused it yourself. During a chase the cat can run across the seam between adjacent displays.
 
 On Windows, startup at login and daily update reminders are optional. Checks use GitHub first and fall back to Gitee if unavailable. Choose a download site, quit Mikan and replace the executable yourself.
 
@@ -148,9 +148,9 @@ On Windows, startup at login and daily update reminders are optional. Checks use
 
 | ![Ginkgo’s appearance settings](docs/media/windows-settings.png) | ![Hanami typing on the miniature keyboard](docs/media/windows-habits.png) |
 | --- | --- |
-| Click the name to edit it. Preview running, swatting, rolling and napping. | Use Habits to adjust companion mode, typing assistance and bubbles. |
+| Click the name to edit it. Preview running, swatting, rolling and napping. | Use **Interact → Habits** to adjust companion mode, typing assistance and bubbles. |
 
-Open **Taskbar** in Settings to choose the desktop, both areas or just the taskbar. The cat walks, plays and naps along the edge of a horizontal taskbar. It returns to the desktop if no usable strip is reserved, including vertical or hidden taskbars. The cat can cover its eyes for standard Windows password boxes. Web and custom controls may not expose the flag.
+Open **Play** in Settings to choose the desktop, both areas or just the taskbar. The cat walks, plays and naps along the edge of a horizontal taskbar. It returns to the desktop if no usable strip is reserved, including vertical or hidden taskbars. The cat can cover its eyes for standard Windows password boxes. Web and custom controls may not expose the flag.
 
 Opening the app again also brings up settings. Windows remembers nicknames, size, outline, pointer decorations, motion and sound locally. Live typing uses timing and the available caret position. Choose symbols or just paw movements. The video uses scripted letters and a simulated pointer path. Only the focused **Try keys** control in Settings responds to actual keys on Windows.
 
@@ -175,13 +175,13 @@ open dist/public/Mikan.app
 
 The standard build downloads a checksum-pinned copy of [Sparkle](https://sparkle-project.org/) on its first build. For an entirely offline build without the updater, run `./build.sh --offline` and open `.build/offline/Mikan.app`.
 
-Mikan appears in the Dock by default. Click its icon or reopen the app to bring up settings. You can hide the icon under **Look**. If the paw is crowded out of the menu bar, reopen the app and use **Quit Mikan** at the bottom of the window to quit.
+Mikan appears in the Dock by default. Click its icon or reopen the app to bring up settings. You can hide the icon under **Cat**. If the paw is crowded out of the menu bar, reopen the app and use **Quit Mikan** at the bottom of the window to quit.
 
-Look for the **paw in the menu bar**. Choose a language in **Focus → Language**, or follow the system setting. Choose **Switch cat** to switch between thirteen catalog cats and your saved cats, **Mikan settings** for settings, **Pause** to pause, **Resume** to resume or **Quit Mikan** to quit.
+Look for the **paw in the menu bar**. Choose a language in **Work → General & focus → Language**, or follow the system setting. Choose **Switch cat** to switch between thirteen catalog cats and your saved cats, **Mikan settings** for settings, **Pause** to pause, **Resume** to resume or **Quit Mikan** to quit.
 
-Open **Mikan settings → Top bar** to choose desktop only, both places (the default), or the menu bar only. With **Fit notch**, the cat lowers its tail to fill the menu bar. **Cozy** is around 60 pt. **Original** keeps the desktop size. Both larger modes let paws extend below the bar. When you point at its side of the bar, the cat switches sides. Chase it twice and it hides behind the notch. You can switch to fading in place or turn avoidance off. Disabling all three zones pauses visits.
+Open **Mikan settings → Play** to choose desktop only, both places (the default), or the menu bar only. With **Fit notch**, the cat lowers its tail to fill the menu bar. **Cozy** is around 60 pt. **Original** keeps the desktop size. Both larger modes let paws extend below the bar. When you point at its side of the bar, the cat switches sides. Chase it twice and it hides behind the notch. You can switch to fading in place or turn avoidance off. Disabling all three zones pauses visits.
 
-**小心思** and **顶部乐园** share 24 action previews. Open **预览** to pick an action or click **换一个** to shuffle through the ones you haven't seen this round. Choose kneading, a belly roll or a hug, then switch tabs to see the same action in the other setting. The play button and **逗一逗** in the paw menu follow the cat’s current location. Typing and window visits stay on the desktop. The menu bar receives only anonymous typing beats.
+**Interact → Habits** and **Play** share 24 action previews. Open the action menu below the cat to pick an action or click **Shuffle** to shuffle through the ones you haven't seen this round. Choose kneading, a belly roll or a hug, then switch tabs to see the same action in the other setting. The play button and **Play** in the paw menu follow the cat’s current location. Typing and window visits stay on the desktop. The menu bar receives only anonymous typing beats.
 
 Open **paw → Top bar** and choose from 30 menu bar activities grouped into routines and play. The cat cycles through the enabled activities and picks up where it left off on its next visit. It keeps playing while you type and nods to the rhythm when seated or peeking out. A butterfly can land on its nose. It jumps for a hanging fish, hides in a box with its ears sticking out and occasionally puffs up with a yowl.
 
@@ -196,7 +196,9 @@ Click the pencil beside a cat’s name in **Mikan settings** to give it a nickna
 
 <p align="center"><img src="docs/media/settings.png" width="590" alt="Mikan settings with Ginkgo selected and the system pointer enabled"></p>
 
-Under **Look**, choose a cat, size, outline and cursor. **System** keeps the system pointer. **Ring** and **Paw** place a hollow ring around the click location. Recognized text and resize cursors keep their system shape. macOS may keep its own pointer visible too. Under **Motion**, adjust energy, sleep delay, rolling, dizzy spells and sound. Try **Nap** to preview a nap.
+Settings has four sections called **Cat**, **Interact**, **Play** and **Work**. Open **Interact** and use the top-right button to switch between **Motion & sound** and **Habits**. On Mac, **Work** has a similar button for **General & focus** and **Alerts & Agent**. Each section remembers its last page during this session.
+
+Under **Cat**, choose a cat, size, outline and cursor. **System** keeps the system pointer. **Ring** and **Paw** place a hollow ring around the click location. Recognized text and resize cursors keep their system shape. macOS may keep its own pointer visible too. Under **Interact → Motion & sound**, adjust energy, sleep delay, rolling, dizzy spells and sound. Try **Nap** to preview a nap.
 
 Sound and launch at login are off by default. Move the app to Applications before enabling **Start at login**. To remove it, turn off that option, quit and delete the app.
 
@@ -204,7 +206,7 @@ Sound and launch at login are off by default. Move the app to Applications befor
 
 ## Cat Studio on Mac
 
-Go to **蜜柑设置 → 外观 → 我的自定义猫咪** and click **＋ 捏一只新猫**. Start with five looks, then pick from six patterns, fur and eye colors, long hair, white paws and chin, four hats and three neck accessories. Watch the 3D preview run, nap, peek and chase a butterfly. Choose one of eight personalities and fine-tune appetite, playfulness, laziness, affection and shyness.
+Go to **Mikan settings → Cat → My cats** and click **Create a cat**. Start with five looks, then pick from six patterns, fur and eye colors, long hair, white paws and chin, four hats and three neck accessories. Watch the 3D preview run, nap, peek and chase a butterfly. Choose one of eight personalities and fine-tune appetite, playfulness, laziness, affection and shyness.
 
 - Under **AI 照片与分享**, drag in a photo or click the dashed box to choose one. Mikan estimates a pattern, three coat colors and white socks locally on your Mac. For best results use one cat in even light. Shadows or multiple animals can affect the estimate. Correct the pattern under **当前花纹** and fine-tune colors in **外观**.
 - To include eye color, hair length or accessories, copy the prompt, send it with your photo to an AI tool of your choice, paste the reply with ⌘V or **粘贴**, then click **解析导入**.
@@ -213,13 +215,13 @@ Go to **蜜柑设置 → 外观 → 我的自定义猫咪** and click **＋ 捏�
 
 ## Reminders and agents on Mac
 
-Open **蜜柑设置 → 提醒与协同**. Enable the rules you want. The five presets cover water every 50 minutes, medication at 09:00, a weekday report at 18:00, a Friday summary at 16:30 and a stretch every hour. All start off. Use the pencil to change the copy, schedule, hours and action, or the play icon to try a reminder. Type interval and retry values from 1 to 1440 minutes. Enter whole hours from 0 to 24 with the start before the end. The medication template repeats every five minutes until acknowledged. Set the times to fit your schedule.
+Open **Mikan settings → Work → Alerts & Agent**. Enable the rules you want. The five presets cover water every 50 minutes, medication at 09:00, a weekday report at 18:00, a Friday summary at 16:30 and a stretch every hour. All start off. Use the pencil to change the copy, schedule, hours and action, or the play icon to try a reminder. Type interval and retry values from 1 to 1440 minutes. Enter whole hours from 0 to 24 with the start before the end. The medication template repeats every five minutes until acknowledged. Set the times to fit your schedule.
 
 Cards can follow the cat above its head on the desktop or directly beneath it along the menu bar. Select **始终右上角** to pin cards at the top right. Choose **✓ 已完成** to acknowledge or snooze for the number of minutes shown. Interval reminders use the interval. Sticky daily and weekly reminders use the retry delay. Both are capped at ten minutes. Other local reminders snooze for ten minutes. Keep Mikan running to receive local reminders, even with the bridge off.
 
 ### Recommended setup for agents
 
-With Python 3.9+ installed, enable local integration in **提醒与协同**, choose **接入指引 → 复制一键配置命令**, then paste the command into Terminal and run it. Restart the client or open a new session to load all five tools. For an app in Applications, the command looks like this.
+With Python 3.9+ installed, enable local integration in **Work → Alerts & Agent**, choose **接入指引 → 复制一键配置命令**, then paste the command into Terminal and run it. Restart the client or open a new session to load all five tools. For an app in Applications, the command looks like this.
 
 ```sh
 python3 '/Applications/Mikan.app/Contents/Resources/mikan_mcp.py' --setup
@@ -254,15 +256,15 @@ Try a link with **复制 mikan:// 示例**, run a limited action sequence or ope
 
 <p align="center"><img src="docs/media/activities.png" width="590" alt="Ginkgo typing with heart and star bubbles"></p>
 
-1. Go to **Mikan settings → Habits → Type → Try keys**. Try Q, A, Z, P, Space and Return. The paws reach across rows and the key lights on contact. The space bar faces the cat. Esc or moving focus ends practice. No global permission is required for this test.
+1. Go to **Mikan settings → Interact → Habits → Type → Try keys**. Try Q, A, Z, P, Space and Return. The paws reach across rows and the key lights on contact. The space bar faces the cat. Esc or moving focus ends practice. No global permission is required for this test.
 2. Enable **Move aside or type with me** and choose **Type with me** from the paw menu for a one-time invitation. Type in a multiline editor, wait for the cat to sit down and keep typing. Left to itself, the cat may step away, nap, wander or fetch its keyboard. A passing caret dims the cat. If the caret stays close, the cat packs up, walks clear and resumes typing.
 3. **Hearts** follows the rhythm with hearts, stars and fish. **Paws only** hides the bubbles. **Letters** requires macOS Accessibility access and shows A–Z only in recognized multiline editors. Mikan maps physical US QWERTY positions, including Pinyin keystrokes. Space produces a heart. When only rhythm is available or a multiline editor cannot be verified, the cat can only show symbols. Digits, punctuation, Return, Delete, Tab and arrows have paw targets without displaying their contents. Up to five bubbles rise from the keys and fade.
 
 [Watch a simulated Pinyin and eye-covering example](docs/media/privacy.mp4)
 
-Settings receives practice keys directly. For live typing, check **Habits → Last check**. Mikan gives a busy Pinyin editor a moment to respond in the background. If the check times out or focus is uncertain, it falls back to symbols. If one event is missing, Mikan can check once for a single letter still held down. This requires existing permission, the same verified multiline editor, a visible cat keyboard and no secure input. Released keys, ambiguous input and focus changes cannot supply a letter.
+Settings receives practice keys directly. For live typing, check **Interact → Habits → Last check**. Mikan gives a busy Pinyin editor a moment to respond in the background. If the check times out or focus is uncertain, it falls back to symbols. If one event is missing, Mikan can check once for a single letter still held down. This requires existing permission, the same verified multiline editor, a visible cat keyboard and no secure input. Released keys, ambiguous input and focus changes cannot supply a letter.
 
-Recognized password fields and Secure Event Input suspend typing and clear the bubbles. The desktop cat closes its eyes and raises both paws. Custom controls may omit the password flag. Actual letters are visible on screen. Switch to symbols or paws before entering sensitive information or sharing your screen. Switching apps clears any letters. An ad hoc signature change may require granting access again. Open the help under **Habits → Letters** for the steps.
+Recognized password fields and Secure Event Input suspend typing and clear the bubbles. The desktop cat closes its eyes and raises both paws. Custom controls may omit the password flag. Actual letters are visible on screen. Switch to symbols or paws before entering sensitive information or sharing your screen. Switching apps clears any letters. An ad hoc signature change may require granting access again. Open the help under **Interact → Habits → Letters** for the steps.
 
 ## macOS updates
 

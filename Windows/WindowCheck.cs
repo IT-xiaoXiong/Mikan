@@ -122,6 +122,12 @@ public static class MikanWindowCheck {
     [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr window,uint flags);
     [DllImport("user32.dll")] static extern bool GetMonitorInfoW(IntPtr monitor,ref MonitorBounds info);
 
+    static void OpenPage(IntPtr panel,int x,int y,int expected) {
+        Click(panel,x,y);
+        IntPtr page;
+        Require(SendMessageTimeoutW(panel,0x8007,0,0,2,1000,out page)!=IntPtr.Zero &&
+                page.ToInt32()==expected,"settings navigation at "+x+","+y+" expected "+expected+" got "+page);
+    }
     static void CheckPanel(IntPtr pet,uint pid,string output) {
         PostMessageW(pet,0x111,110,0);
         IntPtr w=IntPtr.Zero;
@@ -132,8 +138,17 @@ public static class MikanWindowCheck {
         uint owner;
         GetWindowThreadProcessId(w,out owner);
         Require(owner==pid,"wrong settings process");
-        Thread.Sleep(1020);
+        Thread.Sleep(1610);
         Capture(w,output,"windows-settings");
+        // Verify language changes do not lose the selected cat or section.
+        OpenPage(w,683,34,4);
+        Click(w,666,100);
+        OpenPage(w,427,34,1);
+        Thread.Sleep(1430);
+        Capture(w,output,"windows-settings-en");
+        OpenPage(w,683,34,4);
+        Click(w,557,100);
+        OpenPage(w,427,34,1);
         int before=Width(pet);
         Console.WriteLine("Before (size, side, frames, paused, fps)"+Diagnostics(pet));
         Click(w,657,205);
@@ -145,7 +160,7 @@ public static class MikanWindowCheck {
         Console.WriteLine("Resize preview width {0} -> {1}",before,Width(pet));
         Console.WriteLine("After (size, side, frames, paused, fps)"+Diagnostics(pet));
         Wait(delegate {return Width(pet)>before;},"size slider");
-        Click(w,482,50);
+        OpenPage(w,512,34,2);
         Click(w,508,204);
         Click(w,691,100);
         Click(w,691,141);
@@ -155,7 +170,7 @@ public static class MikanWindowCheck {
         Click(w,678,303);
         Capture(w,output,"windows-hover");
         Click(w,500,303);
-        Click(w,555,50);
+        OpenPage(w,656,68,5);
         Thread.Sleep(1620);
         Capture(w,output,"windows-habits");
         Click(w,260,474);
@@ -175,19 +190,23 @@ public static class MikanWindowCheck {
         Click(w,680,139);
         Click(w,426,139);
         Click(w,410,309);
-        Click(w,624,50);
+        OpenPage(w,598,34,3);
         Capture(w,output,"windows-taskbar");
-        Click(w,693,50);
+        OpenPage(w,683,34,4);
         Capture(w,output,"windows-office");
         Click(w,666,100);
         Capture(w,output,"windows-office-en");
-        Click(w,412,50);
+        OpenPage(w,427,34,1);
         Capture(w,output,"windows-appearance-en");
-        Click(w,482,50);
+        // Re-opening Interact returns to Habits. Its link goes back to Motion.
+        OpenPage(w,512,34,5);
+        Thread.Sleep(1620);
+        Capture(w,output,"windows-habits-en");
+        OpenPage(w,656,68,2);
         Click(w,600,303);
         Capture(w,output,"windows-motion-en");
         Click(w,500,303);
-        Click(w,695,50);
+        OpenPage(w,683,34,4);
         Click(w,557,100);
         Click(w,420,477);
         Thread.Sleep(740);
@@ -207,7 +226,7 @@ public static class MikanWindowCheck {
         PostMessageW(w,0x10,0,0);
         Wait(delegate {return !IsWindowVisible(w);},"close settings");
         Wait(delegate { return IsWindowVisible(pet); },"closing settings hid pet");
-        Console.WriteLine("PASS preferences: live resize, five tabs, gesture guide, preview, independent close");
+        Console.WriteLine("PASS preferences: live resize, four sections, remembered interaction page, gesture guide, preview, independent close");
     }
     public static void Run(string path) { Run(path,null); }
     public static void Run(string path, string output) {

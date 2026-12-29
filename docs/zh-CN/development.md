@@ -38,6 +38,8 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 "$qa" --preview-ginkgo --outline --bird
 "$qa" --guide --sulk
 "$qa" --sulk-run
+"$qa" --preview-ginkgo --navigation-run
+"$qa" --preview-ginkgo --navigation-run --english
 ```
 
 - 第一次仅向测试应用自身的事件队列发送左、右、中键和滚轮事件，确认对应动作并载入十九种合成音效。
@@ -46,6 +48,7 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 - 第四次（macOS 14.4 以上）只检查测试浮层本身，比较模拟指针移入前、悬停时和移开后的像素透明度，不移动真实指针或截取其他应用。
 - 第五次逐项检查两组共三十个顶部菜单动作、三档体型、点击穿透、叫回与禁用状态。macOS 14.4 以上可在 `.build/top-*.png` 检查各场景预览和桌面猫图层。
 - 第六次在独立临时偏好域验证配方恢复和容量上限，测试文件和 PNG 拖放取色、回复框焦点、全选和多行粘贴导入、工坊四个 Metal 预览、头像更新、切猫和删除。重新编辑已保存的猫时，连续两次拖动懒度，再连续两次拖动粘人度，并交替切换。检查全部五条滑块在第一次移动时就有反馈，松手才更新草稿。鼠标松开后轨道上不应残留蓝圈，方向键操作时焦点提示应跟着滑块移动。关闭时保留原档案。macOS 14.4 以上可检查 `.build/studio-*.png`。
+- 最后两次在中英文设置窗口内点击四个入口和两对页面切换按钮，验证切回时的选中页、试按键与偏好不变。macOS 14.4 以上可检查 `.build/navigation-*.png`。
 - 第七次检查手势教学页，第八次检查普通动作与声音页。
 - [共享动作测试](../../Tests/SharedActionTests.swift)检查两页动作映射、栏上点名、区域限制、喝水和追扑落点。
 - 分别加 `--eraser` 和 `--outline` 重测按钮中心、身体外缘和移开后的像素。组合 `--outline --bird` 查看同一个设置窗口里的细线稿选项与扑鸟预览。用 `--guide --sulk` 检查第八课，`--sulk-run` 回放一次完整的追逐、抗议、离开和恢复。
@@ -57,7 +60,7 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 
 ## 本机协同协议与验收
 
-先在「提醒与协同」启用协同。URL 查询参数使用百分号编码，`MIKAN_SHARE_CODE` 为工坊导出的完整分享码。链接无需 Token，只支持以下三种入口。需要限制调用方时，请留意同机其他应用也可打开链接。
+先在「办公 → 提醒与协同」启用协同。URL 查询参数使用百分号编码，`MIKAN_SHARE_CODE` 为工坊导出的完整分享码。链接无需 Token，只支持以下三种入口。需要限制调用方时，请留意同机其他应用也可打开链接。
 
 ```sh
 open 'mikan://notify?title=QA&text=Hello&action=water&sticky=1&placement=auto'

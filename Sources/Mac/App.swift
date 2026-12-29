@@ -110,7 +110,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let defaults = UserDefaults(suiteName:suite)!
             bridge = AgentBridge(prefs,directory:directory.appendingPathComponent(".mikan"),defaults:defaults)
             verifyLinks(prefs) { self.application(NSApp,open:[$0]) }
-            prefs.tab = 4
+            prefs.page = .reminders
             showSettings()
             verifyBridge(prefs,settings:settings!,directory:directory) { defaults.removePersistentDomain(forName:suite) }
             return
@@ -131,8 +131,13 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if #available(macOS 14.4, *) { verifyDesktopClearance(pet,style:style) }
             else { print("Hover window capture requires macOS 14.4"); exit(19) }
         }
+        else if CommandLine.arguments.contains("--navigation-run") {
+            if CommandLine.arguments.contains("--english") { prefs.desk.language = .english }
+            showSettings()
+            Task { @MainActor in await verifyNavigation(prefs,settings:settings!) }
+        }
         else if CommandLine.arguments.contains("--reminders-run") {
-            prefs.tab = 4
+            prefs.page = .reminders
             showSettings()
             Task { @MainActor in await verifyReminders(pet,settings:settings!) }
         }
@@ -467,14 +472,14 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menuWillOpen(menu)
         guard pin.state == .on, pet.options.top.scope == .topOnly, pet.passesClicks else { exit(14) }
         showSettings()
-        prefs.tab = 2
+        prefs.page = .habits
         prefs.demo = .knead
-        prefs.tab = 3
+        prefs.page = .playground
         guard prefs.topPreview == .knead else { exit(71) }
         prefs.topPreview = .belly
-        prefs.tab = 2
+        prefs.page = .habits
         guard prefs.demo == .belly else { exit(72) }
-        prefs.tab = 3
+        prefs.page = .playground
         let scenes = TopScenario.activities
         let interval = 2.1
         var delay = 0.25
@@ -600,13 +605,13 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.showGuide()
                 if CommandLine.arguments.contains("--sulk") { self.prefs.teach(.patience) }
             } else if CommandLine.arguments.contains("--top-settings") {
-                self.prefs.tab = 3
+                self.prefs.page = .playground
             } else if CommandLine.arguments.contains("--office") {
-                self.prefs.tab = 5
+                self.prefs.page = .general
             } else if CommandLine.arguments.contains("--habits") {
-                self.prefs.tab = 2
+                self.prefs.page = .habits
             } else {
-                self.prefs.tab=1
+                self.prefs.page = .motion
                 if CommandLine.arguments.contains("--outline") { self.prefs.options.hoverStyle = .outline }
                 if CommandLine.arguments.contains("--eraser") { self.prefs.options.hoverStyle = .eraser }
                 self.prefs.demo = .nap
@@ -634,7 +639,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
                       abs(CGFloat(edge.w)-rect.maxY)<2,abs(CGFloat(edge.x)-rect.minX)<2,
                       abs(CGFloat(edge.y)-rect.minY)<2,abs(CGFloat(edge.z)-rect.maxX)<2 else { exit(18) }
                 print("WindowServer top edge matches the AppKit settings frame")
-                if self.prefs.tab == 2 { verifyPractice(in:settings) }
+                if self.prefs.page == .habits { verifyPractice(in:settings) }
             }
         }
         DispatchQueue.main.asyncAfter(deadline:.now()+5.3) {

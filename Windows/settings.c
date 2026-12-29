@@ -19,7 +19,7 @@
 // All coordinates below are device-independent pixels. Only this ordinary
 // top-level window takes focus. The pet and pointer decoration stay passive.
 enum { W=762, H=510, R=350, L=380, RW=350, NAME=1, SIZE_ID, ENERGY, VOLUME, LISTEN, INVITE_ID,
-       CALL, RESET_NAME, MORE, NATURE, TRY_KEYS, TAB=20, CAT=30, SHOW=50, TOGGLE=70, WAIT=140,
+       CALL, RESET_NAME, MORE, NATURE, TRY_KEYS, SWITCH_INTERACTION, TAB=20, CAT=30, SHOW=50, TOGGLE=70, WAIT=140,
        MARKER=160, COMPANY=170, BUBBLES=180, SPEED=190, STRIDE=200, SCOPE=210, LESSON=220, GUIDE_OPEN=230, GUIDE_BACK=231, ACCESSORY=240,
        LANG=250, SHORTCUT=260, FULLSCREEN, EXCLUSIONS, START_UP, UPDATE_AUTO, UPDATE_MANUAL, GITHUB, GITEE,
        HOVER_STYLE=270, HOVER_DELAY=280 };
@@ -29,7 +29,8 @@ static const wchar_t *english[]={L"M I K A N",L"M I L K   T E A",L"S M O K E",L"
 static const wchar_t *fur[]={L"橘白虎斑",L"奶茶色",L"银灰色",L"黑色",L"蜜桃色",L"长毛银渐层",L"蓝双色布偶",L"黑白燕尾服",L"三花短尾",L"暹罗重点色",L"异瞳白长毛",L"短腿金虎斑",L"丁香灰折耳"};
 static const int waits[]={10,20,45,60,120,300};
 static const wchar_t *key=L"Software\\Mikan\\Desktop";
-static const wchar_t *tabs[]={L"外观",L"动作与声音",L"小心思",L"任务栏",L"办公"};
+enum { CAT_PAGE, INTERACTION_PAGE, PLAY_PAGE, WORK_PAGE, SECTION_COUNT };
+static const wchar_t *tabs[SECTION_COUNT]={L"猫咪",L"互动",L"乐园",L"办公"};
 #include "demos.h"
 static const wchar_t *characters[]={L"默认",L"黏人",L"调皮",L"胆小",L"慵懒",L"好奇",L"高冷"};
 static const int defaults[]={5,4,6,3,1,4,1,2,5,1,6,2,4};
@@ -51,7 +52,9 @@ static HWND panel,edit,marker;
 static HFONT editFont;
 static HINSTANCE app;
 static WNDPROC editProc;
-static int tab,mode,hot,focus,drag,editing,lastCoat=-1,lesson=-1;
+static int section,mode,hot,focus,drag,editing,lastCoat=-1,lesson=-1;
+static BOOL showHabits;
+static BOOL habits_page(void) { return section==INTERACTION_PAGE && showHabits; }
 static float ratio;
 static ULONGLONG start, soundAt;
 static BOOL qa,practicing;
@@ -565,7 +568,7 @@ static void repaint(HDC target, BOOL previewOnly) {
         const wchar_t *choices[4];
         int selected=-1;
         for(int j=0;j<4;j++) {
-            int k=tab==2?quick[j]:j;
+            int k=habits_page()?quick[j]:j;
             choices[j]=demos[k];
             if(mode==k) selected=j;
         }
@@ -577,8 +580,20 @@ static void repaint(HDC target, BOOL previewOnly) {
         hit(MORE,left,456,174,35);
         if(mode==7) action(LISTEN,L"试听",213,456,83,FALSE);
         if(mode==4) action(TRY_KEYS,practicing?L"试按中 · Esc":L"试按键",208,456,108,practicing);
-        segmented(tabs,TAB,5,tab,L,29,RW,43,12);
-        if(tab==0) cats(); else if(tab==1) behavior(); else if(tab==2) habits(); else if(tab==3) taskbar_options(); else office_options();
+        segmented(tabs,TAB,SECTION_COUNT,section,L,15,RW,38,14);
+        switch(section) {
+        case CAT_PAGE: cats(); break;
+        case INTERACTION_PAGE:
+            label(showHabits?L"小心思":L"动作与声音",L,55,187,27,15,1,0,ink);
+            box(L+RW-148,56,148,25,12,hot==SWITCH_INTERACTION?pastels[prefs.coat]:track);
+            label(showHabits?L"动作与声音":L"小心思",L+RW-145,56,124,25,13,1,1,accent);
+            raw_label(L"›",L+RW-23,54,18,27,18,1,1,accent);
+            hit(SWITCH_INTERACTION,L+RW-148,55,148,27);
+            if(showHabits) habits(); else behavior();
+            break;
+        case PLAY_PAGE: taskbar_options(); break;
+        case WORK_PAGE: office_options(); break;
+        }
         label(L"怎么逗猫",L,464,105,31,14,1,0,accent);
         hit(GUIDE_OPEN,L,464,105,31);
         label(L"更改自动保存",L+155,468,195,25,12,0,2,muted);
@@ -705,9 +720,14 @@ static void activate(int id) {
     if(id==NAME) { rename_cat(); return; }
     if(id==RESET_NAME) prefs.names[prefs.coat][0]=0;
     if(id>=SCOPE && id<SCOPE+3) prefs.scope=id-SCOPE;
-    if(id>=TAB && id<TAB+5) {
-        tab=id-TAB; mode=tab==2?4:0; start=0;
-        if (tab==4) startup=office_startup();
+    if((id>=TAB && id<TAB+SECTION_COUNT) || id==SWITCH_INTERACTION) {
+        if(id==SWITCH_INTERACTION) showHabits=!showHabits;
+        else section=id-TAB;
+        mode=habits_page()?4:0;
+        start=0;
+        if(section==WORK_PAGE) startup=office_startup();
+        settings_refresh();
+        return;
     }
     if(id>=LANG && id<LANG+3) {
         prefs.language=id-LANG;
@@ -724,7 +744,7 @@ static void activate(int id) {
     if(id==UPDATE_AUTO) prefs.checkUpdates=!prefs.checkUpdates;
     if(id==UPDATE_MANUAL) update_check(TRUE);
     if(id==GITHUB || id==GITEE) update_open(id==GITEE);
-    if(id>=SHOW && id<SHOW+4) {mode=tab==2?quick[id-SHOW]:id-SHOW;start=0;}
+    if(id>=SHOW && id<SHOW+4) {mode=habits_page()?quick[id-SHOW]:id-SHOW;start=0;}
     if(id==MORE) {mode=choose(MORE,demos,DEMO_COUNT,mode);start=0;}
     if(id==NATURE) prefs.nature[prefs.coat]=choose(NATURE,characters,7,prefs.nature[prefs.coat]);
     if(id>=SPEED && id<SPEED+3) {prefs.speed=id-SPEED;mode=0;start=0;}
@@ -797,6 +817,10 @@ static LRESULT CALLBACK panel_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_COMMAND:
         if(edit && (HWND)lp==edit && HIWORD(wp)==EN_KILLFOCUS) PostMessageW(w,WM_APP+2,0,lp);
         return 0;
+    case WM_APP+7:
+        // Only the isolated QA panel answers navigation checks.
+        if(qa) return habits_page()?5:section+1;
+        break;
     case WM_APP+2: if(edit==(HWND)lp && GetFocus()!=edit) end_edit(TRUE); return 0;
     case WM_LBUTTONDOWN:
     case WM_MOUSEMOVE: {

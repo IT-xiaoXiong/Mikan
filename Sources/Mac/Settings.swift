@@ -53,24 +53,19 @@ struct SettingsView: View {
     var body: some View {
         HStack(spacing:0) {
             portrait.environment(\.colorScheme,.light).tint(ink)
-            VStack(alignment:.leading,spacing:prefs.tab == 1 ? 10 : (prefs.tab == 0 || prefs.tab == 3 ? 11 : 15)) {
+            VStack(alignment:.leading,spacing:layoutSpacing) {
                 if let lesson = prefs.demo.lesson {
                     playGuide(lesson)
                 } else {
-                    Picker(tr("偏好设置"),selection:$prefs.tab) {
-                        Text(tr("外观")).tag(0)
-                        Text(tr("动作与声音")).tag(1)
-                        Text(tr("小心思")).tag(2)
-                        Text(tr("顶部乐园")).tag(3)
-                        Text(tr("提醒与协同")).tag(4)
-                        Text(tr("办公")).tag(5)
-                    }.pickerStyle(.segmented).labelsHidden().controlSize(.small).padding(.horizontal,-9)
-                    if prefs.tab==0 { appearance }
-                    else if prefs.tab==1 { behavior }
-                    else if prefs.tab==2 { companionship }
-                    else if prefs.tab == 3 { topPlayground }
-                    else if prefs.tab == 4 { ReminderSettings(center:prefs.reminders) }
-                    else { office }
+                    navigation
+                    switch prefs.page {
+                    case .appearance: appearance
+                    case .motion: behavior
+                    case .habits: companionship
+                    case .playground: topPlayground
+                    case .general: office
+                    case .reminders: ReminderSettings(center:prefs.reminders)
+                    }
                 }
                 Spacer(minLength:0)
                 Divider()
@@ -87,19 +82,82 @@ struct SettingsView: View {
                         .buttonStyle(.borderless).controlSize(.small)
                 }
             }
-            .padding(.horizontal,28).padding(.top,36).padding(.bottom,22)
+            .padding(.horizontal,28).padding(.top,26).padding(.bottom,20)
             .frame(width:410,height:Self.height)
             .background(Color(nsColor:.windowBackgroundColor))
         }
         .frame(width:708,height:Self.height)
         .tint(tint)
-        .onChange(of:prefs.tab) { tab in
-            if tab == 2 { accessible = AXIsProcessTrusted() }
+        .onChange(of:prefs.page) { page in
+            if page == .habits { accessible = AXIsProcessTrusted() }
         }
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in
             accessible = AXIsProcessTrusted()
         }
         .ignoresSafeArea()
+    }
+
+    private var layoutSpacing: CGFloat {
+        switch prefs.page {
+        case .appearance, .playground: return 11
+        case .habits: return 14
+        case .motion, .general, .reminders: return 9
+        }
+    }
+
+    private var navigation: some View {
+        let section = prefs.page.section
+        return VStack(alignment:.leading,spacing:10) {
+            HStack(spacing:2) {
+                ForEach(SettingsSection.allCases,id:\.self) { group in
+                    let selected = section == group
+                    Button { prefs.selectSection(group) } label: {
+                        HStack(spacing:5) {
+                            Image(systemName:group.symbol).font(.system(size:12,weight:.medium))
+                                .accessibilityHidden(true)
+                            Text(tr(group.rawValue))
+                                .font(.system(size:12.5,weight:selected ? .semibold : .medium))
+                                .lineLimit(1).minimumScaleFactor(0.88)
+                        }
+                        .frame(maxWidth:.infinity,minHeight:30)
+                        .foregroundStyle(selected ? tint : Color.primary.opacity(0.80))
+                        .background {
+                            if selected {
+                                RoundedRectangle(cornerRadius:8)
+                                    .fill(Color(nsColor:.controlBackgroundColor))
+                                    .shadow(color:.black.opacity(0.11),radius:1.5,y:0.7)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .padding(3)
+            .background(.secondary.opacity(0.10),in:RoundedRectangle(cornerRadius:11))
+            .accessibilityElement(children:.contain).accessibilityLabel(tr("偏好设置"))
+
+            // Keep the sibling visible at a stable position without a
+            // second strip of tabs or a menu hiding the typing controls.
+            if let other = SettingsPage.allCases.first(where:{ $0.section == section && $0 != prefs.page }) {
+                HStack {
+                    Text(tr(prefs.page.rawValue)).font(.system(size:15,weight:.bold))
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength:5)
+                    Button { prefs.page = other } label: {
+                        HStack(spacing:5) {
+                            Text(tr(other.rawValue)).font(.system(size:12.5,weight:.semibold))
+                            Image(systemName:"chevron.right").font(.system(size:10,weight:.bold))
+                                .accessibilityHidden(true)
+                        }
+                        .foregroundStyle(tint).padding(.horizontal,10).frame(height:24)
+                        .background(tint.opacity(0.10),in:Capsule())
+                        .contentShape(Capsule())
+                    }.buttonStyle(.plain)
+                }
+            }
+        }
     }
 
     private func playGuide(_ lesson: PlayLesson) -> some View {
@@ -179,7 +237,7 @@ struct SettingsView: View {
     }
 
     private var topPreview: TopScenario? {
-        prefs.tab == 3 && prefs.demo.lesson == nil ? prefs.topPreview : nil
+        prefs.page == .playground && prefs.demo.lesson == nil ? prefs.topPreview : nil
     }
 
     private var portrait: some View {
@@ -221,22 +279,25 @@ struct SettingsView: View {
     }
 
     private var previewControls: some View {
-        VStack(spacing:9) {
+        let canShuffle = prefs.page == .habits || prefs.page == .playground
+        let action = tr(topPreview?.name ?? prefs.demo.name)
+        let caption = tr("预览 · ") + action
+        return VStack(spacing:9) {
             HStack(spacing:2) {
-                ForEach(prefs.tab == 3 ? Demo.top : prefs.tab == 2 ? [Demo.keyboard,.beg,.belly,.puff] : Demo.normal,id:\.rawValue) { item in
-                    let selected = prefs.tab == 3 ? topPreview == item.topScene : prefs.demo == item
+                ForEach(prefs.page == .playground ? Demo.top : prefs.page == .habits ? [Demo.keyboard,.beg,.belly,.puff] : Demo.normal,id:\.rawValue) { item in
+                    let selected = prefs.page == .playground ? topPreview == item.topScene : prefs.demo == item
                     Button {
                         if let scene = item.topScene { prefs.topPreview = scene }
                         else { prefs.demo = item }
                     } label: {
                         Text(tr(item.name)).lineLimit(1).minimumScaleFactor(0.65)
                             .font(.system(size:12,weight:selected ? .bold : .medium))
-                            .foregroundStyle(ink).frame(width:prefs.tab == 3 ? 42 : 55,height:28)
+                            .foregroundStyle(ink).frame(width:prefs.page == .playground ? 42 : 55,height:28)
                             .background(Capsule().fill(selected ? Color.white.opacity(0.94) : Color.clear))
                     }.buttonStyle(.plain)
                 }
             }.padding(4).background(Capsule().fill(Color.white.opacity(0.41)))
-            HStack(spacing:prefs.tab == 2 || prefs.tab == 3 ? 8 : 12) {
+            HStack(spacing:canShuffle ? 8 : 12) {
                 Menu {
                     ForEach(TopScenario.groups,id:\.title) { group in
                         actionGroup(group.title,group.scenes)
@@ -249,9 +310,11 @@ struct SettingsView: View {
                         }
                     }
                 } label: {
-                    Label(tr("预览 · ") + tr(topPreview?.name ?? prefs.demo.name),systemImage:"play.circle")
+                    Label(canShuffle ? action : caption,systemImage:"play.circle")
+                        .lineLimit(1).minimumScaleFactor(0.85)
                 }.menuStyle(.borderlessButton).fixedSize()
-                if prefs.tab == 2 || prefs.tab == 3 {
+                    .help(caption).accessibilityLabel(caption)
+                if canShuffle {
                     Button {
                         if let scene = topPreview {
                             prefs.topPreview = topShuffle.next(after:scene,in:TopScenario.activities)
@@ -261,11 +324,11 @@ struct SettingsView: View {
                     } label: {
                         Label(tr("换一个"),systemImage:"shuffle")
                             .font(.system(size:11,weight:.medium))
-                    }.buttonStyle(.borderless).help(tr("随机预览另一个动作"))
+                    }.buttonStyle(.borderless).fixedSize().help(tr("随机预览另一个动作"))
                 }
                 if prefs.demo == .keyboard {
                     PracticeButton(practice:practice)
-                        .frame(width:102,height:24)
+                        .frame(width:92,height:24)
                         .help(tr("只在此按钮获得焦点时试按 A–Z 等键，按 Esc 退出。试按不会开启跨应用跟打。"))
                 } else if let kind = topPreview?.pastime ?? prefs.demo.pastime {
                     let title = prefs.playsOnTop && kind.topScene == nil ? "仅桌面可用" :

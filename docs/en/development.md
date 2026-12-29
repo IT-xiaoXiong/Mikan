@@ -38,8 +38,11 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 "$qa" --preview-ginkgo --outline --bird
 "$qa" --guide --sulk
 "$qa" --sulk-run
+"$qa" --preview-ginkgo --navigation-run
+"$qa" --preview-ginkgo --navigation-run --english
 ```
 
+- The two navigation runs click through all four sections and both pairs of linked pages. They check that preferences stay unchanged, preview practice still works and each section remembers its last page. Screenshots are saved as `.build/navigation-*.png` on macOS 14.4 and later.
 - The first run posts three clicks and a scroll only to the test app's event queue. It checks the matching actions and loads nineteen synthesized sounds.
 - The second replays a pointer path for about six seconds after warm-up. Compare `present` intervals across runs on the same display. `callback` measures display intervals and `main work` measures the work within each main-thread callback. The separate `drawable wait` and `encode` measurements cover background acquisition and subsequent encoding. Offline MP4 frame rates do not measure desktop performance.
 - The third run switches cats and exercises pause and resume. On macOS 14.4+ it also captures its own windows to `.build/`. Inspect `appearance.png` before using it as [the settings screenshot](../media/settings.png).
@@ -57,7 +60,7 @@ For a desktop change, also try an edge of the screen, a second display when avai
 
 ## Local agent protocol and checks
 
-Enable integration in **提醒与协同**. Percent-encode query values. Set `MIKAN_SHARE_CODE` to a complete Studio share code. Other apps can also open these three links while the bridge is enabled. Links require no token.
+Enable integration in **Work → Alerts & Agent**. Percent-encode query values. Set `MIKAN_SHARE_CODE` to a complete Studio share code. Other apps can also open these three links while the bridge is enabled. Links require no token.
 
 ```sh
 open 'mikan://notify?title=QA&text=Hello&action=water&sticky=1&placement=auto'

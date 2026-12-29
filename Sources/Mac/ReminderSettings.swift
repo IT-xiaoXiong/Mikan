@@ -2,16 +2,28 @@ import SwiftUI
 import AppKit
 
 private extension ReminderRule {
+    // Only localize untouched preset titles. User-entered titles, including
+    // a title that happens to match another preset, remain verbatim.
+    var displayTitle: String {
+        Self.presets.contains(where:{ $0.id == id && $0.title == title }) ? tr(title) : title
+    }
+
     var summary: String {
         switch schedule {
         case let .interval(minutes):
+            if Interface.english {
+                let span = activeHours.map { String(format:" · %02d:00–%02d:00",$0.lowerBound,$0.upperBound) }
+                return "Every \(minutes) min" + (span ?? "")
+            }
             return "每 \(minutes) 分钟" + (activeHours.map { " · \($0.lowerBound)–\($0.upperBound) 时" } ?? "")
         case let .daily(hour,minute):
             let times = ([hour*60+minute]+additionalTimes).sorted().map { String(format:"%02d:%02d",$0/60,$0%60) }
-            return "每天 " + times.joined(separator:"、")
+            return Interface.english ? "Daily " + times.joined(separator:", ") : "每天 " + times.joined(separator:"、")
         case let .weekly(days,hour,minute):
-            let names = ["日","一","二","三","四","五","六"]
-            let day = days == [2,3,4,5,6] ? "工作日" : "周" + days.map { names[$0-1] }.joined(separator:"、")
+            let english = Interface.english
+            let names = english ? ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"] : ["日","一","二","三","四","五","六"]
+            let day = days == [2,3,4,5,6] ? (english ? "Weekdays" : "工作日") :
+                (english ? "" : "周") + days.map { names[$0-1] }.joined(separator:english ? ", " : "、")
             return day + String(format:" %02d:%02d",hour,minute)
         }
     }
@@ -41,10 +53,10 @@ struct ReminderSettings: View {
                 VStack(spacing:0) {
                     ForEach($center.rules) { $rule in
                         HStack(spacing:10) {
-                            Toggle(rule.title,isOn:$rule.enabled).labelsHidden().toggleStyle(.switch)
+                            Toggle(rule.displayTitle,isOn:$rule.enabled).labelsHidden().toggleStyle(.switch)
                             VStack(alignment:.leading,spacing:2) {
                                 HStack(spacing:4) {
-                                    Text(rule.title).fontWeight(.medium)
+                                    Text(rule.displayTitle).fontWeight(.medium)
                                     if rule.sticky { Image(systemName:"bell.fill").foregroundStyle(accent).font(.caption2) }
                                 }
                                 Text(rule.summary).foregroundStyle(.secondary).font(.caption).help(rule.summary)
