@@ -18,7 +18,7 @@ enum PropFrames {
         case .bowl: return 16+state
         case .litter: return 32+(p.progress == 0.9 ? 24 : p.progress == 0.6 ? 16 : p.progress == 0.3 ? 8 : 0)+loop(2.22)/2
         case .bird: return (p.facing < 0 ? 64 : 80)+loop(22/tau)
-        case .yarn: return (p.velocity.x < 0 ? 96 : 112)+loop(1/tau)
+        case .yarn: return (p.rollingLeft ? 96 : 112)+loop(1/tau)
         case .heart: return 128
         case .butterfly: return 144+loop(18/tau)
         case .fish: return (p.facing < 0 ? 160 : 176)+loop(4.6/tau)

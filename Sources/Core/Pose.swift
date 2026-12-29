@@ -23,6 +23,7 @@ struct Pose {
     var activity = ActivityPose()
     var notchClip = V4.zero  // 局部 UV，全零时不裁切
     var renderSize: Float = 0
+    var framingX: Float = 0  // Settings camera only, after the feet are solved.
     var peekSide: Float = 0, peekTilt: Float = 0, eating: Float = 0
     var typingCheer: Float = 0, teaserResponse: Float = 0
     var boxDepth: Float = 0

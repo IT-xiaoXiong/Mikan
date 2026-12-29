@@ -59,6 +59,8 @@ func pointerStudy(_ version: String) throws {
             tap.step(1/120,mouse:hot,bounds:bounds,options:o)
             try solid(tap.pose)
             for _ in 0..<36 { cat.step(1/120,mouse:hot,bounds:bounds,options:o) }
+            try solid(cat.pose)
+            for _ in 0..<30 { cat.step(1/120,mouse:hot,bounds:bounds,options:o) }
             precondition(cat.pose.clearanceScale == 1)
             try measure(cat.pose,o)
         }
@@ -81,7 +83,7 @@ func pointerStudy(_ version: String) throws {
     c.text("鼠标中心    ·    关闭标签页",size:18,x:1060,y:378,color:0x436660,weight:.medium)
     for j in 0..<3 {
         if j==0 { cat.step(1/120,mouse:hot,bounds:bounds,options:o) }
-        if j==1 { for _ in 0..<36 { cat.step(1/120,mouse:hot,bounds:bounds,options:o) } }
+        if j==1 { for _ in 0..<66 { cat.step(1/120,mouse:hot,bounds:bounds,options:o) } }
         if j==2 { for _ in 0..<151 { cat.step(1/60,mouse:hot,bounds:bounds,options:o) } }
         let pose=cat.pose
         let x=CGFloat(27+j*435), box=CGRect(x:x,y:36,width:408,height:310)

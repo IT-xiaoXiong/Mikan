@@ -44,8 +44,8 @@ func verifyDesktopClearance(_ pet: Desktop) {
             config.showsCursor=false
             config.ignoreShadowsSingleWindow=true
             config.shouldBeOpaque=false
-            func counts() async throws -> (inside:Int, outside:Int) {
-                try await Task.sleep(nanoseconds:350_000_000)
+            func counts(_ delay: UInt64 = 350_000_000) async throws -> (inside:Int, outside:Int) {
+                try await Task.sleep(nanoseconds:delay)
                 let image=try await SCScreenshotManager.captureImage(contentFilter:filter,configuration:config)
                 let x=(target.x-frame.minX)*2, y=(frame.maxY-target.y)*2
                 let sample=CGRect(x:round(x)-128,y:round(y)-128,width:256,height:256)
@@ -66,11 +66,12 @@ func verifyDesktopClearance(_ pet: Desktop) {
             }
             let before=try await counts()
             pet.testPointer=target
-            let over=try await counts()
+            let passing=try await counts(175_000_000)
+            let over=try await counts(460_000_000)
             pet.testPointer=NSPoint(x:frame.midX-173,y:frame.midY)
             let after=try await counts()
-            print("Own overlay pixels, pre-hover / before click / restored",before,over,after)
-            guard before.inside>1600, over.inside==0, over.outside>400, after.inside>1600 else { exit(22) }
+            print("Own overlay pixels, before / passing / sustained / restored",before,passing,over,after)
+            guard before.inside>1600, passing.inside>1600, over.inside==0, over.outside>400, after.inside>1600 else { exit(22) }
             NSApp.terminate(nil)
         } catch { print("Own overlay check",error); exit(23) }
     }

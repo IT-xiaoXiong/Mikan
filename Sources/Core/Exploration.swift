@@ -53,7 +53,7 @@ struct Exploration {
         switch mode {
         case .roam:
             // A few long breaks give the cat a chance to fall asleep.
-            return random.next(0,1) < 0.24 ? min(31,sleep+random.next(4,13)) : random.next(3.9,10)
+            return random.next(0,1) < 0.24 ? min(36,sleep+random.next(8,18)) : random.next(3.9,10)
         case .quiet: return random.next(84,163)
         case .follow: return random.next(145,204)
         }
@@ -78,11 +78,16 @@ struct Exploration {
 
     // Compare in normalized display space so an ultrawide screen still
     // gets vertical routes. Do not bias every destination toward the rim.
-    mutating func spot(from here: V2, mouse: V2, low: V2, high: V2, unit: Float) -> V2 {
-        let span = high-low
+    mutating func spot(from here: V2, mouse: V2, low: V2, high: V2, unit: Float,
+                       rolling: Bool = false) -> V2 {
+        // The farthest of ten samples tends to be on the rim. Reserve
+        // some open ground for short chases when there is room to run.
+        let interior = rolling && high.x-low.x > 18*unit && random.next(0,1) < 0.68
+        let inset = interior ? (high-low)*V2(0.24,0.15) : .zero
+        let span = high-low-inset*2
         var target = here, best: Float = -1
         for _ in 0..<10 {
-            let candidate = low + span * V2(random.next(0,1),random.next(0,1))
+            let candidate = low + inset + span * V2(random.next(0,1),random.next(0,1))
             let d = (candidate-here)/V2(max(1,span.x),max(1,span.y))
             let score = min(simd_length(d),0.55) + min(simd_distance(mouse,candidate)/unit,6)*0.1
             if score > best { target = candidate; best = score }
@@ -109,5 +114,60 @@ struct Exploration {
         lastSprint = sprint
         let pace = sprint ? random.next(14.5,23.4) : random.next(3.4,5.1)
         return Route(sniff:pause,goal:end,pace:pace)
+    }
+}
+
+// Quiet cats choose a bed once, not on every pointer sample. Use a separate
+// generator so changing beds cannot reroll meals, games or the next visit.
+struct QuietRest {
+    private var random: ActivityRandom
+    private var bed: V2?
+    private var chosenAt: Float = 0
+    private var crowded: Float = 0
+    private var change = false
+
+    init(seed: UInt64) { random = ActivityRandom(seed:seed ^ 0x4d696b616e) }
+
+    mutating func reset() {
+        bed = nil
+        crowded = 0
+        change = false
+    }
+
+    mutating func afterOuting(at time: Float) {
+        if time-chosenAt >= 54 { change = true }
+    }
+
+    mutating func spot(_ dt: Float, at time: Float, center: V2, mouse: V2,
+                       low: V2, high: V2, unit u: Float) -> V2 {
+        if let bed {
+            let settled = simd_distance(bed,center) < 0.18*u
+            let occupied = simd_distance(center,mouse) < 2.35*u
+            crowded = settled && occupied ? crowded+dt : 0
+            let valid = simd_clamp(bed,low,high) == bed && bed.y-low.y < 1.25*u
+            if valid && !change && (crowded < 1.75 || time-chosenAt < 9) { return bed }
+        }
+        let width = high.x-low.x
+        let y = low.y + min((high.y-low.y)*0.23,random.next(0.31,1.13)*u)
+        let previous = bed
+        var best = low, bestScore: Float = -1
+        for _ in 0..<8 {
+            // Most beds are in the outer quarters. The middle of the
+            // bottom edge is also available when it is clear.
+            let roll = random.next(0,1)
+            let x = roll < 0.41 ? random.next(0.03,0.25) :
+                    roll < 0.82 ? random.next(0.75,0.97) : random.next(0.28,0.72)
+            let candidate = V2(low.x+width*x,y)
+            let clear = sat(simd_distance(candidate,mouse)/(5*u))
+            let fresh = previous.map { sat(abs($0.x-candidate.x)/max(1,width*0.32)) } ?? 1
+            let score = 2*clear + fresh
+            if score > bestScore { bestScore=score; best=candidate }
+            if score == 3 { break }
+        }
+        chosenAt = time
+        crowded = 0
+        change = false
+        bed = best
+        return best
     }
 }

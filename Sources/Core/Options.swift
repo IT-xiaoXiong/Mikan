@@ -7,7 +7,7 @@ enum Company: Int, Codable, CaseIterable {
         switch self {
         case .follow: return "平时跟着你，偶尔跑去逛逛、吃饭或玩玩具。"
         case .roam: return "满屏散步、奔跑、玩耍和休息，偶尔过来跟你一会儿。"
-        case .quiet: return "大多在角落休息，偶尔换个地方、找点吃的或来看看你。"
+        case .quiet: return "常在屏幕底边两侧休息，偶尔换个位置、找吃的或来看看你。"
         }
     }
 }

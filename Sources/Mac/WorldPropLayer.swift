@@ -152,7 +152,8 @@ final class WorldPropLayer: CALayer {
 
     private func drawBox(_ box: WorldActor, in c: CGContext) {
         c.scaleBy(x:bounds.width/168,y:bounds.height/110)
-        let h = 38+21*CGFloat(box.progress)
+        // Raise the rim while keeping the feet of the box on the floor.
+        let h = 53+15*CGFloat(box.progress)
         let ink = CGColor(red:0.55,green:0.29,blue:0.14,alpha:1)
         c.setLineWidth(6)
         c.setFillColor(CGColor(red:0.86,green:0.56,blue:0.30,alpha:1))
@@ -172,7 +173,11 @@ final class WorldPropLayer: CALayer {
             c.drawPath(using:.fillStroke)
             c.restoreGState()
         }
-        c.translateBy(x:84,y:h/2)
+        // Folded lip, a short strip of tape, and a centered paw stamp.
+        c.setFillColor(CGColor(red:0.99,green:0.77,blue:0.48,alpha:1))
+        c.fill(CGRect(x:24,y:h-9,width:120,height:5))
+        c.fill(CGRect(x:43,y:h-20,width:12,height:13))
+        c.translateBy(x:84,y:h/2-1)
         c.setFillColor(ink)
         c.fillEllipse(in:CGRect(x:-10,y:-7,width:20,height:13))
         for x: CGFloat in [-10,0,10] {
@@ -268,29 +273,37 @@ final class WorldPropLayer: CALayer {
         let rim = CGColor(red:0.65,green:0.83,blue:0.94,alpha:1)
         let sand = CGColor(red:0.98,green:0.81,blue:0.56,alpha:1)
         c.setLineWidth(6)
-        c.addPath(CGPath(roundedRect:CGRect(x:9,y:4,width:142,height:36),cornerWidth:13,cornerHeight:13,transform:nil))
+        let lip: CGFloat = 37
+        c.addPath(CGPath(roundedRect:CGRect(x:9,y:4,width:142,height:lip+14),cornerWidth:14,cornerHeight:14,transform:nil))
         c.setFillColor(blue)
         c.drawPath(using:.fillStroke)
-        c.addPath(CGPath(roundedRect:CGRect(x:5,y:21,width:150,height:23),cornerWidth:11,cornerHeight:11,transform:nil))
+        c.setFillColor(CGColor(red:0.39,green:0.66,blue:0.84,alpha:1))
+        c.addPath(CGPath(roundedRect:CGRect(x:12,y:14,width:136,height:lip-6),cornerWidth:11,cornerHeight:11,transform:nil))
+        c.fillPath()
+        c.addPath(CGPath(roundedRect:CGRect(x:5,y:lip,width:150,height:23),cornerWidth:11,cornerHeight:11,transform:nil))
         c.setFillColor(rim)
         c.drawPath(using:.fillStroke)
         c.setFillColor(sand)
-        c.fillEllipse(in:CGRect(x:14,y:27,width:132,height:13))
+        c.fillEllipse(in:CGRect(x:14,y:lip+6,width:132,height:13))
+        c.setFillColor(CGColor(red:0.83,green:0.56,blue:0.29,alpha:0.72))
+        for x: CGFloat in [42,58,79,90,107,117] {
+            c.fillEllipse(in:CGRect(x:x,y:lip+11+2*cos(x),width:3.8,height:2.6))
+        }
         c.setFillColor(cream)
-        c.fillEllipse(in:CGRect(x:67,y:9,width:26,height:6))
+        c.fillEllipse(in:CGRect(x:67,y:19,width:26,height:7))
         if tray.progress == 0.3 || tray.progress == 0.9 {
             let side: CGFloat = tray.progress < 0.5 ? -1 : 1
             for i in 0..<4 {
                 let t = (CGFloat(tray.phase)*2.22 + CGFloat(i)*0.25).truncatingRemainder(dividingBy:1)
                 let x = 80 + side*(22+44*t)
-                let y = 36 + (32+6*CGFloat(i))*4*t*(1-t)
+                let y = lip + 15 + (32+6*CGFloat(i))*4*t*(1-t)
                 c.setFillColor(sand)
                 c.setLineWidth(2)
                 c.addEllipse(in:CGRect(x:x-3,y:y-3,width:7,height:7))
                 c.drawPath(using:.fillStroke)
             }
         } else if tray.progress == 0.6 {
-            let y = 76 + 3*sin(CGFloat(tray.phase)*5)
+            let y = lip + 50 + 3*sin(CGFloat(tray.phase)*5)
             c.move(to:CGPoint(x:136,y:y+13))
             c.addCurve(to:CGPoint(x:136,y:y-9),control1:CGPoint(x:132,y:y+7),control2:CGPoint(x:119,y:y-8))
             c.addCurve(to:CGPoint(x:136,y:y+13),control1:CGPoint(x:153,y:y-8),control2:CGPoint(x:140,y:y+7))
@@ -335,7 +348,7 @@ final class WorldPropLayer: CALayer {
         c.translateBy(x:87,y:0)
         let coral = CGColor(red:0.94,green:0.34,blue:0.32,alpha:1)
         let thread = CGMutablePath()
-        let behind: CGFloat = ball.velocity.x < 0 ? 1 : -1
+        let behind: CGFloat = ball.rollingLeft ? 1 : -1
         thread.move(to:CGPoint(x:0,y:18))
         thread.addCurve(to:CGPoint(x:behind*80,y:11),control1:CGPoint(x:behind*45,y:-12),
                         control2:CGPoint(x:behind*56,y:31))

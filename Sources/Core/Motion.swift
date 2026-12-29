@@ -35,6 +35,7 @@ struct Motion {
         topStage.trigger(scenario)
     }
     private mutating func stopApproach() {
+        trip?.afterLitter = false
         if trip?.jumping == false {
             companion?.deferAfterTopVisit(at:time)
             trip = nil
@@ -390,11 +391,16 @@ struct Motion {
                 landingAngle = facing
                 pelvisAngle = facing
                 tail = TailDynamics(heading:facing)
+                if path.afterLitter && !covering {
+                    companion?.runAfterLanding(mode:mode)
+                }
                 stillFor = 0
                 idle = 0
                 return
             }
         }
+        let leavingTray = onTop && topStage.leavingTray && canVisit && !covering && companion != nil
+        if leavingTray { topStage.reset() }
         if topStage.step(dt,mouse:mouse,startX:center.x,options:o,perch:perch,visit:visit,pose:&pose,cue:&cue) {
             if !onTop {
                 companion?.relocate(at:time)
@@ -419,11 +425,12 @@ struct Motion {
         if onTop {
             onTop = false
             companion?.deferAfterTopVisit(at:time)
-            if automaticBar && canVisit, let perch {
+            if (automaticBar || leavingTray) && canVisit, let perch {
                 automaticBar = false
                 effectiveSize = previousSize
                 trip = BarTrip(entering:false,origin:center,bounds:bounds,zones:perch,options:o,
                                bar:center,size:previousSize)
+                trip?.afterLitter = leavingTray
                 return
             }
             pose = Pose()
@@ -694,7 +701,10 @@ struct Motion {
             aim = landingAngle + sweep * unwind - (pathSweep > 0 ? 0.82 : -0.82) * out
         }
         let angularError = wrap(aim - yaw)
-        let rateLimit: Float = pastime == .tail ? 7.2 : guide != nil ? 4.35 : onPath ? 7.1 : 13
+        let rateLimit: Float
+        if guide?.racing == true { rateLimit = 8.2 }
+        else if pastime == .tail { rateLimit = 7.2 }
+        else { rateLimit = guide != nil ? 4.35 : onPath ? 7.1 : 13 }
         let targetRate = max(-rateLimit, min(rateLimit, angularError * 17))
         yawSpeed += (targetRate - yawSpeed) * damp(25, dt)
         let turned = yawSpeed * dt * (1 - down) * launch
@@ -866,11 +876,13 @@ struct Motion {
             pose.slowBlink = max(pose.slowBlink,smooth(0,0.29,pose.coverEyes))
         }
         feet.advance(dt, center:center, unit:unit, pivot:onPath, pose:&pose)
+        pose.plantWeight *= 1-act.brace
         if act.leap+act.launch > 0 { pose.plantWeight *= 1-smooth(0.01,0.33,act.leap+act.launch) }
         pose.gallop.advance(center:center,unit:unit,phase:travel,yaw:yaw,velocity:velocity,stride:boundDistance,
             weight:pose.run*pose.walk*ready*(1-pose.grip)*(1-pose.hop))
         tail.advance(dt, heading: yaw, canter: pose.walk * run, pose: &pose)
         pointerSpace.apply(to:&pose,cursor:mouse,center:center,unit:unit,role:context.pointer,
-                           pressed:held != 0,busy:independent || detached,teasing:attention.watching || pastime == .caress || pastime == .beg)
+                           pressed:held != 0,busy:independent || detached,teasing:attention.watching || pastime == .caress ||
+                           pastime == .beg || pastime == .nuzzle || companion?.greeting == true)
     }
 }

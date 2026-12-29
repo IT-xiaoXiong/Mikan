@@ -49,7 +49,7 @@ struct Rig {
 
     func worldPt(_ p: V3) -> V3 {
         let local = V3(p.x * squashVec.x, (p.y - 0.90) * squashVec.y, p.z * squashVec.z)
-        return transform * local + V3(0, 0.90, 0) + root
+        return transform * local + V3(pose.framingX, 0.90, 0) + root
     }
 
     // Position used by the rendered foot ellipsoid, before adding the screen origin.
@@ -176,6 +176,9 @@ struct Rig {
                    -0.11*act.haunch+0.17*act.coil)
         hind.x += 0.26*act.spin*rollSide
         hind.x -= p.peekSide * 0.95
+        // Roll the hips over the grounded rear paw before flicking the other.
+        let sway = act.hipShift
+        hind += V3(0.18*sway,0.10*abs(sway)+0.04*act.flick,0.08*abs(sway))
 
         let frontY = 1.075 + bounce + 0.09 * bound * sin(beat - 0.38) - 0.08 * p.brake
         var fore = V3(shift + 0.05 * sin(bend), frontY, 0.552 + 0.18 * extend)
@@ -205,6 +208,7 @@ struct Rig {
         fore.y += 0.14*act.launch - 0.45*act.hide
         fore.y += 0.06*act.prayer-0.109*act.bow-0.066*act.haunch
         fore.x -= rollSide*(0.10*act.scratch+0.24*act.spin)
+        fore += V3(0.052*sway,-0.06*abs(sway),0.085*abs(sway))
         fore.x += 0.104*keyLook.x + 0.045*tap
         fore.z -= 0.21*keyLook.y
         if peeking {
@@ -212,7 +216,10 @@ struct Rig {
             fore.x -= p.peekSide * 1.14
             fore.z -= 0.24
         }
-        if compact { fore.y += 0.21*pat + 0.045*bound + 0.07*max(p.left,p.right) + 0.21*p.stretch }
+        if compact {
+            fore.y += 0.21*pat + 0.045*bound + 0.07*max(p.left,p.right) + 0.21*p.stretch
+            fore.y += longHair ? 0.30*a.rub+0.10*act.crouch : 0.10*a.rub
+        }
 
         let spineDir = simd_normalize(fore - hind)
         let upFrac = smooth(0.05, 0.85, spineDir.y)
@@ -272,6 +279,7 @@ struct Rig {
                          0.203*act.chin - 0.163*act.knead,0.21*act.pet)
         targetHead.y += 0.17*act.inhale-0.38*act.sneeze-0.444*act.crouch-0.212*act.land
         targetHead.y -= 0.166*act.bow+0.108*act.haunch
+        targetHead += V3(-0.085*sway,-0.054*abs(sway),0.06*abs(sway))
         targetHead.y -= 0.89*act.hide + 0.18*p.flinch + 0.09*act.scratch
         targetHead.z += 0.30*act.crouch+0.22*act.launch+0.25*act.sneeze
         targetHead.x += rollSide*(0.22*act.scratch+0.03*act.itch-0.39*act.spin)
@@ -280,6 +288,8 @@ struct Rig {
         targetHead.z += act.hiss*0.212
         // 走路时收颈，腾空时屈身，给耳尖留出空间，头部本身保留圆形。
         if compact {
+            // A cheek rub on a narrow ledge needs clearance for the bib.
+            targetHead.y += 0.23*a.rub
             let duck = 0.25 + 0.56*p.hop + 0.31*gait*(1-run) + 0.14*bound
             let highPaw = 0.38*a.peek + 0.24*liftPaw + 0.32*abs(p.turn)
             let seated: Float = peeking ? 0 : 0.18*sit
@@ -500,6 +510,15 @@ struct Rig {
                 foot = blend(foot,pad,shield) + V3(s*0.14,0.04,0.27)*reach
                 footDir = blend(footDir,headBasis*V3(-s*0.36,0.92,-0.05),shield)
             }
+            if !front && act.rearLift[i-2] > 0 {
+                let lift = act.rearLift[i-2]
+                // Flex the knee first. The ankle sweeps behind the tail root,
+                // the toes uncurl on the two kicks, then plant on the floor.
+                let back = V3(s*0.56,0.57,-1.23)
+                foot = blend(foot,back,lift) + V3(s*0.10,0.23,-0.38)*act.flick
+                let toes = V3(0.24*s,-0.84+0.69*act.flick,-0.47-0.44*act.flick)
+                footDir = blend(footDir,toes,lift)
+            }
             if compact && front && !peeking {
                 // 顶部拍击沿菜单栏向前伸，爪垫最低点贴住走廊底线。
                 let forward = foot.z * cos(p.yaw) - foot.x * sin(p.yaw)
@@ -599,6 +618,8 @@ struct Rig {
             // The tip lags the launch and whips up as the hips descend.
             joint.y -= (0.67*act.startle + 0.18*act.pullPaws.x - 0.28*act.pullPaws.y)*u*u
             joint = act.tailJoint(joint,hip:hind,u:u,side:side,time:t)
+            joint.x += sway*0.26*u
+            joint.y += abs(sway)*u*(compact ? 0.05 : 0.32)
             if short {
                 let base = hind+V3(0,0.067,-0.26)
                 let lean = lerp(-sin(p.yaw-p.tailLag[3]),side,low)

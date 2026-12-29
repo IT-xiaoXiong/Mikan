@@ -70,7 +70,11 @@ struct PreviewPet: NSViewRepresentable {
                 case .topBox: zoom = 3.42; focus = (actor?.position.x ?? center.x)-7
                 case .topYarn: zoom = 1.95; focus = 86
                 case .topLitter where actor == nil: zoom = 0.77; focus = 156
-                case .topLitter: zoom = 3.65; focus = 285
+                case .topLitter:
+                    let tray = actor?.position.x ?? center.x
+                    let gap = abs(tray-center.x)
+                    zoom = min(3.65,208/CGFloat(gap+5.3*p.renderSize/3.55))
+                    focus = (tray+center.x)*0.5
                 case .topEat: zoom = 3.65; focus = 281
                 default: zoom = 3.65; focus = center.x
                 }

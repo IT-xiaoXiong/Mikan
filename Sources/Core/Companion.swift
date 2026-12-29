@@ -28,7 +28,7 @@ enum Pastime: Int, CaseIterable {
         switch self {
         case .puff: return 4.55
         case .wash: return 4.46
-        case .loaf: return 9
+        case .loaf: return 12.5
         case .hunt: return 3.25
         case .nuzzle: return 2.29
         case .wander: return 2.05
@@ -51,12 +51,13 @@ enum Pastime: Int, CaseIterable {
         case .tail: return 3.8
         case .blep: return 2.7
         case .sneeze: return 1.85
-        case .meal: return 5.2
-        case .drink: return 4.85
+        case .meal, .drink: return groomingStart + Pastime.wash.duration
         case .litter: return 5.6
         case .fish: return 4.46
         }
     }
+    // Give the head time to clear the rim before raising the washing paw.
+    var groomingStart: Float { self == .meal ? 4.98 : 4.75 }
     static let finds: [Pastime] = [.box,.fish,.yarn,.meal,.drink,.litter]
     static let toys: [Pastime] = [.puff,.hiss,.yarn,.box,.fish,.meal,.drink,.litter,.chase,.beg,.pray,.belly,.caress,.knead,.edge,.perch,.wander]
 }
@@ -70,6 +71,7 @@ struct Excursion {
     var backing = false
     var atEdge = false
     var ledgeAnchor: V2?
+    var racing = false
 }
 
 // The cat can borrow the locomotion system without turning a pretend mouse
@@ -82,6 +84,7 @@ struct Companion {
     private var tour: Exploration
     private var outingPace: Float?
     private var discovery: DesktopFind?
+    private var sprint: LitterRun?
     private var offered: Pastime?
     var worldActor: WorldActor? { discovery?.actor }
     private var nextGame: Float
@@ -93,7 +96,7 @@ struct Companion {
     private var requested: Pastime?
     private var isRequest = false
     private var mode = Company.follow
-    private var nook: V2?
+    private var quietRest: QuietRest
     private var visitUntil: Float = -1
     private var bubbleMode = Bubbles.hearts
     private var returnSpot = RestSpot.classic(-0.67)
@@ -159,6 +162,7 @@ struct Companion {
     init(seed: UInt64) {
         random = ActivityRandom(seed:seed)
         tour = Exploration(seed:seed)
+        quietRest = QuietRest(seed:seed)
         nextGame = 0
         nextGame = random.next(48,94)
     }
@@ -248,10 +252,22 @@ struct Companion {
         art = ActivityPose()
         opacity = 1
         endInput()
-        nook = nil
+        quietRest.reset()
         offered = nil
         discovery = nil
+        sprint = nil
         enter(.notice)
+    }
+
+    var greeting: Bool { sprint?.greeting == true }
+
+    mutating func runAfterLanding(mode: Company) {
+        guard readyForGesture && !invited else { return }
+        self.mode = mode
+        action = .litter
+        isRequest = false
+        playAge = 0
+        enter(.play)
     }
 
     private mutating func enter(_ next: Stage) {
@@ -300,6 +316,7 @@ struct Companion {
         trailEnd = nil
         outingPace = nil
         discovery = nil
+        sprint = nil
         if forTyping {
             let focus = workPoint ?? mouse
             destination = shelter(focus,from:center,low:low,high:high,unit:unit)
@@ -308,7 +325,7 @@ struct Companion {
                 destination = simd_clamp(destination + V2(dir * random.next(3.2,6.5),0)*unit,low,high)
             }
         } else if Pastime.finds.contains(choice) {
-            let spot = tour.spot(from:center,mouse:mouse,low:low,high:high,unit:unit)
+            let spot = tour.spot(from:center,mouse:mouse,low:low,high:high,unit:unit,rolling:choice == .yarn)
             let surprise = now > nextPuff && choice == .yarn && random.next(0,1) < (mode == .quiet ? 0.36 : 0.68)
             let found = DesktopFind(choice,at:spot,screen:screen,low:low,high:high,unit:unit,surprise:surprise)
             discovery = found
@@ -438,7 +455,7 @@ struct Companion {
         }
         if mode != habits.mode {
             mode = habits.mode
-            nook = nil
+            quietRest.reset()
             summoned = false
             visitUntil = -1
             if busy { recalled = true }
@@ -473,6 +490,7 @@ struct Companion {
         }
         if summoned && now > visitUntil {
             summoned = false
+            if mode == .quiet { quietRest.afterOuting(at:now) }
             if mode != .follow { nextGame = now+tour.rest(mode,sleep:o.sleepDelay,afterTrip:false) }
         }
         returnSpot = home
@@ -490,8 +508,10 @@ struct Companion {
         if stage == .play || stage == .stay {
             blockedFor = obscures && now-lastKey < 0.54 ? blockedFor + dt : 0
         }
-        let targetOpacity: Float = obscures ? 0.18 : 1
-        opacity += (targetOpacity-opacity)*damp(obscures ? 18 : 5,dt)
+        // A fallback pointer helps find a seat, but is not itself a caret.
+        let coveringText = obscures && workPoint != nil && now-lastKey < 0.54
+        let targetOpacity: Float = coveringText ? 0.18 : 1
+        opacity += (targetOpacity-opacity)*damp(coveringText ? 18 : 9,dt)
 
         if !habits.canType { invited = false }
         let longRest = resting && !recalled && age > 48 && now-lastKey > 48 && !waking
@@ -499,7 +519,7 @@ struct Companion {
         // explicit requests, typing, active visits, jumps and landings.
         let canExplore = habits.canPlay || mode == .quiet
         let free = !covering && canRespond && !typing && !working && !summoned && requested == nil && now-lastKey > 2.7
-        if free && offered == nil && now >= tour.findAt && !isRequest && discovery == nil &&
+        if free && offered == nil && now >= tour.findAt && !isRequest && discovery == nil && sprint == nil &&
                 (!busy || (action != .perch && stage != .finish && stage != .home)) {
             offered = tour.find()
             if busy { recalled = true }
@@ -539,11 +559,8 @@ struct Companion {
         guard let kind = action else {
             guard detached else { return nil }
             if mode == .quiet {
-                if nook == nil {
-                    let side: Float = mouse.x < (lo.x+hi.x)/2 ? 1 : -1
-                    nook = simd_clamp(V2(side > 0 ? hi.x-u : lo.x+u,lo.y+u),lo,hi)
-                }
-                if let nook, simd_distance(nook,center) > 0.12*u {
+                let nook = quietRest.spot(dt,at:now,center:center,mouse:mouse,low:lo,high:hi,unit:u)
+                if simd_distance(nook,center) > 0.12*u {
                     let d = nook-center
                     let face = atan2(d.x,-d.y/floorProjection)
                     let aligned = 1-smooth(0.39,1.38,abs(wrap(face-yaw)))
@@ -559,6 +576,8 @@ struct Companion {
            !ledge.matches(context) || (ledge.field && now-lastKey<0.4) {
             recalled = true
         }
+        // Don't run into a field while the owner is working.
+        if sprint?.greeting == true && (typing || context.pointer.needsSpace) { recalled = true }
         if let found = discovery, found.boundary != bounds || found.unit != u { recalled = true }
         let airborne = stage == .play && (discovery?.airborne == true ||
             (kind == .chase || kind == .perch) && (0.67...1.49).contains(playAge))
@@ -650,6 +669,12 @@ struct Companion {
                     visit.arrange(&guide,at:playAge,sleepDelay:o.sleepDelay)
                     duration=visit.duration
                 }
+            case .litter where discovery == nil || discovery?.leavingTray == true:
+                discovery = nil
+                var run = sprint ?? LitterRun(laps:random.next(0,1) < 0.5 ? 2 : 3,from:center,low:lo,high:hi)
+                guide = run.steer(dt,center:center,yaw:yaw,mouse:mouse,low:lo,high:hi,options:o)
+                duration = run.finished ? 0 : .infinity
+                sprint = run
             case .yarn, .box, .meal, .drink, .fish, .litter:
                 let startled = discovery?.startled == true
                 duration = discovery?.perform(dt,center:center,guide:&guide) ?? kind.duration
@@ -683,6 +708,9 @@ struct Companion {
             amount = smooth(0,0.24,playAge)*(1 - smooth(0,release,age))
             if playAge > 0 && !kind.standing &&
                 (kind != .perch || (playAge > 4.8 && !recalled && !visit.naps(at:playAge))) {
+                guide.rest = 2.9
+            }
+            if (kind == .meal || kind == .drink) && playAge >= kind.groomingStart {
                 guide.rest = 2.9
             }
             let stepOff = kind == .perch && playAge >= 1.35
@@ -724,7 +752,8 @@ struct Companion {
         case .stay:
             guide.rest = kind == .nap ? o.sleepDelay-1.69+age : 2.9+age
             let asked = simd_distance(mouse,startMouse) > max(15,u*0.93) && now-lastKey > 0.98
-            if (asked && !detached) || recalled || (detached && now-lastKey > 3.6) {
+            let rested = kind != .nap || age >= 10.5
+            if (asked && !detached) || recalled || (detached && rested && now-lastKey > 3.6) {
                 enter(.home)
             } else if typing && (invited || now >= nextTrick || blockedFor > Self.moveDelay && age > 2) {
                 let choice: Pastime = invited ? .keyboard : mode == .quiet ? .aside : now >= nextTrick
@@ -733,6 +762,7 @@ struct Companion {
             }
         case .home:
             discovery = nil
+            sprint = nil
             if ((kind == .perch && ledge?.field == true) || (!working && !isRequest && (obscures || invited))) &&
                 typing && habits.canType && !summoned && requested == nil {
                 // Transfer directly. Even one idle frame would start a chase
@@ -751,9 +781,7 @@ struct Companion {
             if detached || requested != nil {
                 if detached && !working && offered == nil {
                     nextGame = now + tour.rest(mode,sleep:o.sleepDelay,afterTrip:!isRequest)
-                    if mode == .quiet && kind == .wander && !recalled {
-                        nook = simd_clamp(center,lo,hi)
-                    }
+                    if mode == .quiet && !recalled { quietRest.afterOuting(at:now) }
                 }
                 action = nil
                 working = false
@@ -798,6 +826,7 @@ struct Companion {
         art.sniff = stage == .sniff ? window(age,0.12,0.52,0.96,1.38)
             * (0.91 + 0.09 * cos(18 * age)) : 0
         discovery?.style(&art,center:center,dt:dt)
+        sprint?.style(&art,weight:amount)
         return guide
     }
 

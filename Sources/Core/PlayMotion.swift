@@ -45,6 +45,23 @@ struct PlayMotion {
     var perch: Float = 0
     var shiver: Float = 0
     var shake: Float = 0
+    // Signed support shift, then two progressively softer flicks per ankle.
+    var brace: Float = 0
+    var rearLift = V2.zero
+    var flick: Float = 0
+    var hipShift: Float { rearLift.y - rearLift.x }
+
+    mutating func shakeSand(_ time: Float, weight: Float) {
+        let second = time >= 0.98
+        let t = second ? time-0.98 : time
+        let lift = weight*window(t,0.08,0.31,0.66,0.92)
+        rearLift = second ? V2(0,lift) : V2(lift,0)
+        let first = window(t,0.26,0.34,0.37,0.47)
+        let last = window(t,0.47,0.54,0.56,0.70)
+        flick = lift*(first+0.72*last)
+        content = 0.53*lift
+    }
+
     var scratch: Float = 0
     var itch: Float = 0
     var spin: Float = 0

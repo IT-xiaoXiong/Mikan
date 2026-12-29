@@ -298,7 +298,7 @@ extension Rig {
                 let foot = pose.feet[leg]
                 let active = leg == 0 ? pose.left : leg == 1 ? pose.right : 0
                 let w = pose.plantWeight * (1 - active)
-                pos += (foot.offset - V2(0,0.17*camCos) - pos) * w
+                pos += (foot.offset + V2(pose.framingX,-0.17*camCos) - pos) * w
                 opacity = lerp(opacity,1-smooth(0.01,0.30,foot.lift),w)
             }
             shadows.append(V4(pos.x, pos.y, b.1, b.2 * camSin + 0.08))

@@ -109,8 +109,10 @@ static void hover(void) {
             const float *mark=&p->uniforms[61*4];
             const float u=84.f/3.55f;
             CHECK(fabsf(p->x+mark[0]*u-x)<.01f && fabsf(p->y+mark[1]*u-y)<.01f);
-            if(k<7) CHECK(mark[2]==0 && mark[3]==0);
-            if(k>=17) CHECK(mark[2]*u>=15.99f && mark[3]>mark[2]);
+            // Allow aiming only after the dwell, and restore all pixels
+            // when the cat has walked clear of the target.
+            if(k<22 || k>=100) CHECK(mark[2]==0 && mark[3]==0);
+            if(k>=33 && k<39) CHECK(mark[2]*u>=15.99f && mark[3]>mark[2]);
             CHECK(!p->independent && !p->left && !p->right);
         }
         CHECK(hypotf(x-p->x,y-p->y)>78);
@@ -288,8 +290,15 @@ static void shelf_and_items(void) {
     for(unsigned i=0;i<ARRAYSIZE(items);++i) {
         event(TRICK,items[i]);
         BOOL seen=FALSE, done=FALSE;
-        for (int k=0;k<1400;k++) {
+        const int litter = items[i]==27;
+        int edge=0, crossings=0;
+        for (int k=0;k<(litter ? 2600 : 1400);k++) {
             const PetFrame *f=pet_frame(1.f/60,x,y,1440,900,SIDE,0,0);
+            if(litter && seen && f->item<0) {
+                int side=f->x<90 ? -1 : f->x>1350 ? 1 : 0;
+                if(side && side!=edge) {edge=side; crossings++;}
+            }
+            if(k==1400) CHECK(seen && f->item<0 && crossings>=3);
             if(f->item>=0) {
                 CHECK(f->itemX>=0 && f->itemX<=1440 && f->itemY>=0 && f->itemY<=900);
                 if(f->itemAlpha>.9f) seen=TRUE;
@@ -297,6 +306,7 @@ static void shelf_and_items(void) {
             if(seen && !f->independent && f->item<0) {done=TRUE;break;}
         }
         CHECK(seen && done);
+        if(litter) CHECK(crossings==4 || crossings==6);
     }
     pet_stop();
     puts("PASS taskbar: 15 scenes, upper/lower edge, fullscreen, no bar and six desktop objects");

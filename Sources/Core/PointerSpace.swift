@@ -1,6 +1,26 @@
 import Foundation
 import simd
 
+// Time spent together at the target. A pointer left still elsewhere
+// cannot immediately dim a moving animal or toy passing underneath it.
+struct HoverDwell {
+    private var start: V2?
+    private var position = V2.zero
+    private(set) var age: Float = 0
+
+    mutating func update(_ dt: Float, cursor: V2, target: V2, near: Bool, unit: Float) {
+        guard near else { self = HoverDwell(); return }
+        if let start, simd_distance(cursor,start) <= 3,
+           simd_distance(target,position) <= max(3,0.34*unit) {
+            age += dt
+        } else {
+            start = cursor
+            position = target
+            age = 0
+        }
+    }
+}
+
 // A hover can expose the target after a deliberate pause. A press alone
 // never starts an aperture, a whole-body fade or a gesture.
 struct PointerSpace {
@@ -14,9 +34,12 @@ struct PointerSpace {
     private var side: Float = 1
     private var dim: Float = 1
     private var tappedUntil: Float = -1
-    private var nearTool: Float = 0
+    private var hover = HoverDwell()
+    private var aimed = false
+    private var previousRole: PointerRole = .arrow
     mutating func press(at time: Float) {
         tappedUntil = time + 0.46
+        hover = HoverDwell()
         still = 0
     }
     private(set) var reaction: Reaction?
@@ -34,16 +57,23 @@ struct PointerSpace {
         let controls=role != .arrow || bounds.w-cursor.y<92
         roomy=controls || near != nil
         if stop.map({ simd_distance($0,cursor)>max(4,0.19*unit) }) ?? true {
+            aimed = stop != nil && distance<2.65
             stop=cursor
             still=0
         }
         still+=dt
         // Reading or aiming with a precision tool may need a wider view.
         // A fly-by, a hand over a link, or stroking the cat never dims it.
-        nearTool = role.needsSpace && distance < 2.65 ? nearTool+dt : 0
-        let obscures = min(still,nearTool) > 0.12
-        let opacity: Float = obscures ? 0.26 : 1
-        dim += (opacity-dim)*damp(obscures ? 17 : 12,dt)
+        if role != previousRole { hover = HoverDwell(); previousRole = role }
+        // A moving pointer that deliberately stops here can keep aiming
+        // while the cat steps aside. A pet crossing a stationary pointer
+        // still has to stop on it before any pixels become transparent.
+        if distance>=2.65 { aimed=false }
+        hover.update(dt,cursor:cursor,target:aimed ? cursor : center,near:distance<2.65 && role != .drag,unit:unit)
+        let deliberateTool = role.needsSpace && time < tappedUntil
+        let obscures = role.needsSpace && hover.age > (deliberateTool ? 0.10 : 0.52)
+        let opacity: Float = obscures ? 0.32 : 1
+        dim += (opacity-dim)*damp(obscures ? 15 : 24,dt)
         if abs(dim-opacity)<0.001 { dim=opacity }
         guard react, roomy, !role.needsSpace, role != .drag, time>=next,
               still>0.32, still<5.5, distance<4.5 else { return }
@@ -72,7 +102,9 @@ struct PointerSpace {
         let outer=Self.outerRadius(inner:inner,unit:unit)
         pose.clearance=V4(p.x,p.y,inner/unit,outer/unit)
         let interacting = tapping || (teasing && role == .arrow) || role == .drag
-        pose.clearanceScale = interacting && !role.needsSpace ? 0 : smooth(0.14,0.27,still)
+        if interacting && !role.needsSpace { pose.clearanceScale = 0 }
+        else if tapping { pose.clearanceScale = smooth(0.09,0.20,hover.age) }
+        else { pose.clearanceScale = smooth(0.38,0.53,hover.age) }
         pose.opacity=min(pose.opacity,dim)
         guard let reaction, !busy, !pressed, !role.needsSpace, role != .drag else { return }
         let t=pose.time-started

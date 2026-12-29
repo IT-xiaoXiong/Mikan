@@ -27,7 +27,7 @@ struct WindowVisit {
     }
 
     private var length: Float {
-        if activity == .nap { return 7.35 }
+        if activity == .nap { return 10.5 }
         if activity == .aside { return 3.62 }
         return activity.duration
     }
@@ -75,7 +75,7 @@ struct WindowVisit {
         art.play(activity,age:t,dt:dt,weight:w,side:side)
         art.performance.perch=drape
         if activity == .nap {
-            art.performance.turnOver=w*window(t,2.04,3.32,5.73,7.18)
+            art.performance.turnOver=w*window(t,2.04,3.32,length-1.62,length-0.17)
         }
     }
 }

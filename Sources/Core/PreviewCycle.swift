@@ -89,9 +89,44 @@ struct PreviewCycle {
     var player=LessonPlayer()
     private(set) var previewItem: WorldActor?
     var lastSample:Float=0
+    private(set) var framingX: Float = 0
     var span: Float {
-        max(demo == .yarn ? 6.18 : 0,canvasSpan - (options.size - Options().size)/160)
+        let normal = max(demo == .yarn ? 6.18 : 0,canvasSpan - (options.size - Options().size)/160)
+        return normal + 1.86*abs(framingX)
     }
+    // Follow a miniature, self-contained desktop with the real feet and
+    // screen-anchored tray. The same preview runs in both settings windows.
+    private mutating func trayPreview(_ t: Float) -> Pose {
+        let area = V4(0,0,534,290), pointer = V2(242,132)
+        var o = options
+        o.size = 86
+        o.habits.mode = .follow
+        let dt = min(0.10,max(0,t-lastSample))
+        if t < lastSample || motion.pastime != .litter {
+            framingX = 0
+            motion = Motion(companionSeed:11)
+            motion.place(at:pointer,o)
+            motion.play(.litter)
+        }
+        lastSample = t
+        motion.step(dt,mouse:pointer,bounds:area,options:o)
+        // Pull back as the two separate so the tray stays in frame for
+        // both kicks. Pan the projection, never the planted foot targets.
+        previewItem = motion.worldActor
+        let offset = ((previewItem?.position ?? motion.center)-motion.center)/o.unit
+        let pan = min(LitterVisit.reach,max(-LitterVisit.reach,offset.x))*0.5
+        framingX += (-pan-framingX)*damp(11,dt)
+        if var tray = previewItem {
+            tray.position = offset+V2(framingX,0)
+            tray.scale /= o.unit
+            previewItem = tray
+        }
+        var pose = motion.pose
+        pose.framingX = framingX
+        pose.clearance = .zero
+        return pose
+    }
+
     mutating func sample(_ t:Float) -> Pose {
         if let lesson = demo.lesson { return player.sample(lesson,time:t,options:options) }
         if let scene = demo.topScene {
@@ -102,8 +137,9 @@ struct PreviewCycle {
             let period: Float
             switch demo {
             case .topJump: period = 1.6
-            case .topEat: period = 5.6
-            case .topLitter: period = 8.35
+            case .topEat: period = 10.12
+            case .topPeek: period = 7.2
+            case .topLitter: period = .infinity  // End on the actual greeting, including a third lap.
             case .topBird: period = 3.75
             case .topYarn: period = 9
             case .topButterfly: period = 5.1
@@ -111,10 +147,12 @@ struct PreviewCycle {
             case .topBox: period = 4.16
             default: period = 10
             }
-            let time = t.truncatingRemainder(dividingBy:period)
+            let time = period.isFinite ? t.truncatingRemainder(dividingBy:period) : t
             var preview = options
             preview.top = TopPlayOptions(scope:.topOnly,avoidance:.none)
-            if time < lastSample || !motion.onTop {
+            let ended = demo == .topLitter && motion.topStage.scenario != .litter &&
+                        motion.topStage.scenario != .vaultJump
+            if time < lastSample || !motion.onTop || ended {
                 motion = Motion()
                 let x: Float
                 switch demo {
@@ -125,7 +163,7 @@ struct PreviewCycle {
                 }
                 motion.place(at:V2(x - 1.04*preview.unit,64),preview)
                 motion.triggerTop(scene)
-                lastSample = 0
+                lastSample = time
             }
             let dt = min(0.05,time-lastSample) * (demo == .topJump ? 0.45 : 1)
             motion.step(dt,mouse:V2(108+96*sin(t*1.4),32),
@@ -133,9 +171,10 @@ struct PreviewCycle {
             lastSample = time
             return motion.pose
         }
+        if demo == .litter { return trayPreview(t) }
         if let selected = demo.pastime {
             var pose = activity.sample(selected,time:t,bubbles:options.habits.bubbles)
-            if [.meal,.drink,.fish,.litter].contains(selected) {
+            if [.meal,.drink,.fish].contains(selected) {
                 // Screen units are local to the settings camera.
                 let time = t.truncatingRemainder(dividingBy:selected.duration+0.8)
                 let weight = window(time,0,0.24,selected.duration,selected.duration+0.34)

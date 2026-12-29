@@ -31,7 +31,7 @@ static const wchar_t *characters[]={L"默认",L"黏人",L"调皮",L"胆小",L"�
 static const int defaults[]={5,4,6,3,1,4,1,2,5};
 static const int quick[]={4,13,12,7};
 static const wchar_t *companies[]={L"黏人",L"自由",L"安静"};
-static const wchar_t *tips[]={L"跟着指针跑，偶尔自己逛逛、吃饭或玩玩具。",L"满屏散步、奔跑和休息，偶尔来找你。",L"大多在角落休息，偶尔换个地方或来找你。"};
+static const wchar_t *tips[]={L"跟着指针跑，偶尔自己逛逛、吃饭或玩玩具。",L"满屏散步、奔跑和休息，偶尔来找你。",L"常在屏幕底边两侧休息，偶尔换个位置或来找你。"};
 _Static_assert(ARRAYSIZE(demos)==DEMO_COUNT && ARRAYSIZE(names)==CAT_COUNT &&
     ARRAYSIZE(defaults)==CAT_COUNT && ARRAYSIZE(english)==CAT_COUNT && ARRAYSIZE(fur)==CAT_COUNT,
     "Windows catalog is out of date");

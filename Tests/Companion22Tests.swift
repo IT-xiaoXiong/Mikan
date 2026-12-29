@@ -170,7 +170,12 @@ extension Checks {
             let home=cat.center
             cat.play(act)
             var began=false, seen=false, released=false, leaping=false, jumps=0
-            for i in 0..<1600 {
+            // The old outing ended at the tray. Check the return greeting
+            // inside that budget, then allow it to finish before walking home.
+            var greeted = false
+            let greetingFrames = act == .litter ? Int(60*(Pastime.nuzzle.duration+1)) : 0
+            for i in 0..<(1600+greetingFrames) {
+                if i == 1600 { precondition(greeted && cat.worldActor == nil) }
                 let last=cat.center
                 cat.step(1/60,mouse:pointer,bounds:area,options:o)
                 let p=cat.pose.activity.performance
@@ -187,7 +192,9 @@ extension Checks {
                 case .box: seen = seen || (p.hide>0.9 && p.box>0.9)
                 case .meal: seen = seen || (cat.worldActor?.kind == .bowl && cat.cue == .munch)
                 case .drink: seen = seen || (cat.worldActor?.kind == .water && p.tongue > 0.91)
-                case .litter: seen = seen || (cat.worldActor?.kind == .litter && cat.cue == .scratch)
+                case .litter:
+                    seen = seen || (cat.worldActor?.kind == .litter && cat.cue == .scratch)
+                    greeted = greeted || (cat.pose.activity.rub > 0.8 && simd_distance(cat.center,pointer) < 1.4*u)
                 case .fish: seen = seen || (cat.worldActor?.kind == .fish && p.bat > 0.92)
                 case .edge: seen = seen || (p.peek>0.9 && cat.center.x>area.z-1.1*u)
                 case .perch: seen = seen || (p.perch>0.92 && p.content>0.92 && abs(cat.center.y-740-1.28*u)<1)

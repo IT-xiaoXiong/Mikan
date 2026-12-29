@@ -921,7 +921,7 @@ inline float4 propsAt(float2 uv, constant CatParams &c, float aa, float4 body) {
     if (c.props.x > 0.001) {
         float reveal = c.props.x;
         float2 p = float2(uv.x,uv.y+1.47)/(0.77+0.23*reveal);
-        p.y += 0.33*(1-reveal);
+        p.y = (p.y + 0.33*(1-reveal)) / 1.19;
         float3 paper = float3(0.938,0.672,0.371);
         float3 crease = float3(0.536,0.303,0.184);
         float3 flap = float3(1.0,0.818,0.538);
