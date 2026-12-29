@@ -151,6 +151,7 @@ extension Checks {
                 pet.triggerTop(.topRoam)
                 for _ in 0..<(hz * 11) {
                     pet.step(1/Float(hz),mouse:work,bounds:bounds,options:o,perch:bar)
+                    precondition(pet.topStage.scene == .topRoam)
                     if let kind = pet.topStage.scenario { kinds.insert(kind) }
                 }
             }
@@ -244,11 +245,15 @@ extension Checks {
         let life = TopPlayOptions(chaseAndToys:false)
         let toys = TopPlayOptions(dailyLife:false)
         let tray = TopPlayOptions(freeRoam:false,notchZone:false)
-        expect(TopScenario.activities.filter(life.allows) == [.notchPeek,.topRoam,.topSleep,.topEat,.litter,.topWash,.topStretch] &&
-               TopScenario.activities.filter(toys.allows) ==
-                   [.topRoam,.bird,.yarn,.topHunt,.tapIcon,.butterfly,.fish,.boxHide,.topPuff] &&
-               TopScenario.activities.filter(tray.allows) ==
-                   [.topSleep,.topEat,.litter,.topWash,.topHunt,.tapIcon,.topStretch,.fish,.boxHide,.topPuff],
+        let lifeScenes: Set<TopScenario> = [.notchPeek,.topRoam,.topSleep,.topEat,.litter,.topWash,.topStretch,
+            .drink,.loaf,.nuzzle,.caress,.knead,.shake,.scratch,.blep,.sneeze]
+        let playScenes: Set<TopScenario> = [.topRoam,.bird,.yarn,.topHunt,.tapIcon,.butterfly,.fish,.boxHide,.topPuff,
+            .belly,.beg,.pray,.chase,.tail,.hiss]
+        let trayScenes: Set<TopScenario> = [.topSleep,.topEat,.litter,.topWash,.topHunt,.tapIcon,.topStretch,.fish,
+            .boxHide,.topPuff,.drink,.loaf,.nuzzle,.caress,.knead,.shake,.scratch,.blep,.sneeze,.belly,.beg,.pray,.hiss]
+        expect(Set(TopScenario.activities.filter(life.allows)) == lifeScenes &&
+               Set(TopScenario.activities.filter(toys.allows)) == playScenes &&
+               Set(TopScenario.activities.filter(tray.allows)) == trayScenes,
                "生活、玩耍和区域开关共同限制菜单与调度候选")
         var auto = Motion(companionSeed:44)
         var seen = Set<TopScenario>()
@@ -257,7 +262,7 @@ extension Checks {
             if let scene = auto.topStage.scenario { seen.insert(scene) }
             if seen.isSuperset(of:TopScenario.activities) { break }
         }
-        expect(seen.isSuperset(of:TopScenario.activities),"仅顶部模式自动轮换覆盖全部十五个动作")
+        expect(seen.isSuperset(of:TopScenario.activities),"仅顶部模式自动轮换覆盖全部三十个动作")
         for (demo,kind) in [(Demo.topEat,WorldActorKind.bowl),(.topLitter,.litter),(.topBird,.bird),(.topYarn,.yarn),
                             (.topButterfly,.butterfly),(.topFish,.fish),(.topBox,.box)] {
             var cycle = PreviewCycle(options:Options(),demo:demo)
@@ -468,6 +473,7 @@ extension Checks {
 
     static func testActivities() throws {
         testTopStage()
+        testSharedActions()
         testTopActivities()
         testChoreography()
         let origin = V2(550,440)

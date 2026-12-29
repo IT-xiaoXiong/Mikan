@@ -69,7 +69,9 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             pet?.configure(options)
         }
         pet.reportTyping = { [weak self] in self?.prefs.letterState = $0 }
+        pet.reportTop = { [weak self] in self?.prefs.onTop = $0 }
         prefs.perform = { [weak self] in self?.perform($0) }
+        prefs.visitTop = { [weak pet] in pet?.triggerTop($0) }
         makeMenu()
         pet.statusIconFrame = { [weak self] in self?.item.button?.window?.frame }
         pet.start()
@@ -126,6 +128,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let guide=tricks.addItem(withTitle:"怎么逗猫…",action:#selector(showGuide),keyEquivalent:"")
         guide.target=self
         tricks.addItem(.separator())
+        tricks.autoenablesItems = false
         for action in Pastime.toys {
             let row=tricks.addItem(withTitle:action.name,action:#selector(play(_:)),keyEquivalent:"")
             row.target=self
@@ -143,22 +146,18 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         playground.autoenablesItems = false
         let pin = playground.addItem(withTitle:"仅留在顶部",action:#selector(toggleTop),keyEquivalent:"")
         pin.target = self
-        func group(_ name: String, _ scenes: [(String,TopScenario)]) {
+        func group(_ name: String, _ scenes: [TopScenario]) {
             playground.addItem(.separator())
             let label = playground.addItem(withTitle:name,action:nil,keyEquivalent:"")
             label.isEnabled = false
             label.attributedTitle = NSAttributedString(string:name,attributes:[.font:NSFont.boldSystemFont(ofSize:11)])
-            for (title,scene) in scenes {
-                let entry = playground.addItem(withTitle:title,action:#selector(visitTop(_:)),keyEquivalent:"")
+            for scene in scenes {
+                let entry = playground.addItem(withTitle:scene.name,action:#selector(visitTop(_:)),keyEquivalent:"")
                 entry.tag = scene.rawValue
                 entry.target = self
             }
         }
-        group("陪伴与起居",[("去刘海偷看我",.notchPeek),("去右上角干饭",.topEat),("去猫砂盆如厕",.litter),
-                          ("去角落打盹",.topSleep),("伸个大懒腰",.topStretch),("洗脸理毛",.topWash)])
-        group("玩具与惊喜",[("放只小蝴蝶",.butterfly),("挂条小鱼干",.fish),("放个猫纸箱",.boxHide),
-                          ("放一只小鸟",.bird),("扔个毛线球",.yarn),("顶部扑星",.topHunt),
-                          ("炸毛喊老吴",.topPuff),("拍拍爪印图标",.tapIcon),("在顶部自由逛逛",.topRoam)])
+        for category in TopScenario.groups { group(category.title,category.scenes) }
         menu.addItem(top)
         typingItem=add("下次一起打字","keyboard",#selector(invite))
         recallItem=add("叫回来","hand.wave",#selector(callBack))
@@ -181,7 +180,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let kind = Pastime(rawValue:entry.tag) { perform(kind) }
     }
     private func perform(_ kind: Pastime) {
-        if prefs.options.top.scope == .topOnly { prefs.options.top.scope = .both }
+        guard prefs.canPlay(kind) else { return }
         desktop?.play(kind)
     }
     @objc private func chooseCat(_ entry:NSMenuItem) {
@@ -213,6 +212,9 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             entry.state = entry.tag == prefs.options.habits.mode.rawValue ? .on : .off
         }
         tricks.supermenu?.items.first(where:{ $0.submenu === tricks })?.isHidden = paused
+        for entry in tricks.items where entry.action == #selector(play(_:)) {
+            if let kind = Pastime(rawValue:entry.tag) { entry.isEnabled = prefs.canPlay(kind) }
+        }
         let top = prefs.options.top
         playground.items.first?.state = top.scope == .topOnly ? .on : .off
         for entry in playground.items where entry.action == #selector(visitTop(_:)) {
@@ -264,6 +266,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func togglePause() {
         paused.toggle()
+        prefs.paused = paused
         desktop?.setPaused(paused)
         pauseItem.title=paused ? "继续陪伴" : "暂停陪伴"
         pauseItem.image=NSImage(systemSymbolName:paused ? "play.fill" : "pause.fill",accessibilityDescription:nil)
@@ -323,15 +326,19 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func checkPlayground(_ pet: Desktop) {
         let entries = playground.items.filter { $0.action == #selector(visitTop(_:)) }
         guard let menu = item.menu, let pin = playground.items.first, let toggle = pin.action,
-              playground.items.count == 20, entries.count == 15, NSApp.activationPolicy() == .accessory, NSApp.sendAction(toggle,to:pin.target,from:pin) else { exit(13) }
+              playground.items.count == 35, entries.count == 30, NSApp.activationPolicy() == .accessory, NSApp.sendAction(toggle,to:pin.target,from:pin) else { exit(13) }
         menuWillOpen(menu)
         guard pin.state == .on, pet.options.top.scope == .topOnly, pet.passesClicks else { exit(14) }
         showSettings()
+        prefs.tab = 2
+        prefs.demo = .knead
         prefs.tab = 3
-        let scenes: [TopScenario] = [.notchPeek,.topEat,.litter,.topSleep,.topStretch,.topWash,
-                                     .butterfly,.fish,.boxHide,.bird,.yarn,.topHunt,.topPuff,.tapIcon,.topRoam]
-        let demos: [Demo] = [.topPeek,.topEat,.topLitter,.topSleep,.topSleep,.topLitter,.topButterfly,
-                             .topFish,.topBox,.topBird,.topYarn,.topBird,.topPeek,.topPeek,.topJump]
+        guard prefs.topPreview == .knead else { exit(71) }
+        prefs.topPreview = .belly
+        prefs.tab = 2
+        guard prefs.demo == .belly else { exit(72) }
+        prefs.tab = 3
+        let scenes = TopScenario.activities
         let interval = 2.1
         var delay = 0.25
         prefs.options.top.avoidance = .none
@@ -339,13 +346,24 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for (i,scene) in scenes.enumerated() {
             DispatchQueue.main.asyncAfter(deadline:.now() + delay) {
                 let entry = entries[i]
-                self.prefs.demo = demos[i]
-                self.prefs.options.top.sizeMode = i == 5 ? .cozy : i == 6 ? .keepSize : .fitNotch
+                self.prefs.topPreview = scene
+                self.prefs.options.top.sizeMode = scene == .topWash ? .cozy : scene == .butterfly ? .keepSize : .fitNotch
+                // 跨越或穿过刘海时，当前帧是过渡动作，点名的场景仍应精确匹配。
                 guard entry.tag == scene.rawValue, entry.isEnabled, let action = entry.action,
                       NSApp.sendAction(action,to:entry.target,from:entry), pet.passesClicks,
-                      pet.topScenario == scene || pet.topScenario == .vaultJump else { exit(15) }
-                print("top menu",entry.title,"scene",pet.topScenario as Any,pet.diagnostics)
-                let sample = scene == .butterfly ? 2.57 : scene == .boxHide ? 1.85 : scene == .topSleep ? 1.6 : 0.86
+                      pet.topScene == scene else {
+                    print("top menu failed",entry.title,entry.isEnabled,pet.topScene as Any,pet.topScenario as Any,pet.diagnostics)
+                    exit(15)
+                }
+                print("top menu",entry.title,"scene",pet.topScene as Any,"phase",pet.topScenario as Any,pet.diagnostics)
+                let sample: Double
+                switch scene {
+                case .butterfly: sample = 2.57
+                case .boxHide, .belly: sample = 1.85
+                case .topSleep, .drink: sample = 1.6
+                case .chase, .beg, .pray: sample = 1.08
+                default: sample = 0.86
+                }
                 DispatchQueue.main.asyncAfter(deadline:.now()+sample) {
                     let mode = pet.options.top.sizeMode
                     if mode == .keepSize && pet.topSize != pet.options.size { exit(20) }
@@ -354,10 +372,16 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.snapshot("top-\(i)")
                 }
             }
-            delay += [.butterfly,.boxHide,.topSleep].contains(scene) ? 3.6 : interval
+            delay += [.butterfly,.boxHide,.topSleep,.belly,.drink].contains(scene) ? 3.6 : interval
         }
         let finish = delay
         DispatchQueue.main.asyncAfter(deadline:.now()+finish) {
+            // 用「逗一逗」入口点名，不能打断仅顶部模式或把猫送回桌面。
+            guard let knead = self.tricks.item(withTag:Pastime.knead.rawValue), let action = knead.action,
+                  NSApp.sendAction(action,to:knead.target,from:knead),
+                  pet.topScenario == .knead, pet.options.top.scope == .topOnly else { exit(70) }
+            self.prefs.perform?(.belly)
+            guard pet.topScenario == .belly, self.prefs.playsOnTop, !self.prefs.canPlay(.perch) else { exit(73) }
             self.callBack()
             self.menuWillOpen(menu)
             guard pin.state == .off, pet.options.top.scope == .both, pet.topScenario == nil,
@@ -365,7 +389,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.prefs.options.top = TopPlayOptions(freeRoam:false,notchZone:false,trayZone:false)
             self.menuWillOpen(menu)
             guard entries.allSatisfy({ !$0.isEnabled }) else { exit(17) }
-            self.prefs.demo = .topPeek
+            self.prefs.topPreview = .notchPeek
         }
         DispatchQueue.main.asyncAfter(deadline:.now()+finish+0.65) { self.snapshot("top-disabled") }
         DispatchQueue.main.asyncAfter(deadline:.now()+finish+1.4) {

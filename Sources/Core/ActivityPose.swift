@@ -201,6 +201,15 @@ struct ActivityPose {
         lick = window(t,4.2,4.34,4.46,4.63)
     }
 
+    mutating func drink(_ t: Float, weight: Float) {
+        let dip = weight*window(t,0.12,0.52,3.94,4.25)
+        let lap = (t-0.39).truncatingRemainder(dividingBy:0.32)
+        let taste = window(lap,0,0.10,0.14,0.26)*dip
+        lick = 0.37*taste + weight*window(t,4.18,4.36,4.45,4.70)
+        sniff = 0.75*dip + 0.18*taste
+        performance.tongue = taste
+    }
+
     // The rebound is unexpected. A very short compression replaces the
     // wind-up of a hunting jump. Preserve the toy in the settings preview.
     mutating func startledByYarn(_ age: Float, weight w: Float, side s: Float) {

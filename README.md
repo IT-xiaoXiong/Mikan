@@ -137,7 +137,9 @@ Look for the **paw in the menu bar**. The interface is currently in Simplified C
 
 Open **蜜柑设置 → 顶部乐园** to choose desktop only, both places (the default), or the menu bar only. With **贴合刘海**, the cat lowers its tail to fill the menu bar. **舒适大号** is around 60 pt. **保持原大小** keeps the desktop size. Both larger modes let paws extend below the bar. When you point at its side of the bar, the cat switches sides. Chase it twice and it hides behind the notch. You can switch to fading in place or turn avoidance off. Disabling all three zones pauses visits.
 
-Open **paw → 顶部乐园** and choose from routines or toys and surprises. The cat walks to a corner for a nap and stretches on waking. A butterfly can land on its nose. It jumps for a hanging fish, hides in a box with its ears sticking out and occasionally puffs up with a yowl.
+**小心思** and **顶部乐园** share 24 action previews. Open **预览**, choose kneading, a belly roll or a hug, then switch tabs to see the same action in the other setting. The play button and **逗一逗** in the paw menu follow the cat’s current location. Typing and window visits stay on the desktop. The menu bar receives only anonymous typing beats.
+
+Open **paw → 顶部乐园** and choose from 30 menu bar activities grouped into routines and play. The cat walks to a corner for a nap and stretches on waking. A butterfly can land on its nose. It jumps for a hanging fish, hides in a box with its ears sticking out and occasionally puffs up with a yowl.
 
 When the cat peeks around the notch, wiggle the pointer from side to side below it to prompt two playful swipes. With **打字时让路** enabled, a catalog cat nods along to typing and sends up a heart after six or more keystrokes followed by a 1.8-second pause. At the top it samples only key counts, even if letter bubbles are enabled.
 

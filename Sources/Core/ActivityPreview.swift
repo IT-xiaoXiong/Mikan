@@ -59,23 +59,32 @@ struct ActivityPreview {
         last = t
         var pose = Pose()
         pose.time = time
-        pose.sit = action.standing ? 0 : 1
-        pose.yaw = action == .keyboard ? -0.05 : action == .puff ? -1.13 : -0.57
-        if action == .beg || action == .box || action == .pray || action == .hiss { pose.yaw = -0.22 }
-        if action == .belly || action == .chase || action == .yarn { pose.yaw = -1.12 }
+        pose.activity = art
+        pose.stagePosture(action,time:t,side:1)
         if action == .perch {
             pose.sit = art.performance.perch
             pose.yaw = -lerp(0.32,PlayMotion.rimHeading(t),smooth(0.02,lead,elapsed))
             pose.walk = window(elapsed,0,0.22,0.82,lead)+window(t,1.53,2.19,4.22,4.87)
             pose.phase = elapsed*1.61
         }
-        if action == .edge { pose.yaw = -0.24 }
-        if action == .tail {
-            pose.yaw -= 2*tau*smooth(0.44,3.34,t)
-            pose.walk = art.performance.spin
-            pose.phase = t*2.5
-        }
-        pose.activity = art
         return pose
+    }
+}
+
+extension Pose {
+    // 预览和栏上表演使用相同的坐姿、朝向和追尾转身曲线。
+    mutating func stagePosture(_ action: Pastime, time t: Float, side: Float) {
+        sit = action.standing ? 0 : 1
+        yaw = action == .keyboard ? -0.05 : action == .puff ? -1.13 : -0.57
+        if action == .beg || action == .box || action == .pray || action == .hiss { yaw = -0.22 }
+        if action == .belly || action == .chase || action == .yarn { yaw = -1.12 }
+        if action == .edge { yaw = -0.24 }
+        yaw *= side
+        tailSide = side
+        if action == .tail {
+            yaw -= side*2*tau*smooth(0.44,3.34,t)
+            walk = activity.performance.spin
+            phase = t*2.5
+        }
     }
 }

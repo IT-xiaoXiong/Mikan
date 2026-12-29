@@ -41,21 +41,20 @@ enum TopScenario: Int {
     case litter, bird, yarn, topWash, topHunt, tapIcon, topStretch
     case butterfly, fish, boxHide, topPuff
 
-    static let activities: [TopScenario] = [.notchPeek,.topRoam,.topSleep,.topEat,.litter,
-                                            .bird,.yarn,.topWash,.topHunt,.tapIcon,.topStretch,
-                                            .butterfly,.fish,.boxHide,.topPuff]
-    static let games: [TopScenario] = [.butterfly,.fish,.bird,.yarn,.boxHide,.tapIcon]
+    // 旧场景编号同时用于 Windows 托盘，新增场景从 19 开始。
+    case loaf, nuzzle, caress, knead, belly, beg, pray, shake, scratch, blep, sneeze, hiss, tail, chase, drink
 }
 
 extension TopPlayOptions {
     func allows(_ scene: TopScenario) -> Bool {
         switch scene {
         case .notchPeek: return notchZone && dailyLife
-        case .topSleep, .topEat, .litter: return trayZone && dailyLife
-        case .topWash: return (freeRoam || trayZone) && dailyLife
+        case .topSleep, .topEat, .drink, .litter: return trayZone && dailyLife
+        case .topWash, .loaf, .nuzzle, .caress, .knead, .shake, .scratch, .blep, .sneeze:
+            return (freeRoam || trayZone) && dailyLife
         case .topStretch: return dailyLife && hasZone
-        case .bird, .yarn, .butterfly: return freeRoam && chaseAndToys
-        case .topHunt, .fish, .boxHide: return (freeRoam || trayZone) && chaseAndToys
+        case .bird, .yarn, .butterfly, .chase, .tail: return freeRoam && chaseAndToys
+        case .topHunt, .fish, .boxHide, .beg, .pray, .belly, .hiss: return (freeRoam || trayZone) && chaseAndToys
         case .topPuff: return hasZone && chaseAndToys
         case .tapIcon: return trayZone && chaseAndToys
         case .topRoam: return freeRoam
@@ -93,11 +92,14 @@ private struct TopCorridor {
         self.size = size
         // 按实际取整的画布对齐脚底。大号只对齐顶边，允许脚掌探出菜单栏。
         let scale = (size / 3.55 * canvasSpan).rounded() / canvasSpan
-        let offset: Float = pose == .notchPeek ? 1.32 : pose == .topStretch ? 1.68 : 1.51
+        let offset = pose?.fit.floor ?? 1.51
         let headroom: Float
         switch pose {
         case .topStretch: headroom = size < 66 ? 1.75 : 2.4
         case .topPuff: headroom = 2.64
+        case .beg, .pray, .chase: headroom = size < 66 ? 2.46 : 2.96
+        case .caress, .knead, .belly, .tail, .sneeze, .scratch, .blep, .loaf, .nuzzle, .shake, .hiss, .drink:
+            headroom = size < 66 ? 1.86 : 2.4
         case .notchPeek: headroom = size < 66 ? 1.54 : 1.75
         default: headroom = size < 66 ? 1.54 : 2.31
         }
@@ -137,7 +139,8 @@ struct TopStage {
         var duration: Float { kind == .notchTunnel ? 0.74 : 0.42 }
     }
 
-    private var scene: TopScenario?
+    private(set) var scene: TopScenario?
+    private var played = Set<TopScenario>()
     private var pending: TopScenario?
     private var crossing: Crossing?
     private var zones: PerchZones?
@@ -162,8 +165,8 @@ struct TopStage {
         case .topPuff: return 4.4
         case .topHunt: return 3.6
         case .yarn: return 9
-        case .topEat, .litter, .bird, .butterfly, .tapIcon: return .infinity // 由抵达时间决定结束时刻
-        default: return 12
+        case .topEat, .drink, .litter, .bird, .butterfly, .tapIcon: return .infinity // 由抵达时间决定结束时刻
+        default: return scene?.sharedPose?.duration ?? 12
         }
     }
     private var age: Float = 0
@@ -223,7 +226,7 @@ struct TopStage {
         case .cozy: return min(o.size,max(54,perch.corridorHeight * 1.65))
         case .fitNotch:
             let extra: Float = scene == .notchPeek && !arriving && crossing == nil ? 1.12 : 1
-            let height: Float = arriving ? 3.02 : scene == .topStretch ? 3.42 : scene == .topPuff ? 4.18 : 3.02
+            let height: Float = arriving ? 3.02 : scene?.fit.height ?? 3.02
             let side = floor(perch.corridorHeight * canvasSpan * extra / height)
             return min(60,side / canvasSpan * 3.55) * lerp(0.9,1,smooth(0,0.18,visitAge))
         }
@@ -233,10 +236,11 @@ struct TopStage {
     static func weight(_ scene: TopScenario, personality p: CatPersonality) -> Float {
         let trait: Float
         switch scene {
-        case .topEat, .litter: trait = p.appetite
-        case .topSleep, .topStretch: trait = p.laziness
-        case .bird, .fish, .butterfly, .yarn, .tapIcon, .topHunt: trait = p.playfulness
-        case .notchPeek, .topPuff: trait = p.shyness
+        case .topEat, .drink, .litter: trait = p.appetite
+        case .topSleep, .topStretch, .loaf, .belly: trait = p.laziness
+        case .caress, .nuzzle, .knead, .beg, .pray: trait = p.affection
+        case .bird, .fish, .butterfly, .yarn, .tapIcon, .topHunt, .tail, .chase: trait = p.playfulness
+        case .notchPeek, .topPuff, .hiss: trait = p.shyness
         case .boxHide: trait = (p.shyness+p.playfulness)*0.5
         default: return 1
         }
@@ -254,19 +258,23 @@ struct TopStage {
             if top.allows(surprise) && random.next(0,1) < 0.12*Self.weight(surprise,personality:p) { return surprise }
         }
         if scene == .topStretch && waking && top.allows(.topWash) { return .topWash }
-        let games = TopScenario.games.filter { top.allows($0) && $0 != scene }
+        // 生理需求和连续动作优先。自由选择时先轮完可用动作，避免新动作长期抽不到。
+        let available = TopScenario.activities.filter { top.allows($0) && $0 != scene }
+        if available.isEmpty { return scene.flatMap { top.allows($0) ? $0 : nil } ?? .topRoam }
+        if available.allSatisfy(played.contains) { played.removeAll(keepingCapacity:true) }
+        let remaining = available.filter { !played.contains($0) }
+        let games = remaining.filter(TopScenario.games.contains)
         if drives.playfulness > 0.5 && !games.isEmpty &&
             (scene == .topStretch || scene == .topWash || random.next(0,1) < 0.45*Self.weight(.topHunt,personality:p)) {
             return random.pick(games) { Self.weight($0,personality:p) }
         }
         if scene == .topStretch && top.allows(.topWash) { return .topWash }
-        let available = TopScenario.activities.filter { top.allows($0) && $0 != scene }
-        if available.isEmpty { return scene.flatMap { top.allows($0) ? $0 : nil } ?? .topRoam }
-        return random.pick(available) { Self.weight($0,personality:p) }
+        return random.pick(remaining) { Self.weight($0,personality:p) }
     }
 
     private mutating func begin(_ next: TopScenario, in lane: TopCorridor) {
         scene = next
+        played.insert(next)
         age = 0
         actionAge = 0
         strikes = 0
@@ -290,9 +298,9 @@ struct TopStage {
         case .butterfly:
             arriving = true
             worldActor = WorldActor(kind:.butterfly,position:center,facing:direction,progress:0,scale:lane.unit)
-        case .topEat, .litter:
-            let kind: WorldActorKind = next == .topEat ? .bowl : .litter
-            worldActor = WorldActor(kind:kind,position:lane.dish(kind),progress:kind == .bowl ? 1 : 0,scale:lane.unit)
+        case .topEat, .drink, .litter:
+            let kind: WorldActorKind = next == .litter ? .litter : next == .drink ? .water : .bowl
+            worldActor = WorldActor(kind:kind,position:lane.dish(kind),progress:kind == .litter ? 0 : 1,scale:lane.unit)
         case .bird:
             let perch = z.notch == nil ? lane.landing(direction) : lane.landing(-direction)
             worldActor = WorldActor(kind:.bird,position:V2(perch,lane.y),facing:direction,scale:lane.unit)
@@ -307,7 +315,7 @@ struct TopStage {
             if z.notch != nil || next == .vaultJump {
                 crossing = Crossing(kind:next,from:center.x,to:lane.landing(direction))
             }
-        default: break
+        default: arriving = next.sharedPose != nil
         }
     }
 
@@ -485,6 +493,17 @@ struct TopStage {
         actionAge += dt
         p.brake = window(actionAge,0,0.07,0.11,0.27)
         p.squash = 1 - 0.12 * p.brake
+        if scene == .drink {
+            let t = actionAge
+            let weight = window(t,0,0.24,4.62,Pastime.drink.duration)
+            p.activity.drink(t,weight:weight)
+            p.eating = weight*window(t,0,0.31,3.94,4.62)
+            p.happy = p.activity.lick
+            worldActor?.progress = 1-0.64*smooth(0.3,4.1,t)
+            worldActor?.reveal = 1-smooth(4.48,Pastime.drink.duration,t)
+            if t >= Pastime.drink.duration { begin(choose(top),in:lane) }
+            return
+        }
         let t = actionAge - 0.25
         p.eating = window(t,-0.12,0.08,4.18,4.54)
         p.activity.eat(t)
@@ -506,7 +525,7 @@ struct TopStage {
     }
 
     // 返回 false 时，调度权交回桌面。暂停不推进场景和咀嚼时钟。
-    mutating func step(_ dt: Float, mouse: V2, startX: Float, options o: Options, perch: PerchZones?,
+    mutating func step(_ dt: Float, mouse: V2, startX initialX: Float, options o: Options, perch: PerchZones?,
                        visit: Bool, pose p: inout Pose, cue: inout Cue?) -> Bool {
         let top = o.top
         guard var z = perch, top.scope != .desktopOnly else {
@@ -584,13 +603,13 @@ struct TopStage {
         }
         let size = effectiveSize(options:o,perch:z)
         let lane = TopCorridor(z,size:size,top:top,pose:arriving || crossing != nil ? nil : scene)
-        if first || moved { center.x = min(lane.right,max(lane.left,startX)) }
+        if first || moved { center.x = min(lane.right,max(lane.left,initialX)) }
         if let next {
             begin(next,in:lane)
         }
         zones = z
         center.y = lane.y
-        if scene == .topEat || scene == .litter || scene == .tapIcon {
+        if scene == .topEat || scene == .drink || scene == .litter || scene == .tapIcon {
             if let kind = worldActor?.kind {
                 worldActor?.position = lane.dish(kind)
                 if actionAge == 0 { worldActor?.reveal = smooth(0,0.28,age) }
@@ -600,6 +619,7 @@ struct TopStage {
         let hold = avoid(dt,mouse:mouse,lane:lane,top:top)
         if !arriving { age += dt }
         fps = 60
+        let previous = p.activity.performance
         p = Pose()
         p.energy = o.energy
         p.renderSize = size
@@ -633,7 +653,7 @@ struct TopStage {
                 p.squash = 1-0.075*p.sleep
                 p.stretch = window(stretchAge,0.15,0.55,1.45,2.05)
                 p.happy = 0.85*p.stretch
-            case .topEat: eat(dt,lane:lane,top:top,pose:&p,cue:&cue)
+            case .topEat, .drink: eat(dt,lane:lane,top:top,pose:&p,cue:&cue)
             case .fish: catchFish(dt,lane:lane,pose:&p,cue:&cue)
             case .boxHide: hideInBox(dt,lane:lane,pose:&p,cue:&cue)
             case .topPuff:
@@ -659,7 +679,23 @@ struct TopStage {
                     p.yaw = center.x < z.midX ? 0.5 : -0.5
                     fps = 30
                 }
-            default: break
+            default:
+                if let action = scene?.sharedPose {
+                    let side: Float = startX < z.midX ? -1 : 1
+                    let weight = window(age,0,0.24,action.duration-0.24,action.duration)
+                    p.activity.play(action,age:age,dt:dt,weight:weight,side:side)
+                    p.stagePosture(action,time:age,side:side)
+                    if action == .chase {
+                        // 追扑只在当前一侧起落，给刘海和屏幕边缘留出整个画布。
+                        let left = z.notch != nil && startX >= z.midX ? lane.landing(1) : lane.left
+                        let right = z.notch != nil && startX < z.midX ? lane.landing(-1) : lane.right
+                        let sign: Float = right-startX >= startX-left ? 1 : -1
+                        let distance = max(0,min(3.6*lane.unit,sign > 0 ? right-startX : startX-left))
+                        p.yaw = sign*1.12
+                        center.x = startX+sign*distance*PlayMotion.jumpProgress(age)
+                    }
+                    if let sound = p.activity.performance.cue(after:previous) { cue = sound }
+                }
             }
         }
         p.stepScale = o.stepSize.factor

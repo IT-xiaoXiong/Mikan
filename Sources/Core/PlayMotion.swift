@@ -54,6 +54,16 @@ struct PlayMotion {
     var content: Float = 0
     var focused: Float = 0
 
+    // 只在越过动作阈值时发声，两个场地沿用相同的优先级。
+    func cue(after previous: PlayMotion) -> Cue? {
+        if leap > 0.07 && previous.leap <= 0.07 { return .hop }
+        if bat > 0.92 && previous.bat <= 0.92 { return .toy }
+        if previous.pet < 0.52 && pet >= 0.52 ||
+            previous.knead < 0.49 && knead >= 0.49 && pet == 0 { return .purr }
+        if previous.hiss < 0.30 && hiss >= 0.30 { return .hiss }
+        return nil
+    }
+
     static func jumpProgress(_ t: Float) -> Float {
         // Keep horizontal momentum through take-off and brake on contact.
         let u = sat((t-0.77)/0.58)

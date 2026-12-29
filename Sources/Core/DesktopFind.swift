@@ -190,12 +190,7 @@ struct DesktopFind {
             art.chew *= weight
             art.lick *= weight
         case .drink:
-            let dip = weight*window(t,0.12,0.52,3.94,4.25)
-            let lap = (t-0.39).truncatingRemainder(dividingBy:0.32)
-            let taste = window(lap,0,0.10,0.14,0.26)*dip
-            art.lick = 0.37*taste + weight*window(t,4.18,4.36,4.45,4.70)
-            art.sniff = 0.75*dip + 0.18*taste
-            art.performance.tongue = taste
+            art.drink(t,weight:weight)
         case .box:
             art.performance.external = true
             let jump = t > 4 ? t-4.70 : t

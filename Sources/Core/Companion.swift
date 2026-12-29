@@ -69,7 +69,7 @@ enum Pastime: Int, CaseIterable {
         }
     }
     static let finds: [Pastime] = [.box,.fish,.yarn,.meal,.drink,.litter]
-    static let toys: [Pastime] = [.puff,.hiss,.yarn,.box,.fish,.meal,.drink,.litter,.chase,.beg,.pray,.belly,.caress,.knead,.edge,.perch,.wander]
+    static let toys = TopScenario.activities.compactMap(\.pastime) + [.perch]
 }
 
 struct Excursion {

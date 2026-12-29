@@ -149,8 +149,11 @@ final class Desktop: NSObject {
     func play(_ kind: Pastime) {
         if kind == .perch { hints.invalidate() }
         motion.play(kind)
+        if motion.topStage.requested && running { frame() }
     }
     var reportTyping: ((LetterState) -> Void)?
+    var reportTop: ((Bool) -> Void)?
+    private var reportedTop = false
     private var hints = DesktopHints()
     var invited: Bool { motion.invited }
     func invite() { motion.invite(!motion.invited) }
@@ -358,6 +361,10 @@ final class Desktop: NSObject {
         }
         #endif
         motion.step(dt,mouse:mouse.vector,bounds:f.edges,options:options,perch:perch)
+        if reportedTop != motion.onTop {
+            reportedTop = motion.onTop
+            reportTop?(reportedTop)
+        }
         #if !MIKAN_QA
         if !onTop && motion.onTop { typing.stop() }
         #endif
@@ -413,6 +420,7 @@ final class Desktop: NSObject {
     }
 
     #if MIKAN_QA
+    var topScene: TopScenario? { motion.topStage.scene }
     var topScenario: TopScenario? { motion.topStage.scenario }
     var topSize: Float { motion.effectiveSize }
     var passesClicks: Bool { panel.ignoresMouseEvents && !panel.canBecomeKey }

@@ -83,9 +83,7 @@ struct SettingsView: View {
         .frame(width:708,height:Self.height)
         .tint(teal)
         .onChange(of:prefs.tab) { tab in
-            if tab == 2 { prefs.demo = .keyboard; accessible = AXIsProcessTrusted() }
-            else if tab == 3 { prefs.demo = .topPeek }
-            else if prefs.demo.pastime != nil || prefs.demo.topScene != nil { prefs.demo = .play }
+            if tab == 2 { accessible = AXIsProcessTrusted() }
         }
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in
             accessible = AXIsProcessTrusted()
@@ -165,6 +163,10 @@ struct SettingsView: View {
             .onChange(of:coat) { _ in editingName = false }
     }
 
+    private var topPreview: TopScenario? {
+        prefs.tab == 3 && prefs.demo.lesson == nil ? prefs.topPreview : nil
+    }
+
     private var portrait: some View {
         let silver = prefs.options.isLongHair
         let mint = [Color(red:0.933,green:0.965,blue:0.928),Color(red:0.79,green:0.885,blue:0.864)]
@@ -184,9 +186,9 @@ struct SettingsView: View {
                 Text(prefs.options.activeCustomCat?.pattern.name ?? prefs.names.subtitle(for:prefs.options.coat).uppercased()).font(.system(size:10,weight:.bold,design:.rounded))
                     .tracking(3.0).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth:246).foregroundStyle(silver ? teal : accent)
             }.offset(y:-209)
-            PreviewPet(renderer:renderer,options:prefs.options,demo:prefs.demo,practice:practice,
+            PreviewPet(renderer:renderer,options:prefs.options,demo:prefs.demo,practice:practice,topPreview:topPreview,
                        suspended:{ [store=prefs.customCats] in store.studio?.window?.isVisible == true })
-                .id(prefs.replay*2 + (prefs.demo.topScene != nil ? 1 : 0))
+                .id(prefs.replay*2 + (topPreview != nil || prefs.demo.topScene != nil ? 1 : 0))
                 .frame(width:298,height:298)
                 .offset(y:-6)
             if let lesson = prefs.demo.lesson {
@@ -207,34 +209,63 @@ struct SettingsView: View {
         VStack(spacing:9) {
             HStack(spacing:2) {
                 ForEach(prefs.tab == 3 ? Demo.top : prefs.tab == 2 ? [Demo.keyboard,.beg,.belly,.puff] : Demo.normal,id:\.rawValue) { item in
-                    Button { prefs.demo=item } label: {
+                    let selected = prefs.tab == 3 ? topPreview == item.topScene : prefs.demo == item
+                    Button {
+                        if let scene = item.topScene { prefs.topPreview = scene }
+                        else { prefs.demo = item }
+                    } label: {
                         Text(item.name)
-                            .font(.system(size:12,weight:prefs.demo==item ? .bold : .medium))
+                            .font(.system(size:12,weight:selected ? .bold : .medium))
                             .foregroundStyle(ink).frame(width:prefs.tab == 3 ? 42 : 55,height:28)
-                            .background(Capsule().fill(prefs.demo==item ? Color.white.opacity(0.94) : Color.clear))
+                            .background(Capsule().fill(selected ? Color.white.opacity(0.94) : Color.clear))
                     }.buttonStyle(.plain)
                 }
             }.padding(4).background(Capsule().fill(Color.white.opacity(0.41)))
             HStack(spacing:12) {
                 Menu {
-                    ForEach(prefs.tab == 3 ? Demo.top : Demo.activities,id:\.rawValue) { item in
-                        Button(item.name) { prefs.demo = item }
+                    ForEach(TopScenario.groups,id:\.title) { group in
+                        actionGroup(group.title,group.scenes)
+                    }
+                    if topPreview == nil {
+                        Section("桌面专属") {
+                            Button(Demo.keyboard.name) { prefs.demo = .keyboard }
+                            Button(Demo.perch.name) { prefs.demo = .perch }
+                        }
                     }
                 } label: {
-                    Label("预览 · " + prefs.demo.name,systemImage:"play.circle")
+                    Label("预览 · " + (topPreview?.name ?? prefs.demo.name),systemImage:"play.circle")
                 }.menuStyle(.borderlessButton).fixedSize()
                 if prefs.demo == .keyboard {
                     PracticeButton(practice:practice)
                         .frame(width:102,height:24)
                         .help("只在此按钮获得焦点时试按 A–Z 等键，按 Esc 退出。试按不会开启跨应用跟打。")
-                } else if let kind = prefs.demo.pastime {
-                    Button("逗一逗") { prefs.perform?(kind) }
+                } else if let kind = topPreview?.pastime ?? prefs.demo.pastime {
+                    let title = prefs.playsOnTop && kind.topScene == nil ? "仅桌面可用" :
+                        prefs.playsOnTop ? "在顶部播放" : "在桌面播放"
+                    Button(title) { prefs.perform?(kind) }
                         .buttonStyle(.bordered).controlSize(.small)
-                        .help("让桌面上的猫咪也做这个动作")
+                        .disabled(!prefs.canPlay(kind))
+                        .help(prefs.canPlay(kind) ? "让猫咪在当前位置做这个动作" : "请检查陪伴状态、活动区域与动作开关")
+                } else if let scene = topPreview {
+                    Button(prefs.playsOnTop ? "在顶部播放" : "去顶部播放") { prefs.visitTop?(scene) }
+                        .buttonStyle(.bordered).controlSize(.small)
+                        .disabled(prefs.paused || prefs.options.top.scope == .desktopOnly || !prefs.options.top.allows(scene))
                 }
             }.font(.system(size:12,weight:.medium)).foregroundStyle(ink).frame(height:25)
         }
     }
+    private func actionGroup(_ name: String, _ scenes: [TopScenario]) -> some View {
+        Section(name) {
+            ForEach(scenes,id:\.rawValue) { scene in
+                if topPreview != nil {
+                    Button(scene.name) { prefs.topPreview = scene }
+                } else if let item = scene.desktopDemo {
+                    Button(item.name) { prefs.demo = item }
+                }
+            }
+        }
+    }
+
     private func header(_ label: String, _ value:String="") -> some View {
         HStack {
             Text(label).font(.system(size:13,weight:.semibold))

@@ -70,8 +70,11 @@ struct Motion {
         companion?.recall()
     }
     mutating func play(_ action: Pastime) {
+        if onTop {
+            if let scene = action.topScene { topStage.trigger(scene) }
+            return
+        }
         stopApproach()
-        if onTop { topStage.reset() }
         companion?.request(action)
     }
     mutating func key(caret: V2?, glyph: UInt8 = 0, shifted: Bool = false) {
@@ -473,11 +476,7 @@ struct Motion {
             pose.activity = companion?.art ?? ActivityPose()
             let performance = pose.activity.performance
             if !wasCalling && pose.activity.calling { cue = .yowl }
-            if previous.hiss<0.30 && performance.hiss>=0.30 { cue = .hiss }
-            if previous.pet < 0.52 && performance.pet >= 0.52 ||
-                previous.knead < 0.49 && performance.knead >= 0.49 && performance.pet == 0 { cue = .purr }
-            if performance.bat > 0.92 && previous.bat <= 0.92 { cue = .toy }
-            if performance.leap > 0.07 && previous.leap <= 0.07 { cue = .hop }
+            if let sound = performance.cue(after:previous) { cue = sound }
             if time > nextClick && pose.activity.keyboard.reveal > 0.84 {
                 let strike = pose.activity.keyboard.press
                 if (strike.x > 0.62 && pressed.x <= 0.62) || (strike.y > 0.62 && pressed.y <= 0.62) {

@@ -22,13 +22,18 @@ static const wchar_t *company[] = {L"黏人", L"自由", L"安静"};
 static const struct { int kind; const wchar_t *name; } toys[] = {
     {8,L"炸毛 · 老吴"},{24,L"哈气"},{14,L"毛线球"},{15,L"纸箱"},
     {28,L"玩具鱼"},{25,L"开饭"},{26,L"喝水"},{27,L"猫砂盆"},{13,L"追扑"},{12,L"求抱抱"},
-    {23,L"拜托啦"},{11,L"翻肚皮"},{9,L"摸头"},{10,L"踩奶"},{16,L"探头"},{17,L"窗边"},{2,L"散步"}
+    {23,L"拜托啦"},{11,L"翻肚皮"},{9,L"摸头"},{10,L"踩奶"},{16,L"探头"},{17,L"窗边"},{2,L"散步"},
+    {4,L"洗脸"},{5,L"揣手"},{6,L"蹭蹭"},{7,L"扑星"},{18,L"甩毛"},{19,L"挠耳朵"},
+    {20,L"追尾巴"},{21,L"吐舌头"},{22,L"喷嚏"}
 };
 static const wchar_t *ranges[]={L"只在桌面",L"两边都去",L"只在任务栏"};
 static const struct { int kind; const wchar_t *name; } shelfGames[] = {
     {0,L"边角探头"},{2,L"沿任务栏散步"},{1,L"蜷起来睡觉"},{14,L"伸个大懒腰"},{11,L"洗脸理毛"},
     {5,L"干饭"},{8,L"猫砂盆"},{15,L"追蝴蝶"},{16,L"玩小鱼"},{17,L"躲纸箱"},{9,L"放只小鸟"},
-    {10,L"扔毛线球"},{12,L"扑星星"},{13,L"拍一拍托盘边"},{18,L"炸毛喊老吴"}
+    {10,L"扔毛线球"},{12,L"扑星星"},{13,L"拍一拍托盘边"},{18,L"炸毛喊老吴"},
+    {19,L"揣手"},{20,L"蹭蹭"},{21,L"摸头"},{22,L"踩奶"},{23,L"翻肚皮"},{24,L"求抱抱"},
+    {25,L"拜托啦"},{26,L"甩毛"},{27,L"挠耳朵"},{28,L"吐舌头"},{29,L"喷嚏"},{30,L"哈气"},
+    {31,L"追尾巴"},{32,L"追扑"},{33,L"喝水"}
 };
 static const int sizes[] = {64, 86, 112, 144};
 static const int vkeys[] = {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON};
@@ -40,7 +45,7 @@ static HWND beforeMenu;
 static NOTIFYICONDATAW tray;
 static UINT taskbarCreated;
 static HINSTANCE module;
-static BOOL qa, paused, inMenu, independent, invited, added, pressed[3];
+static BOOL qa, paused, inMenu, independent, invited, added, onBar, pressed[3];
 static int demo, currentRole, rate = 60;
 static double shelfDue, cursorDue, windowDue, frequency, previous, due, demoStart, lastMouse;
 static DWORD lastInput;
@@ -243,6 +248,7 @@ static BOOL draw(double t) {
     side=(int)f->side;
     int cue = pet_cue();
     if ((prefs.flags & SOUND) && !demo && cue && !settings_has_pointer(pointer)) play_cue(cue);
+    onBar = f->scene >= 0;
     independent = f->independent != 0;
     invited = f->invited != 0;
     rate = demo || f->fps >= 60 ? 60 : (int)f->fps;
@@ -300,7 +306,7 @@ static void command(UINT id) {
     }
     BOOL trick = id >= TOY && id < TOY+ARRAYSIZE(toys);
     if (id == COME || id == ASK || trick || (id >= DEMO && id < DEMO+ARRAYSIZE(activities))) {
-        if (prefs.scope==BAR_ONLY) prefs.scope=BOTH;
+        if (!trick && prefs.scope==BAR_ONLY) prefs.scope=BOTH;
         if (paused) monitor = NULL;
         paused = FALSE;
         demo = 0;
@@ -365,8 +371,10 @@ static void menu(void) {
         option(modes, MODE+i, company[i], (int)i == prefs.company);
     option(tricks,HELP_CATS,L"怎么逗猫…",FALSE);
     AppendMenuW(tricks,MF_SEPARATOR,0,0);
-    for (UINT i=0; i<ARRAYSIZE(toys); ++i)
+    for (UINT i=0; i<ARRAYSIZE(toys); ++i) {
         option(tricks, TOY+i, toys[i].name, FALSE);
+        if (onBar && toys[i].kind == 17) EnableMenuItem(tricks,TOY+i,MF_BYCOMMAND|MF_GRAYED);
+    }
     for (UINT i = 0; i < ARRAYSIZE(prefs.names); ++i)
         option(palette, COAT+i, pet_name(i), i == (UINT)prefs.coat);
     const wchar_t *names[] = {L"迷你", L"标准", L"大", L"超大"};

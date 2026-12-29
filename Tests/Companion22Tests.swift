@@ -163,7 +163,7 @@ extension Checks {
         let menu = Set(Demo.activities.compactMap(\.pastime))
         expect(menu.count == 26 && menu == Set(Pastime.allCases.dropFirst(3)),
                "every performable action has a unique preview")
-        for act in Pastime.toys + [.tail,.scratch,.shake,.blep,.sneeze] {
+        for act in Pastime.toys {
             var cat=Motion(companionSeed:11)
             cat.context.window = V4(125,60,1100,740)
             for _ in 0..<240 { cat.step(1/60,mouse:pointer,bounds:area,options:o) }
@@ -183,6 +183,10 @@ extension Checks {
                     precondition(cat.pose.tuck == 0)
                 } else if began && !cat.independent { released=true; break }
                 switch act {
+                case .wash: seen = seen || cat.pose.activity.wipe > 0.9
+                case .loaf: seen = seen || cat.pose.activity.loaf > 0.9
+                case .nuzzle: seen = seen || cat.pose.activity.rub > 0.9
+                case .hunt: seen = seen || cat.pose.activity.bat > 0.9
                 case .yarn: seen = seen || (p.ball.w>0.95 && p.bat>0.9)
                 case .box: seen = seen || (p.hide>0.9 && p.box>0.9)
                 case .meal: seen = seen || (cat.worldActor?.kind == .bowl && cat.cue == .munch)

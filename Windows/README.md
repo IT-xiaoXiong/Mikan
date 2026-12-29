@@ -13,7 +13,7 @@ These instructions cover the 2.2 source. Earlier downloads may have fewer featur
 - Quick passes and regular clicks keep the cat visible. A short hover at a target opens a small gap around the pointer tip. Clicks pass through the overlay at all times.
 - Open **逗一逗 → 怎么逗猫** and follow the orange dot to practice four [pointer gestures](../docs/media/gestures.mp4) without holding a button.
 - Independent play brings [a box, a fish toy, yarn, food, water and a litter tray](../docs/media/finds.mp4) to different places. Roam offers the most encounters and Quiet the fewest. Try **毛线球** manually to watch a catch or a [startled jump](../docs/media/rebound.mp4) after the ball bounces.
-- **任务栏** lets you choose the desktop, the taskbar, or both. Use **任务栏乐园** in the tray menu to pick an activity. On a bottom taskbar the cat walks above the buttons. Without reserved horizontal space, for example on a vertical or auto-hidden taskbar, play returns to the desktop.
+- **任务栏** lets you choose the desktop, the taskbar, or both. Use **任务栏乐园** in the tray menu to pick one of 30 activities. Shared actions in **逗一逗** play wherever the cat is and preserve taskbar-only mode. On a bottom taskbar the cat walks above the buttons. Without reserved horizontal space, for example on a vertical or auto-hidden taskbar, play returns to the desktop.
 - Approach slowly, move quickly, then stop. Watch the kitten back up, chase, turn, sit, nap and stretch awake.
 - Left and right buttons swat with the corresponding paw. Middle clicks use both paws. Drag to grip, scroll to roll, shake to stumble. A kitten on an outing ignores the wheel.
 - Left-click the cat icon in the notification area to pause or resume. Right-click for the Chinese menu. Check the hidden tray icons if necessary.

@@ -17,7 +17,27 @@ final class Preferences: ObservableObject {
     }
     @Published var names: CatNames
     @Published var demo: Demo = .play
-    @Published var tab = 0
+    @Published var topPreview: TopScenario = .notchPeek
+    @Published var onTop = false
+    @Published var paused = false
+    var playsOnTop: Bool { options.top.scope == .topOnly || (options.top.scope == .both && onTop) }
+    func canPlay(_ action: Pastime) -> Bool {
+        !paused && (!playsOnTop || action.topScene.map(options.top.allows) == true)
+    }
+    @Published var tab = 0 {
+        didSet {
+            guard tab != oldValue else { return }
+            // 两页来回切换时保留同一个动作，只替换预览场地。
+            if tab == 3 {
+                topPreview = oldValue == 2 ? demo.pastime?.topScene ?? .notchPeek : .notchPeek
+                demo = .play
+            } else if tab == 2 {
+                demo = oldValue == 3 ? topPreview.desktopDemo ?? .keyboard : .keyboard
+            } else if demo.pastime != nil || demo.topScene != nil {
+                demo = .play
+            }
+        }
+    }
     @Published private(set) var replay = 0
     private var previousPreview = Demo.play
     func teach(_ lesson: PlayLesson = .stroke) {
@@ -29,6 +49,7 @@ final class Preferences: ObservableObject {
     @Published var letterState = LetterState.waiting
     var changed: ((Options) -> Void)?
     var perform: ((Pastime) -> Void)?
+    var visitTop: ((TopScenario) -> Void)?
     private let defaults: UserDefaults?
     init(renderer: Renderer, defaults: UserDefaults?, preview: Coat? = nil) {
         self.defaults = defaults

@@ -7,6 +7,7 @@ struct PreviewPet: NSViewRepresentable {
     var options: Options
     var demo: Demo
     let practice: KeyboardPractice
+    var topPreview: TopScenario?
     var suspended: () -> Bool = { false }
 
     final class Loop {
@@ -17,11 +18,12 @@ struct PreviewPet: NSViewRepresentable {
     }
     func makeCoordinator() -> Loop { Loop() }
     func makeNSView(context: Context) -> PetView {
-        let fixedCamera = demo.topScene != nil
+        let fixedCamera = topPreview != nil || demo.topScene != nil
         let pet=PetView(renderer,onDesktop:fixedCamera)
         let loop=context.coordinator
         let notch = CAGradientLayer()
         let bezel = CAGradientLayer()
+        let icon = CALayer()
         if fixedCamera {
             let graphite = CGColor(gray:0.16,alpha:1)
             bezel.colors = [CGColor(gray:0.16,alpha:0),graphite,graphite]
@@ -44,6 +46,10 @@ struct PreviewPet: NSViewRepresentable {
             lens.bounds = CGRect(x:0,y:0,width:8,height:8)
             notch.addSublayer(lens)
             bezel.addSublayer(notch)
+            icon.contents = NSImage(systemSymbolName:"pawprint.fill",accessibilityDescription:nil)?
+                .withSymbolConfiguration(.init(paletteColors:[.darkGray]))
+            icon.contentsGravity = .resizeAspect
+            bezel.addSublayer(icon)
             pet.layer?.insertSublayer(bezel,at:0)
         }
         let timer=Timer(timeInterval:1.0/60,repeats:true) { [weak loop,weak pet,practice,suspended] _ in
@@ -55,26 +61,26 @@ struct PreviewPet: NSViewRepresentable {
             #endif
             let t=Float(CACurrentMediaTime()-loop.begin)
             let p=practice.active && loop.cycle.demo == .keyboard ? practice.sample(t) : loop.cycle.sample(t)
-            if fixedCamera {
+            if let scene = loop.cycle.previewScene {
                 // 让道具和猫共用预览相机。追逐时同时容纳两个物件，疯跑时拉远到全宽。
                 let n = PreviewCycle.notch
                 let center = loop.cycle.motion.center
                 var actor = loop.cycle.motion.worldActor
                 let zoom: CGFloat, focus: Float
-                switch loop.cycle.demo {
-                case .topPeek: zoom = 4.25; focus = n.x - 4
-                case .topJump: zoom = 1.10; focus = 156
-                case .topBird, .topButterfly:
+                switch scene {
+                case .notchPeek: zoom = 4.25; focus = n.x - 4
+                case .vaultJump: zoom = 1.10; focus = 156
+                case .bird, .butterfly:
                     let target = actor?.position.x ?? center.x
-                    let maxZoom: CGFloat = loop.cycle.demo == .topButterfly ? 4.25 : 2.65
+                    let maxZoom: CGFloat = scene == .butterfly ? 4.25 : 2.65
                     zoom = min(maxZoom,182/CGFloat(abs(center.x-target)+36))
                     focus = (center.x+target)/2
-                case .topFish: zoom = 3.65; focus = 100
-                case .topBox: zoom = 3.42; focus = (actor?.position.x ?? center.x)-7
-                case .topYarn: zoom = 1.95; focus = 86
-                case .topLitter where actor == nil: zoom = 0.77; focus = 156
-                case .topLitter: zoom = 3.65; focus = 285
-                case .topEat: zoom = 3.65; focus = 281
+                case .fish: zoom = 3.65; focus = 100
+                case .boxHide: zoom = 3.42; focus = (actor?.position.x ?? center.x)-7
+                case .yarn: zoom = 1.95; focus = 86
+                case .litter where actor == nil: zoom = 0.77; focus = 156
+                case .litter: zoom = 3.65; focus = 285
+                case .topEat, .drink: zoom = 3.65; focus = 281
                 default: zoom = 3.65; focus = center.x
                 }
                 let width = CGFloat(n.z-n.x)*zoom, height = CGFloat(n.w-n.y)*zoom
@@ -82,12 +88,18 @@ struct PreviewPet: NSViewRepresentable {
                 let rect = CGRect(x:x,y:pet.bounds.midY-height/2,width:width,height:height)
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
-                bezel.isHidden = [.topEat,.topBox,.topSleep].contains(loop.cycle.demo) ||
-                    (loop.cycle.demo == .topLitter && actor != nil)
+                bezel.isHidden = [.topEat,.drink,.boxHide,.topSleep].contains(scene) ||
+                    (scene == .litter && actor != nil)
                 bezel.frame = CGRect(x:pet.bounds.midX-120,y:rect.minY-9,width:240,height:height+15)
                 bezel.sublayers?.first?.frame = bezel.bounds.insetBy(dx:6,dy:0).offsetBy(dx:0,dy:-6)
                 notch.frame = rect.offsetBy(dx:-bezel.frame.minX,dy:-bezel.frame.minY)
                 notch.sublayers?.first?.position = CGPoint(x:width/2,y:height*0.68)
+                icon.isHidden = scene != .tapIcon
+                if scene == .tapIcon {
+                    let box = PreviewCycle.pawIcon
+                    let iconX = pet.bounds.midX + CGFloat((box.x+box.z)/2-focus)*zoom
+                    icon.frame = CGRect(x:iconX-bezel.frame.minX-22,y:bezel.bounds.midY-22,width:44,height:44)
+                }
                 CATransaction.commit()
                 let side = CGFloat((p.renderSize / 3.55 * canvasSpan).rounded()) * zoom
                 let frame = CGRect(x:rect.minX+CGFloat(center.x-n.x)*zoom-side/2,
@@ -115,10 +127,10 @@ struct PreviewPet: NSViewRepresentable {
     }
     func updateNSView(_ view:PetView, context:Context) {
         let loop=context.coordinator
-        if loop.cycle.demo != demo || loop.cycle.options.coat != options.coat ||
+        if loop.cycle.demo != demo || loop.cycle.topPreview != topPreview || loop.cycle.options.coat != options.coat ||
             loop.cycle.options.customCatID != options.customCatID ||
             loop.cycle.options.habits.bubbles != options.habits.bubbles {
-            loop.cycle = PreviewCycle(options:options,demo:demo)
+            loop.cycle = PreviewCycle(options:options,demo:demo,topPreview:topPreview)
             loop.begin = CACurrentMediaTime()
         }
         loop.cycle.options=options

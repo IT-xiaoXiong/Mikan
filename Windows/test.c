@@ -258,7 +258,8 @@ static void shelf_and_items(void) {
     pet_config(84,5,31|(BOTH<<SCOPE_SHIFT),10,.85f);
     event(PLACE,0);
     pet_event(TASKBAR,1,0,48);
-    const int scenes[]={0,1,2,5,8,9,10,11,12,13,14,15,16,17,18};
+    const int scenes[]={0,1,2,5,8,9,10,11,12,13,14,15,16,17,18,
+                        19,20,21,22,23,24,25,26,27,28,29,30,31,32,33};
     int objects=0;
     for (unsigned i=0;i<ARRAYSIZE(scenes);++i) {
         int scene=scenes[i];
@@ -280,6 +281,8 @@ static void shelf_and_items(void) {
     pet_event(TASKBAR,2,0,43);
     const PetFrame *top=pet_frame(.02f,x,y,1440,900,SIDE,0,0);
     CHECK(top->scene>=0 && top->y<900 && top->y>855);
+    event(TRICK,10); // 踩奶复用顶部动作，保持仅任务栏模式。
+    CHECK(pet_frame(.02f,x,y,1440,900,SIDE,0,0)->scene==22);
     pet_event(TASKBAR,0,0,0);
     pet_config(84,5,31,10,.85f);
     event(RECALL,0);
@@ -299,7 +302,7 @@ static void shelf_and_items(void) {
         CHECK(seen && done);
     }
     pet_stop();
-    puts("PASS taskbar: 15 scenes, upper/lower edge, fullscreen, no bar and six desktop objects");
+    puts("PASS taskbar: 30 scenes, upper/lower edge, fullscreen, no bar and six desktop objects");
 }
 
 static void guide_and_click(void) {

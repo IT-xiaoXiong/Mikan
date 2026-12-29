@@ -82,8 +82,12 @@ enum Demo: Int, CaseIterable {
 // Identical demo trajectories on the Mac and Windows settings pages.
 struct PreviewCycle {
     static let notch = V4(136,168,176,200)
+    static let pawIcon = V4(282,172,306,196)
     var options=Options()
     var demo=Demo.play
+    // 设置页的完整顶部菜单复用场景本身，不追加或重排双端 Demo 编号。
+    var topPreview: TopScenario?
+    var previewScene: TopScenario? { topPreview ?? demo.topScene }
     var motion=Motion()
     var activity=ActivityPreview()
     var player=LessonPlayer()
@@ -94,22 +98,29 @@ struct PreviewCycle {
     }
     mutating func sample(_ t:Float) -> Pose {
         if let lesson = demo.lesson { return player.sample(lesson,time:t,options:options) }
-        if let scene = demo.topScene {
+        if let scene = previewScene {
             // 预览使用独立的虚拟菜单栏，不受真实光标和区域开关影响。
             let n = Self.notch
             let bar = PerchZones(barMinY:n.y,barMaxY:n.w,barHeight:n.w-n.y,notch:n,
-                                 leftZone:V4(0,n.y,n.x,n.w),trayZone:V4(n.z,n.y,312,n.w))
+                                 leftZone:V4(0,n.y,n.x,n.w),trayZone:V4(n.z,n.y,312,n.w),
+                             ownStatusIcon:scene == .tapIcon ? Self.pawIcon : nil)
             let period: Float
-            switch demo {
-            case .topJump: period = 1.6
+            switch scene {
+            case .vaultJump: period = 1.6
             case .topEat: period = 5.6
-            case .topLitter: period = 8.35
-            case .topBird: period = 3.75
-            case .topYarn: period = 9
-            case .topButterfly: period = 5.1
-            case .topFish: period = 4.24
-            case .topBox: period = 4.16
-            default: period = 10
+            case .litter: period = 8.35
+            case .bird: period = 3.75
+            case .yarn: period = 9
+            case .butterfly: period = 5.1
+            case .fish: period = 4.24
+            case .boxHide: period = 4.16
+            case .topWash: period = 4.8
+            case .topHunt: period = 3.6
+            case .topStretch: period = 2.2
+            case .topPuff: period = 4.4
+            case .tapIcon: period = 3.4
+            case .drink: period = 5.5
+            default: period = scene.sharedPose?.duration ?? 10
             }
             let time = t.truncatingRemainder(dividingBy:period)
             var preview = options
@@ -117,9 +128,10 @@ struct PreviewCycle {
             if time < lastSample || !motion.onTop {
                 motion = Motion()
                 let x: Float
-                switch demo {
-                case .topEat, .topLitter: x = 236
-                case .topPeek: x = 113
+                switch scene {
+                case .topEat, .drink, .litter: x = 236
+                case .tapIcon: x = 264
+                case .notchPeek: x = 113
                 case .topSleep: x = 280
                 default: x = 53
                 }
@@ -127,7 +139,7 @@ struct PreviewCycle {
                 motion.triggerTop(scene)
                 lastSample = 0
             }
-            let dt = min(0.05,time-lastSample) * (demo == .topJump ? 0.45 : 1)
+            let dt = min(0.05,time-lastSample) * (scene == .vaultJump ? 0.45 : 1)
             motion.step(dt,mouse:V2(108+96*sin(t*1.4),32),
                         bounds:V4(0,0,312,200),options:preview,perch:bar)
             lastSample = time
