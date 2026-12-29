@@ -1,6 +1,14 @@
 import Foundation
 import simd
 
+struct ActivityRandom {
+    var seed: UInt64
+    mutating func next(_ a: Float, _ b: Float) -> Float {
+        seed = seed &* 6364136223846793005 &+ 1442695040888963407
+        return lerp(a,b,Float(seed >> 40) / 16777216)
+    }
+}
+
 enum Pastime: CaseIterable {
     case aside, nap, wander, keyboard, wash, loaf, nuzzle, hunt, puff
 }
@@ -20,7 +28,7 @@ struct Companion {
     private enum Stage { case notice, travel, sniff, turn, play, finish, stay, home }
     private var stage = Stage.notice
     private var age: Float = 0
-    private var seed: UInt64
+    private var random: ActivityRandom
     private var nextGame: Float
     private var nextTrick: Float = 0
     private var nextPuff: Float = 0
@@ -56,19 +64,20 @@ struct Companion {
     var resting: Bool { stage == .stay && busy }
 
     init(seed: UInt64) {
-        self.seed = seed
+        random = ActivityRandom(seed:seed)
         nextGame = 0
-        nextGame = random(48,94)
+        nextGame = random.next(48,94)
     }
 
-    private mutating func random(_ a: Float, _ b: Float) -> Float {
-        seed = seed &* 6364136223846793005 &+ 1442695040888963407
-        return lerp(a,b,Float(seed >> 40) / 16777216)
+    // 在原有的空闲出游时机二选一，打字、邀请和已经开始的动作优先。
+    mutating func wantsTopVisit(now: Float, idle: Float) -> Bool {
+        !busy && !invited && !typing && now-lastKey > 2.7 && idle > 3.4 && now >= nextGame &&
+            random.next(0,1) < 0.5
     }
 
     private mutating func pick(_ choices: [Pastime], excluding last: Pastime?) -> Pastime {
         let pool = choices.filter { $0 != last }
-        return pool[Int(random(0,Float(pool.count)))]
+        return pool[Int(random.next(0,Float(pool.count)))]
     }
 
     mutating func key(at now: Float, caret: V2?, glyph: UInt8 = 0, shifted: Bool = false) {
@@ -102,7 +111,7 @@ struct Companion {
 
     mutating func relocate(at now: Float) {
         let pending = invited
-        self = Companion(seed:seed)
+        self = Companion(seed:random.seed)
         invited = pending
         nextGame += now
     }
@@ -150,16 +159,16 @@ struct Companion {
             destination = shelter(focus,from:center,low:low,high:high,unit:unit)
             if choice == .wander {
                 let dir: Float = destination.x >= focus.x ? 1 : -1
-                destination = simd_clamp(destination + V2(dir * random(3.2,6.5),0)*unit,low,high)
+                destination = simd_clamp(destination + V2(dir * random.next(3.2,6.5),0)*unit,low,high)
             }
         } else if choice == .wander {
-            var dir: Float = random(0,1) < 0.5 ? 1 : -1
+            var dir: Float = random.next(0,1) < 0.5 ? 1 : -1
             if (dir > 0 ? high.x-center.x : center.x-low.x) < unit * 12 { dir = -dir }
-            let up: Float = high.y-center.y < 4*unit ? -1 : center.y-low.y < 4*unit ? 1 : random(0,1) < 0.5 ? -1 : 1
+            let up: Float = high.y-center.y < 4*unit ? -1 : center.y-low.y < 4*unit ? 1 : random.next(0,1) < 0.5 ? -1 : 1
             // Break up a quiet walk with a stop to sniff, then veer toward
             // the open side. A typing detour never takes this longer route.
-            destination = simd_clamp(center + V2(dir*random(4.3,7.2),up*random(0.7,1.8))*unit,low,high)
-            let end = simd_clamp(destination + V2(dir*random(3.4,7.2),-up*random(1.5,3.6))*unit,low,high)
+            destination = simd_clamp(center + V2(dir*random.next(4.3,7.2),up*random.next(0.7,1.8))*unit,low,high)
+            let end = simd_clamp(destination + V2(dir*random.next(3.4,7.2),-up*random.next(1.5,3.6))*unit,low,high)
             if simd_distance(end,destination) > unit*2 { trailEnd = end }
         } else if choice == .nuzzle {
             destination = simd_clamp(mouse + V2(side*0.74,0.62)*unit,low,high)
@@ -184,11 +193,11 @@ struct Companion {
             if choice == .keyboard { invited = false }
             if now >= nextTrick || choice == .keyboard {
                 lastTrick = choice
-                nextTrick = now + random(65,115)
+                nextTrick = now + random.next(65,115)
             }
         } else {
             lastGame = choice
-            nextGame = now + random(145,290)
+            nextGame = now + random.next(145,290)
         }
     }
 

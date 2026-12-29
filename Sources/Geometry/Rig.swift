@@ -189,6 +189,9 @@ struct Rig {
         targetHead.z += 0.15*a.call - 0.11*a.puff
         targetHead.y -= 0.54*a.sniff
         targetHead.z += 0.22*a.sniff
+        targetHead.x += p.peekSide * p.peekTilt * 2.22
+        targetHead.y -= p.eating * (0.16 + 0.22 * a.sniff)
+        targetHead.z += p.eating * (0.09 + 0.12 * a.sniff)
         targetHead.y += 0.17*a.peek - 0.164*a.wash - 0.115*a.lick - 0.10*hands
         targetHead.y -= 0.042*dip + 0.41*a.rub
         targetHead.x += a.side*(0.051*a.lick - 0.10*a.wipe + 0.18*a.rub) + tap * 0.02 + keyLook.x * 0.067
@@ -213,10 +216,11 @@ struct Rig {
         let interest = 0.36*a.wash + 0.19*a.wipe + 0.63*a.peek - 0.31*a.rub - 0.39*a.watch
         let bow = 0.44*a.sniff - 0.15*a.call + 0.093*a.chew + 0.28*a.lick + 0.085*a.wash + 0.168*hands + 0.17*keyLook.y + 0.042*dip - 0.43*a.peek
         let tiltHead = a.side*(0.24*a.wipe - 0.14*a.peek + 0.42*a.rub + 0.18*a.watch)
-        let lookAt = faceYaw + a.side*(interest + 0.82*a.puff + 0.62*a.chew*(1-a.puff)) + 0.11*keyLook.x + 0.018*tap - glance*hands
+        let chatter = 0.62*a.chew*(1-a.puff)*(1-p.eating)
+        let lookAt = faceYaw + a.side*(interest + 0.82*a.puff + chatter) + 0.11*keyLook.x + 0.018*tap - glance*hands
         headBasis = rot(lerp(lookAt, 1.02 * p.tailSide, sprawl), Y)
                   * rot(nod + 0.17 * pat + 0.18 * attentive - sprawl * 0.198 + bow, X)
-                  * rot(cock + 0.105 * attentive + flank * 0.48 + tiltHead, Z)
+                  * rot(cock + 0.105 * attentive + flank * 0.48 + tiltHead - p.peekSide * p.peekTilt, Z)
 
         // Four short chubby legs with 2-bone IK.
         for i in 0..<4 {
@@ -303,6 +307,11 @@ struct Rig {
             if front {
                 let tuck = smooth(s > 0 ? 0.12 : 0.36, 0.94, a.loaf)
                 foot = blend(foot,V3(s*0.22,0.19,0.30),tuck)
+                if s == p.peekSide {
+                    let hook = sat(p.peekTilt / 0.32)
+                    foot = blend(foot,V3(s*0.81,1.09,1.04),hook)
+                    footDir = blend(footDir,V3(-s*0.44,0.44,0.78),hook)
+                }
                 if s == a.side {
                     let clean = V3(s*(0.34 + 0.30*a.wipe), 1.086 + 0.70*a.wipe + 0.09*a.lick,
                                    1.208 + 0.23*a.wipe)
@@ -425,6 +434,11 @@ struct Rig {
             let brush = qbez(hind + V3(0,0.055,-0.31),V3(0.08,2.67,-1.04),
                              V3(0.14,1.89+0.075*sin(t*13),-2.16),u)
             joint = blend(joint,brush,bristle)
+            if p.renderSize > 0 && nap > 0 {
+                let tucked = qbez(hind + V3(0,0.06,-0.28),V3(side*1.82,0.46,-0.18),
+                                  V3(side*0.48,0.44,1.13 + 0.04*sin(t*1.5)),u)
+                joint = blend(joint,tucked,nap)
+            }
             let extra = bristle*(0.105 + 0.109*sin(.pi*u) + 0.026*cos(27*u))
             tail.append(V4(joint, radius + extra))
             if i == segCount { break }

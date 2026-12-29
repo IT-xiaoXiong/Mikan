@@ -2,7 +2,181 @@ import Foundation
 import simd
 
 extension Checks {
+    static func testTopStage() {
+        let bounds = V4(0,0,1512,982)
+        let bar = PerchZones(barMinY:950,barMaxY:982,barHeight:32,notch:V4(660,950,852,982),
+                             leftZone:V4(0,950,660,982),trayZone:V4(852,950,1512,982))
+        let plain = PerchZones(barMinY:957,barMaxY:982,barHeight:25,notch:nil,
+                               leftZone:V4(0,957,983,982),trayZone:V4(983,957,1512,982))
+        let work = V2(220,380), left = V2(220,928), right = V2(1240,975)
+        var o = Options()
+        o.top.scope = .topOnly
+        var pet = Motion()
+        func advance(_ count: Int, _ mouse: V2, _ z: PerchZones) {
+            for _ in 0..<count { pet.step(1/60,mouse:mouse,bounds:bounds,options:o,perch:z) }
+        }
+        advance(40,work,bar)
+        expect(pet.pose.peekSide == -1 && pet.pose.peekTilt > 0.3 && pet.pose.look < 0 &&
+               abs(pet.pose.notchClip.x + 0.56) < 0.001 && pet.fps == 30,"从左侧歪头扒边，裁切框使用局部坐标")
+        advance(2,V2(1250,400),bar)
+        expect(pet.pose.look > 0 && pet.pose.peekSide == -1,"眼神跟随工作区光标，不换边")
+        advance(7,left,bar)
+        expect(pet.topStage.peekSwitching && pet.topStage.peekExtend == 0,"感应带边界立即缩回")
+        advance(31,left,bar)
+        expect(pet.pose.peekSide == 1 && pet.topStage.peekExtend == 1,"偷看等 0.15 秒后换到右侧")
+        advance(3,right,bar)
+        expect(pet.topStage.scenario == .notchHide && pet.pose.opacity == 0,"连追两次藏进刘海")
+        advance(53,work,bar)
+        expect(pet.topStage.scenario == .notchHide,"离开不足 0.9 秒仍隐藏")
+        advance(20,work,bar)
+        expect(pet.topStage.scenario == .notchPeek && pet.pose.opacity == 1,"离开 0.9 秒后恢复探头")
+
+        for scenario: TopScenario in [.topRoam,.topEat] {
+            pet = Motion()
+            pet.triggerTop(scenario)
+            advance(12,work,bar)
+            advance(1,left,bar)
+            expect(pet.topStage.scenario == .dodgeOpposite && pet.fps == 60,"左侧\(scenario)立即跳飞")
+            advance(25,left,bar)
+            let landed = pet.center
+            expect(landed.x > bar.midX && pet.worldActor == nil,"避让落地并收起物件")
+            advance(180,left,bar)
+            expect(pet.center == landed && pet.topStage.scenario == .topRoam,"光标停留时不走回原侧")
+        }
+        pet.triggerTop(.topSleep)
+        advance(100,work,bar)
+        expect(pet.pose.sleep == 1 && pet.center.x > 1450 && pet.fps == 12,"右侧角落蜷睡并降频")
+        advance(38,right,bar)
+        expect(pet.center.x < 60 && pet.pose.sleep == 1,"避让后换到左侧角落继续睡")
+        advance(10,left,bar)
+        expect(pet.pose.sleep == 1,"落地保护期间不重复追赶")
+
+        pet = Motion()
+        pet.triggerTop(.topEat)
+        var remaining: Float = 1
+        var jumped = false, licked = false, ran = false, munches = 0
+        var drained = true
+        for _ in 0..<600 {
+            advance(1,work,bar)
+            if let bowl = pet.worldActor {
+                drained = drained && bowl.kind == .bowl && bowl.position.x > bar.trayZone.x &&
+                          bowl.progress <= remaining && bowl.progress >= 0
+                remaining = bowl.progress
+            }
+            ran = ran || pet.pose.run > 0
+            jumped = jumped || pet.topStage.scenario == .vaultJump
+            licked = licked || pet.pose.activity.lick > 0.5
+            if pet.cue == .munch { munches += 1; pet.cue = nil }
+        }
+        expect(ran && jumped && licked && munches == 6 && drained && remaining == 0 &&
+               pet.worldActor == nil && pet.topStage.scenario == .notchPeek,"跨刘海干饭，六拍咀嚼、舔嘴、空碗收起")
+
+        pet = Motion()
+        advance(60,work,plain)
+        expect(pet.center.x >= bounds.z && pet.pose.notchClip == .zero,"普通屏从右边缘探头")
+        advance(50,right,plain)
+        expect(pet.center.x <= bounds.x && pet.pose.peekSide == 1,"普通屏换到对面边缘")
+        pet.triggerTop(.notchTunnel)
+        advance(1,work,plain)
+        expect(pet.topStage.scenario == .topRoam,"普通屏地道降级巡逻")
+        o.top.sizeMode = .keepSize
+        advance(1,work,bar)
+        expect(pet.effectiveSize == o.size && pet.pose.renderSize == o.size,"保持桌面原尺寸")
+        o.top.avoidance = .fade
+        pet.triggerTop(.topSleep)
+        advance(60,V2(1440,957),bar)
+        expect(abs(pet.pose.opacity-0.18) < 0.001 && pet.pose.sleep == 1,"靠近原地淡出")
+        o.top.avoidance = .none
+        advance(60,V2(1440,957),bar)
+        expect(pet.pose.opacity > 0.99 && pet.center.x > bar.midX,"关闭视觉避让")
+
+        var hidden = plain
+        hidden.menuBarHidden = true
+        hidden.barHeight = 0
+        hidden.barMinY = hidden.barMaxY
+        advance(20,work,hidden)
+        expect(pet.topStage.paused && pet.pose.opacity == 0,"仅顶部遇全屏淡出暂停")
+        advance(36,work,bar)
+        expect(!pet.topStage.paused && pet.pose.opacity > 0.99,"退出全屏恢复")
+        o.top.scope = .both
+        advance(2,work,hidden)
+        expect(!pet.onTop && pet.pose.renderSize == 0 && pet.center.y < 600,"双模式遇全屏退回桌面")
+        advance(2,work,bar)
+        expect(pet.onTop,"退出全屏继续顶部场景")
+        o.top = TopPlayOptions(freeRoam:false,notchZone:false,trayZone:false)
+        pet.triggerTop(.topEat)
+        advance(20,work,bar)
+        expect(!pet.onTop && pet.worldActor == nil,"区域全关不再触发顶部活动")
+        o.top.scope = .desktopOnly
+        pet = Motion(companionSeed:11)
+        var classic = Motion(companionSeed:11)
+        pet.triggerTop(.notchPeek)
+        for i in 0..<600 {
+            let point = work + V2(sin(Float(i)*0.03)*200,0)
+            advance(1,point,bar)
+            classic.step(1/60,mouse:point,bounds:bounds,options:Options())
+        }
+        expect(pet.center == classic.center && pet.pose.yaw == classic.pose.yaw && !pet.onTop,
+               "仅桌面保持原跟随轨迹")
+
+        pet = Motion(companionSeed:11)
+        o = Options()
+        var visited = false
+        for _ in 0..<7800 {
+            advance(1,work,bar)
+            if pet.onTop { visited = true }
+        }
+        expect(visited && !pet.onTop,"双模式空闲时自主上楼并按时回到桌面")
+        o.top.scope = .topOnly
+        for hz in [30,60,120] {
+            var kinds = Set<TopScenario>()
+            for seed: UInt64 in [1,2] {
+                pet = Motion(companionSeed:seed)
+                pet.triggerTop(.topRoam)
+                for _ in 0..<(hz * 11) {
+                    pet.step(1/Float(hz),mouse:work,bounds:bounds,options:o,perch:bar)
+                    if let kind = pet.topStage.scenario { kinds.insert(kind) }
+                }
+            }
+            expect(kinds.contains(.vaultJump) && kinds.contains(.notchTunnel),"固定种子巡逻混用跳跃和地道 @\(hz)")
+        }
+        pet = Motion()
+        o.top.hideInNotchOnChase = false
+        advance(30,work,bar)
+        advance(60,left,bar)
+        advance(60,right,bar)
+        expect(pet.pose.peekSide == -1 && pet.topStage.scenario == .notchPeek,"关闭连追隐藏仍正常换边")
+        o.top.hideInFullscreen = false
+        advance(60,work,hidden)
+        expect(!pet.topStage.paused && pet.effectiveSize > 0 && pet.center.y < hidden.barMaxY,
+               "全屏不暂停时沿屏幕顶边活动")
+
+        // 直接量投影包围盒。去掉 SDF 搜索余量，再加回贴纸描边和画布取整。
+        for coat in [Coat.apricot,.ginkgo] {
+            o = Options(size:184,coatIndex:coat.rawValue)
+            o.top.scope = .topOnly
+            var fits = true
+            for scene: TopScenario in [.notchPeek,.topSleep,.topRoam,.topEat,.vaultJump,.notchTunnel] {
+                pet = Motion()
+                pet.triggerTop(scene)
+                for i in 0..<180 {
+                    let z = i < 120 ? bar : plain
+                    advance(1,work,z)
+                    let data = Rig(pet.pose,coat:coat).pack(o,pixels:96)
+                    let unit = (pet.effectiveSize / 3.55 * canvasSpan).rounded() / canvasSpan
+                    for j in stride(from:Rig.headerCount+3,to:Rig.uniformCount,by:4) where data[j] != .zero {
+                        let minY = pet.center.y + (data[j].y + 0.55 - 0.125)*unit
+                        let maxY = pet.center.y + (data[j].w - 0.55 + 0.125)*unit
+                        fits = fits && minY >= z.barMinY && maxY <= z.barMaxY
+                    }
+                }
+            }
+            expect(fits,"\(coat) 切换菜单栏高度时所有关节和描边均在走廊内")
+        }
+    }
+
     static func testActivities() throws {
+        testTopStage()
         let origin = V2(550,440)
         let bounds = V4(0,0,1512,982)
         var o = Options()
