@@ -474,6 +474,10 @@ struct Rig {
             }
             let extra = bristle*(0.105 + 0.109*sin(.pi*u) + 0.026*cos(27*u))
             if compact { joint.y += u*u*(0.24*sit - 0.45*(1-loaf)) }
+            else if p.renderSize > 0 {
+                // 大体型保留竖尾，起跳时让尾尖滞后于尾根，抵消整体腾空位移。
+                joint.y -= u*u*spring
+            }
             if compact && curl > 0 {
                 // 抱球翻滚时，把尾巴环在后腿外侧，随躯干一起转动。
                 let wrapped = qbez(hind + V3(0,0,-0.16),V3(side*1.1,0.84,-0.59),V3(side*0.57,1,0.41),u)

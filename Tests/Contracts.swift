@@ -21,6 +21,16 @@ extension Checks {
         let decoded = try JSONDecoder().decode(Options.self, from:saved)
         expect(decoded == updated && decoded.top.scope.rawValue == 2 && !decoded.top.hasZone,
                "顶部偏好和桌面设置一起无损往返")
+        let modes = try JSONDecoder().decode([TopSizeMode].self,from:Data("[0,1,2]".utf8))
+        expect(modes == [.fitNotch,.keepSize,.cozy],"保留原来两个体型编号，舒适大号追加到 2")
+        updated.top.sizeMode = .cozy
+        let cozy = try JSONDecoder().decode(Options.self,from:JSONEncoder().encode(updated))
+        expect(cozy == updated && !cozy.top.chaseAndToys,"大号体型与追逐开关持久化")
+        let cues: [Cue] = [.pat,.hop,.rumble,.dazed,.wake,.yowl,.munch,.scratch,.chirp]
+        expect(Cue.allCases == cues && cues.map(\.rawValue) == Array(1...9),
+               "Swift 桥接和 WAV 导出保持九个音效编号")
+        expect(Demo.topSleep.rawValue == 13 && Demo.top.map(\.topScene) ==
+               [.notchPeek,.vaultJump,.topEat,.litter,.bird,.yarn],"保留蜷睡预览编号并按顺序展示六种场景")
         let original: [Coat] = [.apricot, .milkTea, .smoke, .midnight, .rose, .ginkgo]
         expect(original.enumerated().allSatisfy { $0.element.rawValue == $0.offset } &&
                Coat.allCases.map(\.rawValue) == Array(Coat.allCases.indices),

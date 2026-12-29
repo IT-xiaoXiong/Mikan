@@ -235,10 +235,11 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         prefs.tab = 3
         let scenes: [TopScenario] = [.notchPeek,.topEat,.litter,.bird,.yarn,.topWash,.topHunt,.tapIcon,.topSleep,.topRoam]
         let demos: [Demo] = [.topPeek,.topEat,.topLitter,.topBird,.topYarn,.topLitter,.topBird,.topYarn,.topSleep,.topJump]
+        let interval = 2.0
         prefs.options.top.avoidance = .none
         prefs.options.top.hideInFullscreen = false
         for (i,scene) in scenes.enumerated() {
-            DispatchQueue.main.asyncAfter(deadline:.now() + 0.25 + Double(i)*1.35) {
+            DispatchQueue.main.asyncAfter(deadline:.now() + 0.25 + Double(i)*interval) {
                 let entry = self.playground.items[i+2]
                 self.prefs.demo = demos[i]
                 self.prefs.options.top.sizeMode = i == 5 ? .cozy : i == 6 ? .keepSize : .fitNotch
@@ -246,10 +247,16 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
                       NSApp.sendAction(action,to:entry.target,from:entry), pet.passesClicks,
                       pet.topScenario == scene || pet.topScenario == .vaultJump else { exit(15) }
                 print("top menu",entry.title,"scene",pet.topScenario as Any,pet.diagnostics)
-                DispatchQueue.main.asyncAfter(deadline:.now()+0.86) { self.snapshot("top-\(i)") }
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.86) {
+                    let mode = pet.options.top.sizeMode
+                    if mode == .keepSize && pet.topSize != pet.options.size { exit(20) }
+                    if mode == .cozy && !(54...pet.options.size).contains(pet.topSize) { exit(21) }
+                    print("top size",mode,pet.topSize)
+                    self.snapshot("top-\(i)")
+                }
             }
         }
-        let finish = 0.25 + Double(scenes.count)*1.35
+        let finish = 0.25 + Double(scenes.count)*interval
         DispatchQueue.main.asyncAfter(deadline:.now()+finish) {
             self.callBack()
             self.menuWillOpen(menu)

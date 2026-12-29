@@ -69,9 +69,9 @@ The standard build downloads a checksum-pinned copy of [Sparkle](https://sparkle
 
 Look for the **paw in the menu bar**. The interface is currently in Simplified Chinese. Choose **切换猫咪** to switch between six cats, **蜜柑设置** for settings, **暂停陪伴** to pause, **继续陪伴** to resume or **退出蜜柑** to quit.
 
-Open **蜜柑设置 → 顶部乐园** to choose desktop only, both places (the default), or the menu bar only. The fitted size keeps the cat and food bowl inside the menu bar. When you point at its side of the bar, the cat switches sides. Chase it twice and it hides behind the notch. You can switch to fading in place or turn avoidance off. Disabling all three zones pauses visits.
+Open **蜜柑设置 → 顶部乐园** to choose desktop only, both places (the default), or the menu bar only. With **贴合刘海**, the cat lowers its tail to fill the menu bar. **舒适大号** is around 60 pt. **保持原大小** keeps the desktop size. Both larger modes let paws extend below the bar. When you point at its side of the bar, the cat switches sides. Chase it twice and it hides behind the notch. You can switch to fading in place or turn avoidance off. Disabling all three zones pauses visits.
 
-Use the **paw → 顶部乐园** submenu to start a peek, meal, nap or patrol. On displays without a notch, the cat peeks in from the screen edge. **叫回来** brings the cat back to the desktop and switches menu-bar-only mode back to both places.
+Pick an action from the **paw → 顶部乐园** submenu. **生活起居** enables peeking, eating, napping, grooming and litter box visits. A meal can lead to digging and a burst of zoomies. **追逐玩耍** enables bird chases, yarn, star hunting and tapping the paw icon. For patrols alone, leave **自由活动** on and switch off both groups. On displays without a notch, the cat peeks in from the screen edge. **叫回来** brings the cat back to the desktop and switches menu-bar-only mode back to both places.
 
 Click the pencil beside a cat’s name in **蜜柑设置** to give it a nickname. Each cat keeps its own name in your local Mac user account across switches, restarts and updates. **恢复默认名** restores the selected cat’s default name.
 

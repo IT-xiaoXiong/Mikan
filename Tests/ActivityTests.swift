@@ -230,6 +230,27 @@ extension Checks {
         var o = Options()
         o.top.scope = .topOnly
         let work = V2(280,320)
+        let life = TopPlayOptions(chaseAndToys:false)
+        let toys = TopPlayOptions(dailyLife:false)
+        let tray = TopPlayOptions(freeRoam:false,notchZone:false)
+        expect(TopScenario.activities.filter(life.allows) == [.notchPeek,.topRoam,.topSleep,.topEat,.litter,.topWash] &&
+               TopScenario.activities.filter(toys.allows) == [.topRoam,.bird,.yarn,.topHunt,.tapIcon] &&
+               TopScenario.activities.filter(tray.allows) == [.topSleep,.topEat,.litter,.topWash,.topHunt,.tapIcon],
+               "生活、玩耍和区域开关共同限制菜单与调度候选")
+        var auto = Motion(companionSeed:44)
+        var seen = Set<TopScenario>()
+        for _ in 0..<12000 {
+            auto.step(0.1,mouse:work,bounds:bounds,options:o,perch:z)
+            if let scene = auto.topStage.scenario { seen.insert(scene) }
+            if seen.isSuperset(of:TopScenario.activities) { break }
+        }
+        expect(seen.isSuperset(of:TopScenario.activities),"仅顶部模式自动轮换覆盖全部十个主场景")
+        for (demo,kind) in [(Demo.topEat,WorldActorKind.bowl),(.topLitter,.litter),(.topBird,.bird),(.topYarn,.yarn)] {
+            var cycle = PreviewCycle(options:Options(),demo:demo)
+            for i in 0...54 { _ = cycle.sample(Float(i)/60) }
+            expect(cycle.motion.worldActor?.kind == kind && cycle.motion.worldActor?.reveal == 1,
+                   "\(demo.name) 预览中显示对应道具")
+        }
         for scene: TopScenario in [.litter,.bird,.yarn,.topWash,.topHunt,.tapIcon] {
             var pet = Motion()
             pet.triggerTop(scene)
@@ -284,6 +305,45 @@ extension Checks {
             for _ in 0..<12 { pet.step(1/60,mouse:V2(x,965),bounds:bounds,options:o,perch:z) }
             expect(pet.topStage.scenario == .dodgeOpposite && pet.worldActor == nil,
                    "\(scene) 鼠标靠近猫或道具，立即腾空并收起道具")
+        }
+        var plain = z
+        plain.notch = nil
+        plain.ownStatusIcon = nil
+        plain.leftZone.z = 983
+        plain.trayZone.x = 983
+        for action: TopScenario in [.litter,.bird,.yarn,.tapIcon] {
+            var pet = Motion()
+            pet.triggerTop(action)
+            var entered = false, finished = false, crossed = false
+            for _ in 0..<450 {
+                pet.step(1/30,mouse:work,bounds:bounds,options:o,perch:plain)
+                if pet.topStage.scenario == action { entered = true }
+                if pet.topStage.scenario == .vaultJump || pet.topStage.scenario == .notchTunnel { crossed = true }
+                if entered && pet.topStage.scenario != action { finished = true; break }
+            }
+            expect(entered && finished && !crossed,"无刘海且无自身图标时 \(action) 正常结束")
+        }
+
+        // 原尺寸追鸟时的纵身一扑会抬升尾根。检查最大体型下耳尖和尾尖都不出屏。
+        o.size = 184
+        o.energy = 1
+        o.coatIndex = Coat.ginkgo.rawValue
+        for mode: TopSizeMode in [.cozy,.keepSize] {
+            o.top.sizeMode = mode
+            var pet = Motion()
+            pet.triggerTop(.bird)
+            var jumped = false, inside = true
+            for _ in 0..<300 {
+                pet.step(1/60,mouse:work,bounds:bounds,options:o,perch:z)
+                if pet.pose.hop <= 0 { continue }
+                jumped = true
+                let unit = (pet.effectiveSize/3.55*canvasSpan).rounded()/canvasSpan
+                let data = Rig(pet.pose,coat:o.coat).pack(o,pixels:128)
+                for j in stride(from:Rig.headerCount+3,to:Rig.uniformCount,by:4) where data[j] != .zero {
+                    inside = inside && pet.center.y + (data[j].w-0.55+0.125)*unit <= z.barMaxY
+                }
+            }
+            expect(jumped && inside,"\(mode) 大体型扑鸟时尾尖和耳尖都在屏内")
         }
     }
 

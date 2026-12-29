@@ -388,6 +388,7 @@ final class Desktop: NSObject {
 
     #if MIKAN_QA
     var topScenario: TopScenario? { motion.topStage.scenario }
+    var topSize: Float { motion.effectiveSize }
     var passesClicks: Bool { panel.ignoresMouseEvents && !panel.canBecomeKey }
     private var testStart = 0.0
     private var callbackTimes: [CFTimeInterval] = []
