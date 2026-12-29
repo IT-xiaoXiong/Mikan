@@ -18,7 +18,7 @@ MCP = ROOT / "scripts/mikan_mcp.py"
 QA = ROOT / ".build/Mikan-QA.app/Contents/MacOS/Mikan"
 CALLS = [
     ("mikan_say", {"id": "qa-say", "source": "QA", "text": "消息已送达", "action": "celebrate"}),
-    ("mikan_remind", {"id": "qa-remind", "text": "喝水", "action": "water"}),
+    ("mikan_remind", {"id": "qa-remind", "text": "喝水", "action": "water", "snoozeMinutes": 1}),
     ("mikan_set_status", {"state": "working", "source": "QA", "ttl": 30}),
     ("mikan_run_script", {"steps": [{"op": "prop", "kind": "cup", "duration": 1},
                                     {"op": "say", "text": "辛苦啦", "duration": 1}]}),
@@ -26,10 +26,12 @@ CALLS = [
 ]
 
 
-def exchange(home, config=None, script=MCP):
+def exchange(home, config=None, script=MCP, auto_notify=True):
     env = dict(os.environ, HOME=str(home))
-    for key in ("MIKAN_PORT", "MIKAN_TOKEN"):
+    for key in ("MIKAN_PORT", "MIKAN_TOKEN", "MIKAN_AUTO_NOTIFY"):
         env.pop(key, None)
+    if not auto_notify:
+        env["MIKAN_AUTO_NOTIFY"] = "0"
     if config:
         env.update(MIKAN_PORT=str(config["port"]), MIKAN_TOKEN=config["token"])
     messages = [
@@ -44,7 +46,15 @@ def exchange(home, config=None, script=MCP):
     replies = [json.loads(s) for s in process.stdout.splitlines()]
     assert [m["id"] for m in replies] == list(range(1, 8))
     assert replies[0]["result"]["protocolVersion"] == "2025-06-18"
-    assert [t["name"] for t in replies[1]["result"]["tools"]] == [name for name, _ in CALLS]
+    tools = replies[1]["result"]["tools"]
+    assert [t["name"] for t in tools] == [name for name, _ in CALLS]
+    instructions = replies[0]["result"].get("instructions", "")
+    if auto_notify:
+        assert all(part in instructions for part in ("working", "waitingApproval", "done", "error",
+                                                     "mikan_say", "mikan_remind", "简短问答", "静默忽略"))
+    else:
+        assert not instructions
+    assert all(("主动" in tool["description"]) == auto_notify for tool in tools[:3])
     for reply in replies[2:]:
         assert not reply["result"]["isError"], reply
         assert json.loads(reply["result"]["content"][0]["text"])["ok"]
@@ -73,11 +83,13 @@ def mock(home):
         discovery.write_text(json.dumps(config), encoding="utf-8")
         exchange(home)
         discovery.unlink()
-        exchange(home, config)
+        exchange(home, config, auto_notify=False)
         server.shutdown()
         thread.join()
     assert [path for path, _ in calls] == ["/v1/notify", "/v1/notify", "/v1/status", "/v1/script", "/v1/cat/preview"] * 2
     assert calls[1][1]["sticky"] and calls[1][1]["retryMinutes"] == 5
+    assert calls[1][1]["snoozeMinutes"] == 1
+    print("PASS initialize.instructions and proactive descriptions on by default, off with MIKAN_AUTO_NOTIFY=0")
     print("PASS mock HTTP, initialize, notification, tools/list, five tools, discovery and environment overrides")
 
 

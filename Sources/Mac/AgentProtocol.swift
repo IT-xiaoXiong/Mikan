@@ -15,7 +15,7 @@ enum AgentRequest {
     private struct Payload: Decodable {
         var id, source, title, text, body, callbackUrl, callback, placement: String?
         var sticky, urgent: Bool?
-        var retryMinutes, ttl: Int?
+        var retryMinutes, snoozeMinutes, ttl: Int?
         var action: ReminderAction?
         var state: AgentState?
     }
@@ -31,7 +31,7 @@ enum AgentRequest {
             case "sticky","urgent":
                 guard ["0","1","true","false"].contains(value) else { throw Failure.invalid }
                 fields[item.name] = value == "1" || value == "true"
-            case "ttl","retryMinutes":
+            case "ttl","retryMinutes","snoozeMinutes":
                 guard let number = Int(value) else { throw Failure.invalid }
                 fields[item.name] = number
             default: fields[item.name] = value
@@ -70,6 +70,7 @@ enum AgentRequest {
         let ttl = p.ttl ?? 60, retry = p.retryMinutes ?? 5
         let body = p.text ?? p.body ?? ""
         guard !source.isEmpty, source.count <= 64, (1...86400).contains(ttl), (1...1440).contains(retry),
+              (1...1440).contains(p.snoozeMinutes ?? 10),
               p.title?.isEmpty != true, p.id?.isEmpty != true else { throw Failure.invalid }
         var callback: URL?
         if let raw = p.callbackUrl ?? p.callback {
@@ -84,7 +85,7 @@ enum AgentRequest {
         let expiry = now.addingTimeInterval(Double(ttl))
         var message = CompanionMessage(id:p.id ?? UUID().uuidString,source:source,title:p.title ?? source,
                                        body:body,action:p.action ?? .alert,sticky:p.sticky ?? false,
-                                       retryMinutes:retry,urgent:p.urgent ?? false,placement:placement,
+                                       retryMinutes:retry,snoozeMinutes:p.snoozeMinutes,urgent:p.urgent ?? false,placement:placement,
                                        callbackURL:callback,createdAt:now,expiresAt:p.ttl == nil ? nil : expiry)
         if path == "/v1/status" {
             guard let state = p.state else { throw Failure.invalid }

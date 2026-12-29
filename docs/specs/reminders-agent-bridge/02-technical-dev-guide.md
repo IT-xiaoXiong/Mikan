@@ -29,13 +29,13 @@
   - `enum ReminderSchedule: Codable, Equatable`：`.interval(minutes: Int)` / `.daily(hour: Int, minute: Int)` / `.weekly(weekdays: [Int], hour: Int, minute: Int)`
   - `enum ReminderAction: String, Codable, CaseIterable`：`water`, `pill`, `report`, `weekly`, `stretch`, `celebrate`, `alert`, `typing`, `custom`
   - `struct ReminderRule: Codable, Equatable, Identifiable`：`id`, `title`, `body`, `schedule`, `action`, `sticky: Bool`, `retryMinutes: Int`, `enabled: Bool`, `script: ActionScript?`
-  - `struct CompanionMessage: Codable, Equatable, Identifiable`：`id`, `source`, `title`, `body`, `action`, `sticky`, `retryMinutes`, `placement`, `callbackURL`, `createdAt`, `expiresAt`
+  - `struct CompanionMessage: Codable, Equatable, Identifiable`：`id`, `source`, `title`, `body`, `action`, `sticky`, `retryMinutes`, `snoozeMinutes: Int?`, `placement`, `callbackURL`, `createdAt`, `expiresAt`
   - `enum AgentState: String, Codable, CaseIterable`：`idle`, `thinking`, `working`, `waitingApproval`, `error`, `done`
 - **确定性调度引擎 `ReminderScheduler`**：
-  - 纯函数时间推进 `tick(now: Date) -> [CompanionMessage]`，易于单元测试（覆盖每 N 分钟、每日、每周五、推迟 10 分钟、强提醒未确认 5 分钟重试、跨午夜边界、暂停/息屏恢复不连环轰炸）。
+  - 纯函数时间推进 `tick(now: Date) -> [CompanionMessage]`，易于单元测试（覆盖每 N 分钟、每日、每周五、按消息时长推迟、强提醒未确认 5 分钟重试、跨午夜边界、暂停/息屏恢复不连环轰炸）。
 - **消息队列 `MessageQueue`**：
   - 维护当前活跃消息 `active: CompanionMessage?` 与等待队列 `pending: [CompanionMessage]`；
-  - `urgent` / `sticky` 优先入队，支持 `acknowledge(id)`、`snooze(id, minutes: 10)`、`dismiss(id)`。
+  - `urgent` / `sticky` 优先入队，支持 `acknowledge(id)`、`snooze(id, minutes: message.effectiveSnoozeMinutes, now: now)`、`dismiss(id)`。
 
 ### 2.2 `Sources/Core/ActionScript.swift`（新增）
 
@@ -59,10 +59,12 @@
 ### 2.4 `Sources/Mac/BubblePanel.swift`（新增）
 
 - 独立的轻量无边框 `NSPanel`（`ignoresMouseEvents = false`，`nonactivatingPanel`，`level = .statusBar + 3`，`collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]`）；
-- 承载 SwiftUI 奶白贴纸卡片视图（来源徽章、标题、正文、队列余量角标、`✓ 已完成`、`10 分钟后`、可选 `跳转会话 ↗`）；
-- 动态锚点定位：
-  - `placement == .alwaysTopRight` 或 `motion.onTop`：吸附当前屏幕右上角菜单栏下方（避开刘海并留 12 pt 边距）；
-  - `placement == .followCat` 且在桌面：锚定在猫头顶斜上方，并按 `display.visibleFrame` 严格钳制不越出屏幕边界。
+- 承载 SwiftUI 奶白贴纸卡片视图（来源徽章、标题、正文、队列余量角标、`✓ 已完成`、`N 分钟后`、可选 `跳转会话 ↗`）；
+- 按钮和队列共用 `effectiveSnoozeMinutes`。本地间隔提醒取周期分钟数，其他强提醒取重试分钟数，均限制在 1–10 分钟。其余本地提醒和未指定推迟时长的旧消息默认 10 分钟。
+- 消息指定的位置优先于设置页偏好。面板限制在当前屏幕 `visibleFrame` 内，留出 12 pt 边距并避开刘海。
+  - `alwaysTopRight` 固定在菜单栏下方的右上角。
+  - `followCat` 且 `motion.onTop` 时，水平中心对齐猫咪当前的 X 坐标，两侧钳制防止出屏，垂直方向紧贴菜单栏下方。
+  - `followCat` 且在桌面时，锚定在猫头顶斜上方。
 
 ### 2.5 `Sources/Mac/AgentBridge.swift` 与 `scripts/mikan_mcp.py`（新增）
 

@@ -19,8 +19,8 @@ extension Checks {
             m.announce(.water)
             frames(130)
             expect(m.onTop == top && m.worldActor?.kind == .cup && m.pose.happy > 0.5,"到达后举杯")
-            expect(top ? m.bubbleAnchor.y < bar.barMinY && m.center.x > 852 :
-                   m.bubbleAnchor.y > m.center.y && simd_distance(mouse,m.center) > 3*o.unit &&
+            expect(top ? m.bubbleAnchor.x == m.center.x && m.bubbleAnchor.y < bar.barMinY && m.center.x > 852 :
+                   m.bubbleAnchor.x > m.center.x && m.bubbleAnchor.y > m.center.y && simd_distance(mouse,m.center) > 3*o.unit &&
                    simd_distance(caret,m.center) > 3*o.unit,"刘海旁或光标与插入点之外的气泡锚点")
             m.announce(.pill)
             frames(60)
@@ -86,6 +86,27 @@ extension Checks {
         expect(clock.tick(now:wake).count == 5 && clock.tick(now:wake).isEmpty,"长期休眠恢复每条规则只补一次")
         var queue = MessageQueue()
         let first = rules[0].message(at:start)
+        expect(first.effectiveSnoozeMinutes == 10 && rules[2].message(at:start).effectiveSnoozeMinutes == 10,
+               "五十分钟间隔与普通定时提醒默认推迟十分钟")
+        var water = rules[0]
+        water.schedule = .interval(minutes:1)
+        let short = water.message(at:start)
+        expect(short.effectiveSnoozeMinutes == 1,"每分钟喝水时只推迟一分钟")
+        queue.enqueue(short,now:start)
+        queue.snooze(short.id,now:start)
+        queue.tick(now:at(59))
+        expect(queue.active == nil,"一分钟推迟不会提前唤醒")
+        queue.tick(now:at(60))
+        expect(queue.active == short,"推迟满一分钟恢复喝水提醒")
+        queue.acknowledge(short.id,now:at(60))
+        water.sticky = true
+        water.schedule = .interval(minutes:3)
+        expect(water.message(at:start).effectiveSnoozeMinutes == 3,"间隔规则优先使用周期而非强提醒重试时间")
+        var legacy = first
+        legacy.snoozeMinutes = nil
+        let restored = try JSONDecoder().decode(CompanionMessage.self,from:JSONEncoder().encode(legacy))
+        expect(restored.snoozeMinutes == nil && restored.effectiveSnoozeMinutes == 10,"旧消息缺少推迟字段时兼容十分钟")
+        expect(pill[0].effectiveSnoozeMinutes == 5,"每天吃药的推迟时间跟随五分钟重试")
         queue.enqueue(first,now:start)
         queue.enqueue(pill[0],now:start)
         var urgent = rules[2].message(at:start)
@@ -100,11 +121,11 @@ extension Checks {
         expect(queue.revision == shown+1 && queue.pending.count == 1,"五分钟重播，不重复排队")
         queue.snooze(pill[0].id,now:at(300))
         expect(queue.active == first,"推迟后恢复原卡")
-        queue.tick(now:at(899))
-        expect(queue.active == nil,"普通卡自动超时")
-        queue.tick(now:at(900))
-        expect(queue.active == pill[0],"推迟十分钟后再提醒")
-        queue.acknowledge(pill[0].id,now:at(910))
+        queue.tick(now:at(599))
+        expect(queue.active == nil,"普通卡自动超时，强提醒推迟未满五分钟")
+        queue.tick(now:at(600))
+        expect(queue.active == pill[0],"吃药提醒推迟满五分钟后恢复")
+        queue.acknowledge(pill[0].id,now:at(610))
         queue.tick(now:at(1800))
         expect(queue.active == nil,"确认后停止重试")
         var presence = AgentPresence(state:.working,ttl:5)

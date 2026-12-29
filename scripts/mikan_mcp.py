@@ -7,6 +7,14 @@ import sys
 from urllib import request, error
 
 
+AUTO_NOTIFY = os.getenv("MIKAN_AUTO_NOTIFY") != "0"
+INSTRUCTIONS = (
+    '开始耗时或多步骤任务时，主动调用 mikan_set_status(state="working")。'
+    '需要用户确认、决策或审批时，调用 mikan_remind 或 mikan_set_status(state="waitingApproval")。'
+    '任务完成时用 mikan_say(action="celebrate") 简短汇报结果，或调用 mikan_set_status(state="done")。'
+    '遇到阻塞错误时，调用 mikan_set_status(state="error") 并用 text 简述原因。'
+    '简短问答和寒暄无需提醒。蜜柑未开启本机协同或调用失败时静默忽略，不影响主任务。'
+)
 STRING = {"type": "string"}
 BOOL = {"type": "boolean"}
 TTL = {"type": "integer", "minimum": 1, "maximum": 86400, "description": "过期秒数"}
@@ -28,19 +36,23 @@ STEP = {
 }
 
 
-def tool(name, description, fields, required):
+def tool(name, description, fields, required, proactive=""):
+    if AUTO_NOTIFY:
+        description += proactive
     return {"name": name, "description": description,
             "inputSchema": {"type": "object", "properties": fields, "required": required, "additionalProperties": False}}
 
 
 TOOLS = [
-    tool("mikan_say", "在蜜柑旁短暂显示一条消息。", NOTIFY, ["text"]),
+    tool("mikan_say", "在蜜柑旁短暂显示一条消息。", NOTIFY, ["text"],
+         "完成任务或遇到阻塞时主动简报，简短问答无需提醒。"),
     tool("mikan_remind", "发送可确认或推迟的提醒，默认每五分钟重试。", {
         **NOTIFY, "sticky": BOOL, "retryMinutes": {"type": "integer", "minimum": 1, "maximum": 1440},
-    }, ["text"]),
+        "snoozeMinutes": {"type": "integer", "minimum": 1, "maximum": 1440, "description": "点击推迟后的分钟数，默认 10"},
+    }, ["text"], "需要用户确认、决策或审批时主动提醒。"),
     tool("mikan_set_status", "同步工作状态，默认 60 秒后恢复空闲。", {
         **COMMON, "state": {"enum": ["idle", "thinking", "working", "waitingApproval", "error", "done"]},
-    }, ["state"]),
+    }, ["state"], "开始长任务、等待审批、完成或出错时主动同步。"),
     tool("mikan_run_script", "最多 30 秒。move 用 side，wait 用 seconds，其余用 duration。say 用 text，"
          "prop 用 kind cup/pill/heart/bowl，pose 用 kind peek/sit/hop/pat/roll/stretch/puff/wash/keyboard/sleep。",
          {"steps": {"type": "array", "items": STEP, "minItems": 1, "maxItems": 16}}, ["steps"]),
@@ -95,6 +107,8 @@ def rpc(message):
         version = params.get("protocolVersion")
         result = {"protocolVersion": version if version in versions else versions[-1],
                   "capabilities": {"tools": {}}, "serverInfo": {"name": "mikan-mcp", "version": "1.0.0"}}
+        if AUTO_NOTIFY:
+            result["instructions"] = INSTRUCTIONS
     elif method == "ping":
         result = {}
     elif method == "tools/list":

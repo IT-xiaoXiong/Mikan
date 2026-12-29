@@ -69,10 +69,10 @@ HTTP 仅监听 `127.0.0.1`，首选端口 `48291`，冲突时由系统分配。�
 | `POST /v1/cat/preview` | `{"recipe":{"name":"Mikan","fur":"#FFB062"}}` / `{"code":"MIKAN1-…"}` | `mikan_preview_cat` |
 | `POST /v1/dismiss` | `{"id":"demo"}` | — |
 
-- 健康检查返回版本、活动范围、当前是否在顶部和在线标记。通知返回可撤回的 `id`。自定义 ID 请避开 `local-` 和 `status-` 前缀。通知可传 `title`、`text`、`source`、`action`、`sticky`、`urgent`、`retryMinutes`（1–1440）和 `placement`（`auto`、`followCat`、`alwaysTopRight`）。`mikan_remind` 默认常驻并每五分钟重试。点击跳转前检查 `callbackUrl`（链接也可用 `callback`），仅放行 `https`、`http`、`orca`、`vscode`、`cursor`、`raycast`。
+- 健康检查返回版本、活动范围、当前是否在顶部和在线标记。通知返回可撤回的 `id`。自定义 ID 请避开 `local-` 和 `status-` 前缀。通知可传 `title`、`text`、`source`、`action`、`sticky`、`urgent`、`retryMinutes`、`snoozeMinutes`（两者均为 1–1440 分钟，推迟默认 10 分钟）和 `placement`（`auto`、`followCat`、`alwaysTopRight`）。`mikan_remind` 默认常驻并每五分钟重试。点击跳转前检查 `callbackUrl`（链接也可用 `callback`），仅放行 `https`、`http`、`orca`、`vscode`、`cursor`、`raycast`。
 - `state` 可为 `idle`、`thinking`、`working`、`waitingApproval`、`error`、`done`。状态默认 60 秒过期。可选 `ttl` 为 1–86400 秒，通知未指定时没有额外期限。审批状态自动显示强提醒。预览也可直接提交工坊 JSON 或完整档案，用户点保存前不写入猫库。
 - 剧本限 1–16 步、总时长最多 30 秒。`move` 的 `side` 可选 left、right、notch、pointer，计 1 秒。`pose` 的 `kind` 可选 peek、sit、hop、pat、roll、stretch、puff、wash、keyboard、sleep。`prop` 可用 cup、pill、heart、bowl。`say` 使用最多 240 字的 `text`。这三种步骤用正数 `duration` 指定秒数，`wait` 用 `seconds`。指针避让或叫回可中断演出。
-- [MCP 服务](../../scripts/mikan_mcp.py)以 `python3 scripts/mikan_mcp.py` 启动，使用逐行 stdio JSON-RPC。支持 `MIKAN_PORT`、`MIKAN_TOKEN` 覆盖发现文件。设置页复制的配置引用当前应用包，移动应用后请重新复制。
+- [MCP 服务](../../scripts/mikan_mcp.py)以 `python3 scripts/mikan_mcp.py` 启动，使用逐行 stdio JSON-RPC。支持 `MIKAN_PORT`、`MIKAN_TOKEN` 覆盖发现文件。默认在 `initialize` 响应的 `instructions` 和前三个工具的描述中给出主动提醒建议。将服务环境变量 `MIKAN_AUTO_NOTIFY` 设为 `0` 并重新加载服务可关闭这两处建议，保留手动调用。设置页复制的配置引用当前应用包，移动应用后请重新复制。
 
 ```sh
 ./test.sh

@@ -29,7 +29,7 @@ private struct BubbleCard: View {
             HStack(spacing:11) {
                 Button("✓ 已完成") { perform(false) }
                     .buttonStyle(.borderedProminent).tint(teal)
-                Button("10 分钟后") { perform(true) }.buttonStyle(.borderless)
+                Button("\(message.effectiveSnoozeMinutes) 分钟后") { perform(true) }.buttonStyle(.borderless)
                 Spacer(minLength:0)
                 if let callback = message.callbackURL, CompanionMessage.allowedCallback(callback) {
                     Button("跳转会话 ↗") { NSWorkspace.shared.open(callback) }
@@ -52,7 +52,7 @@ private final class BubbleHost: NSHostingView<BubbleCard> {
 final class BubblePanel: NSPanel {
     private var shown: CompanionMessage?
     private var pending = 0
-    var respond: ((String,Bool) -> Void)?
+    var respond: ((CompanionMessage,Bool) -> Void)?
 
     init() {
         super.init(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
@@ -77,24 +77,24 @@ final class BubblePanel: NSPanel {
         shown = nil
     }
 
-    func display(_ message: CompanionMessage, count: Int, at anchor: V2, pinned: Bool, screen: NSScreen) {
+    func display(_ message: CompanionMessage, count: Int, at anchor: V2, pinned: Bool, onTop: Bool, screen: NSScreen) {
         if shown != message || pending != count {
             shown = message
             pending = count
             let view = BubbleHost(rootView:BubbleCard(message:message,count:count) { [weak self] snooze in
-                self?.respond?(message.id,snooze)
+                self?.respond?(message,snooze)
             })
             contentView = view
             setContentSize(view.fittingSize)
         }
         let visible = screen.visibleFrame.insetBy(dx:12,dy:12)
-        // 指针正接近按钮时暂时固定卡片，避免跟随中的猫把按钮带走。
-        if !pinned && isVisible && visible.contains(frame) &&
+        // 桌面跟随时，指针接近按钮就暂时固定卡片，避免猫把按钮带走。
+        if !pinned && !onTop && isVisible && visible.contains(frame) &&
             frame.insetBy(dx:-38,dy:-38).contains(NSEvent.mouseLocation) { return }
         let right = visible.maxX - frame.width
         let upper = min(visible.maxY,screen.frame.maxY-screen.safeAreaInsets.top-12) - frame.height
-        let x = pinned ? right : CGFloat(anchor.x) - 48
-        let y = pinned ? upper : CGFloat(anchor.y) + 8
+        let x = pinned ? right : CGFloat(anchor.x) - (onTop ? frame.width/2 : 48)
+        let y = pinned || onTop ? upper : CGFloat(anchor.y) + 8
         let point = NSPoint(x:max(visible.minX,min(x,right)),y:max(visible.minY,min(y,upper)))
         if frame.origin != point { setFrameOrigin(point) }
         if !isVisible { orderFrontRegardless() }

@@ -7,7 +7,7 @@ extension Checks {
             try AgentRequest.parse(url:URL(string:"mikan://" + path)!,now:now)
         }
         guard case let .notify(card) = try link("notify?title=QA&text=Hello%20Mikan&sticky=1&placement=auto&callback=orca%3A%2F%2Fsession") else { fatalError() }
-        expect(card.sticky && card.body == "Hello Mikan" && card.placement == nil &&
+        expect(card.sticky && card.body == "Hello Mikan" && card.placement == nil && card.effectiveSnoozeMinutes == 10 &&
                card.callbackURL?.scheme == "orca","URL 通知解码和跳转协议")
         guard case let .status(state,message) = try link("status?state=waitingApproval&source=QA&ttl=30") else { fatalError() }
         expect(state.ttl == 30 && message?.sticky == true && message?.expiresAt == now.addingTimeInterval(30),
@@ -36,6 +36,13 @@ extension Checks {
               case .dismiss = try http("POST /v1/dismiss",#"{"id":"1"}"#)
         else { fatalError("HTTP 路由不完整") }
         expect(true,"HTTP 六条路由按正文 UTF-8 字节数解析")
+        guard case let .notify(reminder) = try http("POST /v1/notify",#"{"text":"喝水","snoozeMinutes":1}"#)
+        else { fatalError() }
+        expect(reminder.effectiveSnoozeMinutes == 1,"HTTP 指定推迟分钟数")
+        for minutes in [0,1441] {
+            expect((try? http("POST /v1/notify","{\"text\":\"x\",\"snoozeMinutes\":\(minutes)}")) == nil,
+                   "拒绝超范围的推迟时间 \(minutes)")
+        }
         let codeData = "MIKAN1-abc"
         guard case let .preview(raw) = try http("POST /v1/cat/preview",codeData) else { fatalError() }
         expect(raw == codeData,"HTTP 直接传入分享码")

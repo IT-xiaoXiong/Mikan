@@ -112,9 +112,10 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
           reminders.rules.count == 5, pet.passesClicks else { exit(80) }
     do {
         pet.testPointer = NSPoint(x:screen.visibleFrame.midX-280,y:screen.visibleFrame.midY-120)
+        reminders.rules[0].schedule = .interval(minutes:1)
         let water = reminders.rules[0].message(at:Date())
-        let pill = CompanionMessage(source:"生活提醒",title:"吃药提醒",body:"到了你设定的服药时间。",
-                                    action:.pill,sticky:true,callbackURL:URL(string:"orca://session"),createdAt:Date())
+        var pill = reminders.rules[1].message(at:Date())
+        pill.callbackURL = URL(string:"orca://session")
         reminders.notify(water)
         reminders.notify(pill)
         try await Task.sleep(nanoseconds:2_500_000_000)
@@ -122,31 +123,101 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
               bubble.styleMask.contains(.nonactivatingPanel), bubble.level.rawValue == NSWindow.Level.statusBar.rawValue+3,
               screen.visibleFrame.contains(bubble.frame), reminders.queue.active == pill, reminders.queue.pending == [water],
               settings.frame.size == NSSize(width:708,height:SettingsView.height) else { exit(81) }
+        guard pill.effectiveSnoozeMinutes == 5 else { exit(93) }
         if #available(macOS 14.4, *) {
             try await captureFrames([settings.windowNumber:"reminders-settings",bubble.windowNumber:"reminders-bubble",
                                      pet.windowNumber:"reminders-pill"])
         }
-        func click(_ x: CGFloat) {
+        func click(_ x: CGFloat, _ y: CGFloat = 24, in window: NSWindow = bubble) {
             for type in [NSEvent.EventType.leftMouseDown,.leftMouseUp] {
-                let event = NSEvent.mouseEvent(with:type,location:NSPoint(x:x,y:24),modifierFlags:[],
-                    timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:bubble.windowNumber,context:nil,
+                let event = NSEvent.mouseEvent(with:type,location:NSPoint(x:x,y:y),modifierFlags:[],
+                    timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,context:nil,
                     eventNumber:1,clickCount:1,pressure:1)!
                 NSApp.postEvent(event,atStart:false)
             }
         }
+        let pillClick = Date()
         click(126)
         reminders.placement = .alwaysTopRight
         try await Task.sleep(nanoseconds:1_600_000_000)
         guard reminders.queue.active == water, bubble.isVisible, screen.visibleFrame.contains(bubble.frame),
               abs(bubble.frame.maxX-screen.visibleFrame.maxX+12) < 1,
               abs(bubble.frame.maxY-screen.visibleFrame.maxY+12) < 1 else { exit(82) }
+        guard water.effectiveSnoozeMinutes == 1 else { exit(94) }
         if #available(macOS 14.4, *) {
             try await captureFrames([bubble.windowNumber:"reminders-pinned",pet.windowNumber:"reminders-cup"])
         }
+        let waterClick = Date()
+        click(126)
+        try await Task.sleep(nanoseconds:250_000_000)
+        // 用真实点击后的队列副本推进时间，不必让窗口测试等待五分钟。
+        var queue = reminders.queue
+        guard !bubble.isVisible, queue.active == nil else { exit(95) }
+        queue.tick(now:waterClick.addingTimeInterval(59))
+        guard queue.active == nil else { exit(96) }
+        queue.tick(now:waterClick.addingTimeInterval(61))
+        guard queue.active == water else { exit(97) }
+        queue.tick(now:pillClick.addingTimeInterval(299))
+        guard queue.active == nil else { exit(98) }
+        queue.tick(now:pillClick.addingTimeInterval(301))
+        guard queue.active == pill else { exit(99) }
+        print("verified 1 and 5 minute snooze clicks and deadlines")
+
+        let left = screen.visibleFrame.minX + screen.visibleFrame.width*0.26
+        pet.testPointer = NSPoint(x:left,y:screen.visibleFrame.midY)
+        var options = pet.options
+        options.top.scope = .topOnly
+        options.top.hideInFullscreen = false
+        pet.configure(options)
+        reminders.placement = .followCat
+        let script = try ActionScript(steps:[.move(side:"pointer"),.wait(seconds:8)])
+        reminders.notify(CompanionMessage(source:"QA",title:"顶部跟随",body:"气泡在猫咪下方。",createdAt:Date(),script:script))
+        try await Task.sleep(nanoseconds:1_800_000_000)
+        let upper = min(screen.visibleFrame.maxY,screen.frame.maxY-screen.safeAreaInsets.top)-12
+        guard pet.topScene == .topRoam, screen.visibleFrame.contains(bubble.frame),
+              abs(bubble.frame.midX-left) < 1, abs(bubble.frame.maxY-upper) < 1 else {
+            print("顶部跟随失败",bubble.frame,left,upper); exit(100)
+        }
+        print("top follow",bubble.frame,"cat x",left)
+        if #available(macOS 14.4, *) {
+            try await captureFrames([bubble.windowNumber:"reminders-top-follow",pet.windowNumber:"reminders-top-cat"])
+        }
+        reminders.placement = .alwaysTopRight
+        try await Task.sleep(nanoseconds:250_000_000)
+        guard abs(bubble.frame.maxX-screen.visibleFrame.maxX+12) < 1, abs(bubble.frame.maxY-upper) < 1 else { exit(101) }
+        print("top pinned",bubble.frame)
         click(48)
         try await Task.sleep(nanoseconds:250_000_000)
         guard !bubble.isVisible, reminders.queue.active == nil, pet.passesClicks else { exit(83) }
         print("verified reminders, priority, snooze, pinned bubble, acknowledgement and click-through",pet.diagnostics)
+        click(654,163,in:settings)
+        try await Task.sleep(nanoseconds:700_000_000)
+        guard let sheet = settings.attachedSheet, sheet.isVisible,
+              sheet.frame.width <= settings.frame.width, sheet.frame.height <= settings.frame.height else { exit(103) }
+        if #available(macOS 14.4, *) {
+            try await captureFrames([sheet.windowNumber:"reminders-setup-guide"])
+        }
+        let board = ReminderSettings.pasteboard
+        click(90,32,in:sheet)
+        try await Task.sleep(nanoseconds:200_000_000)
+        guard let path = Bundle.main.path(forResource:"mikan_mcp",ofType:"py"),
+              let data = board.string(forType:.string)?.data(using:.utf8),
+              let json = try JSONSerialization.jsonObject(with:data) as? [String:[String:[String:Any]]],
+              let server = json["mcpServers"]?["mikan"], server["command"] as? String == "python3",
+              server["args"] as? [String] == [path], server.count == 2 else { exit(104) }
+        click(220,32,in:sheet)
+        try await Task.sleep(nanoseconds:200_000_000)
+        guard let toml = board.string(forType:.string), toml.hasPrefix("[mcp_servers.mikan]\ncommand = \"python3\"\nargs = "),
+              toml.contains(path) else { exit(105) }
+        click(370,32,in:sheet)
+        try await Task.sleep(nanoseconds:200_000_000)
+        guard let prompt = board.string(forType:.string),
+              ["mikan_set_status","working","mikan_say","mikan_remind"].allSatisfy(prompt.contains) else { exit(106) }
+        board.releaseGlobally()
+        click(sheet.frame.width-46,sheet.frame.height-34,in:sheet)
+        try await Task.sleep(nanoseconds:600_000_000)
+        guard settings.attachedSheet == nil else { exit(107) }
+        print("verified setup guide, JSON, Codex TOML and Agent prompt")
         NSApp.terminate(nil)
     } catch { print("Reminder QA",error); exit(84) }
 }

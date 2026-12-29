@@ -49,17 +49,16 @@ final class ReminderCenter: ObservableObject {
         scheduler = ReminderScheduler(rules:initial,now:Date())
         placement = BubblePlacement(rawValue:defaults?.string(forKey:Self.placementKey) ?? "") ?? .followCat
         enabled = defaults?.bool(forKey:Self.enabledKey) ?? false
-        panel.respond = { [weak self] id,snooze in
+        panel.respond = { [weak self] target,snooze in
             guard let self else { return }
-            if self.speech?.id == id {
-                if snooze, let speech = self.speech {
-                    self.queue.enqueue(speech,now:Date())
-                    self.queue.snooze(id,now:Date())
-                }
+            let now = Date()
+            if self.speech?.id == target.id {
+                if snooze { self.queue.enqueue(target,now:now) }
                 self.speech = nil
                 self.revision = -1
-            } else if snooze { self.queue.snooze(id,now:Date()) }
-            else { self.queue.acknowledge(id,now:Date()) }
+            }
+            if snooze { self.queue.snooze(target.id,minutes:target.effectiveSnoozeMinutes,now:now) }
+            else { self.queue.acknowledge(target.id,now:now) }
             self.panel.hide()
         }
     }
@@ -124,7 +123,7 @@ final class ReminderCenter: ObservableObject {
         } else { speech = nil }
         guard var card = queue.active ?? speech else { panel.hide(); return }
         if let speech { card.body = speech.body }
-        let pinned = motion.onTop || (card.placement ?? placement) == .alwaysTopRight
-        panel.display(card,count:queue.pending.count,at:motion.bubbleAnchor,pinned:pinned,screen:screen)
+        let pinned = (card.placement ?? placement) == .alwaysTopRight
+        panel.display(card,count:queue.pending.count,at:motion.bubbleAnchor,pinned:pinned,onTop:motion.onTop,screen:screen)
     }
 }

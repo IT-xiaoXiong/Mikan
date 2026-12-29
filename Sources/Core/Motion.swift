@@ -9,7 +9,7 @@ struct Motion {
     private(set) var effectiveSize = Options().size
     private(set) var agentPresence = AgentPresence()
     private(set) var delivery = Delivery()
-    var bubbleAnchor: V2 { center + V2(0.34,onTop ? -0.62 : 0.60)*effectiveSize }
+    var bubbleAnchor: V2 { center + (onTop ? V2(0,-0.62) : V2(0.34,0.60))*effectiveSize }
     var worldActor: WorldActor? {
         if delivery.active { return delivery.actor }
         return onTop ? topStage.worldActor : companion?.worldActor

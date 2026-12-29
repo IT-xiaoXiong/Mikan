@@ -22,6 +22,11 @@ struct ReminderSettings: View {
     @State private var editor: ReminderRule?
     @State private var deleting: ReminderRule?
     @State private var resetting = false
+    @State private var showingGuide = false
+
+    private static let agentPrompt = """
+    开始长任务时调用 mikan_set_status(state="working")。每轮回复前用 mikan_say 简报结果，完成任务时用 action="celebrate"。若需我确认或审批，改用 mikan_remind 简述需要决定的事项并等待我回复。遇到阻塞时用 mikan_set_status(state="error") 简述原因。气泡中不要包含敏感信息，蜜柑不可用时静默跳过。
+    """
 
     var body: some View {
         VStack(alignment:.leading,spacing:11) {
@@ -81,21 +86,15 @@ struct ReminderSettings: View {
                 Button("复制 mikan:// 示例") {
                     copy("mikan://notify?title=Mikan&text=Hello&action=celebrate&source=Orca","链接")
                 }
-                Button("复制 MCP 配置 JSON") {
-                    guard let path = Bundle.main.path(forResource:"mikan_mcp",ofType:"py") else {
-                        center.feedback = "应用包缺少 mikan_mcp.py"
-                        return
-                    }
-                    let server: [String:Any] = ["command":"python3","args":[path]]
-                    if let data = try? JSONSerialization.data(withJSONObject:["mcpServers":["mikan":server]],options:.prettyPrinted) {
-                        copy(String(decoding:data,as:UTF8.self),"MCP 配置")
-                    }
-                }
+                Button("复制 MCP 配置 JSON") { copyConfig() }
+                Spacer()
+                Button("接入指引") { showingGuide = true }.buttonStyle(.borderless)
             }
             Text(center.feedback.isEmpty ? "仅本机回环地址可访问。请妥善保管 Token。" : center.feedback)
                 .font(.caption).foregroundStyle(.secondary).lineLimit(2)
         }
         .controlSize(.small)
+        .sheet(isPresented:$showingGuide) { setupGuide }
         .sheet(item:$editor) { rule in
             ReminderEditor(original:rule) { result in
                 if let i = center.rules.firstIndex(where:{ $0.id == result.id }) { center.rules[i] = result }
@@ -112,9 +111,67 @@ struct ReminderSettings: View {
         }
     }
 
+    private var setupGuide: some View {
+        VStack(alignment:.leading,spacing:10) {
+            HStack {
+                Label("Agent 接入指引",systemImage:"pawprint.fill").font(.title2.bold())
+                Spacer()
+                Button("完成") { showingGuide = false }.keyboardShortcut(.defaultAction)
+            }
+            Label("开启本机协同",systemImage:"1.circle.fill").font(.headline).foregroundStyle(teal)
+            Text("打开开关后，蜜柑仅监听 127.0.0.1，将端口和 Token 写入 ~/.mikan/bridge.json（权限 0600）。MCP 脚本自动读取，无需手填 Token。")
+            Divider()
+            Label("粘贴 MCP 配置并新开会话",systemImage:"2.circle.fill").font(.headline).foregroundStyle(teal)
+            VStack(alignment:.leading,spacing:5) {
+                Text("Orca 在 MCP 设置中合并 JSON。Claude Desktop 在「设置 → 开发者 → 编辑配置」中合并 JSON，保存后重启。")
+                Text("Antigravity 将 JSON 合并到 ~/.gemini/config/mcp_config.json。")
+                Text("Codex 将 TOML 粘贴到 ~/.codex/config.toml。")
+            }
+            Text("保存后新开会话，加载 5 个 mikan_* 工具。移动 Mikan.app 后需重新复制配置并更新路径。")
+            Divider()
+            Label("让 Agent 主动提醒你",systemImage:"3.circle.fill").font(.headline).foregroundStyle(teal)
+            Text("MCP 已内置自动协作指令，新会话会收到长任务开始、等待确认、完成或出错时的提醒建议。简短问答默认不打扰。")
+            Text("若客户端忽略指令或希望每轮汇报，可复制增强协作提示词到 GEMINI.md、AGENTS.md 或系统提示词。也可直接说「做完用蜜柑提醒我」。")
+            Text("如需关闭主动提醒，在 MCP 的 env 中设置 MIKAN_AUTO_NOTIFY=0。")
+            Text(center.feedback).font(.caption).foregroundStyle(.secondary).frame(height:16)
+            HStack {
+                Button("复制 MCP 配置 JSON") { copyConfig() }
+                Button("复制 Codex 配置 TOML") { copyConfig(codex:true) }
+                Button("复制 Agent 协作提示词") { copy(Self.agentPrompt,"增强协作提示词") }
+            }.controlSize(.small)
+        }
+        .font(.system(size:13)).lineSpacing(2).padding(22).frame(width:550)
+        .fixedSize(horizontal:false,vertical:true).tint(teal)
+    }
+
+    private func copyConfig(codex: Bool = false) {
+        guard let path = Bundle.main.path(forResource:"mikan_mcp",ofType:"py") else {
+            center.feedback = "应用包缺少 mikan_mcp.py"
+            return
+        }
+        do {
+            if codex {
+                // 使用 JSON 字符串数组转义路径，同时保留 TOML 中的普通斜杠。
+                let args = try JSONSerialization.data(withJSONObject:[path],options:.withoutEscapingSlashes)
+                copy("[mcp_servers.mikan]\ncommand = \"python3\"\nargs = \(String(decoding:args,as:UTF8.self))","Codex 配置")
+            } else {
+                let server: [String:Any] = ["command":"python3","args":[path]]
+                let data = try JSONSerialization.data(withJSONObject:["mcpServers":["mikan":server]],
+                                                      options:[.prettyPrinted,.withoutEscapingSlashes])
+                copy(String(decoding:data,as:UTF8.self),"MCP 配置")
+            }
+        } catch { center.feedback = "无法生成 MCP 配置。" }
+    }
+
+    #if MIKAN_QA
+    static let pasteboard = NSPasteboard.withUniqueName()
+    #else
+    private static let pasteboard = NSPasteboard.general
+    #endif
+
     private func copy(_ value: String, _ label: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(value,forType:.string)
+        Self.pasteboard.clearContents()
+        Self.pasteboard.setString(value,forType:.string)
         center.feedback = label + "已复制"
     }
 }

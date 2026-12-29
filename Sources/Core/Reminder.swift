@@ -70,8 +70,13 @@ struct ReminderRule: Codable, Equatable, Identifiable {
     ]
 
     func message(at now: Date) -> CompanionMessage {
-        CompanionMessage(id:"local-" + id,source:"蜜柑",title:title,body:body,action:action,sticky:sticky,
-                         retryMinutes:retryMinutes,createdAt:now,script:script)
+        let minutes: Int
+        switch schedule {
+        case let .interval(interval): minutes = interval
+        case .daily,.weekly: minutes = sticky ? retryMinutes : 10
+        }
+        return CompanionMessage(id:"local-" + id,source:"蜜柑",title:title,body:body,action:action,sticky:sticky,
+                                retryMinutes:retryMinutes,snoozeMinutes:min(10,max(1,minutes)),createdAt:now,script:script)
     }
 
     func next(after now: Date, calendar: Calendar) -> Date? {
@@ -101,6 +106,8 @@ struct CompanionMessage: Codable, Equatable, Identifiable {
     var action: ReminderAction = .alert
     var sticky = false
     var retryMinutes = 5
+    var snoozeMinutes: Int?
+    var effectiveSnoozeMinutes: Int { max(1,snoozeMinutes ?? 10) }
     var urgent = false
     var placement: BubblePlacement?
     var callbackURL: URL?
@@ -185,10 +192,10 @@ struct MessageQueue {
         if active?.id == id { show(pending.isEmpty ? nil : pending.removeFirst(),now:now) }
     }
 
-    mutating func snooze(_ id: String, minutes: Int = 10, now: Date) {
+    mutating func snooze(_ id: String, minutes: Int? = nil, now: Date) {
         guard let message = active?.id == id ? active : pending.first(where:{ $0.id == id }) else { return }
         dismiss(id,now:now)
-        deferred.append((now.addingTimeInterval(Double(minutes)*60),message))
+        deferred.append((now.addingTimeInterval(Double(minutes ?? message.effectiveSnoozeMinutes)*60),message))
     }
 
     mutating func tick(now: Date) {
