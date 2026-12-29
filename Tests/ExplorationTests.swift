@@ -351,7 +351,7 @@ extension Checks {
             var pet=Motion(companionSeed:11)
             var visit=false, turned=false, entry=false, exit=false, running=false
             var peak: Float=0
-            for frame in 0..<8040 {
+            for frame in 0..<(60*147) {
                 let center=pet.center, before=pet.onTop
                 pet.step(1/60,mouse:mouse,bounds:bounds,options:o,perch:zones)
                 if frame<4000 || (before && pet.onTop) {continue}

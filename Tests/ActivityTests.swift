@@ -15,6 +15,7 @@ extension Checks {
         func advance(_ count: Int, _ mouse: V2, _ z: PerchZones) {
             for _ in 0..<count { pet.step(1/60,mouse:mouse,bounds:bounds,options:o,perch:z) }
         }
+        pet.triggerTop(.notchPeek)
         advance(90,work,bar)
         expect(pet.pose.peekSide == -1 && pet.pose.peekTilt > 0.3 && pet.pose.look < 0 &&
                abs(pet.pose.notchClip.x - 0.08) < 0.001 && pet.fps == 30,"从左侧歪头扒边，中心贴住刘海边缘")
@@ -67,12 +68,14 @@ extension Checks {
             jumped = jumped || pet.topStage.scenario == .vaultJump
             licked = licked || pet.pose.activity.lick > 0.5
             if pet.cue == .munch { munches += 1; pet.cue = nil }
+            if pet.topStage.scene != .topEat { break }
         }
         expect(ran && jumped && licked && munches == 6 && drained && remaining == 0 &&
-               pet.worldActor?.kind != .bowl && [.litter,.topWash].contains(pet.topStage.scenario),
-               "跨刘海干饭，六拍咀嚼、舔嘴、收碗后如厕或洗脸")
+               pet.worldActor?.kind != .bowl && pet.onTop && pet.topStage.scene != .topEat,
+               "跨刘海干饭，六拍咀嚼、舔嘴、收碗后继续轮换")
 
         pet = Motion()
+        pet.triggerTop(.notchPeek)
         advance(180,work,plain)
         expect(pet.center.x < bounds.z && bounds.z-pet.center.x < 8 && pet.pose.notchClip == .zero,"普通屏从右边缘探头")
         advance(50,right,plain)
@@ -137,28 +140,32 @@ extension Checks {
 
         pet = Motion(companionSeed:11)
         o = Options()
-        var visited = false
-        for _ in 0..<7800 {
+        var visitFrames = 0
+        for _ in 0..<(60*150) {
             advance(1,work,bar)
-            if pet.onTop { visited = true }
+            if pet.onTop { visitFrames += 1 }
+            else if visitFrames > 0 { break }
         }
-        expect(visited && !pet.onTop,"双模式空闲时自主上楼并按时回到桌面")
+        expect((44.95...46).contains(Float(visitFrames)/60) && !pet.onTop,"双模式空闲时自主上楼，约 45 秒后下楼")
         o.top.scope = .topOnly
         for hz in [30,60,120] {
             var kinds = Set<TopScenario>()
             for seed: UInt64 in [1,2] {
                 pet = Motion(companionSeed:seed)
                 pet.triggerTop(.topRoam)
-                for _ in 0..<(hz * 11) {
+                for _ in 0..<(hz * 10) {
                     pet.step(1/Float(hz),mouse:work,bounds:bounds,options:o,perch:bar)
                     precondition(pet.topStage.scene == .topRoam)
                     if let kind = pet.topStage.scenario { kinds.insert(kind) }
                 }
+                for _ in 0..<3 { pet.step(1/Float(hz),mouse:work,bounds:bounds,options:o,perch:bar) }
+                precondition(pet.topStage.scene != .topRoam)
             }
             expect(kinds.contains(.vaultJump) && kinds.contains(.notchTunnel),"固定种子巡逻混用跳跃和地道 @\(hz)")
         }
         pet = Motion()
         o.top.hideInNotchOnChase = false
+        pet.triggerTop(.notchPeek)
         advance(90,work,bar)
         advance(60,left,bar)
         advance(60,right,bar)
@@ -190,6 +197,7 @@ extension Checks {
             o.top.scope = .topOnly
             for side: Float in [-1,1] {
                 pet = Motion()
+                pet.triggerTop(.notchPeek)
                 advance(90,V2(756 + side*440,400),bar)
                 let rig = Rig(pet.pose,coat:coat)
                 let data = rig.pack(o,pixels:128)
@@ -234,6 +242,59 @@ extension Checks {
         }
     }
 
+    static func testTopRotation(perch z: PerchZones, mouse work: V2) {
+        // 跨越和穿刘海是途中阶段，只按常驻场景统计出场顺序。
+        for top in [TopPlayOptions(scope:.topOnly),TopPlayOptions(scope:.both),TopPlayOptions(scope:.topOnly,dailyLife:false)] {
+            var options = Options()
+            options.top = top
+            if !top.dailyLife { options.activeCustomCat = CustomCatRecipe(personality:PersonalityPreset.zoomies.personality) }
+            let allowed = Set(TopScenario.activities.filter(top.allows))
+            var stage = TopStage(seed:44), pose = Pose(), cue: Cue?
+            var order = [TopScenario](), openings = [TopScenario]()
+            var visits = [Float](), visitFrames = 0
+            for frame in 0..<(60*400) {
+                let previous = stage.scene
+                if top.scope == .both && previous != nil && frame % 10 == 0 { stage.onKeyBeat() }
+                let active = stage.step(1/60,mouse:work,startX:work.x,options:options,perch:z,
+                                        visit:top.scope == .both && previous == nil,pose:&pose,cue:&cue)
+                if !active {
+                    visits.append(Float(visitFrames)/60)
+                    visitFrames = 0
+                    continue
+                }
+                visitFrames += 1
+                if let scene = stage.scene, scene != previous {
+                    if previous == nil { openings.append(scene) }
+                    order.append(scene)
+                    if order.count == 2*allowed.count { break }
+                }
+            }
+            expect(order.count == 2*allowed.count && Set(order.prefix(allowed.count)) == allowed &&
+                   Set(order.suffix(allowed.count)) == allowed,
+                   "\(top.scope) 连续两轮，每轮不重复演完全部 \(allowed.count) 个允许动作")
+            if top.scope == .both {
+                expect(visits.count >= 3 && visits.allSatisfy { (44.95...46).contains($0) } && Set(openings.prefix(3)).count == 3,
+                       "双模式连续打字仍约 45 秒下楼，下次接着轮播，前三次开场各不相同")
+            }
+        }
+
+        // 普通抽签也能抽到如厕或洗脸，合计应略高于直接衔接的 25%。
+        var options = Options()
+        options.top.scope = .topOnly
+        var afterMeal = [TopScenario]()
+        for seed: UInt64 in 1...120 {
+            var stage = TopStage(seed:seed), pose = Pose(), cue: Cue?
+            stage.trigger(.topEat)
+            for _ in 0..<100 {
+                _ = stage.step(0.1,mouse:work,startX:1400,options:options,perch:z,visit:false,pose:&pose,cue:&cue)
+                if let scene = stage.scene, scene != .topEat { afterMeal.append(scene); break }
+            }
+        }
+        let routines = afterMeal.filter { $0 == .litter || $0 == .topWash }.count
+        expect(afterMeal.count == 120 && (24...48).contains(routines) && Set(afterMeal).count >= 20,
+               "120 个固定种子饭后共 \(routines) 次如厕或洗脸，其余回到多种动作")
+    }
+
     static func testTopActivities() {
         let bounds = V4(0,0,1512,982)
         let z = PerchZones(barMinY:944,barMaxY:982,barHeight:38,notch:V4(660,944,852,982),
@@ -255,14 +316,7 @@ extension Checks {
                Set(TopScenario.activities.filter(toys.allows)) == playScenes &&
                Set(TopScenario.activities.filter(tray.allows)) == trayScenes,
                "生活、玩耍和区域开关共同限制菜单与调度候选")
-        var auto = Motion(companionSeed:44)
-        var seen = Set<TopScenario>()
-        for _ in 0..<12000 {
-            auto.step(0.1,mouse:work,bounds:bounds,options:o,perch:z)
-            if let scene = auto.topStage.scenario { seen.insert(scene) }
-            if seen.isSuperset(of:TopScenario.activities) { break }
-        }
-        expect(seen.isSuperset(of:TopScenario.activities),"仅顶部模式自动轮换覆盖全部三十个动作")
+        testTopRotation(perch:z,mouse:work)
         for (demo,kind) in [(Demo.topEat,WorldActorKind.bowl),(.topLitter,.litter),(.topBird,.bird),(.topYarn,.yarn),
                             (.topButterfly,.butterfly),(.topFish,.fish),(.topBox,.box)] {
             var cycle = PreviewCycle(options:Options(),demo:demo)
@@ -395,6 +449,7 @@ extension Checks {
                 pet.step(1/60,mouse:V2(x,480),bounds:bounds,options:o,perch:z)
             }
         }
+        pet.triggerTop(.notchPeek)
         advance(90)
         let start = pet.center
         pet.triggerTop(.topSleep)
@@ -418,6 +473,7 @@ extension Checks {
                "生物钟随休息、消耗和玩耍变化")
 
         pet = Motion()
+        pet.triggerTop(.notchPeek)
         advance(90)
         for x: Float in [470,640,470,640,470] { advance(2,x:x) }
         var grabs = 0, happy = false
@@ -433,6 +489,20 @@ extension Checks {
 
         pet.triggerTop(.topRoam)
         advance(6)
+        for _ in 0..<8 { pet.key(caret:nil); advance(10) }
+        expect(pet.topStage.scene == .topRoam && pet.pose.walk == 1,"连续打字不打断正在进行的巡逻")
+        advance(120)
+        pet.triggerTop(.loaf)
+        advance(30)
+        expect(pet.worldActor == nil,"巡逻时的停笔爱心不会延迟到下一个动作")
+        for _ in 0..<8 { pet.key(caret:nil); advance(5) }
+        expect(pet.topStage.scene == .loaf && pet.pose.typingCheer > 0.5,"揣手静坐时原地按节拍点头")
+        advance(110)
+        expect(pet.topStage.scene == .loaf && pet.worldActor?.kind == .heart,"静坐时停笔也能收到爱心")
+
+        pet = Motion()
+        pet.triggerTop(.notchPeek)
+        advance(90)
         var nodded = false
         for _ in 0..<8 {
             pet.key(caret:V2(50,100),glyph:17,shifted:true)
@@ -441,7 +511,7 @@ extension Checks {
             advance(5)
         }
         expect(nodded && pet.topStage.scenario == .notchPeek && !pet.wantsKeys &&
-               pet.pose.activity.keyboard.bubbles.isEmpty,"连续按键回到偷看，按节拍点头且不接收字母")
+               pet.pose.activity.keyboard.bubbles.isEmpty,"偷看时按节拍点头且不接收字母")
         advance(94)
         expect(pet.worldActor == nil,"停笔不足 1.8 秒不提前出爱心")
         advance(12)
@@ -452,6 +522,21 @@ extension Checks {
         for _ in 0..<8 { pet.key(caret:nil); advance(5) }
         advance(110)
         expect(pet.worldActor == nil && pet.pose.typingCheer == 0,"关闭打字后不响应顶部节拍")
+        o.habits.typing = true
+        pet = Motion()
+        pet.triggerTop(.notchPeek)
+        advance(90)
+        for _ in 0..<48 { pet.key(caret:nil); advance(10) }
+        expect(pet.topStage.scene == .notchPeek,"持续打字可以短暂延长偷看")
+        for _ in 0..<42 { pet.key(caret:nil); advance(10) }
+        expect(pet.topStage.scene != .notchPeek,"持续打字时偷看最多多陪约七秒")
+        var returned = false
+        for _ in 0..<78 {
+            pet.key(caret:nil)
+            advance(10)
+            if pet.topStage.scene == .notchPeek { returned = true }
+        }
+        expect(!returned,"持续打字不会在同一轮反复抽回偷看")
         for hz in [30,60,120] {
             var route = Motion(companionSeed:8)
             var last: V2?

@@ -42,6 +42,8 @@ struct SettingsView: View {
     @State private var draftName = ""
     @State private var accessible = AXIsProcessTrusted()
     @State private var practice = KeyboardPractice()
+    @State private var topShuffle = PreviewShuffle<TopScenario>()
+    @State private var desktopShuffle = PreviewShuffle<Demo>()
 
     var body: some View {
         HStack(spacing:0) {
@@ -221,7 +223,7 @@ struct SettingsView: View {
                     }.buttonStyle(.plain)
                 }
             }.padding(4).background(Capsule().fill(Color.white.opacity(0.41)))
-            HStack(spacing:12) {
+            HStack(spacing:prefs.tab == 2 || prefs.tab == 3 ? 8 : 12) {
                 Menu {
                     ForEach(TopScenario.groups,id:\.title) { group in
                         actionGroup(group.title,group.scenes)
@@ -235,6 +237,18 @@ struct SettingsView: View {
                 } label: {
                     Label("预览 · " + (topPreview?.name ?? prefs.demo.name),systemImage:"play.circle")
                 }.menuStyle(.borderlessButton).fixedSize()
+                if prefs.tab == 2 || prefs.tab == 3 {
+                    Button {
+                        if let scene = topPreview {
+                            prefs.topPreview = topShuffle.next(after:scene,in:TopScenario.activities)
+                        } else {
+                            prefs.demo = desktopShuffle.next(after:prefs.demo,in:Demo.activities)
+                        }
+                    } label: {
+                        Label("换一个",systemImage:"shuffle")
+                            .font(.system(size:11,weight:.medium))
+                    }.buttonStyle(.borderless).help("随机预览另一个动作")
+                }
                 if prefs.demo == .keyboard {
                     PracticeButton(practice:practice)
                         .frame(width:102,height:24)

@@ -13,6 +13,25 @@ extension Checks {
         expect(shared.allSatisfy { $0.topScene?.pastime == $0 } && TopScenario.topPuff.rawValue == 18 &&
                TopScenario.drink.rawValue == 33,"两端共享动作一一对应，旧场景编号不变")
 
+        func checkShuffle<Item: Hashable>(_ items: [Item], startingWith first: Item) -> Bool {
+            var shuffle = PreviewShuffle<Item>()
+            var order = [first]
+            while order.count < 2*items.count {
+                let next = shuffle.next(after:order.last!,in:items)
+                if next == order.last { return false }
+                order.append(next)
+            }
+            return Set(order.prefix(items.count)) == Set(items) && Set(order.suffix(items.count)) == Set(items)
+        }
+        expect(checkShuffle(scenes,startingWith:.notchPeek) && checkShuffle(Demo.activities,startingWith:.keyboard),
+               "换一个分别轮完顶部和小心思预览，换轮时也不连续重复")
+        var peek = PreviewCycle(topPreview:.notchPeek)
+        for frame in 0...600 {
+            _ = peek.sample(Float(frame)/60)
+            precondition(peek.motion.topStage.scene == .notchPeek)
+        }
+        expect(peek.lastSample < TopStage.peekDuration,"缩短偷看后固定预览仍循环播放原动作")
+
         let display = V4(0,0,1512,982), mouse = V2(220,380)
         let bar = PerchZones(barMinY:950,barMaxY:982,barHeight:32,notch:V4(660,950,852,982),
                              leftZone:V4(0,950,660,982),trayZone:V4(852,950,1512,982))

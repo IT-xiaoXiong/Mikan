@@ -132,6 +132,9 @@ private struct TopCorridor {
 
 // 长驻场景保留自己的时间和道具。跨越是短暂的移动阶段，落地后继续原场景。
 struct TopStage {
+    static let peekDuration: Float = 7.5
+    private static let visitLimit: Float = 45
+
     private struct Crossing {
         let kind: TopScenario
         let from, to: Float
@@ -156,7 +159,8 @@ struct TopStage {
     private var fadeOrigin: V2?
     private var sceneDuration: Float {
         switch scene {
-        case .topRoam: return 18
+        case .notchPeek: return Self.peekDuration
+        case .topRoam: return 10
         case .topWash: return 4.8
         case .topSleep: return 12*restScale
         case .topStretch: return 2.2*restScale
@@ -214,9 +218,10 @@ struct TopStage {
     mutating func endInput() { interaction.endInput() }
 
     mutating func reset() {
-        let saved = drives
+        // 回到桌面只收起本次场景，下次上楼继续这一轮。
+        let saved = (drives,played)
         self = TopStage(seed:random.seed)
-        drives = saved
+        (drives,played) = saved
     }
 
     func effectiveSize(options o: Options, perch: PerchZones) -> Float {
@@ -248,28 +253,30 @@ struct TopStage {
     }
 
     private mutating func choose(_ top: TopPlayOptions) -> TopScenario {
-        if scene == .topSleep && top.allows(.topStretch) { return .topStretch }
-        if drives.energy < 0.28 && top.allows(.topSleep) { return .topSleep }
-        if drives.fullness < 0.35 && top.allows(.topEat) { return .topEat }
-        if interaction.typing && top.allows(.notchPeek) { return .notchPeek }
-        let p = personality
-        if scene == .topRoam || scene == .notchPeek {
-            let surprise: TopScenario = random.next(0,1) < 0.5 ? .boxHide : .topPuff
-            if top.allows(surprise) && random.next(0,1) < 0.12*Self.weight(surprise,personality:p) { return surprise }
-        }
-        if scene == .topStretch && waking && top.allows(.topWash) { return .topWash }
-        // 生理需求和连续动作优先。自由选择时先轮完可用动作，避免新动作长期抽不到。
+        // 生物钟、打字和惊喜只调整本轮的出场次序，换轮时也不连演同一动作。
         let available = TopScenario.activities.filter { top.allows($0) && $0 != scene }
         if available.isEmpty { return scene.flatMap { top.allows($0) ? $0 : nil } ?? .topRoam }
         if available.allSatisfy(played.contains) { played.removeAll(keepingCapacity:true) }
-        let remaining = available.filter { !played.contains($0) }
-        let games = remaining.filter(TopScenario.games.contains)
-        if drives.playfulness > 0.5 && !games.isEmpty &&
-            (scene == .topStretch || scene == .topWash || random.next(0,1) < 0.45*Self.weight(.topHunt,personality:p)) {
-            return random.pick(games) { Self.weight($0,personality:p) }
+        var remaining = available.filter { !played.contains($0) }
+        if scene == .topSleep && remaining.contains(.topStretch) { return .topStretch }
+        if remaining.contains(.topSleep) {
+            if drives.energy < (scene == .litter ? 0.35 : 0.28) { return .topSleep }
+            // 有睡觉场地时把伸懒腰留给自然醒。
+            remaining.removeAll { $0 == .topStretch }
         }
-        if scene == .topStretch && top.allows(.topWash) { return .topWash }
-        return random.pick(remaining) { Self.weight($0,personality:p) }
+        if drives.fullness < 0.35 && remaining.contains(.topEat) { return .topEat }
+        if interaction.typing && remaining.contains(.notchPeek) { return .notchPeek }
+        if scene == .topStretch && waking && remaining.contains(.topWash) { return .topWash }
+        let p = personality
+        if scene == .topRoam || scene == .notchPeek {
+            let surprise: TopScenario = random.next(0,1) < 0.5 ? .boxHide : .topPuff
+            if remaining.contains(surprise) && random.next(0,1) < 0.12*Self.weight(surprise,personality:p) { return surprise }
+        }
+        // 玩心旺盛时玩具最多加权 25%，所有剩余动作一起抽签。
+        let gameWeight = 1 + max(0,drives.playfulness-0.5)*0.5
+        return random.pick(remaining) {
+            Self.weight($0,personality:p) * (TopScenario.games.contains($0) ? gameWeight : 1)
+        }
     }
 
     private mutating func begin(_ next: TopScenario, in lane: TopCorridor) {
@@ -517,10 +524,11 @@ struct TopStage {
         if t >= 4.96 {
             drives.fullness = 1
             drives.playfulness = sat(drives.playfulness+0.3)
-            let roll = random.next(0,1)
-            let next: TopScenario = roll < 0.6 + (personality.appetite-0.5)*0.5 && top.allows(.litter) ? .litter :
-                roll < 0.9 && top.allows(.topWash) ? .topWash : top.allows(.notchPeek) ? .notchPeek : .topRoam
-            begin(next,in:lane)
+            let afterMeal = [TopScenario.litter,.topWash].filter { top.allows($0) && !played.contains($0) }
+            if !afterMeal.isEmpty && random.next(0,1) < 0.25 {
+                let p = personality
+                begin(random.pick(afterMeal) { Self.weight($0,personality:p) },in:lane)
+            } else { begin(choose(top),in:lane) }
         }
     }
 
@@ -571,8 +579,8 @@ struct TopStage {
         interaction.advance(dt,teaserX:canTease ? mouse.x : nil,affection:personality.affection)
         if scene != nil { drives.advance(dt,scene:scene,pose:p,personality:personality) }
         let occupied = arriving || crossing != nil || held || peekSwitching || scene == .notchHide
-        if top.scope == .both && visitAge >= 32 && !occupied && !interaction.typing &&
-           sceneDuration.isFinite && scene != .topSleep && (scene != .topStretch || age >= sceneDuration) {
+        if top.scope == .both && visitAge >= Self.visitLimit && !occupied &&
+           scene != .topSleep && (scene != .topStretch || age >= sceneDuration) {
             reset()
             return false
         }
@@ -580,21 +588,19 @@ struct TopStage {
         var next = manual
         if next == nil {
             if let scene {
-                let accompany = (interaction.typing || interaction.cheerPending) && top.allows(.notchPeek)
-                let stay = scene == .notchPeek && (accompany || interaction.teasing || worldActor?.kind == .heart)
-                // A nap begun near the end of a desktop visit still needs
-                // time to gather the paws and stretch before returning.
+                let accompany = age < Self.peekDuration + 7 &&
+                    (interaction.typing || interaction.cheerPending || worldActor?.kind == .heart)
+                let stay = scene == .notchPeek && (accompany || interaction.teasing)
+                // 临近下楼时留出原地伸懒腰的时间。
                 let wakeForHome = top.scope == .both && scene == .topSleep &&
-                    visitAge >= 32 - 2.2*restScale && top.allows(.topStretch)
+                    visitAge >= Self.visitLimit - 2.2*restScale && top.allows(.topStretch)
                 let expired = (age > sceneDuration || wakeForHome) && !stay
                 let disabled = scene != .notchHide && !top.allows(scene) &&
                                (scene != .topRoam || (top.dailyLife && !held && crossing == nil))
-                if !occupied && accompany && scene != .notchPeek && scene != .topStretch {
-                    next = .notchPeek
-                } else if disabled || (expired && !occupied) {
+                if disabled || (expired && !occupied) {
                     next = choose(top)
                 } else if moved { next = scene == .notchHide ? .topRoam : scene }
-            } else { next = top.allows(.notchPeek) ? .notchPeek : choose(top) }
+            } else { next = choose(top) }
         }
         if let next {
             waking = scene == .topSleep && next == .topStretch
@@ -714,15 +720,15 @@ struct TopStage {
                     cue = .pat
                 }
             }
+            if interaction.cheerPending && worldActor == nil {
+                let side: Float = p.peekSide != 0 ? p.peekSide : p.yaw < 0 ? -1 : 1
+                let spot = center + V2(side*1.94,0.35)*lane.unit
+                worldActor = WorldActor(kind:.heart,position:spot,scale:lane.unit)
+            }
             if interaction.teasing || interaction.sinceKey < 0.3 || worldActor?.kind == .heart { fps = 60 }
         }
-        if interaction.cheerPending && worldActor == nil && !occupied &&
-           (p.peekSide != 0 || p.sit == 1 || !top.allows(.notchPeek)) {
-            let side: Float = p.peekSide != 0 ? p.peekSide : p.yaw < 0 ? -1 : 1
-            let spot = center + V2(side*1.94,0.35)*lane.unit
-            worldActor = WorldActor(kind:.heart,position:spot,scale:lane.unit)
-            interaction.cheerPending = false
-        }
+        // 停笔时正在奔跑或摆弄道具，不把这次鼓励留到下一个动作。
+        interaction.cheerPending = false
         if let n = z.notch {
             p.notchClip = (n - V4(center.x,center.y,center.x,center.y)) / lane.unit
             // 大号探头时，肩背仍留在黑块一侧，脸和爪可自由探出下沿。
@@ -789,8 +795,7 @@ private extension TopStage {
             let speed = max(1,lane.right-left-gap) / (cross ? 0.88 : 1.3)
             let target = direction < 0 ? left : lane.right
             if !top.freeRoam || (direction > 0 && center.x >= lane.right) {
-                let tired = drives.energy < 0.35 && top.allows(.topSleep)
-                begin(tired ? .topSleep : top.allows(.notchPeek) ? .notchPeek : .topRoam,in:lane)
+                begin(choose(top),in:lane)
                 return
             }
             travel(dt,lane:lane,to:target,running:true,top:top,speed:speed,pose:&p)
@@ -862,7 +867,7 @@ private extension TopStage {
                 flyer.position += V2(2.8*flight,4.6)*u*escape
                 flyer.reveal = 1-escape
                 if actionAge >= 1.36 {
-                    begin(top.allows(.notchPeek) ? .notchPeek : .topRoam,in:lane)
+                    begin(choose(top),in:lane)
                     return
                 }
             }
@@ -933,7 +938,7 @@ private extension TopStage {
         pat(actionAge-1.32,left:false,dt:dt,sound:.pat,pose:&p,cue:&cue)
         p.happy = window(actionAge,1.5,1.85,2.78,3.2)
         if actionAge >= 3.2 {
-            begin(top.allows(.notchPeek) ? .notchPeek : .topRoam,in:lane)
+            begin(choose(top),in:lane)
         }
     }
 }

@@ -68,7 +68,7 @@
    - 仅保留两种合法淡出：
      - `scene == .notchHide`（连追躲进刘海黑区）；
      - 全屏隐藏菜单栏暂停（`paused == true`）及 `avoidance == .fade`（淡至 `0.18`）。
-   - 场景切入（`begin(_ next:in:from:)`）时**保留小猫当前真实 `center.x`**，绝不瞬间传送到 `lane.right` 或 `lane.left`：
+   - 场景切入（`begin(_:in:)`）时**保留小猫当前真实 `center.x`**，绝不瞬间传送到 `lane.right` 或 `lane.left`：
      - 进入 `.topSleep` / `.topWash` / `.topHunt` / `.boxHide` 时，若不在目标位置则先真实走/跑（含必要时跨刘海）抵达目标点再执行动作；
      - 进入 `.notchPeek` 时，若小猫当前不在刘海旁，先走到最近的刘海边缘（`lane.landing(side)`）再顺滑钻进刘海探头（或者通过短途走近刘海侧边无缝衔接）；
      - 从 `.notchPeek` 切到玩耍/干饭场景时，小猫从当前偷看的刘海侧边直接探身出来起跑！
@@ -81,12 +81,14 @@
          var playfulness: Float = 0.65 // 玩心：睡醒与吃饱后高涨
      }
      ```
-   - 剧情链衔接规则（自动遵守用户区域与开关过滤）：
-     - `topSleep` 自然结束 → 自动衔接 **`topStretch`**（伸懒腰唤醒）；
-     - `topStretch` 结束 → 若 `playfulness > 0.5` 优先选动态玩耍（`butterfly`, `fish`, `bird`, `yarn`, `boxHide`），否则 `topWash` 或 `notchPeek`；
-     - `topEat` 正常吃完 → `fullness = 1.0`，60% 概率衔接 **`litter`**（饭后如厕+疯跑），30% 衔接 **`topWash`**（饭后洗脸），10% 回 `notchPeek`；
-     - `litter` 疯跑结束 → `energy` 下降，若 `< 0.35` 自动走向角落进入 **`topSleep`**，否则回 `notchPeek`；
-     - 连续打字中 → 优先进入/停留在 `notchPeek` 陪你打字。
+   - 自动上楼和场景结束都由 `choose(_:)` 排定顺序。它按区域和开关过滤 `TopScenario.activities` 的 30 个动作，只从本轮还没演过的动作里选。所有允许动作都出场后开启下一轮，有其他选择时避免连续演同一个动作。手动点名可随时播放，连追躲藏后仍恢复探头。
+   - `begin(_:in:)` 记录出场动作。跨越和穿刘海只算移动阶段。`reset()` 收起道具并清除当前场景，保留 `played` 和 `drives`，下次上楼继续这一轮。两者都只在内存中保存。
+   - 生物钟优先安排本轮尚未出场的动作。精力低于 0.28 时优先打盹，如厕疯跑后阈值提高到 0.35。饱腹度低于 0.35 时优先干饭。能打盹时把伸懒腰留给睡醒，之后可接洗脸。
+   - 干饭结束时补满饱腹度，玩心增加 0.3，最高为 1。若如厕或洗脸仍可选，约 25% 的机会直接衔接其中一项，食欲影响两者的相对权重。其余情况与喝水、追鸟、追蝴蝶、拍图标结束时一样，回到统一轮播。
+   - 普通抽签让所有剩余动作同时参与。`TopStage.weight` 的中性性格权重为 1。玩心超过 0.5 时，玩具动作最多额外加权 25%。
+3. **停留与预览**：
+   - 偷看从抵达后计时 7.5 秒，巡逻持续 10 秒。「桌面+顶部」单次访问窗口为 45 秒，临近下楼时按性格预留 `2.2 × restScale` 秒伸懒腰。抵达、跨越、避让和伸展等过渡完成后再下楼。「仅顶部」持续轮播。
+   - Mac 的「小心思」和「顶部乐园」可以用「换一个」随机预览。两页分别记录本轮看过的动作，顶部六个精选快捷键仍沿用 `Demo.top` 的顺序。预览不会改变真实猫咪的轮播进度。
 
 ### 2.5 改造五：隔空逗猫 & 顶部打字节奏陪伴（[TopStage.swift](../../../Sources/Core/TopStage.swift) + [Motion.swift](../../../Sources/Core/Motion.swift) + [Desktop.swift](../../../Sources/Mac/Desktop.swift)）
 
@@ -96,7 +98,8 @@
 2. **顶部打字节奏陪伴**：
    - 修改 [Desktop.swift](../../../Sources/Mac/Desktop.swift#L337)：当 `motion.onTop` 且 `options.habits.typing` 开启时，**仍然以 `letters: false` 轻量采样按键节拍**（绝不开启实际字母监听，零隐私风险！）；
    - `Motion.key(caret:glyph:shifted:)` 在 `onTop` 时将节拍时间戳传递给 `topStage.onKeyBeat()`；
-   - `TopStage` 在 `notchPeek` 或静坐态收到击键节拍时，叠加轻快点头（`nod` / `look` 微幅弹动）与小爪轻打拍子；当连续敲键 ≥ 6 下后停笔满 `1.8s`，在猫头旁弹出 `WorldActor(kind: .heart)` 缓缓上飘消散（鼓励小爱心）！
+   - 连续打字不会打断其他动作。轮换时可优先选择本轮还没演过的偷看。正在偷看时，打字陪伴最多多留 7 秒，持续打字也会正常轮换或下楼。
+   - 偷看或静坐时用 `typingCheer` 按节拍点头。中性性格连续敲键至少 6 下、停笔满 1.8 秒后，空闲的道具图层会显示上浮的小爱心。粘人度会调整所需的击键次数。
 
 ### 2.6 改造六：4 大新场景实现与 `WorldPropLayer` 扩展
 
@@ -135,7 +138,7 @@
 | 步骤 | 改动范围 | 自检要点 |
 | --- | --- | --- |
 | **V3-1 · 睡姿还原、偷看只露头与 Dock 可达** | `Rig.swift`（移除硬卷尾）、`TopStage.swift`（完整睡姿 + `peekX` 收回 `-0.08`）、`Options.swift`（`dockIcon: Bool?` / `showDockIcon` 默认 `true`）、`App.swift`（Dock 激活策略切换 + 双击必弹设置窗）、`Settings.swift`（外观加「在程序坞显示图标」+ 底部「退出蜜柑」） | `./test.sh` 通过（验证 v1 JSON 兼容、`showDockIcon` 默认 `true`、偷看只露头不露肩背） |
-| **V3-2 · 无缝编排引擎 + 生物钟 + 隔空逗猫/打字陪跑** | `TopStage.swift`（移除场景切换淡出瞬移、`PetDrives` 剧情链、隔空晃光标逗猫、打字节奏点头与鼓励爱心）、`Motion.swift`、`Desktop.swift`（顶部轻量打字节奏采样） | `./test.sh` 通过（验证场景切换无归零淡出、睡醒接伸懒腰、干饭后衔接如厕/洗脸、逗猫反应与打字停笔出爱心） |
+| **V3-2 · 无缝编排引擎 + 生物钟 + 隔空逗猫/打字陪跑** | `TopStage.swift`（移除场景切换淡出瞬移、`PetDrives` 剧情链、隔空晃光标逗猫、打字节奏点头与鼓励爱心）、`Motion.swift`、`Desktop.swift`（顶部轻量打字节奏采样） | `./test.sh` 通过（验证连续两轮、跨访问轮换、睡醒伸懒腰、饭后收碗、逗猫反应与打字停笔出爱心） |
 | **V3-3 · 4 大新场景与全道具绘制** | `TopStage.swift`（`.butterfly`, `.fish`, `.boxHide`, `.topStretch`, `.topPuff`）、`WorldPropLayer.swift`（蝴蝶/吊钩鱼干/猫纸箱/爱心贴纸绘制）、`PreviewCycle.swift`、`PreviewPet.swift`、`Settings.swift`、`App.swift`（分组子菜单与 QA 冒烟更新） | `./build.sh --offline` 与 `./build.sh --qa` 编译通过 |
 | **V3-4 · 回归测试、冒烟截图与全量验收** | 更新 `Tests/ActivityTests.swift`、`Tests/Contracts.swift`、`README*.md` / `docs/*/architecture.md`（同步最新功能说明），核对 `scripts/verify.py` 清单 | `./test.sh && ./build.sh --offline && ./build.sh --qa && python3 Windows/shader.py && python3 scripts/verify.py` 全部通过 |
 
@@ -147,7 +150,7 @@
    - 顶部睡觉与原桌面睡姿一致（银杏完整侧睡舒展），不再硬卷尾；
    - 刘海侧边偷看**只露一颗歪着的圆脑袋 + 一只扒边小爪**，不露身子肩膀；
    - 默认在下方 Dock 显示蜜柑图标且 `⌘⌥Esc` 强制退出列表可见；关闭开关后即时隐藏，再次打开应用必弹设置窗，设置窗底部可直接退出；
-   - 场景切换连贯自然（无凭空淡出瞬移），起床→伸懒腰→玩耍→干饭→如厕疯跑→打盹形成活物感循环；
+   - 场景切换连贯自然，全部区域和动作开关开启时，每轮自动演完 30 个不同动作。双模式多次上楼接续同一轮，打字不打断其他动作。
    - 下方晃光标能隔空逗刘海偷看的猫，打字停笔冒小爱心，蝴蝶/吊小鱼干/迷你纸箱/炸毛喊老吴全部可自动轮换与菜单手动触发。
 2. **全量自动化验收**：
    - `./test.sh` 全量通过；

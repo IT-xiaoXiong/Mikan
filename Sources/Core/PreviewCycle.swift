@@ -79,6 +79,19 @@ enum Demo: Int, CaseIterable {
     }
 }
 
+// 两个预览页分别记住已看过的动作，手动点选的当前项也算一次。
+struct PreviewShuffle<Item: Hashable> {
+    private var seen = Set<Item>()
+
+    mutating func next(after current: Item, in items: [Item]) -> Item {
+        seen.insert(current)
+        if items.allSatisfy(seen.contains) { seen.removeAll(keepingCapacity:true) }
+        let next = items.filter { $0 != current && !seen.contains($0) }.randomElement() ?? current
+        seen.insert(next)
+        return next
+    }
+}
+
 // Identical demo trajectories on the Mac and Windows settings pages.
 struct PreviewCycle {
     static let notch = V4(136,168,176,200)
@@ -106,6 +119,7 @@ struct PreviewCycle {
                              ownStatusIcon:scene == .tapIcon ? Self.pawIcon : nil)
             let period: Float
             switch scene {
+            case .notchPeek: period = TopStage.peekDuration
             case .vaultJump: period = 1.6
             case .topEat: period = 5.6
             case .litter: period = 8.35
