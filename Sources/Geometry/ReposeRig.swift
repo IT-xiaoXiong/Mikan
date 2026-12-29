@@ -91,6 +91,9 @@ extension Rig {
         guard amount > 0 else { return }
         let s = pose.activity.side
         let count = tail.count-1
+        // On a narrow bar curl the tip upwards before it swings past
+        // the near foot. Support stays on the original row of pixels.
+        let onBar = pose.renderSize > 0 && r.tuck > 0 && !short
         let length: Float = short ? 0.67 : longHair ? 2.51 : 2.24
         var previous = V3(tail[0].x,tail[0].y,tail[0].z)
         var point = blend(previous,hip+V3(0,0.045,-0.312),amount)
@@ -121,11 +124,12 @@ extension Rig {
                 sweep = s*(arc+0.07*slow*u)
                 down = short ? -0.51 : -0.95+0.949*smooth(0.08,0.34,u)+0.074*slow*u
             }
-            let goal = V3(sin(sweep),down,-cos(sweep))
+            let hook: Float = onBar ? (longHair ? 0.58 : 0.27)*smooth(0.31,0.84,u) : 0
+            let goal = V3(sin(sweep),down+hook,-cos(sweep))
             let old = delta/max(size,0.0001)
             // Move out around the flank before folding forwards. Blending
             // opposing directions directly can flip a whole chain in one frame.
-            let via = r.stretch > 0 ? V3(-0.28*s,0.16,-1) : V3(s,0.04,-0.08)
+            let via = r.stretch > 0 ? V3(-0.28*s,0.16,-1) : V3(s,0.04+hook,-0.08)
             let dir = qbez(old,via,simd_normalize(goal),w)
             let link = lerp(size,length/Float(count),w)
             var step = dir*(link/max(0.0001,simd_length(dir)))

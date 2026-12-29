@@ -94,6 +94,41 @@ extension Checks {
         }
         expect(poses == 4*Coat.allCases.count,"all coats rest awake on four pads, with distinct extended and side-saddle poses")
         testRestTails()
+        testBarRecovery()
+    }
+
+    // The plume can clear the floor in world space and still dip below
+    // a narrow bar in projection when it swings toward the viewer.
+    private static func testBarRecovery() {
+        let bounds = V4(0,0,1512,982)
+        for height: Float in [25,32] {
+            let bottom = bounds.w-height
+            let zone = PerchZones(barMinY:bottom,barMaxY:bounds.w,barHeight:height,notch:nil,
+                                  leftZone:V4(0,bottom,980,bounds.w),trayZone:V4(980,bottom,1512,bounds.w))
+            for coat in [Coat.apricot,.ginkgo,.roll,.opal] {
+                var o = Options(size:184,coatIndex:coat.rawValue)
+                o.top.scope = .topOnly
+                var cat = Motion()
+                cat.triggerTop(.topPuff)
+                var margin: Float = height, samples = 0
+                for _ in 0..<264 {
+                    cat.step(1/60,mouse:V2(350,320),bounds:bounds,options:o,perch:zone)
+                    guard cat.pose.activity.performance.repose.tuck>0 else { continue }
+                    let unit = (cat.effectiveSize/3.55*canvasSpan).rounded()/canvasSpan
+                    for style in TailStyle.allCases {
+                        o.coatTail = style
+                        let r = Rig(cat.pose,options:o)
+                        for joint in r.tail {
+                            let q = project3D(r.worldPt(V3(joint.x,joint.y,joint.z)))
+                            let y = cat.center.y+q.y*unit
+                            margin = min(margin,min(y-bottom,bounds.w-y) - (joint.w+0.125)*unit)
+                        }
+                    }
+                    samples += 1
+                }
+                expect(samples>100 && margin>=0,"\(coat) all tail tips and outlines inside \(height)pt bar after startle")
+            }
+        }
     }
 
     private static func testRestTails() {
