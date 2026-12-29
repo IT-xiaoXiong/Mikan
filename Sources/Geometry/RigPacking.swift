@@ -113,7 +113,7 @@ extension Rig {
         let fluff: Float = profile.mane * (1 - 0.55 * pose.tuck)
         let act = pose.activity.performance
         let legMelt: Float = lerp(0.128, 0.28, loaf) * (1 - 0.5 * abs(pose.fall)) * (1 - 0.67 * sprawl)
-                           * (1 - 0.48*act.prowl)
+                           * (1 - 0.48*act.prowl) * (1 - 0.49*max(act.repose.sploot,act.repose.lounge,act.repose.tuck))
         let earMelt: Float = 0.10
         let outlineW: Float = o.outline ? 0.125 : 0.0
 
@@ -146,8 +146,9 @@ extension Rig {
                 + 0.51 * pose.flinch + 0.23*act.pet + (s == pose.activity.side ? 0.41*act.scratch : 0)
                 + s*pose.activity.side*0.15*act.rollChest + act.sulk*(0.63+s*0.095)
                 + act.regret*(0.58-0.086*s) - 0.09*act.prowl + 0.232*scratchingUp
+                + act.repose.listen*(0.55+s*pose.activity.side*0.136*act.repose.glance)
                 + (s == pose.touchedEar.x ? 0.24*pose.touchedEar.y : 0)
-            let leanFwd = 0.025 + 0.17*act.prowl - 0.21*act.regret - 0.30*act.sulk - 0.38*pose.activity.puff - 0.34 * pose.run * pose.walk + 0.16 * pose.attention
+            let leanFwd = 0.025 + 0.17*act.prowl - 0.21*act.regret - 0.30*act.sulk - 0.26*act.repose.listen - 0.38*pose.activity.puff - 0.34 * pose.run * pose.walk + 0.16 * pose.attention
             // 贴刘海的一只耳朵向头顶收，避免歪头时耳根被切掉。
             let baseLocal = V3(s * (s == -pose.peekSide ? 0.27 : 0.464 + 0.029*profile.fold), 0.31 + 0.065*profile.fold, 0.0)
             let baseW = headW + hx * baseLocal.x + hy * baseLocal.y + hz * baseLocal.z
@@ -306,7 +307,9 @@ extension Rig {
                 let leg = i - 3
                 let foot = pose.feet[leg]
                 let active = leg == 0 ? pose.left : leg == 1 ? pose.right : 0
-                let w = pose.plantWeight * (1 - max(active,pose.wheelPaw.amount(leg)))
+                let repose = act.repose
+                let resting = leg < 2 ? max(repose.sploot,repose.lounge) : max(repose.stretch,repose.flank)
+                let w = pose.plantWeight * (1 - max(active,pose.wheelPaw.amount(leg),repose.tuck,resting))
                 pos += (foot.offset + V2(pose.framingX,-0.17*camCos) - pos) * w
                 opacity = lerp(opacity,1-smooth(0.01,0.30,foot.lift),w)
             }

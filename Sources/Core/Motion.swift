@@ -638,7 +638,8 @@ struct Motion {
             guide = companion?.guide(dt,now:time,mouse:mouse,center:center,yaw:yaw,
                                      bounds:bounds,options:o,idle:idle,safe:safe,
                                      sleeping:pose.sleep > 0.65,waking:midStretch,home:homeSpot,
-                                     context:context,canRespond:canRespond,covering:shield,brush:brush)
+                                     context:context,canRespond:canRespond,covering:shield,brush:brush,
+                                     running:pose.run*pose.walk > 0.56 && !entering && !stroke.cradled)
         }
         if stroke.cradled && guide == nil {
             guide = Excursion(goal:center,heading:yaw,rest:idle)

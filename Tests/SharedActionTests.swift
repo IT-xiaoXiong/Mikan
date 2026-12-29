@@ -5,11 +5,11 @@ extension Checks {
         let scenes = TopScenario.activities
         let shared = scenes.compactMap(\.pastime)
         let previews = Set(Demo.activities.compactMap(\.pastime))
-        let desktopOnly: Set<Pastime> = [.perch,.keyboard,.yawn,.birdWatch,.flutter,.birdHunt]
+        let desktopOnly: Set<Pastime> = [.perch,.keyboard,.yawn,.birdWatch,.flutter,.birdHunt,.sploot,.lounge,.tailTuck]
         expect(scenes.count == 30 && Set(scenes).count == 30 && shared.count == 25 &&
                Set(shared) == previews.subtracting(desktopOnly).union([.wander]),
                "动作库保留桌面跟打与窗沿，24 个预览和散步可在栏上播放")
-        expect(Set(scenes.compactMap(\.desktopDemo)) == Set(Demo.activities).subtracting([.perch,.keyboard,.yawn,.birdWatch,.flutter,.birdHunt]) &&
+        expect(Set(scenes.compactMap(\.desktopDemo)) == Set(Demo.activities).subtracting([.perch,.keyboard,.yawn,.birdWatch,.flutter,.birdHunt,.sploot,.lounge,.tailTuck]) &&
                Set(Pastime.toys) == Set(shared).union(desktopOnly.subtracting([.keyboard])),"两个预览菜单和逗一逗使用相同的动作映射")
         expect(shared.allSatisfy { $0.topScene?.pastime == $0 } && TopScenario.topPuff.rawValue == 18 &&
                TopScenario.drink.rawValue == 33,"两端共享动作一一对应，旧场景编号不变")

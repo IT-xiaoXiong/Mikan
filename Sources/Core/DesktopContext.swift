@@ -17,6 +17,7 @@ struct DesktopContext {
     struct Ledge {
         let frame: V4
         let field: Bool
+        let canLounge: Bool
         let from: V2
         let to: V2
         var direction: Float { to.x > from.x ? 1 : -1 }
@@ -37,7 +38,8 @@ struct DesktopContext {
             let right=center.x <= (a+b)/2
             let x=right ? max(a,min(b-length,center.x)) : min(b,max(a+length,center.x))
             let y=r.w+1.28*unit
-            return Ledge(frame:r,field:field,from:V2(x,y),to:V2(x+(right ? length : -length),y))
+            return Ledge(frame:r,field:field,canLounge:!field && length >= 3.85*unit,
+                         from:V2(x,y),to:V2(x+(right ? length : -length),y))
         }
         if let top=find(window,field:false) { return top }
         return allowEditor ? find(editor,field:true) : nil

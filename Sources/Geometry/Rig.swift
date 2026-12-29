@@ -83,6 +83,7 @@ struct Rig {
             act.knead = p.bedtime
             act.paws = V2(smooth(0.24,0.91,cycle),smooth(0.24,0.91,1-cycle))*p.bedtime
         }
+        let repose = act.repose
         let press = act.paws.y-act.paws.x
         let rollSide = a.side
         let shoulderRoll = act.rollChest*(2.58+0.15*act.rock)
@@ -104,7 +105,8 @@ struct Rig {
         let reach = max(p.grip, p.stretch)
         let pat = p.pawPress, liftPaw = p.pawLift
         let attentive = p.attention * (1 - nap) * (1 - reach)
-        loaf = max(sit*(1-0.48*act.beg)*(1-0.87*act.belly), nap)
+        let seatedWidth = (1-0.69*repose.flank)*(1-0.47*repose.tuck)
+        loaf = max(sit*(1-0.48*act.beg)*(1-0.87*act.belly)*seatedWidth, nap)
 
         let beat = p.phase * tau
         let bound = run * gait
@@ -125,7 +127,7 @@ struct Rig {
         let hunting = max(act.prowl,act.catchBird)
         blink = max(p.sleep, p.renderSize > 0 ? 0.76*p.drowsy : 0, curl, quick, double, p.stretch * 0.92,p.slowBlink,
                     a.wipe, a.rub, a.lick*0.82, a.loaf*(0.26 + 0.15*sin(t*1.41)),
-                    act.content,act.sneeze,act.shake*0.95,0.66*act.knead,0.30*p.flinch,0.30*act.sulk,0.29*act.regret) * (1-hunting)
+                    0.29*repose.ease*(1-repose.lift),act.content,act.sneeze,act.shake*0.95,0.66*act.knead,0.30*p.flinch,0.30*act.sulk,0.29*act.regret) * (1-hunting)
         let flick = t.truncatingRemainder(dividingBy: 6.9)
         earTwitch = sin(flick * 32) * window(flick, 0.85, 0.95, 1.1, 1.36) * 0.13 - run * gait * 0.07
                     + 0.135*a.peek - 0.08*a.wipe + 0.030*tap
@@ -264,13 +266,15 @@ struct Rig {
         }
 
         fore = blend(fore,V3(-0.023*rake.sway,0.97+breath,0.653+0.147*rake.weight*rake.reach),rake.slope)
+        if repose.active { repose.body(&hind,&fore,breath:breath,side:rollSide) }
         let spineDir = simd_normalize(fore - hind)
         let upFrac = smooth(0.05, 0.85, spineDir.y)
         // Dorsal markings turn with the rib cage as the belly is exposed.
         var bDir = V3(0, 1 - upFrac * 0.85, -upFrac * 0.85)
         bDir = bDir - spineDir * simd_dot(bDir, spineDir)
         let up = simd_length(bDir) > 1e-4 ? simd_normalize(bDir) : Y
-        backDir = act.belly > 0 ? rot(rollSide*(0.57*shoulderRoll+0.43*hipRoll),spineDir)*up : up
+        let roll = rollSide*(0.57*shoulderRoll+0.43*hipRoll+0.36*repose.flank)
+        backDir = roll != 0 ? rot(roll,spineDir)*up : up
 
         let spineLen = simd_distance(hind, fore)
         let arch = min(0.26, max(-0.08, 0.06 + (1.12 - spineLen) * 0.28 - extend * 0.15 + breath * 0.8))
@@ -352,6 +356,7 @@ struct Rig {
         let high = rake.direction == .up
         let wheelHead = V3(-0.062*rake.sway,1.463 + breath, (high ? 0.482 : 1.156) + 0.065*rake.reach*rake.weight)
         targetHead = blend(targetHead,wheelHead,rake.slope)
+        if repose.active { repose.face(&targetHead,breath:breath,side:rollSide) }
         head = blend(fore, targetHead, headPull)
         neckCtl = fore + spineDir * 0.22
 
@@ -372,9 +377,12 @@ struct Rig {
         let headRoll = rollSide*(0.41*act.belly+0.61*act.rollChest+0.15*act.rock - 0.29*act.scratch + 0.27*act.peek) + 0.33*act.shiver
         let rakePitch: Float = high ? 0.695 : -0.51
         let aim = 0.15*act.prowl - 0.33*act.catchBird + 0.23*rake.focus+0.049*rake.plant*rake.weight + (rakePitch-0.23)*rake.slope
-        headBasis = rot(lerp(lookAt, 1.02 * p.tailSide, sprawl)+0.078*rake.sway+headTurn-0.144*act.prowl*sin(p.yaw), Y)
-                  * rot(nod + 0.17 * pat + 0.18 * attentive - sprawl * 0.198 + bow+pitch-chinUp+0.24*shy+aim, X)
-                  * rot(cock + 0.105 * attentive + flank * 0.48 + tiltHead+headRoll+0.21*p.tilt - p.peekSide*p.peekTilt, Z)
+        let restAim = repose.aim(side:rollSide)
+        let restingGaze = lerp(lookAt,p.look, max(repose.lounge,repose.listen,repose.sploot))
+        let gaze = lerp(restingGaze, 1.02 * p.tailSide, sprawl)+0.078*rake.sway+headTurn-0.144*act.prowl*sin(p.yaw)
+        headBasis = rot(gaze+restAim.x, Y)
+                  * rot(nod + 0.17 * pat + 0.18 * attentive - sprawl * 0.198 + bow+pitch-chinUp+0.24*shy+aim+restAim.y, X)
+                  * rot(cock + 0.105 * attentive + flank * 0.48 + tiltHead+headRoll+0.21*p.tilt - p.peekSide*p.peekTilt+restAim.z, Z)
 
         // Four short chubby legs with 2-bone IK.
         for i in 0..<4 {
@@ -657,6 +665,7 @@ struct Rig {
             if act.belly > 0 {
                 act.rollLimb(&limb,around:attach,basis:limbBasis,side:rollSide)
             }
+            if repose.active { repose.restLimb(&limb,side:rollSide) }
             limbs.append(limb)
         }
 
@@ -829,6 +838,7 @@ struct Rig {
         if max(sprawl,act.rollHip,act.perch,p.tailRest.y)>0.0001 {
             settleTail(short:short)
         }
+        if repose.active { reposeTail(repose,short:short,rail:max(act.perch,p.tailRest.y)) }
         if tailStyle == .long {
             extendTail(rail:max(act.perch,p.tailRest.y),compact:compact,wrap:max(curl,a.loaf))
         }

@@ -81,7 +81,7 @@ extension Checks {
                 idle:4,safe:true,sleeping:false,waking:false,context:surface)
             if let kind=companion.ledgeActivity, picks[kind]==nil { picks[kind]=seed }
         }
-        expect(Set(picks.keys)==Set(WindowVisit.games) && picks.count==20,
+        expect(Set(picks.keys)==Set(WindowVisit.games) && picks.count==21,
                "every stationary game can be picked on the rim")
         testRolls(napSeed:picks[.nap]!,bellySeed:picks[.belly]!)
         func visitor(_ kind: Pastime) -> Motion {
@@ -127,6 +127,7 @@ extension Checks {
                 case .hiss: acting=p.hiss>0.94 && hiss==1
                 case .aside: acting=p.content>0.9
                 case .loaf: acting=a.loaf>0.9
+                case .lounge: acting=p.repose.lounge>0.94 && p.perch>0.94 && pose.sleep==0
                 case .nuzzle: acting=a.rub>0.9
                 case .hunt: acting=a.bat>0.9
                 case .caress: acting=p.pet>0.9

@@ -43,8 +43,10 @@ extension Checks {
         let missing = Set(keys.filter { table[$0]?.isEmpty != false })
         expect(missing.isEmpty,"English labels for both platforms, missing \(missing.sorted())")
         expect(Demo.guides.compactMap(\.lesson) == PlayLesson.allCases && Demo.guides.count==8 &&
-               Demo.desktop.count==34 && Set(Pastime.toys).count==30 && Pastime.toys.count==30,
-               "shared Windows IDs and Mac guide entries cover eight lessons, 34 previews and 30 games")
+               Demo.desktop.count==37 && Set(Pastime.toys).count==33 && Pastime.toys.count==33 &&
+               Demo.desktop[33] == .birdHunt && Demo.guideStroke.rawValue == 44 &&
+               Demo.desktop.suffix(3).map(\.pastime) == [.sploot,.lounge,.tailTuck],
+               "shared Windows IDs and Mac guide entries cover eight lessons, 37 previews and 33 games")
         let cues: [Cue] = [.pat,.hop,.rumble,.dazed,.wake,.yowl,.munch,.scratch,.chirp,.purr,.click,.toy,.hiss,.lap,.sneeze,.rustle,.chatter,.yawn,.huff]
         expect(Cue.allCases == cues && cues.map(\.rawValue) == Array(1...19),
                "Swift 桥接和 WAV 导出保持十九个音效编号")

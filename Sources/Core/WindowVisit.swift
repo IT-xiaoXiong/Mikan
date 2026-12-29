@@ -4,7 +4,7 @@ import Foundation
 // supplies only the schedule and stance. The gesture is the usual one.
 struct WindowVisit {
     static let games: [Pastime] = [.aside,.nap,.wash,.loaf,.nuzzle,.hunt,.puff,.caress,
-                                   .knead,.belly,.beg,.pray,.shake,.scratch,.blep,.sneeze,.hiss,.yawn,.birdWatch,.flutter]
+                                   .knead,.belly,.beg,.pray,.shake,.scratch,.blep,.sneeze,.hiss,.yawn,.birdWatch,.flutter,.lounge]
     private(set) var activity: Pastime
     private var start: Float = 6.18
     private var pending: Pastime?
@@ -37,7 +37,7 @@ struct WindowVisit {
         activity == .nap && time>=start && pending == nil
     }
     func lying(at time: Float) -> Bool {
-        time>=start && (activity == .nap || activity == .belly)
+        time>=start && (activity == .nap || activity == .belly || activity == .lounge)
     }
     func localTime(_ time: Float) -> Float { time-start }
     func blend(_ time: Float) -> Float {
@@ -54,6 +54,7 @@ struct WindowVisit {
         // Lie parallel to the edge, keep both paws visible when begging.
         let angle: Float
         switch activity {
+        case .lounge: angle=activity.startingHeading
         case .nap,.belly,.puff: angle=1.10
         case .pray,.beg: angle=0.14
         case .nuzzle,.shake: angle=0.66

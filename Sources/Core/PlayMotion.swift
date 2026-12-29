@@ -4,6 +4,7 @@ import simd
 // A performance describes *joint* targets, never an affine transform of a
 // rendered animal. All channels return to neutral, including when recalled.
 struct PlayMotion {
+    var repose = Repose()
     var pet: Float = 0
     var chin: Float = 0
     var knead: Float = 0
@@ -125,6 +126,8 @@ struct PlayMotion {
         self.init()
         guard w > 0 else { return }
         switch action {
+        case .sploot,.lounge,.tailTuck,.puff:
+            repose = Repose(action,time:t,weight:w)
         case .caress:
             pet = w*window(t,0,0.37,2.99,3.58)
             chin = pet*(0.76+0.24*sin(4.35*t-1.1))

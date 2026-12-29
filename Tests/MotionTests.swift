@@ -750,6 +750,7 @@ import simd
         testSurfaces()
         testLanding()
         testRimPlay()
+        testRepose()
         testHover()
         testBubbleModes()
         testToy()

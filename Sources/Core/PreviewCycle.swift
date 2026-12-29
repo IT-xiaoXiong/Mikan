@@ -10,8 +10,12 @@ enum Demo: Int, CaseIterable {
     case yawn, birdWatch, flutter, birdHunt
     case guideStroke, guideOverhead, guideLure, guideSurprise
     case guideCuddle, guideNap, guidePass, guidePatience
+    case sploot, lounge, tailTuck
     static let guides: [Demo] = [.guideStroke,.guideOverhead,.guideLure,.guideSurprise,.guideCuddle,.guideNap,.guidePass,.guidePatience]
-    var lesson: PlayLesson? { PlayLesson(rawValue:rawValue-Demo.guideStroke.rawValue) }
+    var lesson: PlayLesson? {
+        guard (Demo.guideStroke.rawValue...Demo.guidePatience.rawValue).contains(rawValue) else { return nil }
+        return PlayLesson(rawValue:rawValue-Demo.guideStroke.rawValue)
+    }
     static let normal: [Demo] = [.play,.reach,.roll,.nap]
     static let activities = allCases.filter { $0.pastime != nil }
     // Append activities after the original 26 Windows menu IDs.
@@ -49,6 +53,9 @@ enum Demo: Int, CaseIterable {
         case .puff: return .puff
         case .loaf: return .loaf
         case .nuzzle: return .nuzzle
+        case .sploot: return .sploot
+        case .lounge: return .lounge
+        case .tailTuck: return .tailTuck
         default: return rawValue >= Demo.caress.rawValue ? Pastime(rawValue:Pastime.caress.rawValue+rawValue-Demo.caress.rawValue) : nil
         }
     }
@@ -112,7 +119,8 @@ struct PreviewCycle {
     var span: Float {
         if demo == .guidePatience { return player.chaseSpan }
         if demo == .birdHunt { return canvasSpan+abs(framingX)*2 }
-        let normal = max(demo == .yarn ? 6.18 : 0,canvasSpan - (options.size - Options().size)/160)
+        let minimum: Float = demo == .lounge ? canvasSpan : demo == .yarn ? 6.18 : 0
+        let normal = max(minimum,canvasSpan - (options.size - Options().size)/160)
         return normal + 1.86*abs(framingX)
     }
     // Follow a miniature, self-contained desktop with the real feet and

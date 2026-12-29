@@ -82,10 +82,11 @@ extension Pose {
     // 预览和栏上表演使用相同的坐姿、朝向和追尾转身曲线。
     mutating func stagePosture(_ action: Pastime, time t: Float, side: Float) {
         sit = action.standing ? 0 : 1
-        yaw = action == .keyboard ? -0.05 : action == .puff ? -1.13 : -0.57
+        yaw = -action.startingHeading
         if action == .beg || action == .box || action == .pray || action == .hiss { yaw = -0.22 }
         if action == .belly || action == .chase || action == .yarn { yaw = -1.12 }
         if action == .edge { yaw = -0.24 }
+        if action == .lounge { activity.performance.perch = 1 }
         yaw *= side
         tailSide = side
         if action == .tail {

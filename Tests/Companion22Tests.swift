@@ -212,9 +212,9 @@ extension Checks {
         let o=Options(size:84,coatIndex:5), area=V4(0,0,1512,982), pointer=V2(760,520)
         let u=o.unit
         let menu = Set(Demo.activities.compactMap(\.pastime))
-        expect(menu.count == 30 && menu == Set(Pastime.allCases.dropFirst(3)),
+        expect(menu.count == 33 && menu == Set(Pastime.allCases.dropFirst(3)),
                "every performable action has a unique preview")
-        expect(Pastime.toys.count == 30 && Set(Pastime.toys) == Set(Pastime.allCases).subtracting([.nap,.aside,.keyboard]),
+        expect(Pastime.toys.count == 33 && Set(Pastime.toys) == Set(Pastime.allCases).subtracting([.nap,.aside,.keyboard]),
                "the grouped menu contains each manually playable action once")
         for act in Pastime.toys {
             var cat=Motion(companionSeed:11)
@@ -235,7 +235,7 @@ extension Checks {
                 if p.leap>0.3 && !leaping { jumps+=1 }
                 leaping=p.leap>0.3
                 precondition(simd_distance(last,cat.center)<=o.topSpeed/60+0.035)
-                if cat.pastime==act {
+                if cat.pastime==act || (act == .lounge && cat.ledgeActivity == .lounge) {
                     began=true
                     if i%23==0 { cat.scroll(25,enabled:true) }
                     precondition(cat.pose.tuck == 0 && cat.pose.wheelPaw.weight == 0)
@@ -270,6 +270,9 @@ extension Checks {
                 case .sneeze: seen = seen || p.sneeze>0.8
                 case .yawn: seen = seen || p.yawnGap>0.96 && p.tongue>0.8
                 case .birdHunt: seen = seen || cat.worldActor?.kind == .bird && p.regret>0.96
+                case .sploot: seen = seen || p.repose.stretch>0.95 && p.repose.sploot>0.95
+                case .lounge: seen = seen || p.repose.lounge>0.95 && p.perch>0.95
+                case .tailTuck: seen = seen || p.repose.tuck>0.95 && p.repose.listen>0.95
                 case .birdWatch: seen = seen || cat.worldActor?.kind == .bird && cat.pose.activity.chew>0.8
                 case .flutter: seen = seen || cat.worldActor?.kind == .butterfly && p.sneeze>0.8
                 case .chase: seen = seen || p.leap>0.95
@@ -277,7 +280,7 @@ extension Checks {
                 }
             }
             expect(began && seen && released && simd_distance(cat.center,home)<0.17*u &&
-                   (act != .perch || jumps == 2) && (act != .chase || jumps == 1) && (act != .birdHunt || jumps == 1),
+                   (![.perch,.lounge].contains(act) || jumps == 2) && (act != .chase || jumps == 1) && (act != .birdHunt || jumps == 1),
                    "play, ignore wheel, complete and return on foot: \(act)")
         }
         for cutoff in [0.02,0.98] as [Float] {

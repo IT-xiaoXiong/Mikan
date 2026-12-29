@@ -809,6 +809,22 @@ int main(int argc, char **argv) {
         CHECK(pet_preview(15,5.60f,SIDE)->uniforms[16*4+3] > .95f);
     }
     puts("PASS D3D11 yarn rebound lift, front/rear pads, landing and delayed yowl");
+    // The shared settings catalog appends three entries, keeping the old
+    // preview indices intact. Sample the actual WASM buffers before painting.
+    for (int i=0; i<CAT_COUNT; ++i) {
+        pet_config(84,i,31,10,.85f);
+        const float high=pet_preview(34,0,SIDE)->uniforms[12*4+1];
+        const PetFrame *flat=pet_preview(34,1.9f,SIDE);
+        CHECK(flat->uniforms[12*4+1]<high-.55f && flat->uniforms[8*4]==0);
+        paint(flat,NULL);
+        const PetFrame *rim=pet_preview(35,1.9f,SIDE);
+        CHECK(rim->uniforms[39*4]==0 && rim->uniforms[41*4+2]<.40f && rim->uniforms[8*4]==0);
+        paint(rim,NULL);
+        const PetFrame *shy=pet_preview(36,1.16f,SIDE);
+        CHECK(shy->uniforms[42*4+3]>.65f && shy->uniforms[43*4+3]>.55f);
+        paint(shy,NULL);
+    }
+    puts("PASS D3D11 awake sploot, window lounge and wary tail tuck on all coats");
     for (int demo = 0; demo < DEMO_COUNT; ++demo) {
         for (int k = 0; k < 75; ++k) pet_preview(demo, k/30.f, SIDE);
         paint(pet_preview(demo, 2.5f, SIDE), NULL);
