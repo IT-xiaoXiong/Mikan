@@ -55,6 +55,7 @@ struct CatParams {
     float4 props;       // box, hiss, peek, window ledge
     float4 traits;      // coat pattern, ear size, belly roll, anonymous bubbles
     float4 clearance;   // pointer in cat space, clear radius and end of feather
+    float4 notchClip;   // minU, minV, maxU, maxV
     Cap2D caps[56];
     Ellip2D ellips[20];
 };
@@ -979,6 +980,10 @@ inline float4 effects(float2 uv, constant CatParams &c, float aa, float4 body, f
     float visibility = c.keyboard.w;
     if (c.clearance.w > 0) {
         visibility *= smoothstep(c.clearance.z,c.clearance.w,length(uv-c.clearance.xy));
+    }
+    if (c.notchClip.z > c.notchClip.x) {
+        float2 outside = max(c.notchClip.xy - uv, uv - c.notchClip.zw);
+        visibility *= smoothstep(0.0, c.view.y / c.view.x, max(outside.x, outside.y));
     }
     return (bubbles + result*(1-bubbles.a))*visibility;
 }

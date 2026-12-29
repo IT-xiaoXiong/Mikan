@@ -1,0 +1,351 @@
+import QuartzCore
+import CoreGraphics
+import Foundation
+
+// 和小猫共享屏幕局部坐标，不跟随小猫画布移动或缩放。
+final class WorldPropLayer: CALayer {
+    private var actor: WorldActor?
+    private let cream = CGColor(red:1,green:0.975,blue:0.91,alpha:1)
+
+    override init() {
+        super.init()
+        isHidden = true
+        anchorPoint = CGPoint(x:0.5,y:0.25)
+    }
+
+    override init(layer: Any) {
+        actor = (layer as? WorldPropLayer)?.actor
+        super.init(layer:layer)
+    }
+
+    required init?(coder: NSCoder) { fatalError("Programmatic layer") }
+
+    func update(_ sample: WorldActor?, scale: CGFloat) {
+        guard let sample, sample.kind != .none, sample.reveal > 0, sample.opacity > 0 else {
+            if !isHidden { isHidden = true; actor = nil }
+            return
+        }
+        actor = sample
+        contentsScale = scale
+        let unit = CGFloat(sample.scale)
+        // 碗和砂盆把锚点留给盆沿，鸟和球绕身体中心翻向和旋转。
+        let size: CGSize
+        switch sample.kind {
+        case .bowl: size = CGSize(width:2.1,height:2.86); anchorPoint = CGPoint(x:0.5,y:0.25)
+        case .litter: size = CGSize(width:4.2,height:2.73); anchorPoint = CGPoint(x:0.5,y:0.21)
+        case .bird: size = CGSize(width:1.95,height:1.65); anchorPoint = CGPoint(x:0.5,y:0.5)
+        case .yarn: size = CGSize(width:2.42,height:1.42); anchorPoint = CGPoint(x:0.5,y:0.5)
+        case .heart: size = CGSize(width:0.92,height:0.84); anchorPoint = CGPoint(x:0.5,y:0.5)
+        case .butterfly: size = CGSize(width:1.1,height:0.96); anchorPoint = CGPoint(x:0.5,y:0.5)
+        case .fish:
+            let height = max(1.42,CGFloat(sample.progress)+0.71)
+            size = CGSize(width:1.82,height:height)
+            anchorPoint = CGPoint(x:0.5,y:0.71/height)
+        case .box: size = CGSize(width:4.15,height:2.72); anchorPoint = CGPoint(x:0.5,y:0.33)
+        case .none: return
+        }
+        bounds = CGRect(x:0,y:0,width:size.width*unit,height:size.height*unit)
+        position = CGPoint(x:CGFloat(sample.position.x),y:CGFloat(sample.position.y))
+        opacity = sample.opacity * sample.reveal
+        let pop = sample.kind == .fish ? CGFloat(sample.reveal)
+            : CGFloat(0.72 + 0.28*sample.reveal + 0.1*sin(.pi*sample.reveal))
+        setAffineTransform(CGAffineTransform(scaleX:pop,y:pop))
+        isHidden = false
+        setNeedsDisplay()
+    }
+
+    override func draw(in ctx: CGContext) {
+        guard let actor else { return }
+        ctx.setLineCap(.round)
+        ctx.setLineJoin(.round)
+        ctx.setStrokeColor(cream)
+        switch actor.kind {
+        case .bowl: drawBowl(actor,in:ctx)
+        case .litter: drawLitter(actor,in:ctx)
+        case .bird: drawBird(actor,in:ctx)
+        case .yarn: drawYarn(actor,in:ctx)
+        case .heart: drawHeart(in:ctx)
+        case .butterfly: drawButterfly(actor,in:ctx)
+        case .fish: drawFish(actor,in:ctx)
+        case .box: drawBox(actor,in:ctx)
+        case .none: break
+        }
+    }
+
+    private func drawButterfly(_ insect: WorldActor, in c: CGContext) {
+        c.scaleBy(x:bounds.width/100,y:bounds.height/88)
+        c.translateBy(x:50,y:39)
+        let brown = CGColor(red:0.35,green:0.19,blue:0.12,alpha:1)
+        let gold = CGColor(red:1,green:0.76,blue:0.16,alpha:1)
+        let orange = CGColor(red:1,green:0.48,blue:0.13,alpha:1)
+        let open = 0.76 + 0.24*sin(CGFloat(insect.phase)*18)
+        let wing = open*(1-CGFloat(insect.progress)*0.42)
+        for side: CGFloat in [-1,1] {
+            c.saveGState()
+            c.scaleBy(x:side,y:1)
+            c.setLineWidth(3)
+            c.setStrokeColor(brown)
+            c.move(to:CGPoint(x:1,y:12))
+            c.addQuadCurve(to:CGPoint(x:10,y:34),control:CGPoint(x:1,y:31))
+            c.strokePath()
+            c.scaleBy(x:wing,y:1)
+            c.setStrokeColor(cream)
+            c.setLineWidth(5)
+            c.setFillColor(orange)
+            c.addEllipse(in:CGRect(x:2,y:-31,width:32,height:35))
+            c.drawPath(using:.fillStroke)
+            c.setFillColor(gold)
+            c.move(to:CGPoint(x:3,y:-4))
+            c.addCurve(to:CGPoint(x:44,y:31),control1:CGPoint(x:7,y:22),control2:CGPoint(x:37,y:45))
+            c.addQuadCurve(to:CGPoint(x:3,y:-4),control:CGPoint(x:55,y:-1))
+            c.drawPath(using:.fillStroke)
+            c.setFillColor(cream)
+            c.fillEllipse(in:CGRect(x:22,y:12,width:11,height:12))
+            c.restoreGState()
+        }
+        c.setFillColor(brown)
+        c.fillEllipse(in:CGRect(x:-5,y:-16,width:10,height:35))
+    }
+
+    private func drawFish(_ fish: WorldActor, in c: CGContext) {
+        let unit = CGFloat(fish.scale)
+        c.translateBy(x:bounds.midX,y:0.71*unit)
+        if fish.progress > 0 {
+            c.setLineWidth(max(1,unit*0.05))
+            c.setStrokeColor(CGColor(gray:0.35,alpha:0.9))
+            c.move(to:.zero)
+            c.addLine(to:CGPoint(x:-0.28*unit*CGFloat(sin(4.6*fish.phase)),y:unit*CGFloat(fish.progress)))
+            c.strokePath()
+        }
+        c.scaleBy(x:unit/64,y:unit/64)
+        c.rotate(by:0.23*sin(CGFloat(fish.phase)*4.6))
+        c.scaleBy(x:-CGFloat(fish.facing),y:1)
+        let blue = CGColor(red:0.16,green:0.53,blue:0.74,alpha:1)
+        c.setFillColor(blue)
+        c.setStrokeColor(cream)
+        c.setLineWidth(5)
+        c.move(to:CGPoint(x:-19,y:0))
+        c.addLine(to:CGPoint(x:-47,y:21))
+        c.addQuadCurve(to:CGPoint(x:-47,y:-21),control:CGPoint(x:-40,y:0))
+        c.closePath()
+        c.drawPath(using:.fillStroke)
+        c.move(to:CGPoint(x:-13,y:17))
+        c.addLine(to:CGPoint(x:-9,y:32))
+        c.addLine(to:CGPoint(x:14,y:19))
+        c.drawPath(using:.fillStroke)
+        c.setFillColor(CGColor(red:0.42,green:0.78,blue:0.94,alpha:1))
+        c.addEllipse(in:CGRect(x:-27,y:-24,width:73,height:48))
+        c.drawPath(using:.fillStroke)
+        c.setFillColor(cream)
+        c.fillEllipse(in:CGRect(x:-14,y:-23,width:51,height:14))
+        c.setFillColor(CGColor(gray:0.14,alpha:1))
+        c.fillEllipse(in:CGRect(x:20,y:0,width:12,height:13))
+        c.setFillColor(cream)
+        c.fillEllipse(in:CGRect(x:26,y:6,width:4,height:4))
+        c.setStrokeColor(blue)
+        c.setLineWidth(3)
+        for x: CGFloat in [-12,0] {
+            c.move(to:CGPoint(x:x,y:9))
+            c.addQuadCurve(to:CGPoint(x:x,y:-7),control:CGPoint(x:x+6,y:1))
+            c.strokePath()
+        }
+    }
+
+    private func drawBox(_ box: WorldActor, in c: CGContext) {
+        c.scaleBy(x:bounds.width/168,y:bounds.height/110)
+        let h = 38+21*CGFloat(box.progress)
+        let ink = CGColor(red:0.55,green:0.29,blue:0.14,alpha:1)
+        c.setLineWidth(6)
+        c.setFillColor(CGColor(red:0.86,green:0.56,blue:0.30,alpha:1))
+        c.addPath(CGPath(roundedRect:CGRect(x:20,y:5,width:128,height:h-5),
+                         cornerWidth:6,cornerHeight:6,transform:nil))
+        c.drawPath(using:.fillStroke)
+        c.setFillColor(CGColor(red:0.99,green:0.76,blue:0.47,alpha:1))
+        for side: CGFloat in [-1,1] {
+            c.saveGState()
+            c.translateBy(x:84,y:h)
+            c.scaleBy(x:side,y:1)
+            c.move(to:CGPoint(x:32,y:0))
+            c.addLine(to:CGPoint(x:64,y:0))
+            c.addLine(to:CGPoint(x:79,y:17))
+            c.addLine(to:CGPoint(x:45,y:13))
+            c.closePath()
+            c.drawPath(using:.fillStroke)
+            c.restoreGState()
+        }
+        c.translateBy(x:84,y:h/2)
+        c.setFillColor(ink)
+        c.fillEllipse(in:CGRect(x:-10,y:-7,width:20,height:13))
+        for x: CGFloat in [-10,0,10] {
+            c.fillEllipse(in:CGRect(x:x-3,y:x == 0 ? 9 : 6,width:6,height:7))
+        }
+    }
+
+    private func drawHeart(in c: CGContext) {
+        c.scaleBy(x:bounds.width/48,y:bounds.height/44)
+        c.setFillColor(CGColor(red:1,green:0.35,blue:0.46,alpha:1))
+        c.setLineWidth(4)
+        c.move(to:CGPoint(x:24,y:4))
+        c.addCurve(to:CGPoint(x:24,y:34),control1:CGPoint(x:-18,y:29),control2:CGPoint(x:13,y:51))
+        c.addCurve(to:CGPoint(x:24,y:4),control1:CGPoint(x:35,y:51),control2:CGPoint(x:66,y:29))
+        c.closePath()
+        c.drawPath(using:.fillStroke)
+    }
+
+    private func drawBowl(_ bowl: WorldActor, in c: CGContext) {
+        c.scaleBy(x:bounds.width/100,y:bounds.height/136)
+        let teal = CGColor(red:0.11,green:0.53,blue:0.53,alpha:1)
+        let mint = CGColor(red:0.42,green:0.84,blue:0.77,alpha:1)
+        let food = CGFloat(bowl.progress)
+        c.setLineWidth(5)
+        for i in 0..<3 {
+            let t = (CGFloat(bowl.phase)*0.85 + CGFloat(i)/3).truncatingRemainder(dividingBy:1)
+            let x = 29 + CGFloat(i)*21, y = 68 + 37*t
+            c.setAlpha(sin(.pi*t) * min(1,food*5))
+            c.move(to:CGPoint(x:x,y:y))
+            c.addCurve(to:CGPoint(x:x+3,y:y+24),control1:CGPoint(x:x-16,y:y+10),
+                       control2:CGPoint(x:x+13,y:y+12))
+            c.strokePath()
+        }
+        c.setAlpha(1)
+        c.move(to:CGPoint(x:9,y:43))
+        c.addLine(to:CGPoint(x:19,y:15))
+        c.addQuadCurve(to:CGPoint(x:81,y:15),control:CGPoint(x:50,y:3))
+        c.addLine(to:CGPoint(x:91,y:43))
+        c.closePath()
+        c.setLineWidth(9)
+        c.setFillColor(teal)
+        c.drawPath(using:.fillStroke)
+        let rim = CGRect(x:8,y:30,width:84,height:28)
+        c.setFillColor(mint)
+        c.fillEllipse(in:rim)
+        c.setLineWidth(6)
+        c.strokeEllipse(in:rim)
+        c.setFillColor(teal)
+        c.fillEllipse(in:rim.insetBy(dx:6,dy:6))
+        if food > 0 {
+            c.saveGState()
+            c.translateBy(x:50,y:43)
+            c.scaleBy(x:min(1,food*2.4),y:food)
+            c.setFillColor(CGColor(red:0.64,green:0.31,blue:0.14,alpha:1))
+            c.fillEllipse(in:CGRect(x:-33,y:-4,width:66,height:26))
+            c.setFillColor(CGColor(red:0.99,green:0.66,blue:0.26,alpha:1))
+            for (x,y) in [(-23,8),(-10,15),(3,18),(19,11),(8,4),(-8,4)] {
+                c.fillEllipse(in:CGRect(x:x-5,y:y-4,width:10,height:9))
+            }
+            c.restoreGState()
+        }
+        c.setFillColor(cream)
+        c.fillEllipse(in:CGRect(x:43,y:14,width:14,height:10))
+        for x in [39,47,55] {
+            c.fillEllipse(in:CGRect(x:x,y:24,width:6,height:6))
+        }
+    }
+
+    private func drawLitter(_ tray: WorldActor, in c: CGContext) {
+        c.scaleBy(x:bounds.width/160,y:bounds.height/126)
+        let blue = CGColor(red:0.32,green:0.56,blue:0.74,alpha:1)
+        let rim = CGColor(red:0.65,green:0.83,blue:0.94,alpha:1)
+        let sand = CGColor(red:0.98,green:0.81,blue:0.56,alpha:1)
+        c.setLineWidth(6)
+        c.addPath(CGPath(roundedRect:CGRect(x:9,y:4,width:142,height:36),cornerWidth:13,cornerHeight:13,transform:nil))
+        c.setFillColor(blue)
+        c.drawPath(using:.fillStroke)
+        c.addPath(CGPath(roundedRect:CGRect(x:5,y:21,width:150,height:23),cornerWidth:11,cornerHeight:11,transform:nil))
+        c.setFillColor(rim)
+        c.drawPath(using:.fillStroke)
+        c.setFillColor(sand)
+        c.fillEllipse(in:CGRect(x:14,y:27,width:132,height:13))
+        c.setFillColor(cream)
+        c.fillEllipse(in:CGRect(x:67,y:9,width:26,height:6))
+        if tray.progress == 0.3 || tray.progress == 0.9 {
+            let side: CGFloat = tray.progress < 0.5 ? -1 : 1
+            for i in 0..<4 {
+                let t = (CGFloat(tray.phase)*2.22 + CGFloat(i)*0.25).truncatingRemainder(dividingBy:1)
+                let x = 80 + side*(22+44*t)
+                let y = 36 + (32+6*CGFloat(i))*4*t*(1-t)
+                c.setFillColor(sand)
+                c.setLineWidth(2)
+                c.addEllipse(in:CGRect(x:x-3,y:y-3,width:7,height:7))
+                c.drawPath(using:.fillStroke)
+            }
+        } else if tray.progress == 0.6 {
+            let y = 76 + 3*sin(CGFloat(tray.phase)*5)
+            c.move(to:CGPoint(x:136,y:y+13))
+            c.addCurve(to:CGPoint(x:136,y:y-9),control1:CGPoint(x:132,y:y+7),control2:CGPoint(x:119,y:y-8))
+            c.addCurve(to:CGPoint(x:136,y:y+13),control1:CGPoint(x:153,y:y-8),control2:CGPoint(x:140,y:y+7))
+            c.setLineWidth(3)
+            c.setFillColor(CGColor(red:0.33,green:0.75,blue:0.94,alpha:1))
+            c.drawPath(using:.fillStroke)
+        }
+    }
+
+    private func drawBird(_ bird: WorldActor, in c: CGContext) {
+        c.scaleBy(x:bounds.width/112,y:bounds.height/96)
+        if bird.facing < 0 { c.translateBy(x:112,y:0); c.scaleBy(x:-1,y:1) }
+        let wing = CGColor(red:0.16,green:0.45,blue:0.70,alpha:1)
+        c.setLineWidth(5)
+        c.move(to:CGPoint(x:42,y:29))
+        c.addLine(to:CGPoint(x:5,y:49))
+        c.addQuadCurve(to:CGPoint(x:34,y:21),control:CGPoint(x:8,y:25))
+        c.setFillColor(wing)
+        c.drawPath(using:.fillStroke)
+        c.move(to:CGPoint(x:81,y:45))
+        c.addLine(to:CGPoint(x:108,y:54))
+        c.addLine(to:CGPoint(x:85,y:63))
+        c.setFillColor(CGColor(red:1,green:0.56,blue:0.16,alpha:1))
+        c.drawPath(using:.fillStroke)
+        c.setFillColor(CGColor(red:0.37,green:0.75,blue:0.95,alpha:1))
+        c.addEllipse(in:CGRect(x:24,y:10,width:69,height:71))
+        c.drawPath(using:.fillStroke)
+        c.setFillColor(cream)
+        c.fillEllipse(in:CGRect(x:39,y:11,width:48,height:34))
+        c.setFillColor(CGColor(gray:0.13,alpha:1))
+        c.fillEllipse(in:CGRect(x:66,y:48,width:16,height:18))
+        c.setFillColor(cream)
+        c.fillEllipse(in:CGRect(x:74,y:57,width:5,height:6))
+        c.translateBy(x:50,y:40)
+        c.rotate(by:-0.5-0.73*sin(CGFloat(bird.phase)*22))
+        c.setFillColor(wing)
+        c.fillEllipse(in:CGRect(x:-39,y:-12,width:44,height:26))
+    }
+
+    private func drawYarn(_ ball: WorldActor, in c: CGContext) {
+        c.scaleBy(x:bounds.width/174,y:bounds.height/102)
+        c.translateBy(x:87,y:0)
+        let coral = CGColor(red:0.94,green:0.34,blue:0.32,alpha:1)
+        let thread = CGMutablePath()
+        let behind: CGFloat = ball.velocity.x < 0 ? 1 : -1
+        thread.move(to:CGPoint(x:0,y:18))
+        thread.addCurve(to:CGPoint(x:behind*80,y:11),control1:CGPoint(x:behind*45,y:-12),
+                        control2:CGPoint(x:behind*56,y:31))
+        c.setLineWidth(12)
+        c.addPath(thread)
+        c.strokePath()
+        c.setLineWidth(6)
+        c.setStrokeColor(coral)
+        c.addPath(thread)
+        c.strokePath()
+        c.translateBy(x:0,y:51)
+        c.rotate(by:-CGFloat(ball.phase))
+        c.setStrokeColor(cream)
+        c.setFillColor(coral)
+        c.addEllipse(in:CGRect(x:-44,y:-44,width:88,height:88))
+        c.drawPath(using:.fillStroke)
+        c.addEllipse(in:CGRect(x:-40,y:-40,width:80,height:80))
+        c.clip()
+        c.setStrokeColor(CGColor(red:1,green:0.7,blue:0.65,alpha:1))
+        c.setLineWidth(4)
+        for y in stride(from:-44,through:34,by:13) {
+            let h = CGFloat(y)
+            c.move(to:CGPoint(x:-42,y:h))
+            c.addQuadCurve(to:CGPoint(x:44,y:h+32),control:CGPoint(x:-4,y:h-15))
+            c.strokePath()
+        }
+        for x: CGFloat in [-25,-12,1] {
+            c.move(to:CGPoint(x:x-13,y:40))
+            c.addQuadCurve(to:CGPoint(x:x+39,y:-42),control:CGPoint(x:x+29,y:18))
+            c.strokePath()
+        }
+    }
+}

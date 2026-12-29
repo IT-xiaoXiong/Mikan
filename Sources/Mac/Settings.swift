@@ -45,21 +45,26 @@ struct SettingsView: View {
     var body: some View {
         HStack(spacing:0) {
             portrait
-            VStack(alignment:.leading,spacing:15) {
+            VStack(alignment:.leading,spacing:prefs.tab == 0 || prefs.tab == 3 ? 11 : 15) {
                 Picker("偏好设置",selection:$prefs.tab) {
                     Text("外观").tag(0)
                     Text("动作与声音").tag(1)
                     Text("小心思").tag(2)
+                    Text("顶部乐园").tag(3)
                 }.pickerStyle(.segmented).labelsHidden()
                 if prefs.tab==0 { appearance }
                 else if prefs.tab==1 { behavior }
-                else { companionship }
+                else if prefs.tab==2 { companionship }
+                else { topPlayground }
                 Spacer(minLength:0)
                 Divider()
                 HStack {
                     Image(systemName:"cursorarrow.motionlines").foregroundStyle(.secondary)
-                    Text("猫咪会让鼠标穿透，照常点击下方窗口。")
+                    Text("鼠标可穿透猫咪，照常点击下方窗口。")
                         .font(.system(size:11.5)).foregroundStyle(.secondary)
+                    Spacer(minLength:4)
+                    Button("退出蜜柑") { NSApp.terminate(nil) }
+                        .buttonStyle(.borderless).controlSize(.small)
                 }
             }
             .padding(.horizontal,28).padding(.top,36).padding(.bottom,22)
@@ -70,7 +75,8 @@ struct SettingsView: View {
         .tint(teal)
         .onChange(of:prefs.tab) { tab in
             if tab == 2 { prefs.demo = .keyboard; accessible = AXIsProcessTrusted() }
-            else if prefs.demo.pastime != nil { prefs.demo = .play }
+            else if tab == 3 { prefs.demo = .topPeek }
+            else if prefs.demo.pastime != nil || prefs.demo.topScene != nil { prefs.demo = .play }
         }
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in
             accessible = AXIsProcessTrusted()
@@ -130,22 +136,23 @@ struct SettingsView: View {
                     .tracking(3.0).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth:246).foregroundStyle(silver ? teal : accent)
             }.offset(y:-182)
             PreviewPet(renderer:renderer,options:prefs.options,demo:prefs.demo,practice:practice)
+                .id(prefs.demo.topScene != nil)
                 .frame(width:298,height:298)
                 .offset(y:-6)
             VStack(spacing:9) {
                 HStack(spacing:2) {
-                    ForEach(prefs.tab == 2 ? [Demo.keyboard,.beg,.belly,.puff] : Demo.normal,id:\.rawValue) { item in
+                    ForEach(prefs.tab == 3 ? Demo.top : prefs.tab == 2 ? [Demo.keyboard,.beg,.belly,.puff] : Demo.normal,id:\.rawValue) { item in
                         Button { prefs.demo=item } label: {
                             Text(item.name)
                                 .font(.system(size:12,weight:prefs.demo==item ? .bold : .medium))
-                                .foregroundStyle(ink).frame(width:55,height:28)
+                                .foregroundStyle(ink).frame(width:prefs.tab == 3 ? 42 : 55,height:28)
                                 .background(Capsule().fill(prefs.demo==item ? Color.white.opacity(0.94) : Color.clear))
                         }.buttonStyle(.plain)
                     }
                 }.padding(4).background(Capsule().fill(Color.white.opacity(0.41)))
                 HStack(spacing:12) {
                     Menu {
-                        ForEach(Demo.activities,id:\.rawValue) { item in
+                        ForEach(prefs.tab == 3 ? Demo.top : Demo.activities,id:\.rawValue) { item in
                             Button(item.name) { prefs.demo = item }
                         }
                     } label: {
@@ -214,6 +221,12 @@ struct SettingsView: View {
                 Label("爪印",systemImage:"pawprint.fill").tag(2)
             }.pickerStyle(.segmented).labelsHidden()
         }
+        VStack(alignment:.leading,spacing:4) {
+            Toggle("在程序坞显示图标",isOn:$prefs.options.showDockIcon)
+                .toggleStyle(.switch).controlSize(.small)
+            Text("开启后可在程序坞和强制退出列表中看到蜜柑")
+                .font(.caption).foregroundStyle(.secondary)
+        }
     }
     @ViewBuilder private var companionship: some View {
         let habits = prefs.options.habits
@@ -256,6 +269,56 @@ struct SettingsView: View {
                 Button("试听「老吴」") { previewSounds.play(.yowl,prefs.options.volume) }
             }
         }.toggleStyle(.switch).controlSize(.small)
+    }
+    private var topPlayground: some View {
+        VStack(alignment:.leading,spacing:9) {
+            VStack(spacing:4) {
+                header("活动模式")
+                Picker("活动模式",selection:$prefs.options.top.scope) {
+                    Text("仅桌面").tag(ActivityScope.desktopOnly)
+                    Text("桌面+顶部").tag(ActivityScope.both)
+                    Text("仅顶部").tag(ActivityScope.topOnly)
+                }.pickerStyle(.segmented).labelsHidden()
+            }
+            VStack(spacing:4) {
+                header("顶部体型")
+                Picker("顶部体型",selection:$prefs.options.top.sizeMode) {
+                    Text("贴合刘海").tag(TopSizeMode.fitNotch)
+                    Text("舒适大号").tag(TopSizeMode.cozy)
+                    Text("保持原大小").tag(TopSizeMode.keepSize)
+                }.pickerStyle(.segmented).labelsHidden()
+            }
+            VStack(spacing:4) {
+                header("靠近顶部避让")
+                Picker("靠近顶部避让",selection:$prefs.options.top.avoidance) {
+                    Text("反方向避让").tag(TopAvoidanceMode.dodgeOpposite)
+                    Text("原地淡出").tag(TopAvoidanceMode.fade)
+                    Text("关闭").tag(TopAvoidanceMode.none)
+                }.pickerStyle(.segmented).labelsHidden()
+            }
+            Group {
+                header("顶部区域")
+                HStack {
+                    Toggle("自由活动",isOn:$prefs.options.top.freeRoam)
+                    Spacer()
+                    Toggle("刘海区",isOn:$prefs.options.top.notchZone)
+                    Spacer()
+                    Toggle("右上角",isOn:$prefs.options.top.trayZone)
+                }.toggleStyle(.checkbox)
+                if !prefs.options.top.hasZone {
+                    Text("请至少保留一个顶部活动区域").font(.caption).foregroundStyle(accent)
+                }
+                Divider()
+                HStack {
+                    Toggle("生活起居",isOn:$prefs.options.top.dailyLife)
+                    Spacer()
+                    Toggle("追逐玩耍",isOn:$prefs.options.top.chaseAndToys)
+                }
+                Toggle("连追躲入刘海",isOn:$prefs.options.top.hideInNotchOnChase)
+                    .disabled(prefs.options.top.avoidance != .dodgeOpposite || !prefs.options.top.notchZone)
+                Toggle("全屏隐藏菜单栏时暂停",isOn:$prefs.options.top.hideInFullscreen)
+            }
+        }.controlSize(.small).toggleStyle(.switch)
     }
     @ViewBuilder private var behavior: some View {
         VStack(spacing:9) {

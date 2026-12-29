@@ -125,10 +125,12 @@ func verifyEvents(_ pet:Desktop) {
               Typing.resolve(code:36,characters:nil) == KeyLayout.enter,
               Typing.resolve(code:55,characters:nil) == 0 else { exit(13) }
         print("26 physical letter positions, IME fallback, layout override and Return passed")
-        for cue:Cue in [.pat,.hop,.dazed,.rumble,.wake,.yowl,.purr,.click,.toy,.hiss] {
+        for cue in Cue.allCases {
             guard let sound=NSSound(data:Foley.wave(cue)), sound.duration>0.06 else { pet.stop(); exit(5) }
+            if cue == .scratch && abs(sound.duration-0.20) > 0.001 { exit(18) }
+            if cue == .chirp && abs(sound.duration-0.19) > 0.001 { exit(19) }
         }
-        print("10 synthesized cues loaded")
+        print(Cue.allCases.count,"synthesized cues loaded")
         NSApp.terminate(nil)
     }
     post(0)

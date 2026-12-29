@@ -7,7 +7,7 @@ enum { PLACE, BUTTON_DOWN, BUTTON_UP, DRAG, WHEEL, KEY_BEAT, END_INPUT, INVITE, 
 enum { FOLLOW, ROAM, QUIET };
 enum { CAT_COUNT = 9, DEMO_COUNT = 26 };
 enum { MODE_SHIFT = 6, HIDE_BUBBLES = 256, NATURE_SHIFT = 9 };
-enum { FIELD = 160, VECTORS = 366 };
+enum { FIELD = 160, VECTORS = 367 };
 typedef struct {
     float x, y, fps, independent, walk, run, sleep, stretch;
     float left, right, hop, grip, tuck, dazed, keyboard, invited;

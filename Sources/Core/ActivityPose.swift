@@ -190,6 +190,13 @@ struct ActivityPose {
     var chew: Float = 0
     var calling = false
 
+    mutating func eat(_ t: Float) {
+        let beat = t.truncatingRemainder(dividingBy:0.7)
+        sniff = t < 4.2 ? window(beat,0,0.16,0.26,0.43) : 0
+        chew = t < 4.2 ? window(beat,0.33,0.41,0.48,0.61) : 0
+        lick = window(t,4.2,4.34,4.46,4.63)
+    }
+
     mutating func play(_ action: Pastime, age t: Float, dt: Float, weight w: Float, side s: Float) {
         performance = PlayMotion(action,t,w,s)
         side = s

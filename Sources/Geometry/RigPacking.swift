@@ -101,7 +101,7 @@ extension Rig {
     // Packed buffer matching CatParams in Resources/Mikan.metal.
     static let capsuleCapacity = 56
     static let ellipsoidCapacity = 20
-    static let headerCount = 57 + KeyBubble.capacity
+    static let headerCount = 58 + KeyBubble.capacity
     static let primitiveStride = 4
     static let uniformCount = headerCount + primitiveStride * (capsuleCapacity + ellipsoidCapacity)
     static let uniformBytes = uniformCount * MemoryLayout<V4>.stride
@@ -144,7 +144,8 @@ extension Rig {
                 + 0.51 * pose.flinch + 0.23*act.pet + (s == pose.activity.side ? 0.41*act.scratch : 0)
                 + s*pose.activity.side*0.15*act.rollChest
             let leanFwd = 0.025 - 0.38*pose.activity.puff - 0.34 * pose.run * pose.walk + 0.16 * pose.attention
-            let baseLocal = V3(s * 0.464, 0.31, 0.0)
+            // 贴刘海的一只耳朵向头顶收，避免歪头时耳根被切掉。
+            let baseLocal = V3(s * (s == -pose.peekSide ? 0.27 : 0.464), 0.31, 0.0)
             let baseW = headW + hx * baseLocal.x + hy * baseLocal.y + hz * baseLocal.z
             earBases.append(V4(project3D(baseW), splay))
             let earTilt = rot(-s * splay, Z) * rot(leanFwd, X) * rot(s * 0.20, Y)
@@ -304,6 +305,10 @@ extension Rig {
 
         let pawLP = projectedToe(0)
         let pawRP = projectedToe(1)
+        // 扒边爪保持掌心朝外，复用落爪前的肉垫绘制，不触发落点火花。
+        let hook = pose.peekSide * sat(pose.peekTilt/0.32)
+        let leftAge = hook > 0 ? 0 : pose.leftAge
+        let rightAge = hook < 0 ? 0 : pose.rightAge
         let backP = simd_normalize(projectDir(worldDir(backDir)))
 
         var header: [V4] = [
@@ -316,7 +321,7 @@ extension Rig {
             V4(pal.pupil, pose.look),                                       // 6: pupil
             V4(pal.lid, -pose.attention * 0.67 - pose.pawPress * 0.58 - pose.activity.keyboard.reveal * 0.6 + pose.activity.peek * 0.72 + act.beg*0.85 + pose.interest*0.5),
             V4(pose.sleep, pose.dazed, pose.fall, pose.tuck),               // 8: fx0
-            V4(pose.left, pose.right, pose.hop, pose.grip),                 // 9: fx1
+            V4(max(pose.left,hook), max(pose.right,-hook), pose.hop, pose.grip), // 9: fx1
             V4(max(pose.happy,pose.activity.rub,act.content), max(pose.mouthOpen,pose.activity.lick,pose.activity.call,pose.activity.chew*0.63,act.sneeze), pose.stretch, outlineW),
             V4(earTips[0].x, earTips[0].y, earTips[1].x, earTips[1].y),     // 11: earTips
             V4(headP, sprawl),                                              // 12: headCenter
@@ -328,7 +333,7 @@ extension Rig {
             V4(headRight, pose.activity.peek),                                               // 18: headRight
             V4(backP, pose.activity.bat),                                                   // 19: backDir
             V4(headP.x, headP.y, pawLP.x, pawLP.y),                         // 20: fxPos0
-            V4(pawRP.x, pawRP.y, pose.leftAge - PawBeat.contact, pose.rightAge - PawBeat.contact)               // 21: fxPos1
+            V4(pawRP.x, pawRP.y, leftAge - PawBeat.contact, rightAge - PawBeat.contact) // 21: fxPos1
         ]
         header.reserveCapacity(Self.uniformCount)
         header += spinePts                                                  // 22..26
@@ -353,6 +358,9 @@ extension Rig {
         header.append(V4(act.box,act.hiss,act.peek,act.perch))
         header.append(V4(Float(profile.pattern.rawValue),profile.ears,act.rollHip,o.habits.bubbles == .hearts ? 1 : 0))
         header.append(pose.clearance)
+        // 顶部 UV 以有效体型为单位。补偿宿主将画布边长取整到整点的误差。
+        let side = (pose.renderSize > 0 ? pose.renderSize : o.size) / 3.55 * span
+        header.append(pose.notchClip * (side / max(1,side.rounded())))    // 62: notchClip
         precondition(header.count == Self.headerCount, "CatParams header size mismatch")
         header += caps
         header += ellips

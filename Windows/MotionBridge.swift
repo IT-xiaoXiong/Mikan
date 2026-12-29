@@ -107,7 +107,7 @@ private func copyUniforms(_ packed: [V4]) -> UnsafePointer<Float> {
 
 @_cdecl("pet_preview")
 public func petPreview(_ demo: Int32, _ elapsed: Float, _ pixels: Float) -> UnsafePointer<Float> {
-    let selected = Demo(rawValue:Int(demo)) ?? .play
+    let selected = Demo.desktop.indices.contains(Int(demo)) ? Demo.desktop[Int(demo)] : .play
     if selected != cycle.demo || cycle.options.coat != options.coat ||
         cycle.options.habits.bubbles != options.habits.bubbles || elapsed == 0 {
         cycle = PreviewCycle(options:options,demo:selected)
@@ -120,17 +120,5 @@ public func petPreview(_ demo: Int32, _ elapsed: Float, _ pixels: Float) -> Unsa
 @_cdecl("pet_cue")
 public func petCue() -> Int32 {
     defer { motion.cue = nil }
-    switch motion.cue {
-    case .pat: return 1
-    case .hop: return 2
-    case .rumble: return 3
-    case .dazed: return 4
-    case .wake: return 5
-    case .yowl: return 6
-    case .purr: return 7
-    case .click: return 8
-    case .toy: return 9
-    case .hiss: return 10
-    case nil: return 0
-    }
+    return motion.cue?.rawValue ?? 0
 }

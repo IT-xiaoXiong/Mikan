@@ -87,8 +87,8 @@ BOOL settings_has_pointer(POINT point) {
 }
 
 void play_cue(int id) {
-    static const BYTE *clips[]={cue1,cue2,cue3,cue4,cue5,cue6,cue7,cue8,cue9,cue10};
-    static const size_t bytes[]={sizeof(cue1),sizeof(cue2),sizeof(cue3),sizeof(cue4),sizeof(cue5),sizeof(cue6),sizeof(cue7),sizeof(cue8),sizeof(cue9),sizeof(cue10)};
+    static const BYTE *clips[]={cue1,cue2,cue3,cue4,cue5,cue6,cue7,cue8,cue9,cue10,cue11,cue12,cue13};
+    static const size_t bytes[]={sizeof(cue1),sizeof(cue2),sizeof(cue3),sizeof(cue4),sizeof(cue5),sizeof(cue6),sizeof(cue7),sizeof(cue8),sizeof(cue9),sizeof(cue10),sizeof(cue11),sizeof(cue12),sizeof(cue13)};
     if (id<=0 || id>(int)ARRAYSIZE(clips) || GetTickCount64()-soundAt<105 || !prefs.volume) return;
     soundAt=GetTickCount64();
     int n=(int)bytes[id-1];

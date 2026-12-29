@@ -37,6 +37,14 @@ These are source groups inside Swift builds. [The shared build script](../../scr
 
 The desktop uses global points with positive Y up. `Motion.step` receives elapsed seconds, the pointer and the active display bounds. The desktop changes to screen-local coordinates only when placing the drawable. Crossing to a different display resets the motion origin.
 
+[TopStage](../../Sources/Core/TopStage.swift) receives menu bar geometry, safe areas and the app’s status item position from the desktop host. Visits share the idle schedule with desktop outings. Menu-bar-only mode gives the stage control. Desktop-only mode and hosts without anchors use the original motion path. The bowl, litter box, bird, yarn, butterfly, fish, box and heart each have their own global coordinates. The [prop layer](../../Sources/Mac/WorldPropLayer.swift) updates in the same presentation transaction as the cat. Fitted mode bounds the projected height and clips shadows to the bar. The pointer layer still spans the display.
+
+An optional preference controls the Dock icon and defaults to visible for older profiles. The app changes its activation policy immediately. A second launch asks the running instance to open settings. The QA build always uses accessory mode.
+
+[Pet drives and interactions](../../Sources/Core/TopCompanionship.swift) track energy, fullness and playfulness on the simulation clock. Each scene starts at the current position. The action timer starts on arrival. The cat stretches after sleep and may groom or visit the litter box after eating. Pointer reversals trigger play below the notch. At the top, input sampling returns after counting key presses, before querying the editor or caret or registering a letter monitor.
+
+The cat lowers its tail while walking and running. Fitted mode budgets 3.02 model units for the bar height and rounds the canvas down before computing the effective size. Peeking adds a 1.12× multiplier. The larger sizes align to the top edge only. Actions, props and sounds share the simulation clock. Yarn bounces off the notch and screen edges with a restitution coefficient of 0.84. The menu and scheduler both use `TopPlayOptions.allows` to filter scenes.
+
 - An approaching pointer can pass over the cat. Slow retreat holds the heading. Once the pointer stops, the simulator plans a return arc from the actual stopping point.
 - [Footsteps](../../Sources/Core/Footsteps.swift) holds a supporting paw in desktop space until lift-off. The rig maps this anchor back into the moving body. A gallop can have an airborne phase.
 - [TailDynamics](../../Sources/Core/TailDynamics.swift) advances twelve damped segments in steps no longer than 1/120 s. A reversal reaches the tip later than the shoulders.
@@ -54,7 +62,7 @@ During a belly roll the shoulders and hips turn at different times. Each leg kee
 
 ## Frame layout and presentation
 
-[The Swift packer](../../Sources/Geometry/RigPacking.swift) and [Metal shader](../../Resources/Mikan.metal) agree on a header of 62 `float4` values, room for 56 capsules and 20 ellipsoids, four vectors per shape. The allocation is 366 vectors, or 5,856 bytes. Counts in the header tell the shader how many entries are live. [Contract tests](../../Tests/Contracts.swift) check field order, sizes and capacities. Update all three together.
+[The Swift packer](../../Sources/Geometry/RigPacking.swift) and [Metal shader](../../Resources/Mikan.metal) agree on a header of 63 `float4` values, room for 56 capsules and 20 ellipsoids, four vectors per shape. The allocation is 367 vectors, or 5,872 bytes. Counts in the header tell the shader how many entries are live. [Contract tests](../../Tests/Contracts.swift) check field order, sizes and capacities. The last header vector, `notchClip`, holds a rectangle in local UV coordinates. Update the [Windows host](../../Windows/pet_host.h) and [translator](../../Windows/shader.py) alongside these three files.
 
 [PetView](../../Sources/Mac/PetView.swift) renders a small transparent layer inside a panel covering the current display. It rotates through three scratch buffers and discards outdated positions after a pause or display change. Keep waits for completed GPU work in the offline exporter. On macOS 14 and later a display link requests up to 120 Hz, with lower targets at rest. macOS 13 uses a timer. Presentation timing depends on the display and system load.
 

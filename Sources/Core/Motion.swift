@@ -4,6 +4,10 @@ import simd
 // Coordinates in macOS points, y up. Ground plane in model space uses +z toward viewer.
 struct Motion {
     private var companion: Companion?
+    private(set) var topStage: TopStage
+    private(set) var onTop = false
+    private(set) var effectiveSize = Options().size
+    var worldActor: WorldActor? { topStage.worldActor }
     private var restPlanner: RestPlanner
     private var homeSpot = RestSpot.classic(-0.67)
     private var mode = Company.follow
@@ -16,11 +20,13 @@ struct Motion {
     var context = DesktopContext()
     init(companionSeed: UInt64? = nil) {
         companion = companionSeed.map { Companion(seed:$0) }
+        topStage = TopStage(seed:companionSeed ?? 1)
         restPlanner = RestPlanner(companionSeed)
         pointerSpace = PointerSpace(companionSeed)
     }
-    var independent: Bool { companion?.busy == true }
+    var independent: Bool { onTop || companion?.busy == true }
     var detached: Bool { mode != .follow && companion?.visiting != true }
+    mutating func triggerTop(_ scenario: TopScenario) { topStage.trigger(scenario) }
     var pastime: Pastime? { companion?.action }
     var ledgeActivity: Pastime? { companion?.ledgeActivity }
     var invited: Bool { companion?.invited == true }
@@ -28,13 +34,20 @@ struct Motion {
         companion?.needsWindow(at:time,automatic:options.habits.canPlay && idle > 3) == true
     }
     mutating func invite(_ value: Bool) { companion?.invite(value) }
-    var wantsKeys: Bool { companion?.wantsKeys == true }
-    mutating func recall() { companion?.recall() }
-    mutating func play(_ action: Pastime) { companion?.request(action) }
+    var wantsKeys: Bool { !onTop && companion?.wantsKeys == true }
+    mutating func recall() {
+        topStage.reset()
+        companion?.recall()
+    }
+    mutating func play(_ action: Pastime) {
+        if onTop { topStage.reset() }
+        companion?.request(action)
+    }
     mutating func key(caret: V2?, glyph: UInt8 = 0, shifted: Bool = false) {
+        if onTop { topStage.onKeyBeat(); return }
         companion?.key(at:time,caret:caret,glyph:glyph,shifted:shifted)
     }
-    mutating func endInput() { companion?.endInput(); hideLetters() }
+    mutating func endInput() { companion?.endInput(); topStage.endInput(); hideLetters() }
     mutating func hideLetters() {
         companion?.hideLetters()
         pose.activity.keyboard.anonymize()
@@ -105,12 +118,14 @@ struct Motion {
 
     // ProMotion-ready adaptive target frame rate (Desktop caps to display max FPS).
     var fps: Int {
+        if onTop { return topStage.fps }
         if independent && companion?.resting != true { return 60 }
         if pose.sleep > 0.999 && idle > 2 { return 12 }
         return idle > 3.2 && simd_length(velocity) < 0.5 && time - fallAt > 3.5 ? 30 : 120
     }
 
     mutating func place(at mouse: V2, _ opts: Options) {
+        effectiveSize = opts.size
         companion?.relocate(at:time)
         attention = Curiosity()
         mode = opts.habits.mode
@@ -257,13 +272,14 @@ struct Motion {
         }
     }
 
-    mutating func step(_ seconds: Float, mouse: V2, bounds: V4, options o: Options) {
+    mutating func step(_ seconds: Float, mouse: V2, bounds: V4, options o: Options, perch: PerchZones? = nil) {
         if seconds > 1.0 / 38 {
             let total = min(seconds, 0.12)
             let n = Int(ceil(total * 60))
             let start = lastMouse ?? mouse
             for i in 1...n {
-                step(total / Float(n), mouse: start + (mouse - start) * (Float(i) / Float(n)), bounds: bounds, options: o)
+                step(total / Float(n), mouse: start + (mouse - start) * (Float(i) / Float(n)),
+                     bounds:bounds,options:o,perch:perch)
             }
             return
         }
@@ -290,6 +306,38 @@ struct Motion {
         let canRespond = held == 0 && !dragging && !waking && time - rollAt > 0.85 &&
                    time - fallAt > 3.25 && time - max(leftAt,rightAt) > 0.58
         let safe = canRespond && speed < 0.38 && !moved && stillFor > 0.2
+        let visit = !onTop && safe && o.habits.canPlay && o.top.scope == .both && o.top.hasZone &&
+                    perch != nil && !(o.top.hideInFullscreen && perch?.menuBarHidden == true) &&
+                    companion?.wantsTopVisit(now:time,idle:idle) == true
+        effectiveSize = o.size
+        if topStage.step(dt,mouse:mouse,startX:center.x,options:o,perch:perch,visit:visit,pose:&pose,cue:&cue) {
+            if !onTop {
+                companion?.relocate(at:time)
+                held = 0
+                pressAt = nil
+                dragging = false
+                pendingPawSound = nil
+            }
+            if !topStage.paused {
+                velocity = onTop ? (topStage.center-center)/dt : .zero
+                center = topStage.center
+            }
+            onTop = true
+            effectiveSize = pose.renderSize > 0 ? pose.renderSize : o.size
+            pose.time = time
+            yaw = pose.yaw
+            lastMouse = mouse
+            intentMouse = mouse
+            idle = 0
+            return
+        }
+        if onTop {
+            onTop = false
+            companion?.deferAfterTopVisit(at:time)
+            pose = Pose()
+            place(at:mouse,o)
+            moved = false
+        }
         let interactive = canRespond && companion?.readyForGesture == true && o.habits.canPlay
             && context.pointer == .arrow && !independent
         let request = attention.observe(mouse:mouse,previous:lastMouse ?? mouse,center:center,

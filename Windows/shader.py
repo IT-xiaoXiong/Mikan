@@ -20,7 +20,7 @@ def convert(src):
     s, count = re.subn(r"kernel void (\w+)\([^{}]*?\) \{", r"float4 \1(float4 posCS : SV_POSITION) : SV_TARGET {\n    uint2 id = uint2(posCS.xy);", s)
     if count != 4:
         raise ValueError("Check Metal entry points")
-    # The same 366 vectors are bound at b0 for all four programs. Pixel
+    # The same 367 vectors are bound at b0 for all four programs. Pixel
     # centers and top-left texture origins are identical on these two APIs.
     s = re.sub(r",\s*constant CatParams &c", "", s)
     s = re.sub(r",\s*c(?=[,)])", "", s)
@@ -73,4 +73,11 @@ def convert(src):
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "Mikan.hlsl").write_text(convert((ROOT/"Resources/Mikan.metal").read_text(encoding="utf8")), encoding="utf8")
+    hlsl = convert((ROOT/"Resources/Mikan.metal").read_text(encoding="utf8"))
+    params = hlsl.split("struct CatParams {")[1].split("};")[0]
+    fields = re.findall(r"(float4|Cap2D|Ellip2D)\s+\w+(?:\[(\d+)\])?;", params)
+    vectors = sum((1 if kind == "float4" else 4) * int(count or 1) for kind, count in fields)
+    host = (ROOT/"Windows/pet_host.h").read_text(encoding="utf8")
+    if "float4 notchClip;" not in params or not re.search(rf"\bVECTORS\s*=\s*{vectors}\b", host):
+        raise ValueError("Check HLSL CatParams against pet_host.h")
+    (OUT / "Mikan.hlsl").write_text(hlsl, encoding="utf8")

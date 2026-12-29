@@ -1,6 +1,14 @@
 import Foundation
 import simd
 
+struct ActivityRandom {
+    var seed: UInt64
+    mutating func next(_ a: Float, _ b: Float) -> Float {
+        seed = seed &* 6364136223846793005 &+ 1442695040888963407
+        return lerp(a,b,Float(seed >> 40) / 16777216)
+    }
+}
+
 enum Pastime: Int, CaseIterable {
     case aside, nap, wander, keyboard, wash, loaf, nuzzle, hunt, puff
     case caress, knead, belly, beg, chase, yarn, box, edge, perch, shake, scratch, tail, blep, sneeze
@@ -65,7 +73,7 @@ struct Companion {
     private enum Stage { case notice, travel, sniff, turn, play, finish, dismount, stay, home }
     private var stage = Stage.notice
     private var age: Float = 0
-    private var seed: UInt64
+    private var random: ActivityRandom
     private var nextGame: Float
     private var nextTrick: Float = 0
     private var nextPuff: Float = 0
@@ -131,19 +139,24 @@ struct Companion {
     var resting: Bool { stage == .stay && busy }
 
     init(seed: UInt64) {
-        self.seed = seed
+        random = ActivityRandom(seed:seed)
         nextGame = 0
-        nextGame = random(48,94)
+        nextGame = random.next(48,94)
     }
 
-    private mutating func random(_ a: Float, _ b: Float) -> Float {
-        seed = seed &* 6364136223846793005 &+ 1442695040888963407
-        return lerp(a,b,Float(seed >> 40) / 16777216)
+    // 在原有的空闲出游时机二选一，打字、邀请和已经开始的动作优先。
+    mutating func wantsTopVisit(now: Float, idle: Float) -> Bool {
+        readyForGesture && !invited && !summoned && now-lastKey > 2.7 && idle > 3.4 && now >= nextGame &&
+            random.next(0,1) >= 0.5
+    }
+
+    mutating func deferAfterTopVisit(at now: Float) {
+        nextGame = now + (mode == .roam ? random.next(50,106) : random.next(145,238))
     }
 
     private mutating func pick(_ choices: [Pastime], excluding last: Pastime?) -> Pastime {
         let pool = choices.filter { $0 != last }
-        return pool[Int(random(0,Float(pool.count)))]
+        return pool[Int(random.next(0,Float(pool.count)))]
     }
 
     private mutating func typingChoice(at now: Float) -> Pastime {
@@ -261,16 +274,16 @@ struct Companion {
             destination = shelter(focus,from:center,low:low,high:high,unit:unit)
             if choice == .wander {
                 let dir: Float = destination.x >= focus.x ? 1 : -1
-                destination = simd_clamp(destination + V2(dir * random(3.2,6.5),0)*unit,low,high)
+                destination = simd_clamp(destination + V2(dir * random.next(3.2,6.5),0)*unit,low,high)
             }
         } else if choice == .wander {
-            var dir: Float = random(0,1) < 0.5 ? 1 : -1
+            var dir: Float = random.next(0,1) < 0.5 ? 1 : -1
             if (dir > 0 ? high.x-center.x : center.x-low.x) < unit * 12 { dir = -dir }
-            let up: Float = high.y-center.y < 4*unit ? -1 : center.y-low.y < 4*unit ? 1 : random(0,1) < 0.5 ? -1 : 1
+            let up: Float = high.y-center.y < 4*unit ? -1 : center.y-low.y < 4*unit ? 1 : random.next(0,1) < 0.5 ? -1 : 1
             // Break up a quiet walk with a stop to sniff, then veer toward
             // the open side. A typing detour never takes this longer route.
-            destination = simd_clamp(center + V2(dir*random(4.3,7.2),up*random(0.7,1.8))*unit,low,high)
-            let end = simd_clamp(destination + V2(dir*random(3.4,7.2),-up*random(1.5,3.6))*unit,low,high)
+            destination = simd_clamp(center + V2(dir*random.next(4.3,7.2),up*random.next(0.7,1.8))*unit,low,high)
+            let end = simd_clamp(destination + V2(dir*random.next(3.4,7.2),-up*random.next(1.5,3.6))*unit,low,high)
             if simd_distance(end,destination) > unit*2 { trailEnd = end }
         } else if choice == .nuzzle {
             destination = simd_clamp(mouse + V2(side*0.74,0.62)*unit,low,high)
@@ -305,7 +318,7 @@ struct Companion {
             let rise = detached ? 0 : max(-1.12,min(1.12,(mouse.y-center.y)/unit))
             landing = simd_clamp(center+(forward*distance+V2(0,rise))*unit,low,high)
             finalYaw = -side*(choice == .yarn ? 1.18 : 1.31+0.49*rise)
-            rebound = choice == .yarn && now > nextPuff && random(0,1)<0.30
+            rebound = choice == .yarn && now > nextPuff && random.next(0,1)<0.30
         }
         if choice == .edge {
             side = (center.x < (low.x+high.x)/2) ? 1 : -1
@@ -346,13 +359,13 @@ struct Companion {
             if choice == .keyboard { invited = false }
             if now >= nextTrick || choice == .keyboard {
                 lastTrick = choice
-                nextTrick = now + random(65,115)
+                nextTrick = now + random.next(65,115)
             }
         } else {
             lastGame = choice
             skippedWalk = choice == .wander ? 0 : skippedWalk+1
             if choice != .puff && now > nextPuff { skippedPuff += 1 }
-            nextGame = now + (mode == .roam ? random(50,106) : random(145,238))
+            nextGame = now + (mode == .roam ? random.next(50,106) : random.next(145,238))
         }
     }
 
@@ -378,8 +391,8 @@ struct Companion {
             summoned = false
             visitUntil = -1
             if busy { recalled = true }
-            if mode == .roam { nextGame = now + random(7,18) }
-            if mode == .follow { nextGame = now + random(48,94) }
+            if mode == .roam { nextGame = now + random.next(7,18) }
+            if mode == .follow { nextGame = now + random.next(48,94) }
         }
         if pendingVisit {
             pendingVisit = false

@@ -193,7 +193,7 @@ final class Typing {
         endInput?()
     }
 
-    func poll(now: CFTimeInterval, enabled: Bool, letters: Bool, showing: Bool) {
+    func poll(now: CFTimeInterval, enabled: Bool, letters: Bool, showing: Bool, beatsOnly: Bool = false) {
         guard enabled else {
             if count != nil { stop() }
             return
@@ -222,6 +222,13 @@ final class Typing {
         }
         if secure && letters { state = .secure }
         guard pid != nil && pid != getpid() && !secure else { return }
+        if beatsOnly {
+            // 顶部不查询编辑器，也不安装键盘事件监听。一次采样只需区分是否达到六拍。
+            if let previous, total > previous {
+                for _ in 0..<min(6,total-previous) { beat?(nil,0,false) }
+            }
+            return
+        }
         if letters && showing && AXIsProcessTrusted() {
             if observer == nil {
                 observer = NSEvent.addGlobalMonitorForEvents(matching:.keyDown) { [weak self] in self?.event($0) }
