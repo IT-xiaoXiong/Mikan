@@ -89,7 +89,7 @@
 3. **本地 MCP Server（`scripts/mikan_mcp.py`）**：
    - 纯 Python 标准库实现（零第三方依赖），通过 stdio MCP 协议接入 Orca / Codex / Claude，自动读取本机端口与 Token（或环境变量），暴露 5 个工具：
      - `mikan_say`（普通气泡播报）
-     - `mikan_remind`（带已完成/推迟/强提醒的通知）
+     - `mikan_remind`（常驻提醒，默认每五分钟重提，点「知道了」收起）
      - `mikan_set_status`（同步 Agent 思考/干活/等待审批/报错/完成状态）
      - `mikan_run_script`（下发声明式动作剧本）
      - `mikan_preview_cat`（识图后直接把自定义猫咪配方推送到 Mikan 弹出 3D 预览领养！）

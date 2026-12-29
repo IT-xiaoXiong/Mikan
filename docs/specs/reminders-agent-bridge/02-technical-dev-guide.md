@@ -59,7 +59,7 @@
 ### 2.4 `Sources/Mac/BubblePanel.swift`（新增）
 
 - 独立的轻量无边框 `NSPanel`（`ignoresMouseEvents = false`，`nonactivatingPanel`，`level = .statusBar + 3`，`collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]`）；
-- 卡片显示来源、标题、正文和队列余量。普通播报提供右上角关闭按钮，默认显示 15 秒。本地提醒和显式待办保留「✓ 已完成」和「N 分钟后」。有合法回调时可「跳转会话 ↗」。
+- 卡片显示来源、标题、正文和队列余量。普通播报提供右上角关闭按钮，默认显示 15 秒。本地提醒保留「✓ 已完成」和「N 分钟后」。外部 Agent 的常驻提醒只显示「知道了」，保留定期重提能力。有合法回调时可「跳转会话 ↗」。
 - 审批卡显示「等待审批」徽章和「知道了」，仅在回调合法时展示「去审批 ↗」。未显式指定 `ttl` 的审批卡默认常驻，按 `retryMinutes` 重播直到手动收起、撤回或收到同一来源的新状态。
 - 按钮和队列共用 `effectiveSnoozeMinutes`。本地间隔提醒取周期分钟数，其他强提醒取重试分钟数，均限制在 1–10 分钟。其余本地提醒和未指定推迟时长的旧消息默认 10 分钟。
 - 消息指定的位置优先于设置页偏好。面板限制在当前屏幕 `visibleFrame` 内，留出 12 pt 边距并避开刘海。

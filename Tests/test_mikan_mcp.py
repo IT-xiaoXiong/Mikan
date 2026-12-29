@@ -5,6 +5,8 @@ import http.server
 import json
 import os
 from pathlib import Path
+import shlex
+import shutil
 import socket
 import stat
 import subprocess
@@ -58,6 +60,8 @@ def exchange(home, config=None, script=MCP, auto_notify=True, client=None, sourc
     assert replies[0]["result"]["protocolVersion"] == "2025-06-18"
     tools = replies[1]["result"]["tools"]
     assert [t["name"] for t in tools] == [name for name, _ in CALLS]
+    reminder = tools[1]["description"]
+    assert "知道了" in reminder and "已完成" not in reminder and "推迟" not in reminder
     instructions = replies[0]["result"].get("instructions", "")
     if auto_notify:
         assert all(part in instructions for part in ("working", "waitingApproval", "done", "error",
@@ -76,6 +80,112 @@ def run_hook(home, mode, payload=b"", source=None, config=None, script=MCP):
         command += ["--source", source]
     proc = subprocess.run(command, input=payload, capture_output=True, timeout=3, env=environment(home, config))
     assert proc.returncode == 0 and not proc.stdout and not proc.stderr
+
+
+def installer(root):
+    home = root / "临时配置"
+    home.mkdir()
+    script = root / "Mikan's Test.app/Contents/Resources/mikan_mcp.py"
+    script.parent.mkdir(parents=True)
+    shutil.copyfile(MCP, script)
+
+    def run(*args, valid=True):
+        result = subprocess.run([sys.executable, str(script), *args, "--home", str(home)],
+                                env=environment(root), capture_output=True, text=True, timeout=5)
+        assert (result.returncode == 0) == valid, result
+        return result.stdout + result.stderr
+
+    def snapshot():
+        return {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in home.rglob("*") if p.is_file()}
+
+    assert run("--setup").count("已跳过") == 5 and not list(home.iterdir())
+    servers = [home / p for p in (".gemini/config/mcp_config.json", "Library/Application Support/Claude/claude_desktop_config.json",
+                                  ".claude.json", ".cursor/mcp.json")]
+    hooks = {home / ".codex/hooks.json": "Codex", home / ".claude/settings.json": "Claude"}
+    toml = home / ".codex/config.toml"
+    base = ('# 保留注释\nmodel = "demo"\ndeveloper_instructions = """\n[mcp_servers.mikan]\n"""\n'
+            '[mcp_servers.mikan_extra]\ncommand = "other"\n')
+    original = {"theme": "auto", "mcpServers": {"other": {"command": "other"}}}
+    other = {"matcher": "Bash", "hooks": [{"type": "command", "command": "orca hook --existing"}]}
+    events = {"PermissionRequest": "approval", "PostToolUse": "clear"}
+    previous = {"permissions": {"allow": ["Read"]}, "hooks": {key: [other] for key in (*events, "Stop")}}
+    for path in servers + list(hooks):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path != servers[-1]:
+            path.write_text(json.dumps(previous if path in hooks else original), encoding="utf-8")
+    toml.write_text(base, encoding="utf-8")
+    toml.chmod(0o640)
+    before = snapshot()
+    assert "仅预览" in run("--dry-run") and snapshot() == before
+    servers[-1].write_text("{broken", encoding="utf-8")
+    broken = snapshot()
+    assert "格式错误" in run("--setup", valid=False) and snapshot() == broken
+    servers[-1].unlink()
+
+    def verify():
+        for path in servers:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            entry = doc["mcpServers"].pop("mikan")
+            assert entry == {"command": sys.executable, "args": [str(script.resolve())]}
+            if path != servers[-1]:
+                assert doc == original
+        config = toml.read_text(encoding="utf-8")
+        assert config.startswith(base) and config[len(base):].count("[mcp_servers.mikan]") == 1
+        assert json.dumps(str(script.resolve()), ensure_ascii=False) in config
+        assert stat.S_IMODE(toml.stat().st_mode) == 0o640
+        for path, source in hooks.items():
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            for event, mode in events.items():
+                group = doc["hooks"][event].pop()
+                assert len(group["hooks"]) == 1
+                assert shlex.split(group["hooks"][0]["command"]) == [
+                    sys.executable, str(script.resolve()), "--hook", mode, "--source", source]
+            assert doc == previous
+
+    assert "重启客户端或新开会话生效" in run("--setup")
+    verify()
+    for path, (data, _) in before.items():
+        assert path.with_name(path.name + ".mikan.bak").read_bytes() == data
+    installed = snapshot()
+    run("--setup")
+    assert installed == snapshot()
+
+    config = toml.read_text(encoding="utf-8")[len(base):].replace("[mcp_servers.mikan]", "[mcp_servers.mikan] # 蜜柑")
+    config = config.replace("args = [", "args = [\n  ").rstrip()[:-1] + ", # 脚本\n]\n"
+    tail = '# 其他配置\n[projects."test"]\ntrust_level = "trusted"\n'
+    env_section = '[mcp_servers.mikan.env]\nMIKAN_AUTO_NOTIFY = "0"\n'
+    toml.write_text(base + config + tail + env_section, encoding="utf-8")
+    target = root / "Applications/Mikan.app/Contents/Resources/mikan_mcp.py"
+    target.parent.mkdir(parents=True)
+    script.rename(target)
+    script = target
+    run("--setup")
+    verify()
+    config = toml.read_text(encoding="utf-8")
+    assert "# 蜜柑" in config and "# 脚本" in config and config.endswith(tail + env_section)
+    assert toml.with_name("config.toml.mikan.bak").read_text(encoding="utf-8") == base
+    moved = snapshot()
+    run("--setup")
+    run("--uninstall", "--dry-run")
+    assert moved == snapshot()
+    run("--uninstall")
+    for path in servers:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        assert "mikan" not in doc.get("mcpServers", {})
+        if path != servers[-1]:
+            assert doc == original
+    for path in hooks:
+        assert json.loads(path.read_text(encoding="utf-8")) == previous
+    assert toml.read_text(encoding="utf-8") == base + "# 蜜柑\n# 脚本\n" + tail
+    removed = snapshot()
+    run("--uninstall")
+    assert removed == snapshot()
+    servers[-1].write_text('{"mcpServers":{"mikan":{"command":"other"}}}', encoding="utf-8")
+    foreign = snapshot()
+    run("--uninstall")
+    assert foreign == snapshot()
+    assert "其他服务" in run("--setup", valid=False) and foreign == snapshot()
+    print("PASS isolated setup for five clients, dry run, invalid JSON, backups, migration, idempotency and uninstall")
 
 
 def mock(home):
@@ -254,6 +364,7 @@ def live(home):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temporary:
+        installer(Path(temporary))
         mock(Path(temporary))
         if "--live" in sys.argv:
             live(Path(temporary))

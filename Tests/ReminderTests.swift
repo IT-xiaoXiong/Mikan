@@ -12,9 +12,24 @@ extension Checks {
         expect(queue.active == notice,"播报显示满十五秒前保留")
         queue.tick(now:now.addingTimeInterval(15))
         expect(queue.active == nil,"播报十五秒后自动消失")
+        expect(ReminderRule.presets.allSatisfy { $0.message(at:now).cardKind == .reminder },
+               "只有本地提醒保留完成和推迟，不受强提醒开关影响")
         notice.sticky = true
-        expect(notice.cardKind == .reminder && ReminderRule.presets[0].message(at:now).cardKind == .reminder,
-               "显式待办和本地提醒保留确认与推迟")
+        notice.snoozeMinutes = 1
+        expect(notice.cardKind == .notice,"外部常驻提醒即使带旧推迟参数也只需知道了")
+        queue.enqueue(notice,now:now)
+        let shown = queue.revision
+        queue.tick(now:now.addingTimeInterval(299))
+        expect(queue.active == notice && queue.revision == shown,"常驻提醒保持到重提时间")
+        queue.tick(now:now.addingTimeInterval(300))
+        expect(queue.active == notice && queue.revision == shown+1,"外部常驻提醒默认五分钟重提")
+        queue.acknowledge(notice.id,now:now.addingTimeInterval(301))
+        queue.tick(now:now.addingTimeInterval(601))
+        expect(queue.active == nil,"收起外部常驻提醒后停止重提")
+        notice.id = "status-Codex"
+        expect(notice.cardKind == .approval,"兼容旧版常驻审批状态")
+        notice.approval = false
+        expect(notice.cardKind == .notice,"明确标记为非审批的常驻状态使用通知卡")
         let url = URL(string:"mikan://status?source=Codex&state=waitingApproval&retryMinutes=2")!
         guard case let .status(presence,card?) = try AgentRequest.parse(url:url,now:now) else { fatalError() }
         expect(card.cardKind == .approval && card.sticky && card.urgent && card.expiresAt == nil && presence.ttl == 60,

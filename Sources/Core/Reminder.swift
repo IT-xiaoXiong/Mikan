@@ -99,7 +99,7 @@ struct ReminderRule: Codable, Equatable, Identifiable {
 }
 
 struct CompanionMessage: Codable, Equatable, Identifiable {
-    enum CardKind { case announcement, approval, reminder }
+    enum CardKind { case reminder, approval, notice, announcement }
 
     var id = UUID().uuidString
     var source: String
@@ -119,8 +119,9 @@ struct CompanionMessage: Codable, Equatable, Identifiable {
     var script: ActionScript?
     var priority: Int { urgent ? 2 : (sticky ? 1 : 0) }
     var cardKind: CardKind {
+        if id.hasPrefix("local-") { return .reminder }
         if approval ?? (sticky && id.hasPrefix("status-")) { return .approval }
-        return sticky || id.hasPrefix("local-") ? .reminder : .announcement
+        return sticky ? .notice : .announcement
     }
 
     static func allowedCallback(_ url: URL) -> Bool {

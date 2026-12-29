@@ -48,7 +48,7 @@ private struct BubbleCard: View {
                     if kind == .reminder {
                         Button("✓ 已完成") { perform(false) }.buttonStyle(.borderedProminent).tint(teal)
                         Button("\(message.effectiveSnoozeMinutes) 分钟后") { perform(true) }.buttonStyle(.borderless)
-                    } else if kind == .approval {
+                    } else if kind == .notice || kind == .approval {
                         Button("知道了") { perform(false) }.buttonStyle(.bordered)
                     }
                     Spacer(minLength:0)

@@ -173,15 +173,29 @@ Open **蜜柑设置 → 提醒与协同**. Enable the rules you want. The five p
 
 Cards can follow the cat above its head on the desktop or directly beneath it along the menu bar. Select **始终右上角** to pin cards at the top right. Choose **✓ 已完成** to acknowledge or snooze for the number of minutes shown. Interval reminders use the interval. Sticky daily and weekly reminders use the retry delay. Both are capped at ten minutes. Other local reminders snooze for ten minutes. Keep Mikan running to receive local reminders, even with the bridge off.
 
-Choose **接入指引** for a three-step setup guide.
+### Recommended setup for agents
+
+With Python 3.9+ installed, enable local integration in **提醒与协同**, choose **接入指引 → 复制一键配置命令**, then paste the command into Terminal and run it. Restart the client or open a new session to load all five tools. For an app in Applications, the command looks like this.
+
+```sh
+python3 '/Applications/Mikan.app/Contents/Resources/mikan_mcp.py' --setup
+```
+
+Setup detects existing configuration directories for Antigravity, Codex, Claude Desktop, Claude Code and Cursor. It merges the Mikan MCP server, adds approval notification hooks for Codex and Claude Code, and skips missing clients. It keeps one `.mikan.bak` backup beside each existing file it changes. After moving the app, copy and run the command again from the new location to refresh the paths.
+
+- Append `--dry-run` to preview the changes.
+- Replace `--setup` with `--uninstall` to remove only Mikan’s server and hooks. You can preview this with `--dry-run` too.
+- For Orca or more control over individual clients, follow the manual steps below.
+
+### Manual setup and notifications
 
 1. **Enable local agent integration**. It starts off. Once enabled, Mikan listens only on `127.0.0.1` and writes the port and token to `~/.mikan/bridge.json` with mode `0600`. The bundled [mikan-mcp](scripts/mikan_mcp.py) requires Python 3.9+ and reads the token automatically.
 2. **Copy the configuration and start a new session**. Merge the JSON from **复制 MCP 配置 JSON** into Orca’s MCP settings, [Antigravity](https://antigravity.google/docs/mcp/) at `~/.gemini/config/mcp_config.json`, or [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) under Settings → Developer → Edit Config. For [Codex](https://developers.openai.com/codex/mcp/), choose **复制 Codex 配置 TOML** and paste into `~/.codex/config.toml`. Save and start a new session to load the five `mikan_*` tools. Restart Claude Desktop first. If you move `Mikan.app`, copy the configuration again to update its path.
 3. **Receive task updates**. The server provides [built-in instructions](https://modelcontextprotocol.io/specification/2025-11-25/schema#initializeresult) in new sessions. They suggest updates when longer tasks start, need approval, finish or hit a blocker, and skip short chats. The client and agent decide whether to call the tools. If your client ignores the instructions or you prefer an update every turn, choose **复制 Agent 协作提示词** and paste the stronger prompt into `GEMINI.md`, `AGENTS.md` or your system prompt. You can also say “Notify me through Mikan when you finish.” Set `MIKAN_AUTO_NOTIFY=0` in the MCP server’s `env` to disable built-in suggestions and keep manual calls available.
 
-Mikan identifies the MCP client automatically. Set `MIKAN_SOURCE` in the server environment to override it. Announcements disappear after 15 seconds or when you click ×. Tasks still have completion and snooze controls. Approval cards stay visible by default until you dismiss them with **知道了** or the same source sends another status. Make the permission decision in the original session.
+Mikan identifies the MCP client automatically. Set `MIKAN_SOURCE` in the server environment to override it. Announcements disappear after 15 seconds or when you click ×. By default, `mikan_remind` repeats every five minutes until you choose **知道了**. Only local reminders offer completion and snooze controls. Approval cards stay visible by default until you dismiss them with **知道了** or the same source sends another status. Make the permission decision in the original session.
 
-**Optional native approval notifications**. Add these command hooks in [Codex](https://developers.openai.com/codex/hooks/) or [Claude Code](https://code.claude.com/docs/en/hooks). Replace the script path with the first entry in your MCP configuration’s `args` and use the same `--source` for both events in each client.
+**Manual approval notifications**. The setup command already installs these hooks. For manual setup, add them in [Codex](https://developers.openai.com/codex/hooks/) or [Claude Code](https://code.claude.com/docs/en/hooks). Replace the script path with the first entry in your MCP configuration’s `args` and use the same `--source` for both events in each client.
 
 | Event | Command |
 | --- | --- |

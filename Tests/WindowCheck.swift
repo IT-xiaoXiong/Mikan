@@ -169,6 +169,33 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         queue.tick(now:pillClick.addingTimeInterval(301))
         guard queue.active == pill else { exit(99) }
         print("verified 1 and 5 minute snooze clicks and deadlines")
+        let report = reminders.rules[2].message(at:Date())
+        reminders.notify(report)
+        try await Task.sleep(nanoseconds:250_000_000)
+        guard reminders.queue.active?.cardKind == .reminder else { exit(125) }
+        click(48)
+        try await Task.sleep(nanoseconds:200_000_000)
+        guard reminders.queue.active == nil, !bubble.isVisible else { exit(126) }
+
+        // 即使旧客户端仍传 snoozeMinutes，外部常驻卡在原推迟按钮位置也没有操作。
+        for linked in [false,true] {
+            let notice = CompanionMessage(source:"Claude",title:"请查看方案",body:"有两处改动需要你确认。",
+                                          sticky:true,snoozeMinutes:10,callbackURL:linked ? URL(string:"orca://session") : nil,
+                                          createdAt:Date())
+            reminders.notify(notice)
+            try await Task.sleep(nanoseconds:350_000_000)
+            guard bubble.isVisible, reminders.queue.active?.cardKind == .notice else { exit(127) }
+            if #available(macOS 14.4, *) {
+                try await captureFrames([bubble.windowNumber:linked ? "reminders-notice-link" : "reminders-notice"])
+            }
+            click(126)
+            try await Task.sleep(nanoseconds:200_000_000)
+            guard bubble.isVisible, reminders.queue.active == notice else { exit(128) }
+            click(45)
+            try await Task.sleep(nanoseconds:200_000_000)
+            guard !bubble.isVisible, reminders.queue.active == nil else { exit(129) }
+        }
+        print("verified local completion, sticky notices with acknowledgement only and optional callback")
 
         let left = screen.visibleFrame.minX + screen.visibleFrame.width*0.26
         pet.testPointer = NSPoint(x:left,y:screen.visibleFrame.midY)
@@ -262,10 +289,15 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
             try await captureFrames([sheet.windowNumber:"reminders-setup-guide"])
         }
         let board = ReminderSettings.pasteboard
+        guard let path = Bundle.main.path(forResource:"mikan_mcp",ofType:"py") else { exit(130) }
+        click(sheet.frame.width-105,sheet.frame.height-80,in:sheet)
+        try await Task.sleep(nanoseconds:200_000_000)
+        let quoted = path.replacingOccurrences(of:"'",with:"'\\''")
+        guard board.string(forType:.string) == "python3 '\(quoted)' --setup" else { exit(131) }
+        print("verified one-click setup command with quoted bundle path")
         click(90,32,in:sheet)
         try await Task.sleep(nanoseconds:200_000_000)
-        guard let path = Bundle.main.path(forResource:"mikan_mcp",ofType:"py"),
-              let data = board.string(forType:.string)?.data(using:.utf8),
+        guard let data = board.string(forType:.string)?.data(using:.utf8),
               let json = try JSONSerialization.jsonObject(with:data) as? [String:[String:[String:Any]]],
               let server = json["mcpServers"]?["mikan"], server["command"] as? String == "python3",
               server["args"] as? [String] == [path], server.count == 2 else { exit(104) }

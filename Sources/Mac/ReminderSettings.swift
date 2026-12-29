@@ -118,22 +118,35 @@ struct ReminderSettings: View {
                 Spacer()
                 Button("完成") { showingGuide = false }.keyboardShortcut(.defaultAction)
             }
-            Label("开启本机协同",systemImage:"1.circle.fill").font(.headline).foregroundStyle(teal)
-            Text("打开开关后，蜜柑仅监听 127.0.0.1，将端口和 Token 写入 ~/.mikan/bridge.json（权限 0600）。MCP 脚本自动读取，无需手填 Token。")
-            Divider()
-            Label("粘贴 MCP 配置并新开会话",systemImage:"2.circle.fill").font(.headline).foregroundStyle(teal)
-            VStack(alignment:.leading,spacing:5) {
-                Text("Orca 在 MCP 设置中合并 JSON。Claude Desktop 在「设置 → 开发者 → 编辑配置」中合并 JSON，保存后重启。")
-                Text("Antigravity 将 JSON 合并到 ~/.gemini/config/mcp_config.json。")
-                Text("Codex 将 TOML 粘贴到 ~/.codex/config.toml。")
+            VStack(alignment:.leading,spacing:7) {
+                HStack {
+                    Label("一键配置 · 推荐",systemImage:"terminal.fill").font(.headline).foregroundStyle(teal)
+                    Spacer()
+                    Button("复制一键配置命令") {
+                        guard let path = Bundle.main.path(forResource:"mikan_mcp",ofType:"py") else {
+                            center.feedback = "应用包缺少 mikan_mcp.py"
+                            return
+                        }
+                        let quoted = path.replacingOccurrences(of:"'",with:"'\\''")
+                        copy("python3 '\(quoted)' --setup","一键配置命令")
+                    }.buttonStyle(.borderedProminent).tint(teal)
+                }
+                Text(verbatim:"python3 '…/Contents/Resources/mikan_mcp.py' --setup")
+                    .font(.system(size:12,design:.monospaced))
+                Text("启用本机协同，复制命令到终端运行，再重启客户端或新开会话。自动配置已检测到的 Antigravity、Codex、Claude Desktop、Claude Code 和 Cursor。")
+                Text("移动 Mikan.app 后重新运行。用 --dry-run 预览，用 --uninstall 移除。")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            Text("保存后新开会话，加载 5 个 mikan_* 工具。移动 Mikan.app 后需重新复制配置并更新路径。")
-            Divider()
-            Label("让 Agent 主动提醒你",systemImage:"3.circle.fill").font(.headline).foregroundStyle(teal)
-            Text("MCP 默认建议 Agent 在长任务开始、等待确认、完成或出错时提醒你。可将增强提示词加入 GEMINI.md、AGENTS.md 或系统提示词，让它每轮汇报。")
-            Text("如需关闭主动提醒，在 MCP 的 env 中设置 MIKAN_AUTO_NOTIFY=0。")
-            Label("原生权限审批提醒（可选）",systemImage:"bell.badge.fill").font(.headline).foregroundStyle(teal)
-            Text("Codex / Claude Code 可在 PermissionRequest 调用脚本并传入 --hook approval，在 PostToolUse 传入 --hook clear。两处使用相同的 --source 名称。请回原会话审批。")
+            .padding(12).background(teal.opacity(0.09),in:RoundedRectangle(cornerRadius:12))
+            Text("蜜柑仅监听 127.0.0.1。脚本从 ~/.mikan/bridge.json（权限 0600）读取端口和 Token，无需手填。")
+            Label("Orca 与手动配置",systemImage:"doc.on.clipboard").font(.headline).foregroundStyle(teal)
+            VStack(alignment:.leading,spacing:5) {
+                Text("将 JSON 合并到 Orca 的 MCP 设置、Claude Desktop 的「设置 → 开发者 → 编辑配置」或 Antigravity 的 ~/.gemini/config/mcp_config.json。")
+                Text("Codex 用 TOML，粘贴到 ~/.codex/config.toml。新开会话加载 5 个工具。")
+            }
+            Label("主动提醒与权限审批",systemImage:"bell.badge.fill").font(.headline).foregroundStyle(teal)
+            Text("一键配置会为 Codex 和 Claude Code 添加审批提醒 Hook。请回原会话审批，点「知道了」仅收起卡片。")
+            Text("MCP 默认建议在长任务、审批和完成时提醒。需要每轮汇报可把提示词加入 GEMINI.md 或 AGENTS.md。关闭建议可在 env 设置 MIKAN_AUTO_NOTIFY=0。")
             Text(center.feedback).font(.caption).foregroundStyle(.secondary).frame(height:16)
             HStack {
                 Button("复制 MCP 配置 JSON") { copyConfig() }

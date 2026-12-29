@@ -173,15 +173,29 @@ open dist/public/Mikan.app
 
 选「跟随猫咪」时，卡片在桌面猫咪头顶斜上方，或在顶部猫咪正下方随它移动。选「始终右上角」可固定位置。点「✓ 已完成」确认，或按按钮上显示的分钟数推迟。间隔提醒按周期推迟，每日或每周的强提醒按重试间隔推迟，最长 10 分钟。其他本地提醒默认推迟 10 分钟。请保持蜜柑运行，本地提醒无需开启协同。
 
-点「接入指引」可以随时查看以下三步。
+### 推荐用一键命令接入 Agent
+
+准备好 Python 3.9 或更高版本，在「提醒与协同」开启本机协同，点 **接入指引 → 复制一键配置命令**，粘贴到终端运行。重启客户端或新开会话加载 5 个工具。下面的命令适用于安装在「应用程序」中的蜜柑。
+
+```sh
+python3 '/Applications/Mikan.app/Contents/Resources/mikan_mcp.py' --setup
+```
+
+命令根据现有配置目录识别 Antigravity、Codex、Claude Desktop、Claude Code 和 Cursor，合并蜜柑 MCP，并为 Codex 和 Claude Code 添加审批提醒 Hook。未检测到的客户端会跳过。首次改写已有文件时在同目录保存一份 `.mikan.bak` 备份。移动应用后，从新位置重新复制并运行命令即可更新路径。
+
+- 只看更改计划，可在末尾加 `--dry-run`。
+- 只移除蜜柑的 MCP 和 Hook，可将 `--setup` 换成 `--uninstall`。也可加 `--dry-run` 先预览。
+- Orca 和需要自行选择配置的用户可使用下方手动方式。
+
+### 手动配置与提醒方式
 
 1. **启用本机 Agent 协同**。开关默认关闭。开启后仅监听 `127.0.0.1`，端口和 Token 写入 `~/.mikan/bridge.json`（权限 `0600`）。随包的 [mikan-mcp](scripts/mikan_mcp.py) 需要 Python 3.9+，会自动读取文件，无需手填 Token。
 2. **复制配置并新开会话**。把「复制 MCP 配置 JSON」的内容合并到 Orca 的 MCP 设置、[Antigravity](https://antigravity.google/docs/mcp/) 的 `~/.gemini/config/mcp_config.json` 或 [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) 的「设置 → 开发者 → 编辑配置」。[Codex](https://developers.openai.com/codex/mcp/) 用户点「复制 Codex 配置 TOML」，粘贴到 `~/.codex/config.toml`。保存后新开会话加载 5 个 `mikan_*` 工具，Claude Desktop 需先重启。移动 `Mikan.app` 后请重新复制配置并更新路径。
 3. **让 Agent 主动提醒你**。MCP 服务默认在新会话中提供[协作指令](https://modelcontextprotocol.io/specification/2025-11-25/schema#initializeresult)，建议 Agent 在长任务开始、等待确认、完成或出错时通知你，简短问答不打扰。实际调用由客户端和 Agent 决定。若客户端忽略指令或希望每轮汇报，可点「复制 Agent 协作提示词」，把增强指令粘贴到 `GEMINI.md`、`AGENTS.md` 或系统提示词中。也可直接说「做完用蜜柑提醒我」。在 MCP 配置的 `env` 中设置 `MIKAN_AUTO_NOTIFY=0` 可关闭内置建议，仍能手动调用。
 
-蜜柑会从 MCP 客户端识别来源，也可在服务环境变量中指定 `MIKAN_SOURCE`。普通播报 15 秒后消失，可点右上角 × 提前关闭。待办仍可完成或推迟。审批卡默认常驻，点「知道了」仅收起卡片，实际授权请回原会话操作。来自同一来源的新状态会撤回旧审批卡。
+蜜柑会从 MCP 客户端识别来源，也可在服务环境变量中指定 `MIKAN_SOURCE`。普通播报 15 秒后消失，可点右上角 × 提前关闭。`mikan_remind` 默认每五分钟重提，点「知道了」收起。仅本地提醒提供完成和推迟按钮。审批卡默认常驻，点「知道了」仅收起卡片，实际授权请回原会话操作。来自同一来源的新状态会撤回旧审批卡。
 
-**可选的原生审批提醒**。在 [Codex](https://developers.openai.com/codex/hooks/) 或 [Claude Code](https://code.claude.com/docs/en/hooks) 的命令 Hook 中分别配置以下两条命令。将脚本路径换成 MCP 配置中 `args` 的第一项，为同一个客户端使用相同的 `--source`。
+**手动接入原生审批提醒**。一键配置已包含这两项，无需重复添加。手动配置时，在 [Codex](https://developers.openai.com/codex/hooks/) 或 [Claude Code](https://code.claude.com/docs/en/hooks) 的命令 Hook 中分别配置以下两条命令。将脚本路径换成 MCP 配置中 `args` 的第一项，为同一个客户端使用相同的 `--source`。
 
 | 事件 | 命令 |
 | --- | --- |
