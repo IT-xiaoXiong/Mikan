@@ -2,6 +2,41 @@ import Foundation
 import simd
 
 extension Checks {
+    static func testAgentCards() throws {
+        let now = Date(timeIntervalSince1970:1000)
+        var queue = MessageQueue()
+        var notice = CompanionMessage(source:"Codex",title:"完成",body:"检查通过",createdAt:now)
+        expect(notice.cardKind == .announcement,"普通 Agent 播报只需关闭")
+        queue.enqueue(notice,now:now)
+        queue.tick(now:now.addingTimeInterval(14))
+        expect(queue.active == notice,"播报显示满十五秒前保留")
+        queue.tick(now:now.addingTimeInterval(15))
+        expect(queue.active == nil,"播报十五秒后自动消失")
+        notice.sticky = true
+        expect(notice.cardKind == .reminder && ReminderRule.presets[0].message(at:now).cardKind == .reminder,
+               "显式待办和本地提醒保留确认与推迟")
+        let url = URL(string:"mikan://status?source=Codex&state=waitingApproval&retryMinutes=2")!
+        guard case let .status(presence,card?) = try AgentRequest.parse(url:url,now:now) else { fatalError() }
+        expect(card.cardKind == .approval && card.sticky && card.urgent && card.expiresAt == nil && presence.ttl == 60,
+               "审批卡不继承 Agent 状态的默认过期时间")
+        queue.enqueue(card,now:now)
+        let revision = queue.revision
+        queue.tick(now:now.addingTimeInterval(61))
+        expect(queue.active == card && queue.revision == revision,"超过一分钟审批卡仍常驻")
+        queue.tick(now:now.addingTimeInterval(120))
+        expect(queue.active == card && queue.revision == revision+1 && queue.pending.isEmpty,
+               "按指定周期重播审批动作，不重复排队")
+        var other = card
+        other.id = "status-Claude"
+        other.source = "Claude"
+        queue.enqueue(other,now:now.addingTimeInterval(120))
+        queue.dismiss(card.id,now:now.addingTimeInterval(121))
+        expect(queue.active == other && queue.pending.isEmpty,"按来源撤回后保留另一位 Agent 的审批")
+        queue.acknowledge(other.id,now:now.addingTimeInterval(122))
+        queue.tick(now:now.addingTimeInterval(500))
+        expect(queue.active == nil,"知道了只收起卡片并停止重试")
+    }
+
     static func testDelivery() throws {
         let bounds = V4(0,0,1512,982), mouse = V2(720,420)
         let bar = PerchZones(barMinY:950,barMaxY:982,barHeight:32,notch:V4(660,950,852,982),
@@ -64,6 +99,7 @@ extension Checks {
 
     static func testReminders() throws {
         try testDelivery()
+        try testAgentCards()
         var calendar = Calendar(identifier:.gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT:0)!
         let start = calendar.date(from:DateComponents(year:2026,month:12,day:24,hour:23,minute:59))!

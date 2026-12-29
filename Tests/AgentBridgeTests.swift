@@ -10,8 +10,8 @@ extension Checks {
         expect(card.sticky && card.body == "Hello Mikan" && card.placement == nil && card.effectiveSnoozeMinutes == 10 &&
                card.callbackURL?.scheme == "orca","URL 通知解码和跳转协议")
         guard case let .status(state,message) = try link("status?state=waitingApproval&source=QA&ttl=30") else { fatalError() }
-        expect(state.ttl == 30 && message?.sticky == true && message?.expiresAt == now.addingTimeInterval(30),
-               "审批卡和状态同步到期")
+        expect(state.ttl == 30 && message?.cardKind == .approval && message?.expiresAt == now.addingTimeInterval(30),
+               "审批卡遵守显式指定的过期时间")
         guard case let .preview(code) = try link("import-cat?code=MIKAN1-abc") else { fatalError() }
         expect(code == "MIKAN1-abc","工坊分享码路由")
         for invalid in ["notify?title=a&title=b","notify?title=a&callback=javascript%3Aalert",
@@ -36,6 +36,12 @@ extension Checks {
               case .dismiss = try http("POST /v1/dismiss",#"{"id":"1"}"#)
         else { fatalError("HTTP 路由不完整") }
         expect(true,"HTTP 六条路由按正文 UTF-8 字节数解析")
+        guard case let .status(_,approval?) = try http("POST /v1/status",#"{"state":"waitingApproval","source":"Codex"}"#),
+              case let .status(_,progress?) = try http("POST /v1/status",#"{"state":"working","text":"处理中"}"#)
+        else { fatalError() }
+        expect(approval.id == "status-Codex" && approval.expiresAt == nil &&
+               progress.cardKind == .announcement && progress.expiresAt == now.addingTimeInterval(60),
+               "HTTP 仅待审批卡默认常驻")
         guard case let .notify(reminder) = try http("POST /v1/notify",#"{"text":"喝水","snoozeMinutes":1}"#)
         else { fatalError() }
         expect(reminder.effectiveSnoozeMinutes == 1,"HTTP 指定推迟分钟数")

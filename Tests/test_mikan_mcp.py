@@ -1,4 +1,5 @@
 """只访问 127.0.0.1。用临时 HOME 验证 stdio 协议、发现文件和可选的真实 QA 桥接。"""
+import errno
 import http.client
 import http.server
 import json
@@ -17,29 +18,38 @@ ROOT = Path(__file__).resolve().parents[1]
 MCP = ROOT / "scripts/mikan_mcp.py"
 QA = ROOT / ".build/Mikan-QA.app/Contents/MacOS/Mikan"
 CALLS = [
-    ("mikan_say", {"id": "qa-say", "source": "QA", "text": "消息已送达", "action": "celebrate"}),
+    ("mikan_say", {"id": "qa-say", "source": "", "text": "消息已送达", "action": "celebrate"}),
     ("mikan_remind", {"id": "qa-remind", "text": "喝水", "action": "water", "snoozeMinutes": 1}),
-    ("mikan_set_status", {"state": "working", "source": "QA", "ttl": 30}),
+    ("mikan_set_status", {"state": "working", "source": "Agent", "ttl": 30}),
     ("mikan_run_script", {"steps": [{"op": "prop", "kind": "cup", "duration": 1},
                                     {"op": "say", "text": "辛苦啦", "duration": 1}]}),
     ("mikan_preview_cat", {"recipe": {"name": "栗子", "fur": "#ffad66", "pattern": "tabby"}}),
 ]
 
 
-def exchange(home, config=None, script=MCP, auto_notify=True):
+def environment(home, config=None):
     env = dict(os.environ, HOME=str(home))
-    for key in ("MIKAN_PORT", "MIKAN_TOKEN", "MIKAN_AUTO_NOTIFY"):
+    for key in ("MIKAN_PORT", "MIKAN_TOKEN", "MIKAN_AUTO_NOTIFY", "MIKAN_SOURCE"):
         env.pop(key, None)
-    if not auto_notify:
-        env["MIKAN_AUTO_NOTIFY"] = "0"
     if config:
         env.update(MIKAN_PORT=str(config["port"]), MIKAN_TOKEN=config["token"])
+    return env
+
+
+def exchange(home, config=None, script=MCP, auto_notify=True, client=None, source=None):
+    env = environment(home, config)
+    if not auto_notify:
+        env["MIKAN_AUTO_NOTIFY"] = "0"
+    if source:
+        env["MIKAN_SOURCE"] = source
     messages = [
-        {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+        {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "clientInfo": client or {}}},
         {"method": "notifications/initialized"},
         {"id": 2, "method": "tools/list"},
     ] + [{"id": i, "method": "tools/call", "params": {"name": name, "arguments": args}}
          for i, (name, args) in enumerate(CALLS, 3)]
+    if source:
+        messages[3]["params"]["arguments"] = dict(CALLS[0][1], source="手动来源")
     wire = "".join(json.dumps(dict(m, jsonrpc="2.0")) + "\n" for m in messages)
     process = subprocess.run([sys.executable, str(script)], input=wire, capture_output=True, text=True,
                              check=True, env=env, timeout=15)
@@ -58,6 +68,14 @@ def exchange(home, config=None, script=MCP, auto_notify=True):
     for reply in replies[2:]:
         assert not reply["result"]["isError"], reply
         assert json.loads(reply["result"]["content"][0]["text"])["ok"]
+
+
+def run_hook(home, mode, payload=b"", source=None, config=None, script=MCP):
+    command = [sys.executable, str(script), "--hook", mode]
+    if source:
+        command += ["--source", source]
+    proc = subprocess.run(command, input=payload, capture_output=True, timeout=3, env=environment(home, config))
+    assert proc.returncode == 0 and not proc.stdout and not proc.stderr
 
 
 def mock(home):
@@ -81,14 +99,56 @@ def mock(home):
         discovery = home / ".mikan/bridge.json"
         discovery.parent.mkdir()
         discovery.write_text(json.dumps(config), encoding="utf-8")
-        exchange(home)
+        exchange(home, client={"name": "codex_cli_rs"})
         discovery.unlink()
-        exchange(home, config, auto_notify=False)
+        exchange(home, config, auto_notify=False, client={"name": "antigravity-ide"})
+        paths = ["/v1/notify", "/v1/notify", "/v1/status", "/v1/script", "/v1/cat/preview"]
+        assert [path for path, _ in calls] == paths * 2
+        assert calls[1][1]["sticky"] and calls[1][1]["retryMinutes"] == 5
+        assert calls[1][1]["snoozeMinutes"] == 1
+        for offset, expected in [(0, "Codex"), (5, "Antigravity")]:
+            assert [body["source"] for _, body in calls[offset:offset+3]] == [expected] * 3
+        for info, expected in [({"name": "desktop", "title": "Claude Code"}, "Claude"),
+                               ({"name": "cursor-mcp"}, "Cursor"), ({"name": "Orca IDE"}, "Orca"),
+                               ({"name": "Windsurf"}, "Windsurf"), ({"name": "猫"*40}, "猫"*32), ({}, "Agent")]:
+            exchange(home, config, client=info)
+            assert all(body["source"] == expected for _, body in calls[-5:-2])
+        exchange(home, config, client={"name": "Claude"}, source="测试助手")
+        assert [body["source"] for _, body in calls[-5:-2]] == ["手动来源", "测试助手", "测试助手"]
+        print("PASS client name/title, fallback, truncation, MIKAN_SOURCE and explicit source")
+
+        run_hook(home, "approval", b'{"tool_name":"Bash","tool_input":{"command":"git status"}}', "Codex", config)
+        path, approval = calls[-1]
+        assert path == "/v1/status" and approval["state"] == "waitingApproval" and approval["source"] == "Codex"
+        assert "ttl" not in approval and "Bash" in approval["text"] and "git status" in approval["text"]
+        run_hook(home, "approval", b'{"tool_input":{"file_path":"docs/notes.txt"}}', "Claude", config)
+        assert "notes.txt" in calls[-1][1]["text"]
+        run_hook(home, "approval", b'{"message":"review requested"}', "Claude", config)
+        assert "review requested" in calls[-1][1]["text"]
+        for payload in (b"", b"[]", b"not JSON", b" " * 65536 + b'{"message":"too late"}'):
+            run_hook(home, "approval", payload, "Claude", config)
+            assert "待确认" in calls[-1][1]["text"]
+        # 保持 stdin 写端打开，确保 Hook 不等待宿主关闭管道。
+        with subprocess.Popen([sys.executable, str(MCP), "--hook", "approval"], env=environment(home, config),
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+            try:
+                assert proc.wait(timeout=3) == 0
+                assert not proc.stdout.read() and not proc.stderr.read()
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+        assert calls[-1][1]["source"] == "Agent" and "待确认" in calls[-1][1]["text"]
+        run_hook(home, "clear", source="Codex", config=config)
+        assert calls[-1] == ("/v1/status", {"state": "working", "source": "Codex"})
         server.shutdown()
         thread.join()
-    assert [path for path, _ in calls] == ["/v1/notify", "/v1/notify", "/v1/status", "/v1/script", "/v1/cat/preview"] * 2
-    assert calls[1][1]["sticky"] and calls[1][1]["retryMinutes"] == 5
-    assert calls[1][1]["snoozeMinutes"] == 1
+    run_hook(home, "approval")
+    run_hook(home, "clear", config=config)
+    with socket.socket() as stalled:
+        stalled.bind(("127.0.0.1", 0))
+        stalled.listen()
+        run_hook(home, "approval", config={"port": stalled.getsockname()[1], "token": "test"})
+    print("PASS approval and clear hooks, bounded stdin, silent offline and timeout")
     print("PASS initialize.instructions and proactive descriptions on by default, off with MIKAN_AUTO_NOTIFY=0")
     print("PASS mock HTTP, initialize, notification, tools/list, five tools, discovery and environment overrides")
 
@@ -121,8 +181,15 @@ def live(home):
         return value
 
     with socket.socket() as busy:
-        busy.bind(("127.0.0.1", 48291))
-        busy.listen()
+        # 日常实例可能已经占用首选端口。只连接临时目录中 QA 自己公布的端口。
+        try:
+            busy.bind(("127.0.0.1", 48291))
+            busy.listen()
+            owns_port = True
+        except OSError as exc:
+            if exc.errno != errno.EADDRINUSE:
+                raise
+            owns_port = False
         env = dict(os.environ, MIKAN_QA_HOME=str(home))
         process = subprocess.Popen([str(QA), "--bridge-run"], cwd=ROOT, env=env)
         try:
@@ -146,10 +213,16 @@ def live(home):
             call("cat/preview", {"code": "MIKAN1-bad"}, 400)
             call("missing", {}, 404)
             print("PASS HTTP health, 401, callback, size, script, recipe and route checks")
-            exchange(home, script=QA.parents[1] / "Resources/mikan_mcp.py")
+            bundled = QA.parents[1] / "Resources/mikan_mcp.py"
+            exchange(home, script=bundled, client={"name": "codex-cli"})
             wait_for(process, (home / "preview").exists)
             call("dismiss", {"id": "qa-remind"})
             call("dismiss", {"id": "qa-say"})
+            run_hook(home, "approval", b'{"tool_name":"Edit"}', "Claude", script=bundled)
+            wait_for(process, (home / "hook-visible").exists)
+            run_hook(home, "clear", source="Claude", script=bundled)
+            wait_for(process, lambda: not (home / "hook-visible").exists())
+            print("PASS bundled approval hook shows the Claude card, clear removes it")
             print("PASS bundled MCP, five tools, 3D draft preview and dismiss")
             previous = current["token"]
             (home / "rotate").touch()
@@ -163,9 +236,11 @@ def live(home):
             (home / "enable").touch()
             wait_for(process, discovery.exists)
             current = config()
-            assert current["port"] == 48291 and current["token"] != previous and call("health")["online"]
+            if owns_port:
+                assert current["port"] == 48291
+            assert current["token"] != previous and call("health")["online"]
             assert current["token"] == rotated
-            print("PASS token rotation, persistence, disable, re-enable and preferred port 48291")
+            print("PASS token rotation, persistence, disable and re-enable on", current["port"])
         finally:
             (home / "stop").touch()
             try:

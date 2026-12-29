@@ -71,8 +71,9 @@ final class ReminderCenter: ObservableObject {
     }
 
     func update(_ value: AgentPresence, message: CompanionMessage?) {
-        dismiss("status-" + presence.source)
-        presence = value
+        dismiss("status-" + value.source)
+        // 审批演出由卡片首次展示和重试触发，避免等待期间持续炸毛。
+        presence = value.state == .waitingApproval ? AgentPresence() : value
         presenceEnd = Date().addingTimeInterval(Double(value.ttl))
         presenceChanged = true
         if let message { notify(message) }
@@ -102,7 +103,7 @@ final class ReminderCenter: ObservableObject {
         }
         if revision != queue.revision {
             revision = queue.revision
-            if let message = queue.active, !message.id.hasPrefix("status-") {
+            if let message = queue.active, message.cardKind == .approval || !message.id.hasPrefix("status-") {
                 motion.announce(message.action,script:message.script)
             } else if motion.delivery.action != nil || motion.delivery.scripted {
                 motion.announce()

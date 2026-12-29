@@ -94,11 +94,15 @@ enum AgentRequest {
                 return .status(presence,nil)
             }
             message.id = "status-" + source
-            message.expiresAt = expiry
+            message.approval = state == .waitingApproval
             if state == .waitingApproval {
+                // 审批卡仅受显式 ttl 限制，不继承状态动画的默认 60 秒期限。
                 message.title = p.title ?? "等待审批"
+                if body.isEmpty { message.body = "请回到会话查看并决定是否允许。" }
                 message.sticky = true
                 message.urgent = true
+            } else {
+                message.expiresAt = expiry
             }
             return .status(presence,message)
         }

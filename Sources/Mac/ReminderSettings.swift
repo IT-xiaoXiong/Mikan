@@ -130,9 +130,10 @@ struct ReminderSettings: View {
             Text("保存后新开会话，加载 5 个 mikan_* 工具。移动 Mikan.app 后需重新复制配置并更新路径。")
             Divider()
             Label("让 Agent 主动提醒你",systemImage:"3.circle.fill").font(.headline).foregroundStyle(teal)
-            Text("MCP 已内置自动协作指令，新会话会收到长任务开始、等待确认、完成或出错时的提醒建议。简短问答默认不打扰。")
-            Text("若客户端忽略指令或希望每轮汇报，可复制增强协作提示词到 GEMINI.md、AGENTS.md 或系统提示词。也可直接说「做完用蜜柑提醒我」。")
+            Text("MCP 默认建议 Agent 在长任务开始、等待确认、完成或出错时提醒你。可将增强提示词加入 GEMINI.md、AGENTS.md 或系统提示词，让它每轮汇报。")
             Text("如需关闭主动提醒，在 MCP 的 env 中设置 MIKAN_AUTO_NOTIFY=0。")
+            Label("原生权限审批提醒（可选）",systemImage:"bell.badge.fill").font(.headline).foregroundStyle(teal)
+            Text("Codex / Claude Code 可在 PermissionRequest 调用脚本并传入 --hook approval，在 PostToolUse 传入 --hook clear。两处使用相同的 --source 名称。请回原会话审批。")
             Text(center.feedback).font(.caption).foregroundStyle(.secondary).frame(height:16)
             HStack {
                 Button("复制 MCP 配置 JSON") { copyConfig() }
@@ -180,12 +181,13 @@ private struct ReminderEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var rule: ReminderRule
     @State private var frequency = 0
-    @State private var interval = 30
+    @State private var interval = "30"
     @State private var time = "09:00"
     @State private var weekdays = Set(2...6)
     @State private var limited = false
-    @State private var start = 9
-    @State private var end = 18
+    @State private var start = "9"
+    @State private var end = "18"
+    @State private var retryMinutes: String
     @State private var script = ""
     @State private var error = ""
     let save: (ReminderRule) -> Void
@@ -193,13 +195,14 @@ private struct ReminderEditor: View {
     init(original: ReminderRule, save: @escaping (ReminderRule) -> Void) {
         self.save = save
         _rule = State(initialValue:original)
+        _retryMinutes = State(initialValue:String(original.retryMinutes))
         if let hours = original.activeHours {
             _limited = State(initialValue:true)
-            _start = State(initialValue:hours.lowerBound)
-            _end = State(initialValue:hours.upperBound)
+            _start = State(initialValue:String(hours.lowerBound))
+            _end = State(initialValue:String(hours.upperBound))
         }
         switch original.schedule {
-        case let .interval(minutes): _interval = State(initialValue:minutes)
+        case let .interval(minutes): _interval = State(initialValue:String(minutes))
         case let .daily(h,m):
             _frequency = State(initialValue:1)
             _time = State(initialValue:([h*60+m]+original.additionalTimes).map { String(format:"%02d:%02d",$0/60,$0%60) }.joined(separator:", "))
@@ -211,6 +214,11 @@ private struct ReminderEditor: View {
         if let value = original.script, let data = try? JSONEncoder().encode(value) {
             _script = State(initialValue:String(decoding:data,as:UTF8.self))
         }
+    }
+
+    private func numberField(_ label: String, _ text: Binding<String>) -> some View {
+        TextField(label,text:text).textFieldStyle(.roundedBorder)
+            .multilineTextAlignment(.trailing).frame(width:62).accessibilityLabel(label)
     }
 
     var body: some View {
@@ -229,14 +237,19 @@ private struct ReminderEditor: View {
             }.pickerStyle(.segmented)
             if frequency == 0 {
                 HStack {
-                    Stepper("每 \(interval) 分钟",value:$interval,in:1...1440)
+                    Text("每")
+                    numberField("间隔分钟",$interval)
+                    Text("分钟")
                     Spacer()
                     Toggle("限定时段",isOn:$limited)
                 }
                 if limited {
                     HStack {
-                        Stepper("从 \(start) 时",value:$start,in:0...(end-1))
-                        Stepper("到 \(end) 时",value:$end,in:(start+1)...24)
+                        Text("从")
+                        numberField("开始时刻",$start)
+                        Text("时到")
+                        numberField("结束时刻",$end)
+                        Text("时")
                     }
                 }
             } else {
@@ -261,7 +274,11 @@ private struct ReminderEditor: View {
             }
             HStack {
                 Toggle("强提醒",isOn:$rule.sticky)
-                if rule.sticky { Stepper("每 \(rule.retryMinutes) 分钟重试",value:$rule.retryMinutes,in:1...1440) }
+                if rule.sticky {
+                    Text("每")
+                    numberField("重试分钟",$retryMinutes)
+                    Text("分钟重试")
+                }
             }
             HStack {
                 Text(error).foregroundStyle(.red).font(.caption)
@@ -280,8 +297,16 @@ private struct ReminderEditor: View {
         value.activeHours = nil
         value.additionalTimes = []
         if frequency == 0 {
-            value.schedule = .interval(minutes:interval)
-            if limited { value.activeHours = start..<end }
+            guard let minutes = Int(interval), (1...1440).contains(minutes) else {
+                error = "间隔分钟需为 1–1440 之间的整数。"; return
+            }
+            value.schedule = .interval(minutes:minutes)
+            if limited {
+                guard let from = Int(start), let to = Int(end), (0...23).contains(from), (1...24).contains(to), from < to else {
+                    error = "时段需为 0–24 的整点，开始须早于结束。"; return
+                }
+                value.activeHours = from..<to
+            }
         } else {
             let parts = time.components(separatedBy:CharacterSet(charactersIn:",，、"))
             var times: [Int] = []
@@ -299,6 +324,12 @@ private struct ReminderEditor: View {
                 guard !weekdays.isEmpty && times.count == 1 else { error = "请选星期并输入一个时刻。"; return }
                 value.schedule = .weekly(weekdays:weekdays.sorted(),hour:h,minute:m)
             }
+        }
+        if value.sticky {
+            guard let retry = Int(retryMinutes), (1...1440).contains(retry) else {
+                error = "重试间隔需为 1–1440 之间的整数。"; return
+            }
+            value.retryMinutes = retry
         }
         value.script = nil
         if value.action == .custom {

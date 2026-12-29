@@ -64,6 +64,7 @@ func verifyBridge(_ prefs: Preferences, settings: NSWindow, directory: URL, clea
     let center = prefs.reminders
     let files = FileManager.default
     let deadline = Date().addingTimeInterval(60)
+    let hook = directory.appendingPathComponent("hook-visible")
     var sampled = false
     Task { @MainActor in
         while Date() < deadline {
@@ -80,6 +81,12 @@ func verifyBridge(_ prefs: Preferences, settings: NSWindow, directory: URL, clea
                 try? files.removeItem(at:file)
                 if name == "rotate" { center.resetToken?() }
                 else { center.enabled = name == "enable" }
+            }
+            if let card = center.queue.active, card.cardKind == .approval, card.source == "Claude",
+               card.body.contains("Edit"), center.panel.isVisible {
+                if !files.fileExists(atPath:hook.path) { try Data().write(to:hook) }
+            } else if files.fileExists(atPath:hook.path) {
+                try files.removeItem(at:hook)
             }
             if !sampled, let window = prefs.customCats.studio?.window, window.isVisible {
                 do {
@@ -171,7 +178,7 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         pet.configure(options)
         reminders.placement = .followCat
         let script = try ActionScript(steps:[.move(side:"pointer"),.wait(seconds:8)])
-        reminders.notify(CompanionMessage(source:"QA",title:"顶部跟随",body:"气泡在猫咪下方。",createdAt:Date(),script:script))
+        reminders.notify(CompanionMessage(source:"Codex",title:"测试完成",body:"所有检查均已通过。",createdAt:Date(),script:script))
         try await Task.sleep(nanoseconds:1_800_000_000)
         let upper = min(screen.visibleFrame.maxY,screen.frame.maxY-screen.safeAreaInsets.top)-12
         guard pet.topScene == .topRoam, screen.visibleFrame.contains(bubble.frame),
@@ -186,10 +193,67 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         try await Task.sleep(nanoseconds:250_000_000)
         guard abs(bubble.frame.maxX-screen.visibleFrame.maxX+12) < 1, abs(bubble.frame.maxY-upper) < 1 else { exit(101) }
         print("top pinned",bubble.frame)
+        // 普通播报没有底部操作。点旧按钮位置不应关闭，右上角关闭按钮才会收起。
+        guard reminders.queue.active?.cardKind == .announcement else { exit(108) }
+        if #available(macOS 14.4, *) {
+            try await captureFrames([bubble.windowNumber:"reminders-announcement"])
+        }
         click(48)
+        click(126)
+        try await Task.sleep(nanoseconds:200_000_000)
+        guard bubble.isVisible else { exit(109) }
+        click(bubble.frame.width-28,bubble.frame.height-25)
         try await Task.sleep(nanoseconds:250_000_000)
         guard !bubble.isVisible, reminders.queue.active == nil, pet.passesClicks else { exit(83) }
         print("verified reminders, priority, snooze, pinned bubble, acknowledgement and click-through",pet.diagnostics)
+        reminders.notify(CompanionMessage(source:"Orca",title:"报告已生成",body:"可以回到会话查看详情。",
+                                         callbackURL:URL(string:"orca://session"),createdAt:Date()))
+        try await Task.sleep(nanoseconds:350_000_000)
+        if #available(macOS 14.4, *) {
+            try await captureFrames([bubble.windowNumber:"reminders-announcement-link"])
+        }
+        click(bubble.frame.width-28,bubble.frame.height-25)
+        try await Task.sleep(nanoseconds:200_000_000)
+        guard !bubble.isVisible, reminders.queue.active == nil else { exit(120) }
+        func status(_ source: String, _ state: String) throws {
+            let url = URL(string:"mikan://status?source=\(source)&state=\(state)&retryMinutes=2&callback=orca%3A%2F%2Fsession")!
+            guard case let .status(value,message) = try AgentRequest.parse(url:url,now:Date()) else { exit(110) }
+            reminders.update(value,message:message)
+        }
+        try status("Codex","waitingApproval")
+        try status("Claude","waitingApproval")
+        try status("Orca","working")
+        try await Task.sleep(nanoseconds:400_000_000)
+        guard let approval = reminders.queue.active, approval.source == "Codex", approval.cardKind == .approval,
+              approval.expiresAt == nil, reminders.queue.pending.map(\.source) == ["Claude"] else { exit(111) }
+        let replay = ReminderCenter(defaults:nil)
+        replay.update(AgentPresence(state:.waitingApproval,source:"Codex"),message:approval)
+        let now = Date()
+        var motion = Motion(companionSeed:1)
+        replay.advance(&motion,now:now)
+        guard motion.delivery.action == .alert else { exit(121) }
+        motion.cancelDelivery()
+        replay.advance(&motion,now:now.addingTimeInterval(61))
+        guard !motion.delivery.active, replay.queue.active == approval else { exit(122) }
+        replay.advance(&motion,now:now.addingTimeInterval(120))
+        guard motion.delivery.action == .alert else { exit(123) }
+        print("verified approval survives 60 seconds and replays at retryMinutes")
+        if #available(macOS 14.4, *) {
+            try await captureFrames([bubble.windowNumber:"reminders-approval"])
+        }
+        click(126)
+        try await Task.sleep(nanoseconds:200_000_000)
+        guard reminders.queue.active == approval else { exit(112) }
+        try status("Claude","working")
+        guard reminders.queue.active == approval && reminders.queue.pending.isEmpty else { exit(113) }
+        try status("Claude","waitingApproval")
+        try status("Codex","working")
+        try await Task.sleep(nanoseconds:300_000_000)
+        guard reminders.queue.active?.source == "Claude" && reminders.queue.pending.isEmpty else { exit(114) }
+        click(45)
+        try await Task.sleep(nanoseconds:250_000_000)
+        guard !bubble.isVisible && reminders.queue.active == nil else { exit(115) }
+        print("verified announcement close, persistent approval, per-source withdrawal and acknowledgement")
         click(654,163,in:settings)
         try await Task.sleep(nanoseconds:700_000_000)
         guard let sheet = settings.attachedSheet, sheet.isVisible,
@@ -218,6 +282,48 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         try await Task.sleep(nanoseconds:600_000_000)
         guard settings.attachedSheet == nil else { exit(107) }
         print("verified setup guide, JSON, Codex TOML and Agent prompt")
+        var rule = ReminderRule.presets[0]
+        rule.activeHours = 9..<18
+        rule.sticky = true
+        reminders.rules[0] = rule
+        try await Task.sleep(nanoseconds:200_000_000)
+        click(642,470,in:settings)
+        try await Task.sleep(nanoseconds:600_000_000)
+        guard let editor = settings.attachedSheet, editor.isVisible, editor.frame.height <= settings.frame.height,
+              let root = editor.contentView else { exit(116) }
+        if #available(macOS 14.4, *) {
+            try await captureFrames([editor.windowNumber:"reminders-number-editor"])
+        }
+        func fields(_ view: NSView) -> [NSTextField] {
+            if let field = view as? NSTextField, field.isEditable { return [field] }
+            return view.subviews.flatMap(fields)
+        }
+        let inputs = fields(root)
+        func enter(_ value: String, in field: NSTextField) {
+            field.selectText(nil)
+            guard let text = field.currentEditor() as? NSTextView else { exit(117) }
+            text.insertText(value,replacementRange:NSRange(location:0,length:text.string.utf16.count))
+        }
+        guard let interval = inputs.first(where:{ $0.stringValue == "50" }),
+              let start = inputs.first(where:{ $0.stringValue == "9" }),
+              let end = inputs.first(where:{ $0.stringValue == "18" }),
+              let retry = inputs.first(where:{ $0.stringValue == "5" }) else { exit(118) }
+        for (field,invalid,valid) in [(interval,"1.5","1"),(start,"18","0"),(end,"25","24"),(retry,"0","15")] {
+            enter(invalid,in:field)
+            click(editor.frame.width-50,35,in:editor)
+            try await Task.sleep(nanoseconds:200_000_000)
+            guard settings.attachedSheet === editor, reminders.rules[0] == rule else { exit(124) }
+            if field === retry, #available(macOS 14.4, *) {
+                try await captureFrames([editor.windowNumber:"reminders-number-validation"])
+            }
+            enter(valid,in:field)
+        }
+        click(editor.frame.width-50,35,in:editor)
+        try await Task.sleep(nanoseconds:600_000_000)
+        let edited = reminders.rules[0]
+        guard settings.attachedSheet == nil, edited.schedule == .interval(minutes:1),
+              edited.activeHours == 0..<24, edited.retryMinutes == 15 else { exit(119) }
+        print("verified numeric editing, rejected decimal, reversed hours, end 25 and retry 0, saved 1 min, 0-24 and retry 15")
         NSApp.terminate(nil)
     } catch { print("Reminder QA",error); exit(84) }
 }

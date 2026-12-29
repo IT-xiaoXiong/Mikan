@@ -169,7 +169,7 @@ Go to **蜜柑设置 → 外观 → 我的自定义猫咪** and click **＋ 捏�
 
 ## Reminders and agents on Mac
 
-Open **蜜柑设置 → 提醒与协同**. Enable the rules you want. The five presets cover water every 50 minutes, medication at 09:00, a weekday report at 18:00, a Friday summary at 16:30 and a stretch every hour. All start off. Use the pencil to change the copy, schedule, hours and action, or the play icon to try a reminder. The medication template repeats every five minutes until acknowledged. Set the times to fit your schedule.
+Open **蜜柑设置 → 提醒与协同**. Enable the rules you want. The five presets cover water every 50 minutes, medication at 09:00, a weekday report at 18:00, a Friday summary at 16:30 and a stretch every hour. All start off. Use the pencil to change the copy, schedule, hours and action, or the play icon to try a reminder. Type interval and retry values from 1 to 1440 minutes. Enter whole hours from 0 to 24 with the start before the end. The medication template repeats every five minutes until acknowledged. Set the times to fit your schedule.
 
 Cards can follow the cat above its head on the desktop or directly beneath it along the menu bar. Select **始终右上角** to pin cards at the top right. Choose **✓ 已完成** to acknowledge or snooze for the number of minutes shown. Interval reminders use the interval. Sticky daily and weekly reminders use the retry delay. Both are capped at ten minutes. Other local reminders snooze for ten minutes. Keep Mikan running to receive local reminders, even with the bridge off.
 
@@ -178,6 +178,17 @@ Choose **接入指引** for a three-step setup guide.
 1. **Enable local agent integration**. It starts off. Once enabled, Mikan listens only on `127.0.0.1` and writes the port and token to `~/.mikan/bridge.json` with mode `0600`. The bundled [mikan-mcp](scripts/mikan_mcp.py) requires Python 3.9+ and reads the token automatically.
 2. **Copy the configuration and start a new session**. Merge the JSON from **复制 MCP 配置 JSON** into Orca’s MCP settings, [Antigravity](https://antigravity.google/docs/mcp/) at `~/.gemini/config/mcp_config.json`, or [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) under Settings → Developer → Edit Config. For [Codex](https://developers.openai.com/codex/mcp/), choose **复制 Codex 配置 TOML** and paste into `~/.codex/config.toml`. Save and start a new session to load the five `mikan_*` tools. Restart Claude Desktop first. If you move `Mikan.app`, copy the configuration again to update its path.
 3. **Receive task updates**. The server provides [built-in instructions](https://modelcontextprotocol.io/specification/2025-11-25/schema#initializeresult) in new sessions. They suggest updates when longer tasks start, need approval, finish or hit a blocker, and skip short chats. The client and agent decide whether to call the tools. If your client ignores the instructions or you prefer an update every turn, choose **复制 Agent 协作提示词** and paste the stronger prompt into `GEMINI.md`, `AGENTS.md` or your system prompt. You can also say “Notify me through Mikan when you finish.” Set `MIKAN_AUTO_NOTIFY=0` in the MCP server’s `env` to disable built-in suggestions and keep manual calls available.
+
+Mikan identifies the MCP client automatically. Set `MIKAN_SOURCE` in the server environment to override it. Announcements disappear after 15 seconds or when you click ×. Tasks still have completion and snooze controls. Approval cards stay visible by default until you dismiss them with **知道了** or the same source sends another status. Make the permission decision in the original session.
+
+**Optional native approval notifications**. Add these command hooks in [Codex](https://developers.openai.com/codex/hooks/) or [Claude Code](https://code.claude.com/docs/en/hooks). Replace the script path with the first entry in your MCP configuration’s `args` and use the same `--source` for both events in each client.
+
+| Event | Command |
+| --- | --- |
+| `PermissionRequest` | `python3 "/Applications/Mikan.app/Contents/Resources/mikan_mcp.py" --hook approval --source Codex` |
+| `PostToolUse` | `python3 "/Applications/Mikan.app/Contents/Resources/mikan_mcp.py" --hook clear --source Codex` |
+
+The hook can show a short command or filename on the desktop. It never grants or denies permission. If the tool never runs, `PostToolUse` may not fire, so dismiss the card manually. The hook exits silently when Mikan is offline.
 
 Try a link with **复制 mikan:// 示例**, run a limited action sequence or open a cat recipe in Studio for your approval. See [protocol and testing](docs/en/development.md#local-agent-protocol-and-checks).
 

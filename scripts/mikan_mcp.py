@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""蜜柑本机 stdio MCP 服务。标准输出只写 JSON-RPC 消息。"""
+"""蜜柑本机 stdio MCP 服务和静默审批提醒 Hook。"""
+import argparse
 import json
 import os
 from pathlib import Path
+import select
 import sys
+import time
 from urllib import request, error
 
 
 AUTO_NOTIFY = os.getenv("MIKAN_AUTO_NOTIFY") != "0"
+CLIENT_NAMES = ("Codex", "Antigravity", "Claude", "Cursor", "Orca", "Windsurf")
+client_source = "Agent"
 INSTRUCTIONS = (
     '开始耗时或多步骤任务时，主动调用 mikan_set_status(state="working")。'
     '需要用户确认、决策或审批时，调用 mikan_remind 或 mikan_set_status(state="waitingApproval")。'
@@ -50,8 +55,9 @@ TOOLS = [
         **NOTIFY, "sticky": BOOL, "retryMinutes": {"type": "integer", "minimum": 1, "maximum": 1440},
         "snoozeMinutes": {"type": "integer", "minimum": 1, "maximum": 1440, "description": "点击推迟后的分钟数，默认 10"},
     }, ["text"], "需要用户确认、决策或审批时主动提醒。"),
-    tool("mikan_set_status", "同步工作状态，默认 60 秒后恢复空闲。", {
+    tool("mikan_set_status", "同步工作状态。审批卡默认常驻至用户收起或同来源更新状态。", {
         **COMMON, "state": {"enum": ["idle", "thinking", "working", "waitingApproval", "error", "done"]},
+        "retryMinutes": {"type": "integer", "minimum": 1, "maximum": 1440},
     }, ["state"], "开始长任务、等待审批、完成或出错时主动同步。"),
     tool("mikan_run_script", "最多 30 秒。move 用 side，wait 用 seconds，其余用 duration。say 用 text，"
          "prop 用 kind cup/pill/heart/bowl，pose 用 kind peek/sit/hop/pat/roll/stretch/puff/wash/keyboard/sleep。",
@@ -68,7 +74,19 @@ class NoRedirect(request.HTTPRedirectHandler):
         return None
 
 
-def forward(name, args):
+def display_source(info):
+    override = os.getenv("MIKAN_SOURCE", "").strip()
+    candidates = [override] if override else [info.get("name"), info.get("title")]
+    names = [value.strip() for value in candidates
+             if isinstance(value, str) and value.strip() and value.strip().lower() != "agent"]
+    for value in names:
+        for name in CLIENT_NAMES:
+            if name.lower() in value.lower():
+                return name
+    return names[0][:32] if names else "Agent"
+
+
+def forward(name, args, timeout=5):
     port, token = os.getenv("MIKAN_PORT"), os.getenv("MIKAN_TOKEN")
     if not (port and token):
         config = json.loads((Path.home() / ".mikan" / "bridge.json").read_text(encoding="utf-8"))
@@ -86,11 +104,62 @@ def forward(name, args):
                                                         "Content-Type": "application/json"})
     # 不继承系统代理，不跟随重定向。每次调用都重新读取端口与凭据。
     client = request.build_opener(request.ProxyHandler({}), NoRedirect())
-    with client.open(outgoing, timeout=5) as response:
+    with client.open(outgoing, timeout=timeout) as response:
         return json.loads(response.read())
 
 
+def approval_text():
+    # 某些宿主会一直保持管道打开。限制读取总量和等待时间，不等待 EOF。
+    fallback = "有待确认的权限审批，请回到会话查看。"
+    if sys.stdin is None or sys.stdin.isatty():
+        return fallback
+    data = bytearray()
+    deadline = time.monotonic() + 0.05
+    while len(data) < 65536:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not select.select([sys.stdin], [], [], remaining)[0]:
+            break
+        chunk = os.read(sys.stdin.fileno(), 65536 - len(data))
+        if not chunk:
+            break
+        data.extend(chunk)
+    try:
+        payload = json.loads(data)
+    except (ValueError, RecursionError):
+        return fallback
+    if not isinstance(payload, dict):
+        return fallback
+
+    def summary(value):
+        return " ".join(value.split()) if isinstance(value, str) else ""
+
+    tool_name = summary(payload.get("tool_name"))
+    inputs = payload.get("tool_input")
+    inputs = inputs if isinstance(inputs, dict) else {}
+    detail = (summary(inputs.get("command")) or Path(summary(inputs.get("file_path"))).name
+              or summary(payload.get("message")))
+    if any(key in detail.lower() for key in ("token", "password", "secret", "api_key", "authorization", "bearer ")):
+        detail = "请在会话中查看操作详情"
+    text = " · ".join(part for part in (tool_name, detail) if part)
+    if not text:
+        return fallback
+    return "请确认操作「" + (text[:96] + "…" if len(text) > 96 else text) + "」。"
+
+
+def hook():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--hook", choices=("approval", "clear"), required=True)
+    parser.add_argument("--source")
+    options = parser.parse_args()
+    source = (options.source or "").strip()[:32] or display_source({})
+    args = {"source": source, "state": "working"}
+    if options.hook == "approval":
+        args.update(state="waitingApproval", title="等待审批", text=approval_text())
+    forward("mikan_set_status", args, timeout=0.3)
+
+
 def rpc(message):
+    global client_source
     def fail(code, reason):
         return {"jsonrpc": "2.0", "id": identity, "error": {"code": code, "message": reason}}
 
@@ -103,6 +172,8 @@ def rpc(message):
     if not isinstance(params, dict):
         return fail(-32602, "参数必须为对象")
     if method == "initialize":
+        info = params.get("clientInfo")
+        client_source = display_source(info if isinstance(info, dict) else {})
         versions = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
         version = params.get("protocolVersion")
         result = {"protocolVersion": version if version in versions else versions[-1],
@@ -120,6 +191,10 @@ def rpc(message):
         if (not spec or not isinstance(args, dict) or set(args) - spec["properties"].keys()
                 or not all(key in args for key in spec["required"])):
             return fail(-32602, "工具名或参数无效")
+        source = args.get("source", "")
+        if ("source" in spec["properties"] and isinstance(source, str)
+                and source.strip().lower() in ("", "agent")):
+            args = {**args, "source": client_source}
         try:
             text = json.dumps(forward(name, args), ensure_ascii=False)
             failed = False
@@ -134,6 +209,13 @@ def rpc(message):
 
 
 if __name__ == "__main__":
+    if "--hook" in sys.argv[1:]:
+        # Hook 只负责提示，任何投递失败都不能干预宿主权限决策或污染其输出。
+        try:
+            hook()
+        except Exception:
+            pass
+        sys.exit(0)
     for line in sys.stdin.buffer:
         try:
             response = rpc(json.loads(line))

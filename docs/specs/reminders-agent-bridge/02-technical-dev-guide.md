@@ -29,7 +29,7 @@
   - `enum ReminderSchedule: Codable, Equatable`：`.interval(minutes: Int)` / `.daily(hour: Int, minute: Int)` / `.weekly(weekdays: [Int], hour: Int, minute: Int)`
   - `enum ReminderAction: String, Codable, CaseIterable`：`water`, `pill`, `report`, `weekly`, `stretch`, `celebrate`, `alert`, `typing`, `custom`
   - `struct ReminderRule: Codable, Equatable, Identifiable`：`id`, `title`, `body`, `schedule`, `action`, `sticky: Bool`, `retryMinutes: Int`, `enabled: Bool`, `script: ActionScript?`
-  - `struct CompanionMessage: Codable, Equatable, Identifiable`：`id`, `source`, `title`, `body`, `action`, `sticky`, `retryMinutes`, `snoozeMinutes: Int?`, `placement`, `callbackURL`, `createdAt`, `expiresAt`
+  - `struct CompanionMessage: Codable, Equatable, Identifiable`：`id`, `source`, `title`, `body`, `action`, `sticky`, `approval: Bool?`, `retryMinutes`, `snoozeMinutes: Int?`, `placement`, `callbackURL`, `createdAt`, `expiresAt`
   - `enum AgentState: String, Codable, CaseIterable`：`idle`, `thinking`, `working`, `waitingApproval`, `error`, `done`
 - **确定性调度引擎 `ReminderScheduler`**：
   - 纯函数时间推进 `tick(now: Date) -> [CompanionMessage]`，易于单元测试（覆盖每 N 分钟、每日、每周五、按消息时长推迟、强提醒未确认 5 分钟重试、跨午夜边界、暂停/息屏恢复不连环轰炸）。
@@ -59,7 +59,8 @@
 ### 2.4 `Sources/Mac/BubblePanel.swift`（新增）
 
 - 独立的轻量无边框 `NSPanel`（`ignoresMouseEvents = false`，`nonactivatingPanel`，`level = .statusBar + 3`，`collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]`）；
-- 承载 SwiftUI 奶白贴纸卡片视图（来源徽章、标题、正文、队列余量角标、`✓ 已完成`、`N 分钟后`、可选 `跳转会话 ↗`）；
+- 卡片显示来源、标题、正文和队列余量。普通播报提供右上角关闭按钮，默认显示 15 秒。本地提醒和显式待办保留「✓ 已完成」和「N 分钟后」。有合法回调时可「跳转会话 ↗」。
+- 审批卡显示「等待审批」徽章和「知道了」，仅在回调合法时展示「去审批 ↗」。未显式指定 `ttl` 的审批卡默认常驻，按 `retryMinutes` 重播直到手动收起、撤回或收到同一来源的新状态。
 - 按钮和队列共用 `effectiveSnoozeMinutes`。本地间隔提醒取周期分钟数，其他强提醒取重试分钟数，均限制在 1–10 分钟。其余本地提醒和未指定推迟时长的旧消息默认 10 分钟。
 - 消息指定的位置优先于设置页偏好。面板限制在当前屏幕 `visibleFrame` 内，留出 12 pt 边距并避开刘海。
   - `alwaysTopRight` 固定在菜单栏下方的右上角。

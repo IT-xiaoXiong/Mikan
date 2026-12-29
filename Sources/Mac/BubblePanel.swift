@@ -7,6 +7,9 @@ private struct BubbleCard: View {
     let perform: (Bool) -> Void
 
     var body: some View {
+        let kind = message.cardKind
+        let callback = message.callbackURL.flatMap { CompanionMessage.allowedCallback($0) ? $0 : nil }
+        let approvalColor = Color(red:0.80,green:0.25,blue:0.10)
         VStack(alignment:.leading,spacing:9) {
             HStack(spacing:6) {
                 Label(message.source,systemImage:message.sticky ? "bell.fill" : "pawprint.fill")
@@ -14,28 +17,55 @@ private struct BubbleCard: View {
                     .foregroundStyle(message.sticky ? accent : teal)
                     .padding(.horizontal,9).padding(.vertical,4)
                     .background((message.sticky ? accent : teal).opacity(0.11),in:Capsule())
+                if kind == .approval {
+                    Text("等待审批").font(.system(size:11,weight:.bold)).fixedSize()
+                        .foregroundStyle(.white).padding(.horizontal,9).padding(.vertical,4)
+                        .background(approvalColor,in:Capsule())
+                }
                 Spacer(minLength:4)
                 if count > 0 {
                     Text("还有 \(count) 条").font(.caption).foregroundStyle(ink.opacity(0.66)).fixedSize()
                 }
+                if kind == .announcement {
+                    Button { perform(false) } label: {
+                        Image(systemName:"xmark").font(.system(size:11,weight:.semibold))
+                            .frame(width:22,height:22).background(ink.opacity(0.07),in:Circle())
+                    }.buttonStyle(.plain).accessibilityLabel("关闭").help("关闭")
+                }
             }
             VStack(alignment:.leading,spacing:4) {
-                Text(message.title).font(.system(size:16,weight:.bold)).lineLimit(2)
+                if (kind != .approval || message.title != "等待审批") &&
+                    (message.title != message.source || message.body.isEmpty) {
+                    Text(message.title).font(.system(size:16,weight:.bold)).lineLimit(2)
+                }
                 if !message.body.isEmpty {
                     Text(message.body).font(.system(size:13)).lineSpacing(2).lineLimit(4)
                         .fixedSize(horizontal:false,vertical:true).help(message.body)
                 }
             }
-            HStack(spacing:11) {
-                Button("✓ 已完成") { perform(false) }
-                    .buttonStyle(.borderedProminent).tint(teal)
-                Button("\(message.effectiveSnoozeMinutes) 分钟后") { perform(true) }.buttonStyle(.borderless)
-                Spacer(minLength:0)
-                if let callback = message.callbackURL, CompanionMessage.allowedCallback(callback) {
-                    Button("跳转会话 ↗") { NSWorkspace.shared.open(callback) }
-                        .buttonStyle(.borderless).foregroundStyle(teal).help(callback.absoluteString)
-                }
-            }.font(.system(size:12,weight:.medium)).controlSize(.small)
+            if kind != .announcement || callback != nil {
+                HStack(spacing:11) {
+                    if kind == .reminder {
+                        Button("✓ 已完成") { perform(false) }.buttonStyle(.borderedProminent).tint(teal)
+                        Button("\(message.effectiveSnoozeMinutes) 分钟后") { perform(true) }.buttonStyle(.borderless)
+                    } else if kind == .approval {
+                        Button("知道了") { perform(false) }.buttonStyle(.bordered)
+                    }
+                    Spacer(minLength:0)
+                    if let callback {
+                        if kind == .approval {
+                            Button { NSWorkspace.shared.open(callback) } label: {
+                                Text("去审批 ↗").fontWeight(.semibold).foregroundStyle(.white)
+                                    .padding(.horizontal,10).padding(.vertical,4)
+                                    .background(approvalColor,in:RoundedRectangle(cornerRadius:7))
+                            }.buttonStyle(.plain).help(callback.absoluteString)
+                        } else {
+                            Button("跳转会话 ↗") { NSWorkspace.shared.open(callback) }
+                                .buttonStyle(.borderless).foregroundStyle(teal).help(callback.absoluteString)
+                        }
+                    }
+                }.font(.system(size:12,weight:.medium)).controlSize(.small)
+            }
         }
         .padding(.horizontal,17).padding(.vertical,14).frame(width:332,alignment:.leading)
         .foregroundStyle(ink)

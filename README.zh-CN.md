@@ -169,7 +169,7 @@ open dist/public/Mikan.app
 
 ## Mac 提醒与协同
 
-在 **蜜柑设置 → 提醒与协同** 打开需要的规则。预设有每 50 分钟喝水、每天 09:00 吃药、工作日 18:00 写日报、周五 16:30 写周报和每 60 分钟久坐护眼。默认都未启用。点铅笔可改文案、时刻、工作时段与动作，点播放图标可直接试演。吃药预设每 5 分钟重复提示，直至确认。请按自己的安排设置时刻。
+在 **蜜柑设置 → 提醒与协同** 打开需要的规则。预设有每 50 分钟喝水、每天 09:00 吃药、工作日 18:00 写日报、周五 16:30 写周报和每 60 分钟久坐护眼。默认都未启用。点铅笔可改文案、时刻、工作时段与动作，点播放图标可直接试演。间隔和重试可直接输入 1–1440 分钟，限定时段可填写 0–24 的整点，开始时间须早于结束时间。吃药预设每 5 分钟重复提示，直至确认。请按自己的安排设置时刻。
 
 选「跟随猫咪」时，卡片在桌面猫咪头顶斜上方，或在顶部猫咪正下方随它移动。选「始终右上角」可固定位置。点「✓ 已完成」确认，或按按钮上显示的分钟数推迟。间隔提醒按周期推迟，每日或每周的强提醒按重试间隔推迟，最长 10 分钟。其他本地提醒默认推迟 10 分钟。请保持蜜柑运行，本地提醒无需开启协同。
 
@@ -178,6 +178,17 @@ open dist/public/Mikan.app
 1. **启用本机 Agent 协同**。开关默认关闭。开启后仅监听 `127.0.0.1`，端口和 Token 写入 `~/.mikan/bridge.json`（权限 `0600`）。随包的 [mikan-mcp](scripts/mikan_mcp.py) 需要 Python 3.9+，会自动读取文件，无需手填 Token。
 2. **复制配置并新开会话**。把「复制 MCP 配置 JSON」的内容合并到 Orca 的 MCP 设置、[Antigravity](https://antigravity.google/docs/mcp/) 的 `~/.gemini/config/mcp_config.json` 或 [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) 的「设置 → 开发者 → 编辑配置」。[Codex](https://developers.openai.com/codex/mcp/) 用户点「复制 Codex 配置 TOML」，粘贴到 `~/.codex/config.toml`。保存后新开会话加载 5 个 `mikan_*` 工具，Claude Desktop 需先重启。移动 `Mikan.app` 后请重新复制配置并更新路径。
 3. **让 Agent 主动提醒你**。MCP 服务默认在新会话中提供[协作指令](https://modelcontextprotocol.io/specification/2025-11-25/schema#initializeresult)，建议 Agent 在长任务开始、等待确认、完成或出错时通知你，简短问答不打扰。实际调用由客户端和 Agent 决定。若客户端忽略指令或希望每轮汇报，可点「复制 Agent 协作提示词」，把增强指令粘贴到 `GEMINI.md`、`AGENTS.md` 或系统提示词中。也可直接说「做完用蜜柑提醒我」。在 MCP 配置的 `env` 中设置 `MIKAN_AUTO_NOTIFY=0` 可关闭内置建议，仍能手动调用。
+
+蜜柑会从 MCP 客户端识别来源，也可在服务环境变量中指定 `MIKAN_SOURCE`。普通播报 15 秒后消失，可点右上角 × 提前关闭。待办仍可完成或推迟。审批卡默认常驻，点「知道了」仅收起卡片，实际授权请回原会话操作。来自同一来源的新状态会撤回旧审批卡。
+
+**可选的原生审批提醒**。在 [Codex](https://developers.openai.com/codex/hooks/) 或 [Claude Code](https://code.claude.com/docs/en/hooks) 的命令 Hook 中分别配置以下两条命令。将脚本路径换成 MCP 配置中 `args` 的第一项，为同一个客户端使用相同的 `--source`。
+
+| 事件 | 命令 |
+| --- | --- |
+| `PermissionRequest` | `python3 "/Applications/Mikan.app/Contents/Resources/mikan_mcp.py" --hook approval --source Codex` |
+| `PostToolUse` | `python3 "/Applications/Mikan.app/Contents/Resources/mikan_mcp.py" --hook clear --source Codex` |
+
+Hook 只发送提醒，不做权限决定。命令或文件名摘要可能显示在桌面上。工具未执行时可能没有 `PostToolUse`，可手动收起。蜜柑离线时 Hook 静默退出。
 
 还可用「复制 mikan:// 示例」试用链接，或让 Agent 运行受限动作剧本、将配方送入工坊预览。领养仍需自己确认。详见[协议与测试](docs/zh-CN/development.md#本机协同协议与验收)。
 

@@ -99,12 +99,15 @@ struct ReminderRule: Codable, Equatable, Identifiable {
 }
 
 struct CompanionMessage: Codable, Equatable, Identifiable {
+    enum CardKind { case announcement, approval, reminder }
+
     var id = UUID().uuidString
     var source: String
     var title: String
     var body: String
     var action: ReminderAction = .alert
     var sticky = false
+    var approval: Bool?
     var retryMinutes = 5
     var snoozeMinutes: Int?
     var effectiveSnoozeMinutes: Int { max(1,snoozeMinutes ?? 10) }
@@ -115,6 +118,10 @@ struct CompanionMessage: Codable, Equatable, Identifiable {
     var expiresAt: Date?
     var script: ActionScript?
     var priority: Int { urgent ? 2 : (sticky ? 1 : 0) }
+    var cardKind: CardKind {
+        if approval ?? (sticky && id.hasPrefix("status-")) { return .approval }
+        return sticky || id.hasPrefix("local-") ? .reminder : .announcement
+    }
 
     static func allowedCallback(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased(),
