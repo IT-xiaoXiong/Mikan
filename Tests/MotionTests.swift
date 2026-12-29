@@ -417,6 +417,88 @@ import simd
         }
     }
 
+    static func testWheel() {
+        var rolls=0
+        var play=WheelPlay(seed:19)
+        for n in 0..<1000 {
+            let t=Float(n)*1.1
+            play.receive(-1,now:t)
+            if play.advance(at:t,waiting:false) { rolls += 1 }
+            else { precondition(play.paws(at:t+0.18,available:1).weight>0.95) }
+        }
+        expect((240...320).contains(rolls),"fresh gestures include rolls and favour raking")
+        let b=V4(0,0,1512,982), mouse=V2(660,420)
+        var o=Options()
+        o.habits.independent=false
+        for hz in [30,60,120] {
+            let dt:Float=1/Float(hz)
+            var cat=Motion(companionSeed:4)
+            var roller=Motion(companionSeed:0)
+            var strikes=[Float](), last:Float=0, rolls=0
+            var lift:Float=0, sweep:Float=0, drop:Float=0, focus:Float=1
+            var wasRolling=false
+            for i in -hz..<(3*hz) {
+                if i>=0 && i<2*hz {
+                    cat.scroll(-120,enabled:true)
+                    roller.scroll(-0.125,enabled:true)
+                }
+                cat.step(dt,mouse:mouse,bounds:b,options:o)
+                roller.step(dt,mouse:mouse,bounds:b,options:o)
+                let p=cat.pose, hand=p.wheelPaw
+                let rolling=roller.pose.tuck>0.05
+                if rolling && !wasRolling { rolls+=1 }
+                wasRolling=rolling
+                precondition(roller.pose.wheelPaw.weight == 0 && p.tuck == 0)
+                if i>hz/2 && i<2*hz { focus=min(focus,hand.focus) }
+                if hand.weight>0.05 {
+                    if last != hand.side { strikes.append(hand.side) }
+                    last=hand.side
+                    let limbs=Rig(p).limbs, active=hand.side>0 ? 0 : 1
+                    let tip=limbs[active].toe
+                    let support=limbs[1-active].toe
+                    precondition(support.y<0.24 && support.y>0.1)
+                    lift=max(lift,tip.y)
+                    if hand.plant>0.94 {
+                        drop=max(drop,abs(tip.y-0.165))
+                        sweep=max(sweep,tip.z)
+                    }
+                }
+            }
+            expect(rolls==1 && roller.pose.tuck==0 && cat.pose.wheelPaw.focus==0,
+                   "one roll per gesture, no backlog after release @\(hz)")
+            expect((6...8).contains(strikes.count) && strikes.contains(-1) && focus>0.97 &&
+                   lift>0.7 && sweep>1.94 && drop<0.05,
+                   "alternate paws, keep gaze low, lift wrist and plant pad @\(hz)")
+        }
+        var w=WheelPlay(seed:4)
+        w.receive(-1,now:0)
+        _=w.advance(at:0,waiting:false)
+        w.receive(1,now:0.12)
+        let pull=w.paws(at:0.18,available:1)
+        let back=w.paws(at:0.27,available:1)
+        _=w.advance(at:0.4,waiting:false)
+        let start=w.paws(at:0.54,available:1)
+        let push=w.paws(at:0.645,available:1)
+        expect(pull.side == -push.side && pull.reach-back.reach>0.5 && push.reach-start.reach>0.36,
+               "reversing switches direction only on the next paw")
+        w.cancel(at:0.65)
+        expect(w.paws(at:0.77,available:1).weight==0,"click takes over without a queued stroke")
+        var pet=Motion(companionSeed:4)
+        pet.place(at:mouse,o)
+        pet.button(0,down:true,at:mouse)
+        pet.drag(to:mouse+V2(40,0))
+        pet.scroll(-1,enabled:true)
+        pet.button(0,down:false,at:mouse)
+        for _ in 0..<48 {
+            pet.step(1/60,mouse:mouse,bounds:b,options:o)
+            precondition(pet.pose.wheelPaw.weight==0 && pet.pose.tuck==0)
+        }
+        pet.scroll(.nan,enabled:true)
+        pet.scroll(-1,enabled:false)
+        pet.step(1/60,mouse:mouse,bounds:b,options:o)
+        expect(pet.pose.wheelPaw.focus==0 && pet.pose.roll==0,"ignore drag, disabled and invalid scroll input")
+    }
+
     static func main() throws {
         var o=Options()
         var m=Motion()
@@ -461,7 +543,7 @@ import simd
         tick(29)
         expect(m.pose.grip < 0.01,"release grip")
         m.scroll(-10,enabled:false); tick(17)
-        expect(m.pose.tuck==0,"disabled scroll")
+        expect(m.pose.tuck==0 && m.pose.wheelPaw.weight==0,"disabled scroll")
         m.scroll(-10,enabled:true); tick(17)
         expect(m.pose.tuck>0.9 && m.pose.roll < -1,"negative roll tucks")
         tick(32)
@@ -518,6 +600,7 @@ import simd
         testContacts()
         testWakePose()
         try testGinkgo()
+        testWheel()
         try testContracts()
         try testReminders()
         try testAgentBridge()

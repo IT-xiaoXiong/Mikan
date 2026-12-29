@@ -443,7 +443,7 @@ static void behavior(void) {
     int i=0; while(i<5 && waits[i]!=prefs.wait) i++;
     label(L"空闲多久后睡觉",L,222,108,29,13,1,0,ink);
     segmented(periods,WAIT,6,i,L+108,222,RW-108,30,12);
-    toggle(L"滚轮打滚",L,254,154,ROLL);
+    toggle(L"滚轮互动",L,254,154,ROLL);
     toggle(L"晃动摔倒",L+190,254,160,STUMBLE);
     const wchar_t *styles[]={L"实体让位",L"局部擦除",L"细线稿"};
     label(L"鼠标悬停",L,288,84,31,15,1,0,ink);

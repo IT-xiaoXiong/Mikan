@@ -675,7 +675,7 @@ struct SettingsView: View {
             }.labelsHidden().frame(width:104)
         }
         HStack(spacing:23) {
-            Toggle(tr("滚轮打滚"),isOn:$prefs.options.rolls)
+            Toggle(tr("滚轮互动"),isOn:$prefs.options.rolls)
             Toggle(tr("晃动摔倒"),isOn:$prefs.options.stumbles)
         }.toggleStyle(.switch).controlSize(.small)
         Divider()

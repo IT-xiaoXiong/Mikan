@@ -247,11 +247,14 @@ extension Rig {
             let padUp = simd_normalize(V3(0.68*fDir.x,0.78,0))
             let rolled = smooth(0.48,0.93,turned) * smooth(0.40,0.68,l.toe.y)
             let curled = l.side == pose.activity.side ? (l.front ? 0.78*act.pullPaws.x : 0.52*act.pullPaws.y) : 0
-            let show = max(rolled,curled)
+            let paw = pose.wheelPaw.amount(idx)
+            let beans = paw * pose.wheelPaw.lift * smooth(0.15,0.70,fDir.y)
+            let show = max(rolled,curled,beans)
             legOuts.append(V4(padUp,show))
             let fRight = simd_normalize(simd_cross(Y, fDir))
             let fUp = simd_normalize(simd_cross(fDir, fRight))
-            let flat = idx == 0 ? pose.pawPress * pose.left : idx == 1 ? pose.pawPress * pose.right : 0
+            let press = idx == 0 ? pose.pawPress * pose.left : idx == 1 ? pose.pawPress * pose.right : 0
+            let flat = max(press,0.62*paw*pose.wheelPaw.plant)
             let radii = V3(0.215 + 0.022 * fluff + 0.049 * flat - 0.044*typing,
                            0.185 - 0.028 * flat, 0.275 + 0.060 * flat - 0.027*typing)
             Self.appendEllip2D(&ellips, worldPt(l.toe), fRight, fUp, fDir, radii, partID)
@@ -301,7 +304,7 @@ extension Rig {
                 let leg = i - 3
                 let foot = pose.feet[leg]
                 let active = leg == 0 ? pose.left : leg == 1 ? pose.right : 0
-                let w = pose.plantWeight * (1 - active)
+                let w = pose.plantWeight * (1 - max(active,pose.wheelPaw.amount(leg)))
                 pos += (foot.offset + V2(pose.framingX,-0.17*camCos) - pos) * w
                 opacity = lerp(opacity,1-smooth(0.01,0.30,foot.lift),w)
             }

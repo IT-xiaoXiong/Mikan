@@ -59,6 +59,7 @@ struct Motion {
     var context = DesktopContext()
     init(companionSeed: UInt64? = nil) {
         companion = companionSeed.map { Companion(seed:$0) }
+        wheel = WheelPlay(seed:companionSeed ?? 0)
         breakRandom = ActivityRandom(seed:(companionSeed ?? 1) ^ 0xB9D4427)
         topStage = TopStage(seed:companionSeed ?? 1)
         restPlanner = RestPlanner(companionSeed)
@@ -225,11 +226,7 @@ struct Motion {
     private var pendingPawSound: Float?
     private static let wakeLength: Float = 0.96
     private var waking: Bool { time < wakeAt + Self.wakeLength }
-    private var rollAt: Float = -20
-    private var scrollUntil: Float = -20
-    private var rollSign: Float = 1
-    private var pendingSign: Float = 1
-    private var lastScroll: Float = -20
+    private var wheel: WheelPlay
     private var speed: Float = 0
     private var yawSpeed: Float = 0
     private var aim: Float = 0
@@ -271,6 +268,8 @@ struct Motion {
     }
 
     mutating func place(at mouse: V2, _ opts: Options) {
+        wheel.cancel(at:time,immediate:true)
+        pose.wheelPaw = WheelPaw()
         crossing=nil
         patience.reset()
         chaseBreak = nil
@@ -348,7 +347,7 @@ struct Motion {
         if down { pointerButtons |= 1 << n } else { pointerButtons &= ~(1 << n) }
         brushAfter = time+0.18
         guard down || held & (1 << n) != 0 else { return }
-        if down { pointerSpace.press(at:time); companion?.lure(nil) }
+        if down { wheel.cancel(at:time); pointerSpace.press(at:time); companion?.lure(nil) }
         if down && (context.pointer.needsSpace ||
             (detached && (mode == .quiet || simd_distance(center,mouse)>nearRadius))) { return }
         if independent {
@@ -387,19 +386,12 @@ struct Motion {
     }
 
     mutating func scroll(_ delta: Float, enabled: Bool) {
-        guard !context.pointer.needsSpace && !detached else { return }
-        guard time >= (companion?.ignoreWheelUntil ?? 0), abs(delta) > 0.01 else { return }
+        guard enabled, !context.pointer.needsSpace, !detached, pointerButtons == 0, held == 0, !dragging,
+              time - fallAt > 3, time >= (companion?.ignoreWheelUntil ?? 0),
+              delta.isFinite, abs(delta) > 0.01 else { return }
         if independent { companion?.pointerRequest(at:time); return }
         arouse()
-        guard enabled && time - fallAt > 3 && !dragging else { return }
-        pendingSign = delta > 0 ? 1 : -1
-        scrollUntil = max(time, wakeAt + Self.wakeLength) + 0.14
-        if !waking && time - rollAt >= 0.64 {
-            rollAt = time
-            rollSign = pendingSign
-            if time - lastScroll > 0.38 { cue = .rumble }
-        }
-        lastScroll = time
+        wheel.receive(delta,now:time)
     }
 
     // Measure reversals rather than absolute cursor speed so a one-way fling never trips her.
@@ -421,8 +413,7 @@ struct Motion {
                     fallAt = time
                     fallHeading = yaw
                     nextShake = time + 3.6
-                    rollAt = -20
-                    scrollUntil = -20
+                    wheel.cancel(at:time,immediate:true)
                     cue = .dazed
                     changes.removeAll()
                 }
@@ -463,7 +454,11 @@ struct Motion {
         let unit = o.unit
         nearRadius = 2.48 * unit
         mode = o.habits.mode
-        let canRespond = held == 0 && !dragging && !waking && time - rollAt > 0.85 &&
+        if !o.rolls || independent || detached || context.pointer.needsSpace {
+            wheel.cancel(at:time)
+            pose.wheelPaw = WheelPaw()
+        }
+        let canRespond = held == 0 && !dragging && !waking && !wheel.busy(time) &&
                    time - fallAt > 3.25 && time - max(leftAt,rightAt) > 0.58
         let safe = canRespond && speed < 0.38 && !moved && stillFor > 0.2
         if !o.habits.canType || o.top.scope == .topOnly { protectInput(false) }
@@ -820,12 +815,8 @@ struct Motion {
         let t = time - fallAt
         let down = window(t, 0.35, 0.84, 2.10, 2.84)
         let dazed = window(t, 0, 0.25, 2.28, 3.05)
-        if !waking && time - rollAt >= 0.64 && time < scrollUntil && o.rolls {
-            if wasWaking { cue = .rumble }
-            rollAt = time
-            rollSign = pendingSign
-        }
-        let rollT = sat((time - rollAt) / 0.64)
+        if wheel.advance(at:time,waiting:waking) { cue = .rumble }
+        let rollT = sat((time - wheel.rollAt) / 0.64)
         let tuck = window(rollT, 0, 0.20, 0.78, 1)
         let leftAge = time - leftAt
         let rightAge = time - rightAt
@@ -1080,7 +1071,10 @@ struct Motion {
         pose.hop = max(0, jump) * ready * (1 - pose.grip)
         pose.stretch = wake * ready
         pose.tuck = tuck
-        pose.roll = rollT < 1 ? rollSign * tau * smooth(0.085, 0.92, rollT) : 0
+        pose.roll = rollT < 1 ? wheel.rollSign * tau * smooth(0.085, 0.92, rollT) : 0
+        let freePaws = 1 - max(pose.grip,pose.hop,pose.left,pose.right,pose.sleep,pose.stretch)
+        let planted = 1 - smooth(0.16,0.72,pose.walk)
+        pose.wheelPaw = wheel.paws(at:time,available:ready*freePaws*planted)
         pose.dazed = dazed
         pose.fall = down
         pose.leftAge = leftAt == hopAt ? leftAge - (0.45 - PawBeat.contact) : leftAge

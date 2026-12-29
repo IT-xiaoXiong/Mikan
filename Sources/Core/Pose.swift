@@ -51,6 +51,7 @@ struct Pose {
     var sit: Float = 0, sleep: Float = 0, stretch: Float = 0
     var drowsy: Float = 0, gather: Float = 0, sprawl: Float = 0
     var tailRise: Float = 1, tailCurl: Float = 0
+    var wheelPaw = WheelPaw()
     var roll: Float = 0, tuck: Float = 0, dazed: Float = 0, fall: Float = 0
     var stepScale: Float = 1
     var stride: Float = 1.95, bend: Float = 0, brake: Float = 0

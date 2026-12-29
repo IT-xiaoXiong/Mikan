@@ -80,7 +80,7 @@ extension Checks {
             pet.button(0,down:true,at:far); pet.button(0,down:false,at:far)
             pet.scroll(4,enabled:true)
             pet.step(dt,mouse:far,bounds:display,options:o)
-            precondition(pet.pose.left == 0 && pet.pose.roll == 0 && pet.center == original)
+            precondition(pet.pose.left == 0 && pet.pose.roll == 0 && pet.pose.wheelPaw.weight == 0 && pet.center == original)
         }
         expect(pet.pose.sit > 0.98,"free mode ignores distant click, motion and wheel")
         pet.recall()
@@ -203,7 +203,7 @@ extension Checks {
             pet.button(0,down:true,at:drop)
             pet.scroll(24,enabled:true)
             for _ in 0..<14 { pet.step(1/60,mouse:drop,bounds:display,options:o) }
-            expect(pet.pose.opacity==1 && pet.pose.visibleClearance.w==0 && pet.pose.tuck==0 && pet.pose.left==0 && !pet.independent,
+            expect(pet.pose.opacity==1 && pet.pose.visibleClearance.w==0 && pet.pose.tuck==0 && pet.pose.wheelPaw.weight==0 && pet.pose.left==0 && !pet.independent,
                    "\(role) keeps a solid coat on press and suppresses accidental paw/scroll tricks")
         }
     }
@@ -238,7 +238,7 @@ extension Checks {
                 if cat.pastime==act {
                     began=true
                     if i%23==0 { cat.scroll(25,enabled:true) }
-                    precondition(cat.pose.tuck == 0)
+                    precondition(cat.pose.tuck == 0 && cat.pose.wheelPaw.weight == 0)
                 } else if began && !cat.independent { released=true; break }
                 switch act {
                 case .yarn: seen = seen || (p.ball.w>0.95 && p.bat>0.9)

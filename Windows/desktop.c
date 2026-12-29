@@ -530,7 +530,7 @@ static void menu(void) {
     for (UINT i = 0; i < ARRAYSIZE(activities); ++i)
         option(actions, DEMO+i, activities[i], demo == (int)i+4);
     option(options, INK, L"贴纸描边", prefs.flags & OUTLINE);
-    option(options, ROLLS, L"滚轮打滚", prefs.flags & ROLL);
+    option(options, ROLLS, L"滚轮互动", prefs.flags & ROLL);
     option(options, SHAKE, L"晃晕", prefs.flags & STUMBLE);
     if (prefs.company==FOLLOW) option(options, PLAY, L"空闲时自己玩", prefs.flags & HABITS);
     option(options, TYPE, prefs.letters?L"打字避让与跟打":L"打字避让与跟打（仅节奏）", prefs.flags & TYPING);

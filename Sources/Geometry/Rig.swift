@@ -136,10 +136,12 @@ struct Rig {
         let lean = p.turn * (0.07 + 0.04 * play)
         // Wind the active shoulder back while loading the opposite foot. The
         // shoulder line sweeps forward, but neither the pelvis nor the feet spin.
+        let rake = p.wheelPaw
         let swat = p.left - p.right
         let wind = swat * liftPaw, drive = swat * pat
         let twist = 0.42 * wind - 0.49 * drive - loading + 0.061*tap + 0.14*press + act.shiver*0.18
-        let shoulder = rot(twist, Y) * rot(0.275 * wind - 0.205 * drive - 0.10*tap + loading, Z)
+        let bank = 0.275 * wind - 0.205 * drive - 0.10*tap + loading
+        let shoulder = rot(twist - 0.23*rake.sway*rake.reach, Y) * rot(bank + 0.156*rake.sway*rake.lift, Z)
         let wobble = sin(p.time * 14) * p.dazed * (1 - p.fall)
         // On a tumble/fall, flop sideways onto the flank with face toward viewer and chubby paws kicking!
         let tilt = p.fall * 1.48 + wobble * 0.19 - lean * 0.44
@@ -235,6 +237,10 @@ struct Rig {
         fore.z += 0.19*act.crouch + 0.21*act.launch
         fore.y += 0.14*act.launch - 0.45*act.hide
         fore.y += 0.06*act.prayer-0.109*act.bow-0.066*act.haunch
+        // The planted paw carries the chest as the opposite shoulder reaches out.
+        fore.x -= 0.088*rake.sway
+        fore.y -= 0.127*rake.focus + 0.069*rake.weight*rake.plant
+        fore.z += 0.075*rake.focus + 0.128*rake.reach*rake.weight
         fore.x -= rollSide*(0.10*act.scratch+0.24*act.spin)
         fore += V3(0.052*sway,-0.06*abs(sway),0.085*abs(sway))
         fore.x += 0.104*keyLook.x + 0.045*tap
@@ -310,6 +316,8 @@ struct Rig {
         targetHead += V3(-0.085*sway,-0.054*abs(sway),0.06*abs(sway))
         targetHead.y -= 0.89*act.hide + 0.18*p.flinch + 0.09*act.scratch
         targetHead.y -= 0.125*act.regret
+        targetHead.y -= 0.187*rake.focus + 0.043*rake.weight*rake.plant
+        targetHead.z += 0.092*rake.focus
         if act.prowl > 0 {
             let low = 0.965 - 0.142*act.flatten + 0.22*breath - 0.047*act.coil
             targetHead.y = lerp(targetHead.y,low,act.prowl)
@@ -350,8 +358,8 @@ struct Rig {
         let chinUp = 0.41*act.chin + 0.39*act.beg + 0.19*act.inhale + 0.20*p.interest
         let pitch = 0.47*act.sneeze + 0.18*act.knead + 0.15*act.land - 0.31*act.belly - 0.12*act.alert + 0.232*act.bow
         let headRoll = rollSide*(0.41*act.belly+0.61*act.rollChest+0.15*act.rock - 0.29*act.scratch + 0.27*act.peek) + 0.33*act.shiver
-        let aim = 0.15*act.prowl - 0.33*act.catchBird
-        headBasis = rot(lerp(lookAt, 1.02 * p.tailSide, sprawl)+headTurn-0.144*act.prowl*sin(p.yaw), Y)
+        let aim = 0.15*act.prowl - 0.33*act.catchBird + 0.23*rake.focus+0.049*rake.plant*rake.weight
+        headBasis = rot(lerp(lookAt, 1.02 * p.tailSide, sprawl)+0.078*rake.sway+headTurn-0.144*act.prowl*sin(p.yaw), Y)
                   * rot(nod + 0.17 * pat + 0.18 * attentive - sprawl * 0.198 + bow+pitch-chinUp+0.24*shy+aim, X)
                   * rot(cock + 0.105 * attentive + flank * 0.48 + tiltHead+headRoll+0.21*p.tilt - p.peekSide*p.peekTilt, Z)
 
@@ -441,6 +449,14 @@ struct Rig {
                 let pad = blend(V3(s * 0.22, 0.91, 0.36), V3(s * 0.06, -0.06, 1), drop)
                 footDir = blend(footDir, pad, swipe)
                 footDir = blend(footDir, V3(s * 0.45, 0.52, 0.72), p.hop)
+                if rake.weight > 0 && rake.side == s {
+                    let padY = 0.90 + (0.165 - 0.90)/sq
+                    let target = V3(s*(0.445+0.28*rake.lift-0.098*rake.plant),
+                                    padY+0.67*rake.lift+0.285*rake.curl,0.716+1.37*rake.reach+0.126*rake.lift)
+                    foot = blend(foot,target,rake.weight)
+                    let wrist = V3(-s*(0.11+0.28*rake.curl),0.76*rake.lift-0.52*rake.curl,1)
+                    footDir = blend(footDir,wrist,rake.weight)
+                }
             } else {
                 foot.y += p.hop * 0.12
                 foot.z -= p.hop * 0.18
@@ -578,6 +594,7 @@ struct Rig {
             var hint = front ? V3(0, 0, -1) : V3(0, 0, 1)
             hint -= dir * simd_dot(hint, dir)
             hint.x += s * 0.22
+            if front && rake.side == s { hint.x += s*rake.weight*0.35 }
             if front { hint.x += s * (i == 0 ? p.left : p.right) * 0.58 }
             let hintN = simd_normalize(hint)
             var knee = socket + dir * along + hintN * perpLen

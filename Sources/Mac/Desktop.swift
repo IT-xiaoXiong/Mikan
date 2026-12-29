@@ -451,7 +451,7 @@ final class Desktop: NSObject {
             if p.left>0.5 && p.right==0 { responses.insert(0) }
             if p.right>0.5 && p.left==0 { responses.insert(1) }
             if p.hop>0.45 { responses.insert(2) }
-            if p.tuck>0.6 { responses.insert(3) }
+            if p.tuck>0.6 || p.wheelPaw.weight>0.6 { responses.insert(3) }
         }
         if simulate && checkPatience {
             if let part=motion.breakPart, patienceSteps.last != part {

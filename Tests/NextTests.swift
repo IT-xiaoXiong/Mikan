@@ -52,7 +52,7 @@ extension Checks {
                         if m.pose.walk > 0.83 && m.pose.run<0.15 && v>1.4*o.unit { walked=true }
                     }
                     if part == .relax && m.pose.sit>0.8 { sat=true }
-                    precondition(v<o.topSpeed+1 && m.pose.tuck==0 && m.independent &&
+                    precondition(v<o.topSpeed+1 && m.pose.tuck==0 && m.pose.wheelPaw.weight==0 && m.independent &&
                                  simd_distance(m.center,comparison.center)<0.06*o.unit)
                 }
                 expect(stopped && huffs==1 && peak>0.99 && steepest<4.2 && walked && sat && finished &&
@@ -137,7 +137,7 @@ extension Checks {
                 let point = leftFloor ? origin-V2(360,0) : destination
                 m.step(1/60,mouse:point,bounds:b,options:o)
                 if frame==24 { m.scroll(18,enabled:true) }
-                precondition(m.pose.tuck==0)
+                precondition(m.pose.tuck==0 && m.pose.wheelPaw.weight==0)
                 let a=m.pose.activity.performance
                 if let actor=m.worldActor, actor.reveal>0.95 {
                     offered = actor.kind == (toy == .laser ? .laser : toy == .treat ? .fish : .feather)

@@ -295,6 +295,31 @@ static void ledges(void) {
     }
 }
 
+// Observe the front pads and their actual ground shadows in the GPU packet.
+// The portable Swift core chooses a rake for seed 4, a roll for seed 43.
+static void wheel_scenario(void) {
+    CHECK(pet_start(3));
+    pet_config(86, 5, OUTLINE|ROLL, 10, .85f);
+    event(PLACE, 0);
+    int last=0, lifts=0;
+    for (int frame=-60;frame<180;frame++) {
+        if (frame>=0 && frame<120 && frame%3==0) event(WHEEL,frame<60?-120:120);
+        const PetFrame *p=tick(0,0);
+        CHECK(p->tuck==0);
+        const float *u=p->uniforms;
+        int side=(u[27*4+3]>.38f)-(u[28*4+3]>.38f);
+        if (side) {
+            float left=u[39*4+3], right=u[40*4];
+            CHECK(side>0 ? left<.06f && right>.12f : right<.06f && left>.12f);
+            if (last!=side) { last=side; lifts++; }
+        }
+        if (frame>154) CHECK(!side && u[39*4+3]>.12f && u[40*4]>.12f);
+    }
+    CHECK(lifts>=6 && lifts<=8);
+    printf("PASS alternating wheel paws, contact shadows and release (%d strokes)\n",lifts);
+    pet_stop();
+}
+
 static void scenario(int coat) {
     CHECK(pet_start(42));
     pet_config(86, coat, OUTLINE|ROLL|STUMBLE, 10, .85f);
@@ -691,6 +716,7 @@ int main(int argc, char **argv) {
     patience();
     hover();
     ledges();
+    wheel_scenario();
     for (int i = 0; i < CAT_COUNT; ++i) scenario(i);
     CHECK(pet_start(42));
     HRESULT hr = renderer_start();

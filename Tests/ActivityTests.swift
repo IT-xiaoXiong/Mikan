@@ -614,7 +614,7 @@ extension Checks {
                     precondition(first == activity,"a typing burst must keep the same plan")
                 }
                 let p = pet.pose
-                precondition(p.tuck == 0 && p.left == 0 && p.grip < 0.01 && p.dazed == 0 && p.roll == 0)
+                precondition(p.tuck == 0 && p.wheelPaw.weight == 0 && p.left == 0 && p.grip < 0.01 && p.dazed == 0 && p.roll == 0)
                 smallest = min(smallest,p.opacity)
                 maxSpeed = max(maxSpeed,simd_length(pet.velocity)/unit)
                 reverse = reverse || p.backing > 0.8
@@ -630,10 +630,10 @@ extension Checks {
             precondition(pet.pose.activity.keyboard.bubbles.allSatisfy { $0.glyph == 0 })
             pet.recall()
             frame(&pet,point:origin,options:o,count:330)
-            precondition(!pet.independent && pet.pose.tuck == 0 && pet.pose.left == 0)
+            precondition(!pet.independent && pet.pose.tuck == 0 && pet.pose.wheelPaw.weight == 0 && pet.pose.left == 0)
             pet.scroll(16,enabled:true)
             frame(&pet,point:origin,options:o,count:17)
-            precondition(pet.pose.tuck > 0.8)
+            precondition((pet.pose.tuck > 0.8) != (pet.pose.wheelPaw.weight > 0.8))
         }
         expect(seen == [.aside,.nap,.keyboard,.wander], "four distinct stable typing choices")
         expect(hadBoard && emitted && sawNap && reverse && smallest < 0.25 && maxSpeed < 4.1,
@@ -726,7 +726,7 @@ extension Checks {
             calm.step(quietDt,mouse:origin,bounds:bounds,options:o)
             precondition(calm.independent && simd_distance(calm.center,distracted.center)<0.01)
             precondition(calm.pose.yaw == distracted.pose.yaw && distracted.pose.right == 0 &&
-                         distracted.pose.roll == 0 && distracted.pose.dazed == 0)
+                         distracted.pose.roll == 0 && distracted.pose.wheelPaw.weight == 0 && distracted.pose.dazed == 0)
         }
         expect(true,"independent play follows its own path under pointer and wheel input")
 
