@@ -150,6 +150,22 @@ extension Checks {
         advance(60,work,hidden)
         expect(!pet.topStage.paused && pet.effectiveSize > 0 && pet.center.y < hidden.barMaxY,
                "全屏不暂停时沿屏幕顶边活动")
+        o.top = TopPlayOptions(scope:.topOnly)
+        pet.triggerTop(.topEat)
+        advance(20,work,bar)
+        let external = PerchZones(barMinY:675,barMaxY:700,barHeight:25,notch:nil,
+                                  leftZone:V4(-1440,675,-504,700),trayZone:V4(-504,675,0,700),
+                                  ownStatusIcon:V4(-32,675,0,700))
+        pet.step(1/60,mouse:V2(-800,400),bounds:V4(-1440,-200,0,700),options:o,perch:external)
+        expect(pet.center.x < 0 && pet.center.y > 675 && pet.center.y < 700 && pet.pose.notchClip == .zero &&
+               (pet.worldActor?.position.x ?? 0) < -32,"跨屏重定位猫和碗，避开自身图标并清除旧刘海框")
+        o.top = TopPlayOptions(scope:.topOnly,freeRoam:false,notchZone:false,trayZone:false)
+        advance(20,work,bar)
+        expect(pet.topStage.paused && pet.pose.opacity == 0 && pet.worldActor?.opacity == 0,
+               "仅顶部关闭所有区域时猫和碗一起暂停")
+        o.top = TopPlayOptions(scope:.topOnly,dailyLife:false)
+        advance(120,work,bar)
+        expect(pet.topStage.scenario == .topRoam && pet.worldActor == nil,"关闭生活起居仅巡逻")
 
         // 直接量投影包围盒。去掉 SDF 搜索余量，再加回贴纸描边和画布取整。
         for coat in [Coat.apricot,.ginkgo] {

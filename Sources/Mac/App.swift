@@ -10,6 +10,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var typingItem: NSMenuItem!
     private var loginItem: NSMenuItem!
     private let cats = NSMenu(title:"切换猫咪")
+    private let playground = NSMenu(title:"顶部乐园")
     private var paused = false
     @MainActor private lazy var updates = Updates()
     private var settings: NSWindow?
@@ -55,10 +56,12 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         desktop=pet
         prefs.changed = { [weak pet] in pet?.configure($0) }
         makeMenu()
+        pet.statusIconFrame = { [weak self] in self?.item.button?.window?.frame }
         pet.start()
         #if MIKAN_QA
         if CommandLine.arguments.contains("--motion-run") { checkMotion(pet) }
         else if CommandLine.arguments.contains("--input-run") { checkInputs(pet) }
+        else if CommandLine.arguments.contains("--top-run") { checkPlayground(pet) }
         else { checkWindow() }
         #else
         if CommandLine.arguments.contains("--settings") { showSettings() }
@@ -90,6 +93,21 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         picker.submenu=cats
         menu.addItem(picker)
+        let top = NSMenuItem(title:playground.title,action:nil,keyEquivalent:"")
+        top.image = NSImage(systemSymbolName:"menubar.rectangle",accessibilityDescription:nil)
+        top.submenu = playground
+        playground.autoenablesItems = false
+        let pin = playground.addItem(withTitle:"仅留在顶部",action:#selector(toggleTop),keyEquivalent:"")
+        pin.target = self
+        playground.addItem(.separator())
+        let scenes: [(String,TopScenario)] = [("去刘海偷看我",.notchPeek),("去右上角干饭",.topEat),
+                                             ("去角落打盹",.topSleep),("在顶部自由逛逛",.topRoam)]
+        for (title,scene) in scenes {
+            let entry = playground.addItem(withTitle:title,action:#selector(visitTop(_:)),keyEquivalent:"")
+            entry.tag = scene.rawValue
+            entry.target = self
+        }
+        menu.addItem(top)
         typingItem=add("下次一起打字","keyboard",#selector(invite))
         recallItem=add("叫回来","hand.wave",#selector(callBack))
         pauseItem=add("暂停陪伴","pause.fill",#selector(togglePause))
@@ -115,7 +133,14 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             entry.title = prefs.names[coat]
             entry.state = coat == prefs.options.coat ? .on : .off
         }
-        typingItem.isHidden = paused || !prefs.options.habits.independent || !prefs.options.habits.typing
+        let top = prefs.options.top
+        playground.items.first?.state = top.scope == .topOnly ? .on : .off
+        for entry in playground.items where entry.action == #selector(visitTop(_:)) {
+            if let scene = TopScenario(rawValue:entry.tag) {
+                entry.isEnabled = !paused && top.scope != .desktopOnly && top.allows(scene)
+            }
+        }
+        typingItem.isHidden = paused || top.scope == .topOnly || !prefs.options.habits.independent || !prefs.options.habits.typing
         typingItem.state = desktop?.invited == true ? .on : .off
         recallItem.isHidden = paused || desktop?.hasOwnPlans != true
         let status = SMAppService.mainApp.status
@@ -142,7 +167,19 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func callBack() { desktop?.recall() }
+    @objc private func visitTop(_ entry: NSMenuItem) {
+        if let scene = TopScenario(rawValue:entry.tag) { desktop?.triggerTop(scene) }
+    }
+
+    @objc private func toggleTop() {
+        if prefs.options.top.scope == .topOnly { callBack() }
+        else { prefs.options.top.scope = .topOnly }
+    }
+
+    @objc private func callBack() {
+        desktop?.recall()
+        if prefs.options.top.scope == .topOnly { prefs.options.top.scope = .both }
+    }
 
     @objc private func togglePause() {
         paused.toggle()
@@ -186,6 +223,42 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     #if MIKAN_QA
+    private func checkPlayground(_ pet: Desktop) {
+        guard let menu = item.menu, let pin = playground.items.first, let toggle = pin.action,
+              playground.items.count == 6, NSApp.sendAction(toggle,to:pin.target,from:pin) else { exit(13) }
+        menuWillOpen(menu)
+        guard pin.state == .on, pet.options.top.scope == .topOnly, pet.passesClicks else { exit(14) }
+        showSettings()
+        prefs.tab = 3
+        let scenes: [TopScenario] = [.notchPeek,.topEat,.topSleep,.topRoam]
+        let demos: [Demo] = [.topPeek,.topEat,.topSleep,.topJump]
+        for (i,scene) in scenes.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline:.now() + 0.25 + Double(i)*1.35) {
+                let entry = self.playground.items[i+2]
+                self.prefs.demo = demos[i]
+                guard entry.tag == scene.rawValue, entry.isEnabled, let action = entry.action,
+                      NSApp.sendAction(action,to:entry.target,from:entry), pet.passesClicks else { exit(15) }
+                print("top menu",entry.title,"scene",pet.topScenario as Any,pet.diagnostics)
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.86) { self.snapshot("top-\(i)") }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+5.6) {
+            self.callBack()
+            self.menuWillOpen(menu)
+            guard pin.state == .off, pet.options.top.scope == .both, pet.topScenario == nil,
+                  pet.framesSubmitted > 20 else { exit(16) }
+            self.prefs.options.top = TopPlayOptions(freeRoam:false,notchZone:false,trayZone:false)
+            self.menuWillOpen(menu)
+            guard self.playground.items.dropFirst(2).allSatisfy({ !$0.isEnabled }) else { exit(17) }
+            self.prefs.demo = .topPeek
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+6.25) { self.snapshot("top-disabled") }
+        DispatchQueue.main.asyncAfter(deadline:.now()+7) {
+            print("verified top controls, click-through, recall and disabled zones")
+            NSApp.terminate(nil)
+        }
+    }
+
     @MainActor private func checkInputs(_ pet: Desktop) {
         pet.checkInput=true
         prefs.options.sleepDelay=10

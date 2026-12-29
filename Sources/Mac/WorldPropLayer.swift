@@ -27,7 +27,7 @@ final class WorldPropLayer: CALayer {
         actor = sample
         contentsScale = scale
         let unit = CGFloat(sample.scale)
-        bounds = CGRect(x:0,y:0,width:2.5*unit,height:3.4*unit)
+        bounds = CGRect(x:0,y:0,width:2.1*unit,height:2.86*unit)
         position = CGPoint(x:CGFloat(sample.position.x),y:CGFloat(sample.position.y))
         opacity = sample.opacity * sample.reveal
         let pop = CGFloat(0.72 + 0.28*sample.reveal + 0.1*sin(.pi*sample.reveal))

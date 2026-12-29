@@ -189,7 +189,7 @@ struct Rig {
         targetHead.z += 0.15*a.call - 0.11*a.puff
         targetHead.y -= 0.54*a.sniff
         targetHead.z += 0.22*a.sniff
-        targetHead.x += p.peekSide * p.peekTilt * 2.22
+        targetHead.x += p.peekSide * p.peekTilt * 2.4
         targetHead.y -= p.eating * (0.16 + 0.22 * a.sniff)
         targetHead.z += p.eating * (0.09 + 0.12 * a.sniff)
         targetHead.y += 0.17*a.peek - 0.164*a.wash - 0.115*a.lick - 0.10*hands
@@ -309,7 +309,7 @@ struct Rig {
                 foot = blend(foot,V3(s*0.22,0.19,0.30),tuck)
                 if s == p.peekSide {
                     let hook = sat(p.peekTilt / 0.32)
-                    foot = blend(foot,V3(s*0.81,1.09,1.04),hook)
+                    foot = blend(foot,V3(s*0.86,0.83,1.17),hook)
                     footDir = blend(footDir,V3(-s*0.44,0.44,0.78),hook)
                 }
                 if s == a.side {

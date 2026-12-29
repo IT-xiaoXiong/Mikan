@@ -9,6 +9,9 @@ struct PerchZones: Equatable {
     var ownStatusIcon: V4? = nil
     var menuBarHidden = false
 
+    // 用户选择全屏继续活动时，按普通菜单栏高度保留走廊。
+    var corridorHeight: Float { barHeight < 1 ? 25 : barHeight }
+
     var midX: Float {
         if let notch { return (notch.x + notch.z) / 2 }
         return (leftZone.x + trayZone.z) / 2
@@ -58,7 +61,7 @@ private struct TopCorridor {
         if let icon = zones.ownStatusIcon, icon.z > x - 1.5 * unit {
             x = max(zones.trayZone.x + 4 * unit, icon.x - 1.5 * unit)
         }
-        return V2(x,y - 0.95 * unit)
+        return V2(x,y - 1.12 * unit)
     }
 
     init(_ zones: PerchZones, size: Float, fit: Bool) {
@@ -128,8 +131,9 @@ struct TopStage {
 
     func effectiveSize(options o: Options, perch: PerchZones) -> Float {
         guard active, o.top.sizeMode == .fitNotch else { return o.size }
-        // 最大投影跨度为 4.15 个模型单位。窄菜单栏也不能用固定的最小尺寸撑高。
-        let fit = min(44,perch.barHeight * 3.55 / 4.15)
+        // 脚下 1.93 单位，加上抬尾和描边所需的 2.27 单位。先取整画布，避免宿主四舍五入后超高。
+        let maxSide = floor(perch.corridorHeight * canvasSpan / 4.2)
+        let fit = min(44,maxSide / canvasSpan * 3.55)
         return fit * lerp(0.9,1,smooth(0,0.18,visitAge))
     }
 
@@ -267,7 +271,7 @@ struct TopStage {
                     let kind: TopScenario = running || random.next(0,1) < 0.5
                         ? .vaultJump : .notchTunnel
                     crossing = Crossing(kind:kind,from:center.x,to:lane.landing(direction))
-                    return
+                    end = center.x
                 }
             }
         }
@@ -278,15 +282,16 @@ struct TopStage {
         p.run = running ? 1 : 0
         p.stride = running ? 3.6 : 3.2
         p.attention = running ? 1 : 0
-        if !running && center.x == end { direction = -direction }
+        if !running && crossing == nil && center.x == end { direction = -direction }
     }
 
     private mutating func eat(_ dt: Float, lane: TopCorridor, top: TopPlayOptions,
                               pose p: inout Pose, cue: inout Cue?) {
         guard let bowl = worldActor else { return }
-        let seat = bowl.position.x - 1.72 * lane.unit
-        p.yaw = 1.34
-        p.attention = 1
+        let seat = bowl.position.x - 1.87 * lane.unit
+        p.yaw = 1.02
+        p.look = -0.24
+        p.attention = 0.7
         if age < 0.36 { return }
         if abs(seat-center.x) > 0.01 {
             travel(dt,lane:lane,to:seat,running:true,top:top,pose:&p)
@@ -334,8 +339,7 @@ struct TopStage {
             worldActor?.opacity = p.opacity
             return true
         }
-        // 关闭全屏暂停时，无菜单栏的显示器沿顶边保留一条虚拟走廊。
-        if z.barHeight < 1 { z.barHeight = 25; z.barMinY = z.barMaxY - z.barHeight }
+        if z.barHeight < 1 { z.barHeight = z.corridorHeight; z.barMinY = z.barMaxY - z.barHeight }
         let moved = zones?.barMaxY != z.barMaxY || zones?.barHeight != z.barHeight ||
                     zones?.leftZone != z.leftZone || zones?.trayZone != z.trayZone || zones?.notch != z.notch
         if paused { opacity = p.opacity; paused = false }
@@ -343,7 +347,7 @@ struct TopStage {
         pending = nil
         let manual = request.flatMap { top.allows($0) ? $0 : nil }
         guard scene != nil || manual != nil || visit || top.scope == .topOnly else { return false }
-        if scene == nil || manual != nil {
+        if moved || scene == nil || manual != nil {
             visitAge = 0
             sinceChase = 10
             protectedSide = 0
@@ -361,7 +365,8 @@ struct TopStage {
         if next == nil {
             if let scene {
                 let expired = age > sceneDuration && scene != .topEat
-                let disabled = scene != .topRoam && scene != .notchHide && !top.allows(scene)
+                let disabled = scene != .notchHide && !top.allows(scene) &&
+                               (scene != .topRoam || (top.dailyLife && !held && crossing == nil))
                 if disabled || (expired && !held && crossing == nil && scene != .notchHide) {
                     next = choose(top)
                 } else if moved { next = scene == .notchHide ? .topRoam : scene }

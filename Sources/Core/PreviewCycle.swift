@@ -61,6 +61,7 @@ enum Demo: Int, CaseIterable {
 
 // Identical demo trajectories on the Mac and Windows settings pages.
 struct PreviewCycle {
+    static let notch = V4(136,168,176,200)
     var options=Options()
     var demo=Demo.play
     var motion=Motion()
@@ -69,19 +70,22 @@ struct PreviewCycle {
     mutating func sample(_ t:Float) -> Pose {
         if let scene = demo.topScene {
             // 预览使用独立的虚拟菜单栏，不受真实光标和区域开关影响。
-            let bar = PerchZones(barMinY:168,barMaxY:200,barHeight:32,notch:V4(144,168,168,200),
-                                 leftZone:V4(0,168,144,200),trayZone:V4(168,168,312,200))
-            let period: Float = demo == .topJump ? 1.6 : demo == .topEat ? 6.8 : 10
+            let n = Self.notch
+            let bar = PerchZones(barMinY:n.y,barMaxY:n.w,barHeight:n.w-n.y,notch:n,
+                                 leftZone:V4(0,n.y,n.x,n.w),trayZone:V4(n.z,n.y,312,n.w))
+            let period: Float = demo == .topJump ? 1.6 : demo == .topEat ? 5.7 : 10
             let time = t.truncatingRemainder(dividingBy:period)
             var preview = options
             preview.top = TopPlayOptions(scope:.topOnly,avoidance:.none)
             if time < lastSample || !motion.onTop {
                 motion = Motion()
-                motion.place(at:V2(demo == .topEat ? 236 : 72,64),preview)
+                let x: Float = demo == .topEat ? 236 : 113
+                motion.place(at:V2(x - 1.04*preview.unit,64),preview)
                 motion.triggerTop(scene)
                 lastSample = 0
             }
-            motion.step(min(0.05,time-lastSample),mouse:V2(108+96*sin(t*1.4),32),
+            let dt = min(0.05,time-lastSample) * (demo == .topJump ? 0.45 : 1)
+            motion.step(dt,mouse:V2(108+96*sin(t*1.4),32),
                         bounds:V4(0,0,312,200),options:preview,perch:bar)
             lastSample = time
             return motion.pose

@@ -367,7 +367,7 @@ final class Desktop: NSObject {
         if !panel.isVisible { panel.orderFrontRegardless() }
         var clip: CGRect?
         if motion.onTop, options.top.sizeMode == .fitNotch, let perch {
-            let height = CGFloat(perch.barHeight > 0 ? perch.barHeight : 25)
+            let height = CGFloat(perch.corridorHeight)
             clip = CGRect(x:0,y:f.height-height,width:f.width,height:height)
         }
         var actor = motion.worldActor
@@ -386,6 +386,8 @@ final class Desktop: NSObject {
     }
 
     #if MIKAN_QA
+    var topScenario: TopScenario? { motion.topStage.scenario }
+    var passesClicks: Bool { panel.ignoresMouseEvents && !panel.canBecomeKey }
     private var testStart = 0.0
     private var callbackTimes: [CFTimeInterval] = []
     private var positionCost: [Double] = []

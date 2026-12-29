@@ -37,6 +37,8 @@ These are source groups inside Swift builds. [The shared build script](../../scr
 
 The desktop uses global points with positive Y up. `Motion.step` receives elapsed seconds, the pointer and the active display bounds. The desktop changes to screen-local coordinates only when placing the drawable. Crossing to a different display resets the motion origin.
 
+[TopStage](../../Sources/Core/TopStage.swift) receives menu bar geometry, safe areas and the app’s status item position from the desktop host. Visits share the idle schedule with desktop outings. Menu-bar-only mode gives the stage control. Desktop-only mode and hosts without anchors use the original motion path. The bowl has its own global coordinates. The [prop layer](../../Sources/Mac/WorldPropLayer.swift) updates in the same presentation transaction as the cat. Fitted mode bounds the projected height and clips shadows to the bar. The pointer layer still spans the display.
+
 - An approaching pointer can pass over the cat. Slow retreat holds the heading. Once the pointer stops, the simulator plans a return arc from the actual stopping point.
 - [Footsteps](../../Sources/Core/Footsteps.swift) holds a supporting paw in desktop space until lift-off. The rig maps this anchor back into the moving body. A gallop can have an airborne phase.
 - [TailDynamics](../../Sources/Core/TailDynamics.swift) advances twelve damped segments in steps no longer than 1/120 s. A reversal reaches the tip later than the shoulders.
