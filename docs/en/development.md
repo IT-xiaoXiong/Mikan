@@ -33,7 +33,7 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 - The first run posts three clicks and a scroll only to the test app's event queue. It checks the matching actions and loads nine synthesized sounds.
 - The second replays a pointer path for about six seconds after warm-up. Compare `present` intervals across runs on the same display. `callback` measures display callbacks, while `main work` ends at renderer submission. Offline MP4 frame rates do not measure desktop performance.
 - The third run checks fifteen actions in two menu groups, three sizes, click-through, recall and disabled zones. Inspect the six settings previews and the cat layer in `.build/top-*.png` on macOS 14.4+.
-- The fourth run uses temporary preferences for recipe recovery and the library limit. It checks local color extraction, import, four Metal previews, thumbnail updates, menu switching and deletion. Inspect `.build/studio-*.png` on macOS 14.4+.
+- The fourth run uses temporary preferences for recipe recovery and the library limit. It checks file and PNG drops, editor focus, Select All, multiline paste and import, four Metal previews, thumbnail updates, menu switching and deletion. Inspect `.build/studio-*.png` on macOS 14.4+.
 - The last run switches cats and exercises pause and resume. On macOS 14.4+ it also captures its own windows to `.build/`. Inspect `appearance.png` before using it as [the settings screenshot](../media/settings.png).
 
 For a desktop change, also try an edge of the screen, a second display when available, switching Spaces and quitting with the custom cursor enabled. Automated display bounds cannot verify a physical screen hand-off.

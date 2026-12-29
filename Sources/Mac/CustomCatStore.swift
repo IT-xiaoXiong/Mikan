@@ -108,11 +108,27 @@ final class CustomCatStore: ObservableObject {
         return result
     }
 
-    // 降采样后按 RGB 色块统计，给画面中心更高权重，避免背景占满两个色位。
+    enum Photo {
+        case file(URL), bytes(Data)
+    }
+
     static func extractPalette(from imageURL: URL) throws -> (fur: RGBColor, stripe: RGBColor) {
+        try extractPalette(from:.file(imageURL))
+    }
+
+    // 降采样后按 RGB 色块统计，给画面中心更高权重，避免背景占满两个色位。
+    static func extractPalette(from photo: Photo) throws -> (fur: RGBColor, stripe: RGBColor) {
+        let source: CGImageSource?
+        switch photo {
+        case .file(let url):
+            guard url.isFileURL else { throw Failure.image }
+            source = CGImageSourceCreateWithURL(url as CFURL,nil)
+        case .bytes(let data):
+            source = CGImageSourceCreateWithData(data as CFData,nil)
+        }
         let options: [CFString:Any] = [kCGImageSourceCreateThumbnailFromImageAlways:true,
                                        kCGImageSourceThumbnailMaxPixelSize:96,kCGImageSourceCreateThumbnailWithTransform:true]
-        guard imageURL.isFileURL, let source = CGImageSourceCreateWithURL(imageURL as CFURL,nil),
+        guard let source,
               let image = CGImageSourceCreateThumbnailAtIndex(source,0,options as CFDictionary),
               let context = CGContext(data:nil,width:48,height:48,bitsPerComponent:8,bytesPerRow:192,
                                       space:CGColorSpace(name:CGColorSpace.sRGB)!,

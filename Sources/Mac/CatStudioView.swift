@@ -9,6 +9,8 @@ final class CatStudioDraft: ObservableObject {
     @Published var tab = 0
     @Published var message = ""
     @Published var failed = false
+    @Published var dropping = false
+    @Published var reply = ""
 
     init(_ cat: CustomCatRecipe) { self.cat = cat }
 
@@ -18,21 +20,19 @@ final class CatStudioDraft: ObservableObject {
         cat = replacement
     }
 
-    func drop(_ providers: [NSItemProvider]) -> Bool {
-        guard let provider = providers.first(where:{ $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }) else { return false }
-        provider.loadItem(forTypeIdentifier:UTType.fileURL.identifier,options:nil) { item,_ in
-            let url = (item as? URL) ?? (item as? Data).flatMap { URL(dataRepresentation:$0,relativeTo:nil) }
-            do {
-                guard let url else { throw CustomCatStore.Failure.image }
-                let palette = try CustomCatStore.extractPalette(from:url)
-                DispatchQueue.main.async {
+    func sample(_ photo: CustomCatStore.Photo) {
+        DispatchQueue.global(qos:.userInitiated).async {
+            let result = Result { try CustomCatStore.extractPalette(from:photo) }
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let palette):
                     self.cat.fur = palette.fur
                     self.cat.pat1 = palette.stripe
-                    self.report("已从本地照片提取主毛色和斑纹 1，可在外观中微调。")
+                    self.report("已取色，主毛色 \(palette.fur.hex)，斑纹 1 \(palette.stripe.hex)。")
+                case .failure(let error): self.report(error.localizedDescription,failed:true)
                 }
-            } catch { DispatchQueue.main.async { self.report(error.localizedDescription,failed:true) } }
+            }
         }
-        return true
     }
 
     func report(_ text: String, failed: Bool = false) {
@@ -50,16 +50,16 @@ final class CatStudioDraft: ObservableObject {
         original = recipe
         draft = CatStudioDraft(recipe)
         self.store = store
-        let window = NSWindow(contentRect:NSRect(origin:.zero,size:CatStudioView.size),
+        let window = CatStudioWindow(contentRect:NSRect(origin:.zero,size:CatStudioView.size),
                               styleMask:[.titled,.closable,.fullSizeContentView],backing:.buffered,defer:false)
         super.init(window:window)
         window.title = "捏猫工坊"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
-        let host = NSHostingView(rootView:CatStudioView(store:store,draft:draft) { [weak window] in window?.close() })
+        let host = CatStudioHost(rootView:CatStudioView(store:store,draft:draft) { [weak window] in window?.close() })
         host.sizingOptions = []
+        host.registerForDraggedTypes(CatStudioHost.imageTypes)
         window.contentView = host
         window.delegate = self
         window.center()
@@ -108,8 +108,6 @@ struct CatStudioView: View {
     let store: CustomCatStore
     @ObservedObject var draft: CatStudioDraft
     let close: () -> Void
-    @State private var pasted = ""
-    @State private var dropping = false
 
     private var previewOptions: Options {
         var o = Options()
@@ -139,14 +137,13 @@ struct CatStudioView: View {
                     Button("保存并换上这只猫") {
                         do { try store.save(draft.cat); close() }
                         catch { draft.report(error.localizedDescription,failed:true) }
-                    }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+                    }.keyboardShortcut(draft.tab == 2 ? nil : .defaultAction).buttonStyle(.borderedProminent)
                 }
             }.padding(.horizontal,26).padding(.top,40).padding(.bottom,22)
         }
         .frame(width:Self.size.width,height:Self.size.height)
         .background(Color(nsColor:.windowBackgroundColor)).tint(teal).ignoresSafeArea()
-        .overlay { if dropping { RoundedRectangle(cornerRadius:16).stroke(teal,lineWidth:4).allowsHitTesting(false) } }
-        .onDrop(of:[UTType.fileURL],isTargeted:$dropping,perform:draft.drop)
+        .overlay { if draft.dropping { RoundedRectangle(cornerRadius:16).stroke(teal,lineWidth:4).allowsHitTesting(false) } }
     }
 
     private var preview: some View {
@@ -288,22 +285,45 @@ struct CatStudioView: View {
             }
             Text("1. 复制提示词。  2. 自行将照片和提示词发给 AI。\n3. 粘贴完整回复，解析后在左侧预览。")
                 .font(.callout).foregroundStyle(.secondary).lineSpacing(3)
-            Label("拖入本地猫咪照片取色，照片不会上传",systemImage:"photo.on.rectangle.angled")
+            Button {
+                guard let window = store.studio?.window else { return }
+                let panel = NSOpenPanel()
+                panel.allowedContentTypes = [.image]
+                panel.prompt = "取色"
+                panel.beginSheetModal(for:window) { response in
+                    if response == .OK, let url = panel.url { draft.sample(.file(url)) }
+                }
+            } label: {
+                VStack(spacing:4) {
+                    Label("拖入图片或点击选择照片",systemImage:"photo.on.rectangle.angled").font(.headline)
+                    Text("仅在本机提取主毛色和斑纹色").font(.caption)
+                }
                 .frame(maxWidth:.infinity,minHeight:58).foregroundStyle(teal)
-                .background(teal.opacity(0.06),in:RoundedRectangle(cornerRadius:10))
+                .background(teal.opacity(draft.dropping ? 0.16 : 0.06),in:RoundedRectangle(cornerRadius:10))
                 .overlay(RoundedRectangle(cornerRadius:10).stroke(teal.opacity(0.55),style:StrokeStyle(lineWidth:1,dash:[5,4])))
-            Text("AI 回复或 MIKAN1- 分享码").font(.headline)
-            TextEditor(text:$pasted).font(.system(size:12,design:.monospaced))
-                .frame(height:102).padding(6).background(Color(nsColor:.textBackgroundColor))
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            HStack {
+                Text("AI 回复或 MIKAN1- 分享码").font(.headline)
+                Spacer()
+                Button("粘贴") {
+                    if let value = NSPasteboard.general.string(forType:.string), !value.isEmpty {
+                        draft.reply = value
+                        draft.report("")
+                    } else { draft.report("剪贴板中没有文字，请先复制回复或分享码。",failed:true) }
+                }.controlSize(.small)
+            }
+            RecipeEditor(text:$draft.reply)
+                .frame(height:112)
                 .clipShape(RoundedRectangle(cornerRadius:8))
-                .overlay(RoundedRectangle(cornerRadius:8).stroke(.secondary.opacity(0.25)))
+                .overlay(RoundedRectangle(cornerRadius:8).stroke(.secondary.opacity(0.3)).allowsHitTesting(false))
             HStack {
                 Button("解析导入") {
                     do {
-                        draft.apply(try store.importDraft(from:pasted))
+                        draft.apply(try store.importDraft(from:draft.reply))
                         draft.report("已导入「\(draft.cat.name)」的草稿，保存后才会切换。")
                     } catch { draft.report(error.localizedDescription,failed:true) }
-                }.disabled(pasted.isEmpty)
+                }.disabled(draft.reply.isEmpty)
                 Spacer()
                 Button("🔗 复制分享码") {
                     do { copy(try RecipeShareCode.encode(draft.cat),message:"已复制离线分享码，包含名字、外观与性格。") }
