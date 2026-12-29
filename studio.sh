@@ -14,21 +14,36 @@ export_movie() {
         -c:v libx264 -preset fast -crf 16 -an -colorspace bt709 -color_primaries bt709 \
         -color_trc bt709 -movflags +faststart ".build/$output.mp4"
 }
+render_track() {
 case "${1:-poses}" in
     art) .build/studio --art
          iconutil -c icns .build/Mikan.iconset -o Resources/Mikan.icns ;;
     cats) .build/studio --cats ;;
+    focus) .build/studio --focus "$version"
+           cp "Preview/Focus-$version.png" docs/media/focus.png ;;
+    visits) export_movie visits 1200x830 --visits "$version"
+            cp "Preview/Visits-$version.png" docs/media/visits.png
+            mv .build/visits.mp4 docs/media/ ;;
+    glance) export_movie glance 1264x884 --glance
+            mv .build/glance.mp4 docs/media/ ;;
     film|ginkgo)
         track=mikan
         if [[ "$1" == ginkgo ]]; then track=ginkgo; fi
         export_movie "$track" 1280x720 "--$1"
         mv ".build/$track.mp4" docs/media/ ;;
-    cover)
-        .build/studio --cover | ffmpeg -loglevel error -y -f rawvideo -pix_fmt bgra \
-            -s:v 1024x320 -framerate 25 -i pipe:0 -filter_complex \
+    keys) .build/studio --keys "$version"
+          cp ".build/keys-$version.png" "Preview/Keys-$version.png" ;;
+    pursuit|practice|ledge)
+        if [[ "$1" = pursuit ]]; then resolution=1512x982; else resolution=960x540; fi
+        export_movie "$1" "$resolution" "--$1"
+        mv ".build/$1.mp4" docs/media/ ;;
+    cover|life)
+        if [[ "$1" = cover ]]; then resolution=1024x320; else resolution=960x304; fi
+        .build/studio "--$1" | ffmpeg -loglevel error -y -f rawvideo -pix_fmt bgra \
+            -s:v "$resolution" -framerate 25 -i pipe:0 -filter_complex \
             "split[a][b];[a]palettegen=reserve_transparent=1[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
-            -loop 0 .build/cover.gif
-        mv .build/cover.gif docs/media/ ;;
+            -loop 0 ".build/$1.gif"
+        mv ".build/$1.gif" docs/media/ ;;
     follow|play|steps)
         case "$1" in follow) track=Follow ;; play) track=Interact ;; steps) track=Steps ;; esac
         export_movie "$track" 896x704 "--$1" "蜜柑  $version"
@@ -38,5 +53,9 @@ case "${1:-poses}" in
         mv .build/Activities.mp4 Preview/ ;;
     bench) .build/studio --benchmark ;;
     poses) .build/studio ;;
-    *) echo "Usage: ./studio.sh {art|cats|film|ginkgo|cover|activities|follow|play|steps|bench|poses}" >&2; exit 2 ;;
+    *) echo "Usage: ./studio.sh {art|cats|film|ginkgo|cover|life|keys|focus|glance|pursuit|practice|ledge|visits|activities|follow|play|steps|bench|poses}" >&2; exit 2 ;;
 esac
+}
+
+if (( $# == 0 )); then set -- poses; fi
+for track_name in "$@"; do render_track "$track_name"; done

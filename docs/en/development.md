@@ -25,12 +25,15 @@ Use a logged-in graphical session with Metal. The QA bundle has its own identifi
 qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 "$qa" --preview-ginkgo --input-run
 "$qa" --preview-ginkgo --motion-run
-"$qa" --preview-ginkgo
+"$qa" --preview-ginkgo --habits
+"$qa" --hover-run
 ```
 
-- The first run posts three clicks and a scroll only to the test app's event queue. It checks the matching actions and loads six synthesized sounds.
+- The first run posts three clicks and a scroll only to the test app's event queue. It checks the matching actions and loads ten synthesized sounds.
 - The second replays a pointer path for about six seconds after warm-up. Compare `present` intervals across runs on the same display. `callback` measures display callbacks, while `main work` ends at renderer submission. Offline MP4 frame rates do not measure desktop performance.
-- The last run switches cats and exercises pause and resume. On macOS 14.4+ it also captures its own windows to `.build/`. Inspect `appearance.png` before using it as [the settings screenshot](../media/settings.png).
+- The third run switches cats and exercises pause and resume. On macOS 14.4+ it also captures its own windows to `.build/`. Inspect `appearance.png` before using it as [the settings screenshot](../media/settings.png).
+- The fourth run (macOS 14.4+) measures the alpha of the QA overlay alone before, during and after a synthetic hover. It leaves the physical pointer and other windows untouched.
+- [Companion checks](../../Tests/Companion22Tests.swift) cover the diagonal speed cap, contact drift, modes, games and key positions. [Window checks](../../Tests/WindowPlayTests.swift) cover both approach directions, the order of paw contacts, 17 random activities on a rim and first-hover clearance.
 
 For a desktop change, also try an edge of the screen, a second display when available, switching Spaces and quitting with the custom cursor enabled. Automated display bounds cannot verify a physical screen hand-off.
 
@@ -38,6 +41,9 @@ For a desktop change, also try an edge of the screen, a second display when avai
 
 | Command | Output |
 | --- | --- |
+| `./studio.sh focus glance keys` | Metal pixel check, hover comparison, four-reaction video and key positions |
+| `./studio.sh life practice pursuit` | New cat GIF, typing practice and diagonal sprint |
+| `./studio.sh ledge visits` | Window and editor jumps, six window visits and a still |
 | `./studio.sh cover` | Animated README cover and still fallback |
 | `./studio.sh film` or `./studio.sh ginkgo` | A 60 fps demonstration with both caption languages |
 | `./studio.sh cats` | The settings portrait strip and Ginkgo still |

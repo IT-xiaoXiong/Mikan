@@ -2,6 +2,17 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
+## 2.2.0 · Unreleased / 尚未发布
+
+- The pointer tip stays clear over fur, tails, keycaps and bubbles. Four quiet reactions play after the cat has stepped away. Repeated teasing can elicit a yowl and a hiss.
+- Front paws catch the window edge before the hind feet land. Cats can walk, wash, roll over, nap or bow on a ledge. Typing clears supported edit fields.
+- Follow, Roam and Quiet modes, nine coats, six temperaments, a speed cap, new paw contacts, random resting positions, toys and 26 previews on Mac and Windows.
+- Both settings windows support focused keyboard practice. Mac can show opt-in letters in eligible editors. Windows follows typing rhythm across applications.
+- 鼠标点击位置始终留空，猫、尾巴、键盘和气泡从边缘渐隐。让开后偶尔歪头、探头、慢眨眼或嗅闻。连续逗猫可能触发老吴和哈气。
+- 小猫转身翘臀起跳，前爪扒稳、后脚落地后沿窗边走动。可在窗沿洗脸、翻身、睡觉或双爪拜托。重新打字时让出输入框。
+- 双端加入黏人、自由、安静三种陪伴模式，九只猫、六种性格、速度上限、支撑脚落点、随机停靠、玩具和 26 种动作预览。
+- 双端设置可试按键。Mac 可选择在符合条件的编辑区显示实际字母。Windows 跨应用只跟随打字节奏。
+
 ## 1.8.0
 
 - First Windows preview for ARM64 and x64 with a transparent desktop overlay, tray menu and a live three-tab settings window. Nicknames and preferences stay local.

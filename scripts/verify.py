@@ -24,6 +24,8 @@ docs/en/updates.md docs/zh-CN/updates.md
 docs/media/windows-settings.png docs/media/windows-habits.png docs/media/windows.gif docs/media/windows.mp4
 docs/media/cover.png docs/media/cover.gif docs/media/settings.png docs/media/activities.png
 docs/media/mikan.png docs/media/mikan.mp4 docs/media/ginkgo.png docs/media/ginkgo.mp4
+docs/media/life.gif docs/media/practice.mp4 docs/media/pursuit.mp4 docs/media/ledge.mp4 docs/media/visits.mp4
+docs/media/visits.png docs/media/focus.png docs/media/glance.mp4
 """.split()
 SWIFT_DIRS = ("Sources/Core", "Sources/Geometry", "Sources/Rendering", "Sources/Mac", "Tests", "Tools")
 BINARY = {".gif", ".icns", ".png", ".mp4"}

@@ -25,12 +25,15 @@ python3 scripts/verify.py
 qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 "$qa" --preview-ginkgo --input-run
 "$qa" --preview-ginkgo --motion-run
-"$qa" --preview-ginkgo
+"$qa" --preview-ginkgo --habits
+"$qa" --hover-run
 ```
 
-- 第一次仅向测试应用自身的事件队列发送左、右、中键和滚轮事件，确认对应动作并载入六种合成音效。
+- 第一次仅向测试应用自身的事件队列发送左、右、中键和滚轮事件，确认对应动作并载入十种合成音效。
 - 第二次预热后回放约六秒鼠标轨迹。用同一块屏幕多次比较 `present` 显示间隔。`callback` 是显示回调间隔，`main work` 统计到提交渲染为止。离线 MP4 帧率不能代表桌面实际表现。
-- 最后一次检查选猫、暂停和继续。macOS 14.4 以上还会把测试进程自己的窗口截图写到 `.build/`。先检查 `appearance.png`，确认内容后再更新[设置截图](../media/settings.png)。
+- 第三次检查选猫、暂停和继续。macOS 14.4 以上还会把测试进程自己的窗口截图写到 `.build/`。先检查 `appearance.png`，确认内容后再更新[设置截图](../media/settings.png)。
+- 第四次（macOS 14.4 以上）只检查测试浮层本身，比较模拟指针移入前、悬停时和移开后的像素透明度，不移动真实指针或截取其他应用。
+- [陪伴测试](../../Tests/Companion22Tests.swift)覆盖对角线限速、支撑脚漂移、模式、玩具和键位。[窗边测试](../../Tests/WindowPlayTests.swift)验证双向起跳、前后爪落地顺序、17 种随机窗边动作和首次指针避让。
 
 桌面相关的改动还需关注屏幕边缘、切换桌面空间和自定义光标下退出的表现。有条件时测试第二块显示器。模拟屏幕边界无法验证真实跨屏切换。
 
@@ -38,6 +41,9 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 
 | 命令 | 输出 |
 | --- | --- |
+| `./studio.sh focus glance keys` | Metal 逐像素检查、点击前后对照图、四种反应视频和键位对照 |
+| `./studio.sh life practice pursuit` | 三只新猫动图、跟打和对角线追逐视频 |
+| `./studio.sh ledge visits` | 窗口及输入框起跳、六段窗边动作与预览图 |
 | `./studio.sh cover` | README 动图和静态封面 |
 | `./studio.sh film` 或 `./studio.sh ginkgo` | 每秒 60 帧的中英双语字幕演示 |
 | `./studio.sh cats` | 设置头像条和银杏静态图 |
