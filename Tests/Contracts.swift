@@ -9,6 +9,8 @@ extension Checks {
                                   rolls:false, stumbles:true, outline:false, sounds:true, volume:0.4),
                "restore all v1 options without migration")
         let oldRecord = try JSONEncoder().encode(options)
+        expect(options.customCatID == nil && options.activeCustomCat == nil &&
+               !String(decoding:oldRecord,as:UTF8.self).contains("customCat"),"旧偏好不写入自定义猫字段")
         expect(options.showDockIcon && options.dockIcon == nil &&
                !String(decoding:oldRecord,as:UTF8.self).contains("dockIcon"),"旧偏好默认显示程序坞图标，不回写新字段")
         expect(options.topPlay == nil && options.top == TopPlayOptions() &&

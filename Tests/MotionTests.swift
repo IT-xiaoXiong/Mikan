@@ -519,6 +519,7 @@ import simd
         testWakePose()
         try testGinkgo()
         try testContracts()
+        try testRecipes()
         try testActivities()
         testToy()
         testCloseCircles()

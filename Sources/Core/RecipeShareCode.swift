@@ -1,0 +1,147 @@
+import Foundation
+
+#if os(macOS)
+enum RecipeShareCode {
+    enum Failure: LocalizedError {
+        case damaged, missing, name
+        var errorDescription: String? {
+            switch self {
+            case .damaged: return "分享码不完整或校验失败，请重新复制完整的 MIKAN1- 分享码。"
+            case .missing: return "未找到猫咪配方，请粘贴包含花纹、颜色或性格的 JSON 或分享码。"
+            case .name: return "请输入 1–8 字的猫咪名字，不能包含换行。"
+            }
+        }
+    }
+
+    private static let prefix = "MIKAN1-"
+
+    private static func checksum(_ bytes: Data) -> Data {
+        var crc = UInt32.max
+        for byte in bytes {
+            crc ^= UInt32(byte)
+            for _ in 0..<8 { crc = (crc >> 1) ^ (crc & 1 == 0 ? 0 : 0xEDB88320) }
+        }
+        var result = (~crc).bigEndian
+        return withUnsafeBytes(of:&result) { Data($0) }
+    }
+
+    // v1 数组顺序为名字、外观字节串（四个 RGB、花纹、头饰、颈饰、长毛与白袜位）、五维性格。本机 ID 不随码分享。
+    static func encode(_ cat: CustomCatRecipe) throws -> String {
+        guard let name = CustomCatRecipe.validName(cat.name) else { throw Failure.name }
+        var style = Data()
+        for color in [cat.fur,cat.pat1,cat.pat2,cat.eye] {
+            for channel in [color.r,color.g,color.b] { style.append(UInt8((channel*255).rounded())) }
+        }
+        style.append(contentsOf:[UInt8(cat.pattern.rawValue),UInt8(cat.hat.rawValue),UInt8(cat.neck.rawValue),
+                                 (cat.longHair ? 2 : 0) + (cat.socks ? 1 : 0)])
+        let p = cat.personality
+        let traits = [p.appetite,p.playfulness,p.laziness,p.affection,p.shyness].map { NSDecimalNumber(string:String($0)) }
+        let json = try JSONSerialization.data(withJSONObject:[name,style.base64EncodedString(),traits] as [Any],
+                                              options:.withoutEscapingSlashes)
+        var data = try (json as NSData).compressed(using:.zlib) as Data
+        data.append(checksum(data))
+        return prefix + data.base64EncodedString().replacingOccurrences(of:"+",with:"-")
+            .replacingOccurrences(of:"/",with:"_").replacingOccurrences(of:"=",with:"")
+    }
+
+    private static func decode(_ payload: String) throws -> CustomCatRecipe {
+        let base64 = payload.replacingOccurrences(of:"-",with:"+").replacingOccurrences(of:"_",with:"/")
+        let padding = String(repeating:"=",count:(4-base64.count%4)%4)
+        guard base64.count <= 2048, let data = Data(base64Encoded:base64+padding), data.count > 4 else {
+            throw Failure.damaged
+        }
+        let body = data.dropLast(4)
+        guard checksum(body) == data.suffix(4),
+              let json = try? (body as NSData).decompressed(using:.zlib) as Data, json.count <= 4096,
+              let fields = try? JSONSerialization.jsonObject(with:json) as? [Any], fields.count == 3,
+              let raw = fields[0] as? String, let name = CustomCatRecipe.validName(raw),
+              let text = fields[1] as? String, let style = Data(base64Encoded:text), style.count == 16,
+              let pattern = CatPattern(rawValue:Int(style[12])), let hat = CatHat(rawValue:Int(style[13])),
+              let neck = CatNeck(rawValue:Int(style[14])), style[15] <= 3,
+              let p = fields[2] as? [NSNumber], p.count == 5 else { throw Failure.damaged }
+        let rgb = stride(from:0,to:12,by:3).map { i in
+            RGBColor(r:Float(style[i])/255,g:Float(style[i+1])/255,b:Float(style[i+2])/255)
+        }
+        let traits = CatPersonality(appetite:p[0].floatValue,playfulness:p[1].floatValue,laziness:p[2].floatValue,
+                                    affection:p[3].floatValue,shyness:p[4].floatValue)
+        return CustomCatRecipe(name:name,pattern:pattern,fur:rgb[0],pat1:rgb[1],pat2:rgb[2],eye:rgb[3],
+                               longHair:style[15] & 2 != 0,socks:style[15] & 1 != 0,hat:hat,neck:neck,personality:traits)
+    }
+
+    static func importDraft(from text: String) throws -> CustomCatRecipe {
+        if let range = text.range(of:#"MIKAN1-[A-Za-z0-9_-]+"#,options:.regularExpression) {
+            return try decode(String(text[range].dropFirst(prefix.count)))
+        }
+        // 逐个尝试最外层对象，跳过说明文字里的括号，忽略字符串内的转义引号和花括号。
+        var depth = 0, quoted = false, escaped = false
+        var start = text.startIndex
+        for i in text.indices {
+            let ch = text[i]
+            if quoted {
+                if escaped { escaped = false }
+                else if ch == "\\" { escaped = true }
+                else if ch == "\"" { quoted = false }
+            } else if ch == "{" {
+                if depth == 0 { start = i }
+                depth += 1
+            } else if depth > 0 {
+                if ch == "\"" { quoted = true }
+                if ch == "}" {
+                    depth -= 1
+                    if depth == 0, let object = try? JSONSerialization.jsonObject(with:Data(text[start...i].utf8)) as? [String:Any],
+                       let cat = parse(object) { return cat }
+                }
+            }
+        }
+        throw Failure.missing
+    }
+
+    private static func parse(_ object: [String:Any]) -> CustomCatRecipe? {
+        let traits = object["personality"] as? [String:Any] ?? object
+        func string(_ value: Any?) -> String {
+            (value as? String ?? "").trimmingCharacters(in:.whitespacesAndNewlines)
+        }
+        func color(_ value: Any?, _ fallback: RGBColor) -> RGBColor {
+            RGBColor(hex:string(value)) ?? fallback
+        }
+        func flag(_ value: Any?, _ fallback: Bool) -> Bool {
+            if let b = value as? Bool { return b }
+            switch string(value).lowercased() {
+            case "true","1","是": return true
+            case "false","0","否": return false
+            default: return fallback
+            }
+        }
+        func number(_ key: String, _ fallback: Float) -> Float {
+            let n = (traits[key] as? NSNumber)?.floatValue ?? Float(string(traits[key]))
+            guard let n, n.isFinite else { return fallback }
+            return n
+        }
+        let keys = ["name","pattern","fur","baseColor","pat1","stripe","pat2","stripe2","eye","eyeColor",
+                    "longHair","socks","hat","neck","preset","personality","appetite","playfulness","laziness","affection","shyness"]
+        guard keys.contains(where:{ object[$0] != nil }) else { return nil }
+        var cat = CustomCatRecipe()
+        if let name = CustomCatRecipe.validName(string(object["name"])) { cat.name = name }
+        let pattern = string(object["pattern"]).lowercased()
+        let aliases: [String:CatPattern] = ["奶牛":.bicolor,"奶牛猫":.bicolor,"双色":.bicolor,"暹罗":.colorpoint,
+            "暹罗重点色":.colorpoint,"布偶":.colorpoint,"金渐层":.shaded,"银渐层":.shaded,"三花猫":.calico]
+        cat.pattern = aliases[pattern] ?? CatPattern.allCases.first {
+            $0.name == pattern || String(describing:$0) == pattern
+        } ?? cat.pattern
+        cat.fur = color(object["fur"] ?? object["baseColor"],cat.fur)
+        cat.pat1 = color(object["pat1"] ?? object["stripe"],cat.pat1)
+        cat.pat2 = color(object["pat2"] ?? object["stripe2"],cat.pat2)
+        cat.eye = color(object["eye"] ?? object["eyeColor"],cat.eye)
+        cat.longHair = flag(object["longHair"],cat.longHair)
+        cat.socks = flag(object["socks"],cat.socks)
+        let hat = string(object["hat"]).lowercased(), neck = string(object["neck"]).lowercased()
+        cat.hat = CatHat.allCases.first { $0.name == hat || String(describing:$0) == hat } ?? .none
+        cat.neck = CatNeck.allCases.first { $0.name == neck || String(describing:$0) == neck } ?? .none
+        let preset = string(traits["preset"] ?? object["preset"] ?? object["personality"])
+        let p = PersonalityPreset(rawValue:preset)?.personality ?? CatPersonality()
+        cat.personality = CatPersonality(appetite:number("appetite",p.appetite),playfulness:number("playfulness",p.playfulness),
+            laziness:number("laziness",p.laziness),affection:number("affection",p.affection),shyness:number("shyness",p.shyness))
+        return cat
+    }
+}
+#endif

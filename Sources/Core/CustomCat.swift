@@ -1,0 +1,142 @@
+import Foundation
+
+enum CatPattern: Int, Codable, CaseIterable {
+    case tabby = 0, solid, bicolor, calico, colorpoint, shaded
+    var name: String { ["虎斑","纯色","奶牛双色","三花","重点色","渐层"][rawValue] }
+}
+
+enum CatHat: Int, Codable, CaseIterable {
+    case none = 0, orange, bow, crown, headphones
+    var name: String { ["无","小橘子","蝴蝶结","皇冠","耳机"][rawValue] }
+}
+
+enum CatNeck: Int, Codable, CaseIterable {
+    case none = 0, bell, bowtie, scarf
+    var name: String { ["无","铃铛项圈","红领结","小围巾"][rawValue] }
+}
+
+// 修改滑块和读取本地配方共用同一数值范围。
+@propertyWrapper struct UnitValue: Codable, Equatable {
+    private var value: Float
+    var wrappedValue: Float {
+        get { value }
+        set { value = newValue.isFinite ? sat(newValue) : 0.5 }
+    }
+    init(wrappedValue: Float) {
+        value = 0.5
+        self.wrappedValue = wrappedValue
+    }
+    init(from decoder: Decoder) throws {
+        self.init(wrappedValue:try decoder.singleValueContainer().decode(Float.self))
+    }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(value)
+    }
+}
+
+struct CatPersonality: Codable, Equatable {
+    @UnitValue var appetite: Float = 0.5
+    @UnitValue var playfulness: Float = 0.5
+    @UnitValue var laziness: Float = 0.5
+    @UnitValue var affection: Float = 0.5
+    @UnitValue var shyness: Float = 0.5
+}
+
+enum PersonalityPreset: String, CaseIterable {
+    case clingy = "粘人精", foodie = "干饭王", zoomies = "拆家疯跑怪", shy = "社恐暗中观察"
+    case aloof = "高冷大佬", coworker = "打工人搭子", curious = "好奇宝宝", sleepy = "佛系躺平猫"
+
+    var personality: CatPersonality {
+        let v: (Float,Float,Float,Float,Float)
+        switch self {
+        case .clingy:   v = (0.55,0.65,0.40,0.95,0.20)
+        case .foodie:   v = (0.95,0.35,0.80,0.55,0.30)
+        case .zoomies:  v = (0.60,0.98,0.20,0.50,0.15)
+        case .shy:      v = (0.45,0.40,0.55,0.30,0.95)
+        case .aloof:    v = (0.40,0.30,0.70,0.15,0.45)
+        case .coworker: v = (0.50,0.45,0.35,0.85,0.40)
+        case .curious:  v = (0.55,0.90,0.25,0.70,0.25)
+        case .sleepy:   v = (0.60,0.20,0.95,0.45,0.35)
+        }
+        return CatPersonality(appetite:v.0, playfulness:v.1, laziness:v.2, affection:v.3, shyness:v.4)
+    }
+}
+
+struct RGBColor: Codable, Equatable {
+    @UnitValue var r: Float = 0
+    @UnitValue var g: Float = 0
+    @UnitValue var b: Float = 0
+    var vector: V3 { V3(r,g,b) }
+}
+
+extension RGBColor {
+    init(_ rgb: UInt32) {
+        self.init(r:Float((rgb >> 16) & 255)/255, g:Float((rgb >> 8) & 255)/255, b:Float(rgb & 255)/255)
+    }
+    init?(hex: String) {
+        var digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        if digits.count == 3 { digits = digits.map { "\($0)\($0)" }.joined() }
+        guard digits.count == 6, digits.allSatisfy(\.isHexDigit), let rgb = UInt32(digits,radix:16) else { return nil }
+        self.init(rgb)
+    }
+    var hex: String {
+        "#" + [r,g,b].map {
+            let byte = String(Int(($0 * 255).rounded()),radix:16,uppercase:true)
+            return byte.count == 1 ? "0" + byte : byte
+        }.joined()
+    }
+}
+
+struct CustomCatRecipe: Codable, Equatable, Identifiable {
+    #if os(macOS)
+    var id = UUID().uuidString
+    #else
+    var id: String
+    #endif
+    var name = "小团子"
+    var pattern: CatPattern = .calico
+    var fur = RGBColor(0xFFF4E3)
+    var pat1 = RGBColor(0xEE923E)
+    var pat2 = RGBColor(0x453D42)
+    var eye = RGBColor(0xA5CE91)
+    var longHair = false
+    var socks = true
+    var hat: CatHat = .none
+    var neck: CatNeck = .none
+    var personality = CatPersonality()
+
+    var palette: CoatPalette {
+        let base = fur.vector
+        let dark = base.x*0.299 + base.y*0.587 + base.z*0.114 < 0.28
+        let ink = V3(0.14,0.08,0.07)
+        return CoatPalette(fur:base, stripe:pat1.vector,
+                           rim:blend(base,dark ? V3(repeating:0.63) : ink,0.36),
+                           eye:eye.vector, pupil:blend(ink,eye.vector,0.05)*0.65,
+                           lid:dark ? eye.vector : blend(base,ink,0.89), hollowEye:0,
+                           mouth:blend(base,V3(0.51,0.10,0.16),0.88),
+                           innerEar:blend(base,V3(1,0.61,0.58),0.64))
+    }
+}
+
+#if os(macOS)
+extension CustomCatRecipe {
+    static let aiPromptTemplate = """
+    请根据附图中猫咪的毛色、眼睛和配饰，生成蜜柑 3D 猫配方。只输出一个 JSON 对象，不加解释或代码围栏。
+    字段规范（不确定的可省略）
+    name 为 1–8 字昵称。pattern 取 tabby 虎斑、solid 纯色、bicolor 奶牛双色、calico 三花、colorpoint 重点色、shaded 渐层之一。
+    fur 主毛色、pat1 第一斑纹或毛尖、pat2 第二斑纹、eye 瞳色均为 #RRGGBB。longHair 长毛和 socks 白手套与白下巴均为布尔值。
+    hat 取 none/orange/bow/crown/headphones，neck 取 none/bell/bowtie/scarf。
+    personality 中 appetite 干饭欲、playfulness 爱玩度、laziness 懒度、affection 粘人度、shyness 社恐度均为 0 到 1 的数值，也可填 {"preset":"粘人精"}。
+    可选模板有 \(PersonalityPreset.allCases.map(\.rawValue).joined(separator:"、"))。
+    示例
+    {"name":"布丁","pattern":"calico","fur":"#FFF4E3","pat1":"#EE923E","pat2":"#453D42","eye":"#A5CE91","longHair":false,"socks":true,"hat":"orange","neck":"bell","personality":{"appetite":0.55,"playfulness":0.65,"laziness":0.4,"affection":0.95,"shyness":0.2}}
+    """
+
+    static func validName(_ raw: String) -> String? {
+        let name = raw.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard (1...8).contains(name.count), name.rangeOfCharacter(from:.controlCharacters.union(.newlines)) == nil else { return nil }
+        return name
+    }
+}
+#endif

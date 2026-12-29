@@ -61,5 +61,23 @@ struct Options: Codable, Equatable {
         get { dockIcon ?? true }
         set { dockIcon = newValue }
     }
+    // 偏好只保存本机档案 ID。编辑同一 ID 时，运行态配方也参与相等性判断。
+    private enum CodingKeys: String, CodingKey {
+        case size, coatIndex, cursor, energy, sleepDelay, rolls, stumbles, outline, sounds, volume
+        case companion, topPlay, dockIcon, customCatID
+    }
+    private(set) var customCatID: String?
+    var activeCustomCat: CustomCatRecipe? {
+        didSet { customCatID = activeCustomCat?.id }
+    }
+    var resolvedPalette: CoatPalette { activeCustomCat?.palette ?? coat.palette }
+    var isLongHair: Bool { activeCustomCat?.longHair ?? coat.longHair }
+    var resolvedPersonality: CatPersonality { activeCustomCat?.personality ?? CatPersonality() }
+
+    mutating func select(_ official: Coat) {
+        activeCustomCat = nil
+        coatIndex = official.rawValue
+    }
+
     var unit: Float { size / 3.55 }
 }

@@ -18,10 +18,7 @@ struct CatNames {
     }
 
     static func validated(_ value: String) -> String? {
-        let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...8).contains(name.count),
-              name.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil else { return nil }
-        return name
+        CustomCatRecipe.validName(value)
     }
 
     subscript(_ coat: Coat) -> String { nicknames[coat] ?? coat.name }
