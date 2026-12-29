@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-enum Cue { case pat, hop, rumble, dazed, wake, yowl }
+enum Cue { case pat, hop, rumble, dazed, wake, yowl, munch }
 
 // The fingertip accelerates into a short plant, then curls back under the shoulder.
 // All ages are measured from button down (or from the end of waking).
@@ -18,6 +18,9 @@ enum PawBeat {
 
 struct Pose {
     var activity = ActivityPose()
+    var notchClip = V4.zero  // 局部 UV，全零时不裁切
+    var renderSize: Float = 0
+    var peekSide: Float = 0, peekTilt: Float = 0, eating: Float = 0
     var opacity: Float = 1
     var time: Float = 0, energy: Float = 0.85
     var yaw: Float = -0.58, look: Float = 0, turn: Float = 0

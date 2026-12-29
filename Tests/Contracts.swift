@@ -8,6 +8,19 @@ extension Checks {
         expect(options == Options(size:116, coatIndex:5, cursor:2, energy:1, sleepDelay:12,
                                   rolls:false, stumbles:true, outline:false, sounds:true, volume:0.4),
                "restore all v1 options without migration")
+        let oldRecord = try JSONEncoder().encode(options)
+        expect(options.topPlay == nil && options.top == TopPlayOptions() &&
+               !String(decoding:oldRecord,as:UTF8.self).contains("topPlay"),
+               "读取旧偏好不写入顶部默认值")
+        var updated = options
+        updated.habits.letters = true
+        updated.top = TopPlayOptions(scope:.topOnly, sizeMode:.keepSize, avoidance:.fade,
+                                     hideInNotchOnChase:false, freeRoam:false, notchZone:false,
+                                     trayZone:false, dailyLife:false, chaseAndToys:false, hideInFullscreen:false)
+        let saved = try JSONEncoder().encode(updated)
+        let decoded = try JSONDecoder().decode(Options.self, from:saved)
+        expect(decoded == updated && decoded.top.scope.rawValue == 2 && !decoded.top.hasZone,
+               "顶部偏好和桌面设置一起无损往返")
         let original: [Coat] = [.apricot, .milkTea, .smoke, .midnight, .rose, .ginkgo]
         expect(original.enumerated().allSatisfy { $0.element.rawValue == $0.offset } &&
                Coat.allCases.map(\.rawValue) == Array(Coat.allCases.indices),
