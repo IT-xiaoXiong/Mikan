@@ -252,14 +252,6 @@ struct CatStudioView: View {
         }
     }
 
-    private func trait(_ label: String, _ value: Binding<Float>) -> some View {
-        HStack(spacing:12) {
-            Text(label).frame(width:44,alignment:.leading)
-            Slider(value:value,in:0...1,step:0.01).accessibilityLabel(label)
-            Text("\(Int((value.wrappedValue*100).rounded()))%").monospacedDigit().frame(width:44,alignment:.trailing)
-        }
-    }
-
     private var personality: some View {
         VStack(alignment:.leading,spacing:16) {
             Text("一键性格").font(.headline)
@@ -274,11 +266,11 @@ struct CatStudioView: View {
                 }
             }
             Divider()
-            trait("干饭欲",$draft.cat.personality.appetite)
-            trait("爱玩度",$draft.cat.personality.playfulness)
-            trait("懒度",$draft.cat.personality.laziness)
-            trait("粘人度",$draft.cat.personality.affection)
-            trait("社恐度",$draft.cat.personality.shyness)
+            TraitSlider(label:"干饭欲",value:$draft.cat.personality.appetite)
+            TraitSlider(label:"爱玩度",value:$draft.cat.personality.playfulness)
+            TraitSlider(label:"懒度",value:$draft.cat.personality.laziness)
+            TraitSlider(label:"粘人度",value:$draft.cat.personality.affection)
+            TraitSlider(label:"社恐度",value:$draft.cat.personality.shyness)
             Text("保存后，性格会影响桌面互动和顶部乐园的日常活动。").font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -353,6 +345,37 @@ struct CatStudioView: View {
                     catch { draft.report(error.localizedDescription,failed:true) }
                 }
             }
+        }
+    }
+}
+
+// 拖动时只刷新当前行。松手后按 1% 精度写回，避免每个鼠标事件都更新整只猫和预览。
+private struct TraitSlider: View {
+    let label: String
+    @Binding var value: Float
+    @State private var tracking: Float?
+
+    private func commit(_ position: Float) {
+        let rounded = (position*100).rounded()/100
+        if value != rounded { value = rounded }
+    }
+
+    var body: some View {
+        let position = Binding<Float>(get:{ tracking ?? value },set:{ next in
+            if tracking != nil { tracking = next }
+            else { commit(next) } // 键盘及辅助功能可直接改值
+        })
+        HStack(spacing:12) {
+            Text(label).frame(width:44,alignment:.leading)
+            Slider(value:position,in:0...1) { editing in
+                if editing { tracking = value }
+                else if let final = tracking {
+                    commit(final)
+                    tracking = nil
+                }
+            }.accessibilityLabel(label)
+            Text("\(Int(((tracking ?? value)*100).rounded()))%")
+                .monospacedDigit().frame(width:44,alignment:.trailing)
         }
     }
 }
