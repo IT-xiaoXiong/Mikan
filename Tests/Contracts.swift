@@ -8,6 +8,32 @@ extension Checks {
         expect(options == Options(size:116, coatIndex:5, cursor:2, energy:1, sleepDelay:12,
                                   rolls:false, stumbles:true, outline:false, sounds:true, volume:0.4),
                "restore all v1 options without migration")
+        let oldRecord = try JSONEncoder().encode(options)
+        expect(options.showDockIcon && options.dockIcon == nil &&
+               !String(decoding:oldRecord,as:UTF8.self).contains("dockIcon"),"旧偏好默认显示程序坞图标，不回写新字段")
+        expect(options.topPlay == nil && options.top == TopPlayOptions() &&
+               !String(decoding:oldRecord,as:UTF8.self).contains("topPlay"),
+               "读取旧偏好不写入顶部默认值")
+        var updated = options
+        updated.showDockIcon = false
+        updated.habits.letters = true
+        updated.top = TopPlayOptions(scope:.topOnly, sizeMode:.keepSize, avoidance:.fade,
+                                     hideInNotchOnChase:false, freeRoam:false, notchZone:false,
+                                     trayZone:false, dailyLife:false, chaseAndToys:false, hideInFullscreen:false)
+        let saved = try JSONEncoder().encode(updated)
+        let decoded = try JSONDecoder().decode(Options.self, from:saved)
+        expect(decoded == updated && !decoded.showDockIcon && decoded.top.scope.rawValue == 2 && !decoded.top.hasZone,
+               "顶部偏好和桌面设置一起无损往返")
+        let modes = try JSONDecoder().decode([TopSizeMode].self,from:Data("[0,1,2]".utf8))
+        expect(modes == [.fitNotch,.keepSize,.cozy],"保留原来两个体型编号，舒适大号追加到 2")
+        updated.top.sizeMode = .cozy
+        let cozy = try JSONDecoder().decode(Options.self,from:JSONEncoder().encode(updated))
+        expect(cozy == updated && !cozy.top.chaseAndToys,"大号体型与追逐开关持久化")
+        let cues: [Cue] = [.pat,.hop,.rumble,.dazed,.wake,.yowl,.munch,.scratch,.chirp]
+        expect(Cue.allCases == cues && cues.map(\.rawValue) == Array(1...9),
+               "Swift 桥接和 WAV 导出保持九个音效编号")
+        expect(Demo.topSleep.rawValue == 13 && Demo.top.map(\.topScene) ==
+               [.notchPeek,.topEat,.litter,.butterfly,.fish,.boxHide],"保留蜷睡预览编号并按顺序展示六种精选场景")
         let original: [Coat] = [.apricot, .milkTea, .smoke, .midnight, .rose, .ginkgo]
         expect(original.enumerated().allSatisfy { $0.element.rawValue == $0.offset } &&
                Coat.allCases.map(\.rawValue) == Array(Coat.allCases.indices),
@@ -65,20 +91,26 @@ extension Checks {
             "fx0", "fx1", "fx2", "earTips", "headCenter", "headInv0", "headInv1",
             "headInv2", "headFwd", "headUp", "headRight", "backDir", "fxPos0",
             "fxPos1", "spine[5]", "legOut[4]", "shadow[8]", "sAlpha[2]", "tailInfo",
-            "earBase[2]", "mouthInfo", "keyboard", "grid", "rows[4]", "strikes", "bubbles[5]"
+            "earBase[2]", "mouthInfo", "keyboard", "grid", "rows[4]", "strikes", "bubbles[5]", "notchClip"
         ]
         let shapes = "Cap2Dcaps[\(Rig.capsuleCapacity)];Ellip2Dellips[\(Rig.ellipsoidCapacity)];"
         expect(matches("Cap2D", ["ab","rz","meta","box"]) &&
                matches("Ellip2D", ["c","q","w","box"]) &&
                matches("CatParams", header, shapes), "Metal field order and array capacities")
-        expect(Rig.primitiveStride == 4 && Rig.headerCount == 57 &&
-               Rig.uniformBytes == (57 + 4 * (Rig.capsuleCapacity + Rig.ellipsoidCapacity)) * 16,
+        expect(Rig.primitiveStride == 4 && Rig.headerCount == 58 && Rig.uniformCount == 362 &&
+               Rig.uniformBytes == (58 + 4 * (Rig.capsuleCapacity + Rig.ellipsoidCapacity)) * 16,
                "Swift buffer matches Metal float4 stride")
+        var peek = Pose()
+        peek.renderSize = 31
+        peek.notchClip = V4(-1,-2,3,2)
+        let clip = Rig(peek).pack(options,pixels:112)[57]
+        let side = peek.renderSize / 3.55 * canvasSpan
+        expect(clip == peek.notchClip * (side / side.rounded()), "裁切框使用顶部画布实际比例")
         for cat in cats {
             var o = options
             o.coatIndex = cat.rawValue
             let data = Rig(Pose(), coat:cat).pack(o, pixels:316, fieldRes:160)
-            expect(data.count == Rig.uniformCount && data[0].x == 316 &&
+            expect(data.count == Rig.uniformCount && data[0].x == 316 && data[57] == .zero &&
                    data[1].z == 160 && data[1].w == Float(cat.rawValue) &&
                    data[1].x <= Float(Rig.capsuleCapacity) && data[1].y <= Float(Rig.ellipsoidCapacity),
                    "buffer header and shape limits for \(cat.englishName)")

@@ -50,6 +50,7 @@ struct CatParams {
     float4 rows[4];     // first column, last column, row y, half width
     float4 strikes;     // active key center for each paw
     float4 bubbles[5];  // position, normalized age, temporary glyph
+    float4 notchClip;   // minU, minV, maxU, maxV
     Cap2D caps[56];
     Ellip2D ellips[20];
 };
@@ -806,7 +807,12 @@ inline float4 effects(float2 uv, constant CatParams &c, float aa, float4 body, f
     float4 result = fx + under*(1-fx.a);
     float4 expression = expressions(uv,c,aa);
     result = expression + result*(1.0-expression.a);
-    return (bubbles + result*(1-bubbles.a))*c.keyboard.w;
+    float opacity = c.keyboard.w;
+    if (c.notchClip.z > c.notchClip.x) {
+        float2 outside = max(c.notchClip.xy - uv, uv - c.notchClip.zw);
+        opacity *= smoothstep(0.0, c.view.y / c.view.x, max(outside.x, outside.y));
+    }
+    return (bubbles + result*(1-bubbles.a))*opacity;
 }
 
 // 3D-wrapped stripes, depth-tested occlusion rim lines, curved skull eyes, layered shadow & FX.

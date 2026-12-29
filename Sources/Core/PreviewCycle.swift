@@ -2,9 +2,31 @@ import Foundation
 
 enum Demo: Int, CaseIterable {
     case play, reach, roll, nap, keyboard, grooming, hunt, puff, loaf, nuzzle
+    case topPeek, topJump, topEat, topSleep
+    case topLitter, topBird, topYarn
+    case topButterfly, topFish, topBox
     static let normal: [Demo] = [.play,.reach,.roll,.nap]
     static let activities: [Demo] = [.keyboard,.grooming,.hunt,.puff,.loaf,.nuzzle]
-    var name: String { ["追跑","拍爪","打滚","打盹","跟打","洗脸","扑星","老吴","揣手","蹭蹭"][rawValue] }
+    static let top: [Demo] = [.topPeek,.topEat,.topLitter,.topButterfly,.topFish,.topBox]
+    var name: String {
+        ["追跑","拍爪","打滚","打盹","跟打","洗脸","扑星","老吴","揣手","蹭蹭",
+         "偷看","跨刘海","干饭","蜷睡","如厕","追鸟","毛线球","蝴蝶","小鱼干","纸箱"][rawValue]
+    }
+    var topScene: TopScenario? {
+        switch self {
+        case .topPeek: return .notchPeek
+        case .topJump: return .vaultJump
+        case .topEat: return .topEat
+        case .topSleep: return .topSleep
+        case .topLitter: return .litter
+        case .topBird: return .bird
+        case .topYarn: return .yarn
+        case .topButterfly: return .butterfly
+        case .topFish: return .fish
+        case .topBox: return .boxHide
+        default: return nil
+        }
+    }
     var pastime: Pastime? {
         switch self {
         case .keyboard: return .keyboard
@@ -25,7 +47,9 @@ enum Demo: Int, CaseIterable {
         p.look = 0.105+0.134*sin(time*2.22)
         let t=time.truncatingRemainder(dividingBy: 3.32)
         switch self {
-        case .play, .nap, .keyboard, .grooming, .hunt, .puff, .loaf, .nuzzle: break // Driven by Motion in the live preview.
+        case .play, .nap, .keyboard, .grooming, .hunt, .puff, .loaf, .nuzzle,
+             .topPeek, .topJump, .topEat, .topSleep, .topLitter, .topBird, .topYarn,
+             .topButterfly, .topFish, .topBox: break
         case .reach:
             let both=window(t,1.88,2.02,2.21,2.48)
             p.leftAge = t - 0.15
@@ -47,12 +71,52 @@ enum Demo: Int, CaseIterable {
 
 // Identical demo trajectories on the Mac and Windows settings pages.
 struct PreviewCycle {
+    static let notch = V4(136,168,176,200)
     var options=Options()
     var demo=Demo.play
     var motion=Motion()
     var activity=ActivityPreview()
     var lastSample:Float=0
     mutating func sample(_ t:Float) -> Pose {
+        if let scene = demo.topScene {
+            // 预览使用独立的虚拟菜单栏，不受真实光标和区域开关影响。
+            let n = Self.notch
+            let bar = PerchZones(barMinY:n.y,barMaxY:n.w,barHeight:n.w-n.y,notch:n,
+                                 leftZone:V4(0,n.y,n.x,n.w),trayZone:V4(n.z,n.y,312,n.w))
+            let period: Float
+            switch demo {
+            case .topJump: period = 1.6
+            case .topEat: period = 5.6
+            case .topLitter: period = 8.35
+            case .topBird: period = 3.75
+            case .topYarn: period = 9
+            case .topButterfly: period = 5.1
+            case .topFish: period = 4.24
+            case .topBox: period = 4.16
+            default: period = 10
+            }
+            let time = t.truncatingRemainder(dividingBy:period)
+            var preview = options
+            preview.top = TopPlayOptions(scope:.topOnly,avoidance:.none)
+            if time < lastSample || !motion.onTop {
+                motion = Motion()
+                let x: Float
+                switch demo {
+                case .topEat, .topLitter: x = 236
+                case .topPeek: x = 113
+                case .topSleep: x = 280
+                default: x = 53
+                }
+                motion.place(at:V2(x - 1.04*preview.unit,64),preview)
+                motion.triggerTop(scene)
+                lastSample = 0
+            }
+            let dt = min(0.05,time-lastSample) * (demo == .topJump ? 0.45 : 1)
+            motion.step(dt,mouse:V2(108+96*sin(t*1.4),32),
+                        bounds:V4(0,0,312,200),options:preview,perch:bar)
+            lastSample = time
+            return motion.pose
+        }
         if let selected = demo.pastime { return activity.sample(selected,time:t) }
         if demo == .nap {
             // Show the actual desktop sequence on a shorter idle timer.

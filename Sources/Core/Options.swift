@@ -6,6 +6,33 @@ struct CompanionOptions: Codable, Equatable {
     var letters = false
 }
 
+enum ActivityScope: Int, Codable, CaseIterable {
+    case desktopOnly = 0, both = 1, topOnly = 2
+}
+
+enum TopSizeMode: Int, Codable, CaseIterable {
+    case fitNotch = 0, keepSize = 1, cozy = 2
+}
+
+enum TopAvoidanceMode: Int, Codable, CaseIterable {
+    case dodgeOpposite = 0, fade = 1, none = 2
+}
+
+struct TopPlayOptions: Codable, Equatable {
+    var scope: ActivityScope = .both
+    var sizeMode: TopSizeMode = .fitNotch
+    var avoidance: TopAvoidanceMode = .dodgeOpposite
+    var hideInNotchOnChase = true
+    var freeRoam = true
+    var notchZone = true
+    var trayZone = true
+    var dailyLife = true
+    var chaseAndToys = true
+    var hideInFullscreen = true
+
+    var hasZone: Bool { freeRoam || notchZone || trayZone }
+}
+
 struct Options: Codable, Equatable {
     var size: Float = 86
     var coatIndex = 0
@@ -23,6 +50,16 @@ struct Options: Codable, Equatable {
     var habits: CompanionOptions {
         get { companion ?? CompanionOptions() }
         set { companion = newValue }
+    }
+    private(set) var topPlay: TopPlayOptions?
+    var top: TopPlayOptions {
+        get { topPlay ?? TopPlayOptions() }
+        set { topPlay = newValue }
+    }
+    private(set) var dockIcon: Bool?
+    var showDockIcon: Bool {
+        get { dockIcon ?? true }
+        set { dockIcon = newValue }
     }
     var unit: Float { size / 3.55 }
 }

@@ -10,12 +10,14 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var typingItem: NSMenuItem!
     private var loginItem: NSMenuItem!
     private let cats = NSMenu(title:"切换猫咪")
+    private let playground = NSMenu(title:"顶部乐园")
     private var paused = false
     @MainActor private lazy var updates = Updates()
     private var settings: NSWindow?
     private var desktop: Desktop?
     private var renderer: Renderer!
     private var prefs: Preferences!
+    private static let reopen = Notification.Name("local.mikan.reopen")
     #if MIKAN_QA
     private let smoke = true
     #else
@@ -34,7 +36,9 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !smoke, let id=Bundle.main.bundleIdentifier,
            let existing=NSRunningApplication.runningApplications(withBundleIdentifier:id)
               .first(where: { $0.processIdentifier != getpid() && !$0.isTerminated }) {
-            existing.activate()
+            existing.activate(options:.activateIgnoringOtherApps)
+            DistributedNotificationCenter.default().postNotificationName(Self.reopen,object:nil,
+                                                                           userInfo:nil,deliverImmediately:true)
             NSApp.terminate(nil)
             return
         }
@@ -51,14 +55,24 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let preview: Coat? = CommandLine.arguments.contains("--preview-ginkgo") ? .ginkgo : nil
         prefs=Preferences(persist:!smoke,preview:preview)
+        if !smoke {
+            applyDockPolicy(prefs.options.showDockIcon)
+            DistributedNotificationCenter.default().addObserver(self,selector:#selector(reopenSettings(_:)),
+                                                                 name:Self.reopen,object:nil,suspensionBehavior:.deliverImmediately)
+        }
         let pet=Desktop(renderer,options:prefs.options)
         desktop=pet
-        prefs.changed = { [weak pet] in pet?.configure($0) }
+        prefs.changed = { [weak self,weak pet] options in
+            self?.applyDockPolicy(options.showDockIcon)
+            pet?.configure(options)
+        }
         makeMenu()
+        pet.statusIconFrame = { [weak self] in self?.item.button?.window?.frame }
         pet.start()
         #if MIKAN_QA
         if CommandLine.arguments.contains("--motion-run") { checkMotion(pet) }
         else if CommandLine.arguments.contains("--input-run") { checkInputs(pet) }
+        else if CommandLine.arguments.contains("--top-run") { checkPlayground(pet) }
         else { checkWindow() }
         #else
         if CommandLine.arguments.contains("--settings") { showSettings() }
@@ -90,6 +104,29 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         picker.submenu=cats
         menu.addItem(picker)
+        let top = NSMenuItem(title:playground.title,action:nil,keyEquivalent:"")
+        top.image = NSImage(systemSymbolName:"menubar.rectangle",accessibilityDescription:nil)
+        top.submenu = playground
+        playground.autoenablesItems = false
+        let pin = playground.addItem(withTitle:"仅留在顶部",action:#selector(toggleTop),keyEquivalent:"")
+        pin.target = self
+        func group(_ name: String, _ scenes: [(String,TopScenario)]) {
+            playground.addItem(.separator())
+            let label = playground.addItem(withTitle:name,action:nil,keyEquivalent:"")
+            label.isEnabled = false
+            label.attributedTitle = NSAttributedString(string:name,attributes:[.font:NSFont.boldSystemFont(ofSize:11)])
+            for (title,scene) in scenes {
+                let entry = playground.addItem(withTitle:title,action:#selector(visitTop(_:)),keyEquivalent:"")
+                entry.tag = scene.rawValue
+                entry.target = self
+            }
+        }
+        group("陪伴与起居",[("去刘海偷看我",.notchPeek),("去右上角干饭",.topEat),("去猫砂盆如厕",.litter),
+                          ("去角落打盹",.topSleep),("伸个大懒腰",.topStretch),("洗脸理毛",.topWash)])
+        group("玩具与惊喜",[("放只小蝴蝶",.butterfly),("挂条小鱼干",.fish),("放个猫纸箱",.boxHide),
+                          ("放一只小鸟",.bird),("扔个毛线球",.yarn),("顶部扑星",.topHunt),
+                          ("炸毛喊老吴",.topPuff),("拍拍爪印图标",.tapIcon),("在顶部自由逛逛",.topRoam)])
+        menu.addItem(top)
         typingItem=add("下次一起打字","keyboard",#selector(invite))
         recallItem=add("叫回来","hand.wave",#selector(callBack))
         pauseItem=add("暂停陪伴","pause.fill",#selector(togglePause))
@@ -115,7 +152,14 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             entry.title = prefs.names[coat]
             entry.state = coat == prefs.options.coat ? .on : .off
         }
-        typingItem.isHidden = paused || !prefs.options.habits.independent || !prefs.options.habits.typing
+        let top = prefs.options.top
+        playground.items.first?.state = top.scope == .topOnly ? .on : .off
+        for entry in playground.items where entry.action == #selector(visitTop(_:)) {
+            if let scene = TopScenario(rawValue:entry.tag) {
+                entry.isEnabled = !paused && top.scope != .desktopOnly && top.allows(scene)
+            }
+        }
+        typingItem.isHidden = paused || top.scope == .topOnly || !prefs.options.habits.independent || !prefs.options.habits.typing
         typingItem.state = desktop?.invited == true ? .on : .off
         recallItem.isHidden = paused || desktop?.hasOwnPlans != true
         let status = SMAppService.mainApp.status
@@ -142,7 +186,19 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func callBack() { desktop?.recall() }
+    @objc private func visitTop(_ entry: NSMenuItem) {
+        if let scene = TopScenario(rawValue:entry.tag) { desktop?.triggerTop(scene) }
+    }
+
+    @objc private func toggleTop() {
+        if prefs.options.top.scope == .topOnly { callBack() }
+        else { prefs.options.top.scope = .topOnly }
+    }
+
+    @objc private func callBack() {
+        desktop?.recall()
+        if prefs.options.top.scope == .topOnly { prefs.options.top.scope = .both }
+    }
 
     @objc private func togglePause() {
         paused.toggle()
@@ -151,6 +207,15 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pauseItem.image=NSImage(systemSymbolName:paused ? "play.fill" : "pause.fill",accessibilityDescription:nil)
         item.button?.image=NSImage(systemSymbolName:paused ? "pause.circle" : "pawprint.fill",accessibilityDescription:"蜜柑")
     }
+
+    private func applyDockPolicy(_ show: Bool) {
+        let policy: NSApplication.ActivationPolicy = show ? .regular : .accessory
+        guard !smoke, NSApp.activationPolicy() != policy else { return }
+        NSApp.setActivationPolicy(policy)
+        if settings?.isVisible == true { showSettings() }
+    }
+
+    @objc private func reopenSettings(_ note: Notification) { showSettings() }
 
     @objc private func showSettings() {
         if settings == nil {
@@ -172,6 +237,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if smoke { settings?.orderFrontRegardless() }
         else {
             NSApp.activate(ignoringOtherApps:true)
+            if settings?.isMiniaturized == true { settings?.deminiaturize(nil) }
             settings?.makeKeyAndOrderFront(nil)
         }
     }
@@ -181,11 +247,66 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func quit() { NSApp.terminate(nil) }
     func applicationWillTerminate(_ notification: Notification) {
+        DistributedNotificationCenter.default().removeObserver(self,name:Self.reopen,object:nil)
         desktop?.stop()
         if let item { NSStatusBar.system.removeStatusItem(item) }
     }
 
     #if MIKAN_QA
+    private func checkPlayground(_ pet: Desktop) {
+        let entries = playground.items.filter { $0.action == #selector(visitTop(_:)) }
+        guard let menu = item.menu, let pin = playground.items.first, let toggle = pin.action,
+              playground.items.count == 20, entries.count == 15, NSApp.activationPolicy() == .accessory, NSApp.sendAction(toggle,to:pin.target,from:pin) else { exit(13) }
+        menuWillOpen(menu)
+        guard pin.state == .on, pet.options.top.scope == .topOnly, pet.passesClicks else { exit(14) }
+        showSettings()
+        prefs.tab = 3
+        let scenes: [TopScenario] = [.notchPeek,.topEat,.litter,.topSleep,.topStretch,.topWash,
+                                     .butterfly,.fish,.boxHide,.bird,.yarn,.topHunt,.topPuff,.tapIcon,.topRoam]
+        let demos: [Demo] = [.topPeek,.topEat,.topLitter,.topSleep,.topSleep,.topLitter,.topButterfly,
+                             .topFish,.topBox,.topBird,.topYarn,.topBird,.topPeek,.topPeek,.topJump]
+        let interval = 2.1
+        var delay = 0.25
+        prefs.options.top.avoidance = .none
+        prefs.options.top.hideInFullscreen = false
+        for (i,scene) in scenes.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline:.now() + delay) {
+                let entry = entries[i]
+                self.prefs.demo = demos[i]
+                self.prefs.options.top.sizeMode = i == 5 ? .cozy : i == 6 ? .keepSize : .fitNotch
+                guard entry.tag == scene.rawValue, entry.isEnabled, let action = entry.action,
+                      NSApp.sendAction(action,to:entry.target,from:entry), pet.passesClicks,
+                      pet.topScenario == scene || pet.topScenario == .vaultJump else { exit(15) }
+                print("top menu",entry.title,"scene",pet.topScenario as Any,pet.diagnostics)
+                let sample = scene == .butterfly ? 2.57 : scene == .boxHide ? 1.85 : scene == .topSleep ? 1.6 : 0.86
+                DispatchQueue.main.asyncAfter(deadline:.now()+sample) {
+                    let mode = pet.options.top.sizeMode
+                    if mode == .keepSize && pet.topSize != pet.options.size { exit(20) }
+                    if mode == .cozy && !(54...pet.options.size).contains(pet.topSize) { exit(21) }
+                    print("top size",mode,pet.topSize)
+                    self.snapshot("top-\(i)")
+                }
+            }
+            delay += [.butterfly,.boxHide,.topSleep].contains(scene) ? 3.6 : interval
+        }
+        let finish = delay
+        DispatchQueue.main.asyncAfter(deadline:.now()+finish) {
+            self.callBack()
+            self.menuWillOpen(menu)
+            guard pin.state == .off, pet.options.top.scope == .both, pet.topScenario == nil,
+                  pet.framesSubmitted > 20 else { exit(16) }
+            self.prefs.options.top = TopPlayOptions(freeRoam:false,notchZone:false,trayZone:false)
+            self.menuWillOpen(menu)
+            guard entries.allSatisfy({ !$0.isEnabled }) else { exit(17) }
+            self.prefs.demo = .topPeek
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+finish+0.65) { self.snapshot("top-disabled") }
+        DispatchQueue.main.asyncAfter(deadline:.now()+finish+1.4) {
+            print("verified top controls, click-through, recall and disabled zones")
+            NSApp.terminate(nil)
+        }
+    }
+
     @MainActor private func checkInputs(_ pet: Desktop) {
         pet.checkInput=true
         prefs.options.sleepDelay=10
