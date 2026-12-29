@@ -48,6 +48,47 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 
 For a desktop change, also try an edge of the screen, a second display when available, switching Spaces and quitting with the custom cursor enabled. Automated display bounds cannot verify a physical screen hand-off.
 
+## Local agent protocol and checks
+
+Enable integration in **提醒与协同**. Percent-encode query values. Set `MIKAN_SHARE_CODE` to a complete Studio share code. Other apps can also open these three links while the bridge is enabled. Links require no token.
+
+```sh
+open 'mikan://notify?title=QA&text=Hello&action=water&sticky=1&placement=auto'
+open 'mikan://status?state=working&source=Codex&ttl=60'
+open "mikan://import-cat?code=$MIKAN_SHARE_CODE"
+```
+
+HTTP binds only to `127.0.0.1`. The preferred port is `48291`, with a system-assigned fallback. While running, `~/.mikan/bridge.json` holds `port` and `token` with mode `0600`. Disabling or quitting normally removes it. The 32 random token bytes are stored as hex under `mikan.bridgeToken.v1`. Reset invalidates the previous token immediately. Every endpoint including health requires `Authorization: Bearer <token>`. Send one HTTP/1.1 request per connection. POST uses UTF-8 JSON with Content-Length and a 65,536-byte limit. Authentication failures return 401, invalid payloads 400, oversized bodies 413 and unknown routes 404.
+
+| Route | Example body | MCP tool |
+| --- | --- | --- |
+| `GET /v1/health` | — | — |
+| `POST /v1/notify` | `{"id":"demo","text":"Ready","action":"celebrate","callbackUrl":"orca://session"}` | `mikan_say`, `mikan_remind` |
+| `POST /v1/status` | `{"state":"working","source":"QA","ttl":60}` | `mikan_set_status` |
+| `POST /v1/script` | `{"steps":[{"op":"move","side":"right"},{"op":"prop","kind":"cup","duration":2},{"op":"say","text":"Hi","duration":2}]}` | `mikan_run_script` |
+| `POST /v1/cat/preview` | `{"recipe":{"name":"Mikan","fur":"#FFB062"}}` / `{"code":"MIKAN1-…"}` | `mikan_preview_cat` |
+| `POST /v1/dismiss` | `{"id":"demo"}` | — |
+
+- Health returns the version, activity scope, current top placement and online flag. Notifications return an `id` for dismissal. Avoid the reserved `local-` and `status-` prefixes. Supported fields include `title`, `text`, `source`, `action`, `sticky`, `urgent`, `retryMinutes` (1–1440) and `placement` (`auto`, `followCat`, `alwaysTopRight`). `mikan_remind` defaults to a sticky card with five-minute retries. A user click can open a `callbackUrl` (or `callback` in links) with scheme `https`, `http`, `orca`, `vscode`, `cursor` or `raycast`.
+- The `state` values are `idle`, `thinking`, `working`, `waitingApproval`, `error` and `done`. Presence lasts 60 seconds by default. Optional `ttl` is 1–86400 seconds. Notifications have no additional deadline by default. Approval creates a sticky card. Preview also accepts a Studio JSON object or complete recipe directly. Saving requires user confirmation.
+- Scripts take 1–16 steps and up to 30 seconds. A `move` takes one second and accepts `side` left, right, notch or pointer. A `pose` takes a `kind` of peek, sit, hop, pat, roll, stretch, puff, wash, keyboard or sleep. A `prop` uses cup, pill, heart or bowl. A `say` takes up to 240 characters of `text`. These last three steps use positive `duration` in seconds. A `wait` uses `seconds`. Pointer avoidance or recall interrupts playback.
+- Start the [MCP server](../../scripts/mikan_mcp.py) with `python3 scripts/mikan_mcp.py` for newline-delimited JSON-RPC over stdio. Override discovery with `MIKAN_PORT` and `MIKAN_TOKEN`. The settings shortcut references the current bundle. Copy it again if you move the app.
+
+```sh
+./test.sh
+python3 Tests/test_mikan_mcp.py
+./build.sh --offline
+./build.sh --qa
+.build/Mikan-QA.app/Contents/MacOS/Mikan --preview-ginkgo --reminders-run
+python3 Tests/test_mikan_mcp.py --live
+swiftc -swift-version 5 -whole-module-optimization -typecheck Sources/Core/*.swift Sources/Geometry/*.swift Windows/MotionBridge.swift Windows/PropFrames.swift
+python3 Windows/shader.py
+python3 scripts/verify.py
+git diff --check
+```
+
+The shell suite runs the [scheduler and performance tests](../../Tests/ReminderTests.swift) and [protocol tests](../../Tests/AgentBridgeTests.swift). The [integration test](../../Tests/test_mikan_mcp.py) uses a loopback mock by default. The `--live` option requires an available port 48291. It briefly occupies the port to check fallback, then checks rotation, token reuse and shutdown cleanup with isolated QA preferences and discovery files. Inspect the card, prop, settings and Studio captures in `.build/reminders-*.png`. The overlay stays click-through. QA sends clicks only to its own card.
+
 ## Media
 
 | Command | Output |

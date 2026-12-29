@@ -33,6 +33,76 @@ func captureOurWindows(_ windows: [Int:String]) {
     if captured != windows.count { throw RenderError.buffer }
 }
 
+@MainActor
+func verifyLinks(_ prefs: Preferences, open: (URL) -> Void) {
+    let center = prefs.reminders
+    let notify = URL(string:"mikan://notify?title=QA&text=hello&source=Orca&id=qa-link")!
+    open(notify)
+    guard center.queue.active == nil else { exit(87) }
+    center.enabled = true
+    open(notify)
+    guard center.queue.active?.id == "qa-link" else { exit(88) }
+    center.dismiss("qa-link")
+    open(URL(string:"mikan://status?state=waitingApproval&source=QA&callback=orca%3A%2F%2Fsession")!)
+    guard center.queue.active?.callbackURL?.scheme == "orca", center.queue.active?.sticky == true else { exit(89) }
+    open(URL(string:"mikan://status?state=idle&source=QA")!)
+    let cat = CustomCatRecipe(name:"橘子",pattern:.tabby,hat:.orange)
+    let code = try! RecipeShareCode.encode(cat)
+    open(URL(string:"mikan://import-cat?code=" + code)!)
+    guard let studio = prefs.customCats.studio, studio.window?.isVisible == true,
+          studio.draft.cat.name == cat.name, studio.draft.cat.hat == .orange, center.queue.active == nil else { exit(90) }
+    studio.close()
+    let native = String(decoding:try! JSONEncoder().encode(cat),as:UTF8.self)
+    let draft = try! prefs.customCats.importDraft(from:native)
+    guard draft.id != cat.id, draft.pattern == cat.pattern, draft.fur == cat.fur, draft.hat == cat.hat else { exit(91) }
+    print("verified URL dispatch, opt-in, approval link, share code preview and native recipe import")
+}
+
+// Python 回环测试使用一次性目录控制 QA 实例，不读取用户的 Token，也不注册额外的网络路由。
+@MainActor
+func verifyBridge(_ prefs: Preferences, settings: NSWindow, directory: URL, cleanup: @escaping () -> Void) {
+    let center = prefs.reminders
+    let files = FileManager.default
+    let deadline = Date().addingTimeInterval(60)
+    var sampled = false
+    Task { @MainActor in
+        while Date() < deadline {
+            try await Task.sleep(nanoseconds:150_000_000)
+            if files.fileExists(atPath:directory.appendingPathComponent("stop").path) {
+                guard sampled, prefs.customCats.cats.isEmpty else { exit(86) }
+                cleanup()
+                NSApp.terminate(nil)
+                return
+            }
+            for name in ["rotate","disable","enable"] {
+                let file = directory.appendingPathComponent(name)
+                guard files.fileExists(atPath:file.path) else { continue }
+                try? files.removeItem(at:file)
+                if name == "rotate" { center.resetToken?() }
+                else { center.enabled = name == "enable" }
+            }
+            if !sampled, let window = prefs.customCats.studio?.window, window.isVisible {
+                do {
+                    if #available(macOS 14.4, *) {
+                        // 等工坊完成首帧提交，截取成功之后才通知客户端继续。
+                        try await Task.sleep(nanoseconds:850_000_000)
+                        try await captureFrames([window.windowNumber:"reminders-preview",
+                                                 settings.windowNumber:"reminders-enabled"])
+                    }
+                    try Data("preview".utf8).write(to:directory.appendingPathComponent("preview"))
+                    sampled = true
+                } catch {
+                    print("Bridge QA",error)
+                    cleanup()
+                    exit(92)
+                }
+            }
+        }
+        cleanup()
+        NSApp.terminate(nil)
+    }
+}
+
 // 只检查本进程的独立气泡、设置和透明猫咪窗口。
 @MainActor
 func verifyReminders(_ pet: Desktop, settings: NSWindow) async {

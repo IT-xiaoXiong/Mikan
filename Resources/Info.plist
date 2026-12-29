@@ -9,6 +9,13 @@
     <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
     <key>CFBundleExecutable</key><string>Mikan</string>
     <key>CFBundleIconFile</key><string>Mikan</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key><string>local.mikan.cursorpet.agent</string>
+            <key>CFBundleURLSchemes</key><array><string>mikan</string></array>
+        </dict>
+    </array>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSUIElement</key><true/>

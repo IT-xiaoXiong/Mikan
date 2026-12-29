@@ -37,6 +37,14 @@ flowchart LR
 
 [离线分享码](../../Sources/Core/RecipeShareCode.swift)使用 Foundation 的 NSData zlib 压缩精简 JSON，附加压缩数据的四字节大端 CRC32，再转为无填充 Base64URL。导入生成新档案 ID，编辑时保留目标档案 ID。照片仅在 Mac 内存中处理。macOS 14 起优先用 Vision 提取前景，旧系统或分离失败时尝试猫咪检测框，最后回退到画面中心。[毛色分析](../../Sources/Core/CatPhotoCoat.swift)根据亮度分布、色块占比和明暗条带估计花纹，同时更新主毛色、两种斑纹色及白袜。用户可手动修正或自行选择外部 AI 识图。
 
+## 提醒和传话
+
+[调度器与队列](../../Sources/Core/Reminder.swift)接收宿主传入的时间。间隔按经过的分钟计算，指定时刻使用本地日历，星期日为 1。规则编辑保留其余规则的下次时间。唤醒后每条到期规则最多补一次。队列按紧急、强提醒、普通消息排序，同级先进先出。普通卡展示 15 秒，强提醒按展示时间重播，推迟会暂时从队列移出。规则和定位单独存入本地偏好，队列、推迟和 Agent 状态只留在当前进程。
+
+[动作剧本](../../Sources/Core/ActionScript.swift)只解码固定的五种数据指令。[传话演出](../../Sources/Core/Delivery.swift)复用姿态、微型键盘、道具和步态。桌面由 Companion 选择避开光标和插入点的位置，顶部由 TopStage 规划刘海两侧的移动。状态有独立的过期时间，回到空闲后交还原有调度。着色器布局保持 370 个向量。
+
+[提醒中心](../../Sources/Mac/ReminderCenter.swift)在桌面时钟上更新队列，独立的[贴纸面板](../../Sources/Mac/BubblePanel.swift)接收点击。Overlay 始终点穿，贴纸随当前屏幕可见区域钳制，没有卡片时立即隐藏。[本机服务](../../Sources/Mac/AgentBridge.swift)只在用户开启时启动。URL 和 HTTP 共用[请求解析](../../Sources/Mac/AgentProtocol.swift)，HTTP 须使用 Bearer Token。URL 链接不携带 Token，启用后其他应用也能唤起通知、状态和预览。跳转会话需要用户点击，导入只创建工坊草稿。
+
 ## 移动和落脚
 
 桌面使用全局点坐标，Y 轴向上。`Motion.step` 接收经过的秒数、指针位置和当前屏幕范围。只有放置小猫图层时才转为屏幕局部坐标。跨屏后重新确定运动起点。

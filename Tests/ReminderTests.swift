@@ -110,6 +110,10 @@ extension Checks {
         var presence = AgentPresence(state:.working,ttl:5)
         presence.advance(5)
         expect(presence.state == .idle,"协同状态到期")
+        var timed = Delivery()
+        timed.runner.play(try ActionScript(steps:[.move(side:"right")]))
+        timed.prepare(30)
+        expect(!timed.active,"未能抵达时仍按 30 秒中断剧本")
         let steps: [ScriptStep] = [.move(side:"pointer"),.pose(kind:"peek",duration:1),
                                    .prop(kind:"cup",duration:1),.say(text:"喝水",duration:1),.wait(seconds:26)]
         let script = try ActionScript(steps:steps)

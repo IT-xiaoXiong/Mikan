@@ -284,7 +284,25 @@ struct Companion {
             delivery.destination = spots.first { clearance($0) >= 3.25*u } ??
                 spots.max { clearance($0) < clearance($1) }
         }
-        let goal = delivery.destination ?? center
+        var goal = delivery.destination ?? center
+        // 跨到指针对侧时，从垂直于行进方向的一旁绕过去。
+        let path = goal-center
+        let length = simd_length(path)
+        if length > 0.1*u {
+            let heading = path/length
+            for point in [mouse,caret].compactMap({ $0 }) {
+                let along = simd_dot(point-center,heading)
+                guard along > 0 && along < length else { continue }
+                let normal = V2(-heading.y,heading.x)
+                let distance = simd_dot(center-point,normal)
+                if abs(distance) < 2.1*u {
+                    let offset = normal * (distance < 0 ? -3.2 : 3.2)*u
+                    goal = simd_clamp(point+offset,lo,hi)
+                    if simd_distance(goal,point) < 2.5*u { goal = simd_clamp(point-offset,lo,hi) }
+                    break
+                }
+            }
+        }
         let delta = goal-center
         let distance = simd_length(delta)/u
         if distance < 0.1 {

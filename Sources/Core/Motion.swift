@@ -393,7 +393,7 @@ struct Motion {
         if !delivery.scripted && delivery.action == nil && delivery.state != agentPresence.state {
             announce()
         }
-        if delivery.active { delivery.prepare() }
+        if delivery.active { delivery.prepare(dt) }
         if !delivery.active, canVisit, let perch, !covering, !onTop, !topStage.requested, trip == nil,
            safe || (detached && canRespond && speed < 0.38),
            companion?.wantsTopVisit(now:time,idle:idle) == true {

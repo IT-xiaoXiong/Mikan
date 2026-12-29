@@ -37,6 +37,14 @@ These are source groups inside Swift builds. [The shared build script](../../scr
 
 [Offline sharing](../../Sources/Core/RecipeShareCode.swift) compresses compact JSON using Foundation NSData zlib, appends a four-byte big-endian CRC32 of the compressed bytes and encodes the result as unpadded Base64URL. An imported draft gets a fresh ID. Editing preserves the target ID. Photos stay in memory on the Mac. On macOS 14 or later Vision isolates the foreground. If unavailable, the app tries the detected cat bounding box and then the center of the frame. [Coat analysis](../../Sources/Core/CatPhotoCoat.swift) uses brightness, color coverage and alternating bands to estimate the pattern, base color, two markings and socks. Users can correct the result or choose an external AI tool.
 
+## Reminders and delivery
+
+The host supplies wall time to the [scheduler and queue](../../Sources/Core/Reminder.swift). Intervals use elapsed minutes. Daily and weekly times use the local calendar with Sunday as day 1. Editing preserves deadlines for other rules. Each overdue rule fires at most once on wake. Urgent messages precede sticky reminders, followed by ordinary messages, with FIFO ordering within a priority. Ordinary cards last 15 seconds on screen. Sticky retries count from presentation. Snoozed cards leave the queue temporarily. Rules and placement use separate preference keys. Queued messages, snoozes and agent state live only in memory.
+
+[Action scripts](../../Sources/Core/ActionScript.swift) decode five fixed data operations. [Delivery](../../Sources/Core/Delivery.swift) reuses poses, tiny keyboards, props and gait. Companion picks a desktop spot clear of the pointer and caret. TopStage routes the cat around the notch. Expiring presence returns control to the ordinary scheduler. The shader layout stays at 370 vectors.
+
+The [reminder center](../../Sources/Mac/ReminderCenter.swift) updates the queue on the desktop clock. A separate [sticker panel](../../Sources/Mac/BubblePanel.swift) accepts clicks and stays inside the current visible frame. An empty queue hides the panel immediately. Overlay remains click-through. The opt-in [local service](../../Sources/Mac/AgentBridge.swift) and URL handler share a [request parser](../../Sources/Mac/AgentProtocol.swift). HTTP requires a bearer token. Links carry no token, so other apps can invoke notifications, status and previews when enabled. A user click opens the callback. Imports create a Studio draft for review.
+
 ## Movement and contact
 
 The desktop uses global points with positive Y up. `Motion.step` receives elapsed seconds, the pointer and the active display bounds. The desktop changes to screen-local coordinates only when placing the drawable. Crossing to a different display resets the motion origin.

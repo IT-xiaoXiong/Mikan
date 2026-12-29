@@ -49,7 +49,7 @@ def package():
         run(stage, "codesign", "--verify", "--deep", "--strict", restored)
         run(stage, "lipo", restored / "Contents/MacOS/Mikan", "-verify_arch", "arm64")
         resources = restored / "Contents/Resources"
-        require({p.name for p in resources.iterdir()} == {"Mikan.icns", "Mikan.metal", "Cats.png", "LICENSE", "Sparkle-LICENSE"},
+        require({p.name for p in resources.iterdir()} == {"Mikan.icns", "Mikan.metal", "Cats.png", "LICENSE", "Sparkle-LICENSE", "mikan_mcp.py"},
                 "Unexpected app resources")
         require((resources / "LICENSE").read_bytes() == (ROOT / "LICENSE").read_bytes(),
                 "The application must contain the project license")

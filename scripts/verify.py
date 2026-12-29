@@ -11,7 +11,7 @@ FILES = """
 .github/pull_request_template.md LICENSE README.md README.zh-CN.md
 CONTRIBUTING.md CONTRIBUTING.zh-CN.md CHANGELOG.md
 build.sh test.sh studio.sh scripts/swift.sh scripts/verify.py scripts/package.py scripts/sparkle.sh scripts/appcast.py scripts/test_update.py scripts/sync.py
-scripts/mirror.py scripts/test_mirror.py
+scripts/mirror.py scripts/test_mirror.py scripts/mikan_mcp.py Tests/test_mikan_mcp.py
 scripts/windows_release.py Windows/Readme.txt Windows/Sounds.swift Windows/PropFrames.swift Windows/PropAtlas.swift Windows/settings.h Windows/settings.c
 Windows/README.md Windows/README.zh-CN.md Windows/bootstrap.py Windows/build.sh Windows/guest.py
 Windows/Compile.cs Windows/WindowCheck.cs Windows/assets.py Windows/shader.py Windows/notices.py

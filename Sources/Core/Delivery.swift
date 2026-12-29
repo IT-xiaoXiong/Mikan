@@ -9,6 +9,7 @@ struct Delivery {
     var destination: V2?
     var side = "pointer"
     private(set) var age: Float = 0
+    private var scriptAge: Float = 0
     private var keyboard = TinyKeyboard()
     private(set) var actor: WorldActor?
     var scripted: Bool { runner.current != nil }
@@ -18,8 +19,13 @@ struct Delivery {
         return nil
     }
 
-    mutating func prepare() {
+    mutating func prepare(_ dt: Float) {
         actor = nil
+        // 移动和避让也计入剧本预算，避免移动目标一直拖住下一步。
+        if scripted {
+            scriptAge += dt
+            if scriptAge >= 30 { runner.cancel(); return }
+        }
         if case let .move(to) = runner.current, to != side {
             side = to
             destination = nil

@@ -548,8 +548,10 @@ struct TopStage {
         visitAge += dt
         age = 0
         fps = 60
-        let size = effectiveSize(options:o,perch:z)
-        let lane = TopCorridor(z,size:size,top:o.top,pose:nil)
+        // 给跳跃和炸毛留出头顶空间。
+        let regular = effectiveSize(options:o,perch:z)
+        let size = o.top.sizeMode == .fitNotch ? min(regular,z.corridorHeight*3.55/TopScenario.topPuff.fit.height) : regular
+        let lane = TopCorridor(z,size:size,top:o.top,pose:.topPuff)
         center.y = lane.y
         p = Pose()
         p.renderSize = size

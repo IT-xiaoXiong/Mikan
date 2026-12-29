@@ -19,6 +19,14 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var desktop: Desktop?
     private var renderer: Renderer!
     private var prefs: Preferences!
+    private var bridge: AgentBridge?
+    private var launchURLs: [URL] = []
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let bridge else { launchURLs.append(contentsOf:urls); return }
+        for url in urls { bridge.handle(url:url) }
+    }
+
     private static let reopen = Notification.Name("local.mikan.reopen")
     #if MIKAN_QA
     private let smoke = true
@@ -75,6 +83,25 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         makeMenu()
         pet.statusIconFrame = { [weak self] in self?.item.button?.window?.frame }
         pet.start()
+        #if MIKAN_QA
+        if CommandLine.arguments.contains("--bridge-run") {
+            guard let path = ProcessInfo.processInfo.environment["MIKAN_QA_HOME"] else { exit(85) }
+            let directory = URL(fileURLWithPath:path,isDirectory:true)
+            let suite = "mikan.qa.bridge." + UUID().uuidString
+            let defaults = UserDefaults(suiteName:suite)!
+            bridge = AgentBridge(prefs,directory:directory.appendingPathComponent(".mikan"),defaults:defaults)
+            verifyLinks(prefs) { self.application(NSApp,open:[$0]) }
+            prefs.tab = 4
+            showSettings()
+            verifyBridge(prefs,settings:settings!,directory:directory) { defaults.removePersistentDomain(forName:suite) }
+            return
+        }
+        #else
+        let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".mikan")
+        bridge = AgentBridge(prefs,directory:directory,defaults:.standard)
+        for url in launchURLs { bridge?.handle(url:url) }
+        launchURLs.removeAll()
+        #endif
         #if MIKAN_QA
         if CommandLine.arguments.contains("--motion-run") { checkMotion(pet) }
         else if CommandLine.arguments.contains("--input-run") { checkInputs(pet) }
@@ -323,6 +350,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func quit() { NSApp.terminate(nil) }
     func applicationWillTerminate(_ notification: Notification) {
         DistributedNotificationCenter.default().removeObserver(self,name:Self.reopen,object:nil)
+        bridge?.stop()
         desktop?.stop()
         if let item { NSStatusBar.system.removeStatusItem(item) }
     }

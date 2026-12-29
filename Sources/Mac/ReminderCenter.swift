@@ -109,7 +109,8 @@ final class ReminderCenter: ObservableObject {
                 motion.announce()
             }
         }
-        if let script {
+        // 独立剧本等当前卡片处理完再播，避免 say 覆盖待确认消息。
+        if let script, queue.active == nil {
             motion.announce(script:script)
             self.script = nil
         }

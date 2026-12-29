@@ -48,6 +48,47 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 
 桌面相关的改动还需关注屏幕边缘、切换桌面空间和自定义光标下退出的表现。有条件时测试第二块显示器。模拟屏幕边界无法验证真实跨屏切换。
 
+## 本机协同协议与验收
+
+先在「提醒与协同」启用协同。URL 查询参数使用百分号编码，`MIKAN_SHARE_CODE` 为工坊导出的完整分享码。链接无需 Token，只支持以下三种入口。需要限制调用方时，请留意同机其他应用也可打开链接。
+
+```sh
+open 'mikan://notify?title=QA&text=Hello&action=water&sticky=1&placement=auto'
+open 'mikan://status?state=working&source=Codex&ttl=60'
+open "mikan://import-cat?code=$MIKAN_SHARE_CODE"
+```
+
+HTTP 仅监听 `127.0.0.1`，首选端口 `48291`，冲突时由系统分配。开启后 `~/.mikan/bridge.json` 以 `0600` 权限保存 `port`、`token`，正常关闭或退出时删除。Token 由 32 个随机字节编码为十六进制，保存在 `mikan.bridgeToken.v1`，重置后原值立即失效。所有请求包括健康检查均须发送 `Authorization: Bearer <token>`。每条连接处理一次 HTTP/1.1 请求，POST 使用带 Content-Length 的 UTF-8 JSON，正文上限 65,536 字节。鉴权失败返回 401，参数错误 400，超限 413，未知路由 404。
+
+| 路由 | 请求正文示例 | MCP 工具 |
+| --- | --- | --- |
+| `GET /v1/health` | — | — |
+| `POST /v1/notify` | `{"id":"demo","text":"Ready","action":"celebrate","callbackUrl":"orca://session"}` | `mikan_say`, `mikan_remind` |
+| `POST /v1/status` | `{"state":"working","source":"QA","ttl":60}` | `mikan_set_status` |
+| `POST /v1/script` | `{"steps":[{"op":"move","side":"right"},{"op":"prop","kind":"cup","duration":2},{"op":"say","text":"Hi","duration":2}]}` | `mikan_run_script` |
+| `POST /v1/cat/preview` | `{"recipe":{"name":"Mikan","fur":"#FFB062"}}` / `{"code":"MIKAN1-…"}` | `mikan_preview_cat` |
+| `POST /v1/dismiss` | `{"id":"demo"}` | — |
+
+- 健康检查返回版本、活动范围、当前是否在顶部和在线标记。通知返回可撤回的 `id`。自定义 ID 请避开 `local-` 和 `status-` 前缀。通知可传 `title`、`text`、`source`、`action`、`sticky`、`urgent`、`retryMinutes`（1–1440）和 `placement`（`auto`、`followCat`、`alwaysTopRight`）。`mikan_remind` 默认常驻并每五分钟重试。点击跳转前检查 `callbackUrl`（链接也可用 `callback`），仅放行 `https`、`http`、`orca`、`vscode`、`cursor`、`raycast`。
+- `state` 可为 `idle`、`thinking`、`working`、`waitingApproval`、`error`、`done`。状态默认 60 秒过期。可选 `ttl` 为 1–86400 秒，通知未指定时没有额外期限。审批状态自动显示强提醒。预览也可直接提交工坊 JSON 或完整档案，用户点保存前不写入猫库。
+- 剧本限 1–16 步、总时长最多 30 秒。`move` 的 `side` 可选 left、right、notch、pointer，计 1 秒。`pose` 的 `kind` 可选 peek、sit、hop、pat、roll、stretch、puff、wash、keyboard、sleep。`prop` 可用 cup、pill、heart、bowl。`say` 使用最多 240 字的 `text`。这三种步骤用正数 `duration` 指定秒数，`wait` 用 `seconds`。指针避让或叫回可中断演出。
+- [MCP 服务](../../scripts/mikan_mcp.py)以 `python3 scripts/mikan_mcp.py` 启动，使用逐行 stdio JSON-RPC。支持 `MIKAN_PORT`、`MIKAN_TOKEN` 覆盖发现文件。设置页复制的配置引用当前应用包，移动应用后请重新复制。
+
+```sh
+./test.sh
+python3 Tests/test_mikan_mcp.py
+./build.sh --offline
+./build.sh --qa
+.build/Mikan-QA.app/Contents/MacOS/Mikan --preview-ginkgo --reminders-run
+python3 Tests/test_mikan_mcp.py --live
+swiftc -swift-version 5 -whole-module-optimization -typecheck Sources/Core/*.swift Sources/Geometry/*.swift Windows/MotionBridge.swift Windows/PropFrames.swift
+python3 Windows/shader.py
+python3 scripts/verify.py
+git diff --check
+```
+
+[调度与演出测试](../../Tests/ReminderTests.swift)和[协议测试](../../Tests/AgentBridgeTests.swift)由 test.sh 运行。[集成测试](../../Tests/test_mikan_mcp.py)默认使用回环模拟服务。`--live` 需要空闲的 48291 端口，测试会短暂占用它，验证 QA 服务回退、重置、复用 Token 和关闭清理。测试使用临时偏好域和发现目录。检查 `.build/reminders-*.png` 的卡片、道具、设置和工坊截图。主猫咪窗口始终穿透点击，QA 只向自己的卡片投递点击。
+
 ## 媒体
 
 | 命令 | 输出 |

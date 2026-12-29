@@ -25,7 +25,7 @@ mkdir -p "$bundle/Contents/"{MacOS,Resources} "$(dirname "$app")"
 swiftc -target arm64-apple-macosx13.0 "${swift_flags[@]}" "${flags[@]}" \
     "${app_sources[@]}" -o "$bundle/Contents/MacOS/Mikan"
 cp Resources/Info.plist "$bundle/Contents/"
-cp Resources/{Mikan.metal,Mikan.icns,Cats.png} LICENSE "$bundle/Contents/Resources/"
+cp Resources/{Mikan.metal,Mikan.icns,Cats.png} scripts/mikan_mcp.py LICENSE "$bundle/Contents/Resources/"
 if [[ -z "${1:-}" ]]; then
     mkdir -p "$bundle/Contents/Frameworks"
     ditto "$sdk/Sparkle.framework" "$bundle/Contents/Frameworks/Sparkle.framework"

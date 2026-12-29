@@ -64,7 +64,14 @@ final class CustomCatStore: ObservableObject {
     }
 
     func importDraft(from text: String) throws -> CustomCatRecipe {
-        try RecipeShareCode.importDraft(from:text)
+        // 完整档案走原生 Codable，保留浮点颜色和枚举。导入始终分配新 ID，不能覆盖同名本机档案。
+        if var cat = try? JSONDecoder().decode(CustomCatRecipe.self,from:Data(text.utf8)) {
+            guard let name = CustomCatRecipe.validName(cat.name) else { throw RecipeShareCode.Failure.name }
+            cat.id = UUID().uuidString
+            cat.name = name
+            return cat
+        }
+        return try RecipeShareCode.importDraft(from:text)
     }
 
     // 仅在头像首次展示和配方更新时绘制一次，列表与菜单共用同一张 72 px 圆形头像。

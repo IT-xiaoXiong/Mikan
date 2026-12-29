@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""蜜柑本机 stdio MCP 服务。标准输出只写 JSON-RPC 消息。"""
+import json
+import os
+from pathlib import Path
+import sys
+from urllib import request, error
+
+
+STRING = {"type": "string"}
+BOOL = {"type": "boolean"}
+TTL = {"type": "integer", "minimum": 1, "maximum": 86400, "description": "过期秒数"}
+COMMON = {
+    "source": STRING, "text": STRING, "title": STRING, "callbackUrl": STRING, "ttl": TTL,
+    "placement": {"enum": ["auto", "followCat", "alwaysTopRight"]},
+}
+NOTIFY = {
+    **COMMON, "id": STRING, "urgent": BOOL,
+    "action": {"enum": ["water", "pill", "report", "weekly", "stretch", "celebrate", "alert", "typing", "custom"]},
+}
+STEP = {
+    "type": "object", "required": ["op"],
+    "properties": {
+        "op": {"enum": ["move", "pose", "prop", "say", "wait"]},
+        "side": {"enum": ["left", "right", "notch", "pointer"]},
+        "kind": STRING, "duration": {"type": "number"}, "seconds": {"type": "number"}, "text": STRING,
+    },
+}
+
+
+def tool(name, description, fields, required):
+    return {"name": name, "description": description,
+            "inputSchema": {"type": "object", "properties": fields, "required": required, "additionalProperties": False}}
+
+
+TOOLS = [
+    tool("mikan_say", "在蜜柑旁短暂显示一条消息。", NOTIFY, ["text"]),
+    tool("mikan_remind", "发送可确认或推迟的提醒，默认每五分钟重试。", {
+        **NOTIFY, "sticky": BOOL, "retryMinutes": {"type": "integer", "minimum": 1, "maximum": 1440},
+    }, ["text"]),
+    tool("mikan_set_status", "同步工作状态，默认 60 秒后恢复空闲。", {
+        **COMMON, "state": {"enum": ["idle", "thinking", "working", "waitingApproval", "error", "done"]},
+    }, ["state"]),
+    tool("mikan_run_script", "最多 30 秒。move 用 side，wait 用 seconds，其余用 duration。say 用 text，"
+         "prop 用 kind cup/pill/heart/bowl，pose 用 kind peek/sit/hop/pat/roll/stretch/puff/wash/keyboard/sleep。",
+         {"steps": {"type": "array", "items": STEP, "minItems": 1, "maxItems": 16}}, ["steps"]),
+    tool("mikan_preview_cat", "传入猫咪配方 recipe 或 MIKAN1- 分享码 code，打开 3D 工坊等待用户确认。",
+         {"recipe": {"type": "object"}, "code": STRING}, []),
+]
+ROUTES = {"mikan_say": "notify", "mikan_remind": "notify", "mikan_set_status": "status",
+          "mikan_run_script": "script", "mikan_preview_cat": "cat/preview"}
+
+
+class NoRedirect(request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def forward(name, args):
+    port, token = os.getenv("MIKAN_PORT"), os.getenv("MIKAN_TOKEN")
+    if not (port and token):
+        config = json.loads((Path.home() / ".mikan" / "bridge.json").read_text(encoding="utf-8"))
+        port, token = port or config["port"], token or config["token"]
+    port = int(port)
+    if not 0 < port <= 65535 or not isinstance(token, str) or not token:
+        raise ValueError("本机配置无效")
+    if name == "mikan_remind":
+        args = {"sticky": True, "retryMinutes": 5, **args}
+    data = json.dumps(args, ensure_ascii=False, allow_nan=False).encode()
+    if len(data) > 65536:
+        raise ValueError("消息超过 64 KB")
+    url = "http://127.0.0.1:{}/v1/{}".format(port, ROUTES[name])
+    outgoing = request.Request(url, data=data, headers={"Authorization": "Bearer " + token,
+                                                        "Content-Type": "application/json"})
+    # 不继承系统代理，不跟随重定向。每次调用都重新读取端口与凭据。
+    client = request.build_opener(request.ProxyHandler({}), NoRedirect())
+    with client.open(outgoing, timeout=5) as response:
+        return json.loads(response.read())
+
+
+def rpc(message):
+    def fail(code, reason):
+        return {"jsonrpc": "2.0", "id": identity, "error": {"code": code, "message": reason}}
+
+    identity = message.get("id") if isinstance(message, dict) else None
+    if not isinstance(message, dict) or message.get("jsonrpc") != "2.0" or not isinstance(message.get("method"), str):
+        return fail(-32600, "无效请求")
+    if "id" not in message:
+        return None
+    method, params = message["method"], message.get("params", {})
+    if not isinstance(params, dict):
+        return fail(-32602, "参数必须为对象")
+    if method == "initialize":
+        versions = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
+        version = params.get("protocolVersion")
+        result = {"protocolVersion": version if version in versions else versions[-1],
+                  "capabilities": {"tools": {}}, "serverInfo": {"name": "mikan-mcp", "version": "1.0.0"}}
+    elif method == "ping":
+        result = {}
+    elif method == "tools/list":
+        result = {"tools": TOOLS}
+    elif method == "tools/call":
+        name = params.get("name")
+        args = params.get("arguments", {})
+        spec = next((item["inputSchema"] for item in TOOLS if item["name"] == name), None)
+        if (not spec or not isinstance(args, dict) or set(args) - spec["properties"].keys()
+                or not all(key in args for key in spec["required"])):
+            return fail(-32602, "工具名或参数无效")
+        try:
+            text = json.dumps(forward(name, args), ensure_ascii=False)
+            failed = False
+        except error.HTTPError as exc:
+            text, failed = "蜜柑返回 HTTP {}，请检查参数和 Token。".format(exc.code), True
+        except (OSError, ValueError, TypeError, KeyError):
+            text, failed = "无法调用蜜柑。请先启用本机协同并检查配置与参数。", True
+        result = {"content": [{"type": "text", "text": text}], "isError": failed}
+    else:
+        return fail(-32601, "未知方法")
+    return {"jsonrpc": "2.0", "id": identity, "result": result}
+
+
+if __name__ == "__main__":
+    for line in sys.stdin.buffer:
+        try:
+            response = rpc(json.loads(line))
+        except (ValueError, RecursionError):
+            response = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "JSON 格式错误"}}
+        if response is not None:
+            print(json.dumps(response, ensure_ascii=False), flush=True)

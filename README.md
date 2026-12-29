@@ -167,6 +167,14 @@ Go to **蜜柑设置 → 外观 → 我的自定义猫咪** and click **＋ 捏�
 - **复制分享码** creates an offline `MIKAN1-` code containing the name, appearance and personality. Paste it in the same box to preview. Importing while editing replaces the current draft.
 - Click **保存并换上这只猫** to save and switch. Store up to 24 cats locally. Click a portrait under Appearance to switch or use the adjacent **…** menu to edit or delete. The menu bar paw also lists saved cats.
 
+## Reminders and agents on Mac
+
+Open **蜜柑设置 → 提醒与协同**. Enable the rules you want. The five presets cover water every 50 minutes, medication at 09:00, a weekday report at 18:00, a Friday summary at 16:30 and a stretch every hour. All start off. Use the pencil to change the copy, schedule, hours and action, or the play icon to try a reminder. The medication template repeats every five minutes until acknowledged. Set the times to fit your schedule.
+
+The cat finds space near the pointer on the desktop or performs beside the notch or at the right end of the menu bar. Cards can follow the cat or stay at the top right. Choose **✓ 已完成** to acknowledge or **10 分钟后** to snooze. Local reminders work with the agent bridge off. Keep Mikan running to receive them.
+
+Local agent integration is off by default. Enable it to try **复制 mikan:// 示例** or use **复制 MCP 配置 JSON** in your client. The bundled [mikan-mcp](scripts/mikan_mcp.py) requires Python 3.9+. Send messages, show work status, run a limited action sequence or open a cat recipe in Studio for your approval. See [protocol and testing](docs/en/development.md#local-agent-protocol-and-checks).
+
 ## Typing and staying out of the way on Mac
 
 <p align="center"><img src="docs/media/activities.png" width="590" alt="Ginkgo typing with heart and star bubbles"></p>
