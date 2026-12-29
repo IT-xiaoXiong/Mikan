@@ -27,7 +27,9 @@
 
 小猫能跟着你切换应用，鼠标可以点穿它。免费自用，无需账号或下载模型，后台检查更新默认关闭。
 
-> **这里展示的是 2.5 开发版。** 想试封面里的新动作，可从源码构建 [macOS 版](#macos-快速开始) 或 [Windows 版](Windows/README.zh-CN.md)。下载已发布的安装包，请看 [Gitee 发行版](https://gitee.com/it-xiaoxiong/Mikan/releases/latest) 或 [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases/latest)，已发布版本的功能以发行说明为准。
+> **蜜柑 2.5.1**　[在 Gitee 下载](https://gitee.com/it-xiaoxiong/Mikan/releases/latest) · [在 GitHub 下载](https://github.com/IT-xiaoXiong/Mikan/releases/latest) · [选择安装包](#选一个版本) · [更新记录](CHANGELOG.md)
+>
+> Windows 支持安装向导和便携包。想自己构建，见 [macOS 快速开始](#macos-快速开始) 或 [Windows 指南](Windows/README.zh-CN.md)。
 
 ## 十三只猫，三种陪伴方式
 
@@ -100,11 +102,21 @@
 
 [![纸箱、小鱼、毛线球、食物、水和猫砂盆](docs/media/finds.png)](docs/media/finds.mp4)
 
-自由模式遇到道具最频繁，安静模式最少。想马上看，可以从「逗一逗」点选，或在设置中看 34 种桌面预览。
+自由模式遇到道具最频繁，安静模式最少。想马上看，可以从「逗一逗」点选，或在设置中看 37 种桌面预览。
 
 - **毛线球**落在开阔处，小猫会边追边拍两三次。球弹回来时，它有时接住，有时[原地惊跳，落地后炸毛喊「老吴」](docs/media/rebound.mp4)。
 - **纸箱**里先露出两只耳朵，等一会儿它才探头。吃完饭、喝完水，还会坐下来舔舔爪子、擦擦脸。
 - **猫砂盆**边可以看到它刨砂、蹲下、埋好，慢慢走出来，轮流抖两只后脚。起跑时盆才收走。它会跑两三个来回，再来蹭蹭你的指针。只在栏边活动时，它会沿栏边折返。
+
+### 跑累了，它会怎么歇
+
+![年糕板鸭趴，银杏在窗沿侧卧，可可受惊后把尾巴收回身边](docs/media/repose.png)
+
+- **板鸭趴**　跑了一段路，它偶尔会把后腿往后一摊，下巴搁到前爪上。慢慢把指针移近，它会抬头看你。
+- **窗沿贵妃躺**　窗沿够宽时，它会侧过身子歇一会儿，尾巴垂下来轻轻摆。短尾猫的尾巴留在胯边。
+- **受惊夹尾**　毛线球弹回来把它吓了一跳。落地喊完两声，它会收拢尾巴，歪头看看四周，再慢慢放松。
+
+想直接看，打开「逗一逗 → 吃喝与休息」选前两项，或在「小表情」里选「受惊夹尾」。没有合适的窗沿时，点选贵妃躺会让它在平地侧卧。
 
 ### 划过、停稳和点击
 
@@ -130,15 +142,15 @@
 
 ## 选一个版本
 
-从 [Gitee 发行版](https://gitee.com/it-xiaoxiong/Mikan/releases/latest) 或 [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases/latest) 下载。下表列出便携包。Windows 安装向导从 2.5 开发版开始提供。
+从 [Gitee 发行版](https://gitee.com/it-xiaoxiong/Mikan/releases/latest) 或 [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases/latest) 下载。Windows 安装和升级都用同架构的 Setup，也可选便携包。
 
 | 你的电脑 | 下载文件 | 打开设置 |
 | --- | --- | --- |
 | Apple Silicon Mac，macOS 13 或更新版本 | `Mikan-macOS-arm64.zip` | 菜单栏爪印 → 蜜柑设置 |
-| Intel 或 AMD 的 Windows 11 电脑 | `Mikan-Windows-x64.zip` | 右键托盘猫咪 → 蜜柑设置 |
-| Windows 11 Arm，含 Apple Silicon 上的 Parallels | `Mikan-Windows-arm64.zip` | 右键托盘猫咪 → 蜜柑设置 |
+| Intel 或 AMD 的 Windows 11 电脑 | `Mikan-Windows-x64-Setup.exe` 或 `Mikan-Windows-x64.zip` | 右键托盘猫咪 → 蜜柑设置 |
+| Windows 11 Arm，含 Apple Silicon 上的 Parallels | `Mikan-Windows-arm64-Setup.exe` 或 `Mikan-Windows-arm64.zip` | 右键托盘猫咪 → 蜜柑设置 |
 
-Windows 可解压即用，也可选同架构的 `Mikan-Windows-x64-Setup.exe` 或 `Mikan-Windows-arm64-Setup.exe`。先从托盘退出，再运行向导安装或更新。程序只安装到当前用户目录，保留猫咪、提醒和偏好。Windows 包尚未签名，Mac 包使用临时签名且未公证。请只使用可信来源的文件。两个 Windows 版本均在 Windows 11 Arm 虚拟机中验证，x64 在兼容模式下运行，仍需 Intel / AMD 实机反馈。
+Windows 更新前请先从托盘退出，再运行安装向导。程序只安装到当前用户目录，保留猫咪、提醒和偏好。Windows 包尚未签名，Mac 包使用临时签名且未公证。请只使用可信来源的文件。两个 Windows 版本均在 Windows 11 Arm 虚拟机中验证，x64 在兼容模式下运行，仍需 Intel / AMD 实机反馈。
 
 ## 工作时让小猫休息
 

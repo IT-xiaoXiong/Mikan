@@ -15,6 +15,7 @@ Intel 和 AMD 电脑请使用 x64。安装版和便携版都没有数字签名�
 安静时偏爱底边两侧，偶尔换个位置睡。吃喝后会舔爪洗脸，离开砂盆会抖抖后脚，再跑几圈来蹭你。
 「互动 → 动作与声音 → 鼠标悬停」默认实体让位，可选局部擦除、细线稿和停留时间。点击始终穿透。
 在「逗一逗 → 玩耍与探索 → 潜行扑鸟」看看它怎样接近一只正在啄食的小鸟。
+「吃喝与休息」里可以点板鸭趴和窗沿贵妃躺。「小表情」里可以点受惊夹尾。
 「逗一逗 → 怎么逗猫」跟着橙点学手势。也可以点毛线球、玩具鱼、纸箱、开饭、喝水或猫砂盆。
 「猫咪」里可为每只猫选尾巴长度。捏猫工坊可以保存自己的猫。看不全尾巴时，可以先留为「未指定」。
 「互动 → 动作与声音」分别调整速度和步幅，或关闭「滚轮互动」。「乐园」选择活动区域，右键「任务栏乐园」点动作。
@@ -41,7 +42,8 @@ Set tail length per cat. In Cat Studio, leave tail length unspecified if it is u
 Scrolling usually makes the cat rake with alternating paws. It sometimes rolls instead. Turn off Scroll play in Interact → Motion & sound.
 Play together has a feather wand. Keep the plain pointer out of reach for several seconds and watch the cat take a break.
 Interact → Motion & sound → Hover defaults to Step aside. Cutout and Outline have an adjustable delay.
-Try Play → Play & explore → Stalk a bird for a slow approach and a flying leap.
+Try Play → Play & explore → Stalk a bird for two low dashes and a flying leap.
+Find Sploot and Window lounge in Food & rest. Choose Tail tuck in Expressions.
 Use Play → Play guide to learn gestures or pick a toy from Play. Clicks pass through.
 In Quiet, the cat changes resting spots along the bottom edge. After a snack it washes its face.
 After using the tray it shakes each back paw, runs a few laps and comes over for a rub.

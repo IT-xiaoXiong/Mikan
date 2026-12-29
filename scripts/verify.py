@@ -36,7 +36,7 @@ docs/specs/reminders-agent-bridge/01-domain-feature-design.md
 docs/specs/reminders-agent-bridge/02-technical-dev-guide.md
 docs/media/windows-settings.png docs/media/windows-habits.png docs/media/windows.gif docs/media/windows.mp4
 docs/media/windows-studio.png docs/media/windows-weekly-rule.png docs/media/windows-bubble.png docs/media/wheel.gif
-docs/media/sulk.png docs/media/sulk.gif docs/media/bird.png docs/media/bird.gif
+docs/media/repose.png docs/media/sulk.png docs/media/sulk.gif docs/media/bird.png docs/media/bird.gif
 docs/media/cover.png docs/media/cover.gif docs/media/settings.png docs/media/activities.png
 docs/media/mikan.png docs/media/mikan.mp4 docs/media/ginkgo.png docs/media/ginkgo.mp4
 docs/media/life.gif docs/media/practice.mp4 docs/media/pursuit.mp4 docs/media/ledge.mp4 docs/media/visits.mp4

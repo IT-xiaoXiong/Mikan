@@ -27,7 +27,9 @@ Mikan is a free **desktop pet for macOS and Windows** inspired by [Cat Cursor](h
 
 The cat follows you across apps. Your clicks pass through to the app underneath. No account or model download is needed. Background update checks are off by default.
 
-> **You’re looking at the 2.5 development build.** To try the new tricks, build from source on [macOS](#get-started-on-macos) or follow the [Windows build guide](Windows/README.md). For ready-to-run builds, see [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases/latest) or [Gitee Releases](https://gitee.com/it-xiaoxiong/Mikan/releases/latest). The release notes list what’s in each download.
+> **Mikan 2.5.1**　[Download on GitHub](https://github.com/IT-xiaoXiong/Mikan/releases/latest) · [Download on Gitee](https://gitee.com/it-xiaoxiong/Mikan/releases/latest) · [Choose a build](#choose-a-build) · [Changelog](CHANGELOG.md)
+>
+> Windows offers an installer and a portable ZIP. To build from source, see the [macOS quick start](#get-started-on-macos) or [Windows guide](Windows/README.md).
 
 ## Thirteen cats, three ways to keep you company
 
@@ -100,11 +102,21 @@ Choose **Play → Play & explore → Stalk a bird** to try it right away. **Bird
 
 [![A box, toy fish, yarn, food bowl, water and litter tray](docs/media/finds.png)](docs/media/finds.mp4)
 
-Discoveries are most frequent in Roam and rare in Quiet. Choose **Play** for an immediate game or explore the 34 desktop previews in Settings.
+Discoveries are most frequent in Roam and rare in Quiet. Choose **Play** for an immediate game or explore the 37 desktop previews in Settings.
 
 - With room to chase the **yarn**, the cat bats it two or three times. On the rebound the cat may catch it or [spring straight up, land and yowl in surprise](docs/media/rebound.mp4).
 - Look for two ears above the **box** before the cat peeks out. After food or water, the cat sits down, licks a paw and washes its face.
 - At the **litter tray**, the cat digs, squats, covers up, walks out and shakes each back paw. The tray stays until the cat takes off for two or three round trips, then comes over for a rub at the pointer. In bar-only mode the cat runs along the bar.
+
+### How a tired cat takes a break
+
+![Toast sprawls out, Ginkgo lounges on a window and Cocoa draws in a startled tail](docs/media/repose.png)
+
+- **Sploot**　After a long run the cat sometimes stretches both hind legs behind it and rests its chin on its paws. Move the pointer closer and it lifts its head to look at you.
+- **Window lounge**　On a long window rim the cat leans to one side and lets its tail swing below the edge. A bobtail stays close to the hip.
+- **Tail tuck**　When the yarn bounces back and catches the cat by surprise, watch what happens after the two calls. It pulls its tail in, looks around and slowly relaxes.
+
+To try them now, choose **Play → Food & rest** for the first two or **Play → Expressions → Tail tuck**. Without a suitable rim, a requested lounge takes place on the desktop.
 
 ### Passing, hovering and clicking
 
@@ -130,15 +142,15 @@ When there is no room above a window and typing assistance is enabled, a focused
 
 ## Choose a build
 
-Download from [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases/latest) or [Gitee Releases](https://gitee.com/it-xiaoxiong/Mikan/releases/latest). The table lists the portable archives. Windows installers start with the 2.5 development build.
+Download from [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases/latest) or [Gitee Releases](https://gitee.com/it-xiaoxiong/Mikan/releases/latest). For Windows, choose Setup for installation or updates, or download the portable ZIP.
 
-| Computer | Archive | Open settings |
+| Computer | Download | Open settings |
 | --- | --- | --- |
 | Apple Silicon Mac, macOS 13 or later | `Mikan-macOS-arm64.zip` | Paw menu → Mikan settings |
-| Windows 11 on Intel or AMD | `Mikan-Windows-x64.zip` | Right-click the tray cat → Mikan settings |
-| Windows 11 Arm, including Parallels on Apple Silicon | `Mikan-Windows-arm64.zip` | Right-click the tray cat → Mikan settings |
+| Windows 11 on Intel or AMD | `Mikan-Windows-x64-Setup.exe` or `Mikan-Windows-x64.zip` | Right-click the tray cat → Mikan settings |
+| Windows 11 Arm, including Parallels on Apple Silicon | `Mikan-Windows-arm64-Setup.exe` or `Mikan-Windows-arm64.zip` | Right-click the tray cat → Mikan settings |
 
-On Windows, extract the portable ZIP or choose the matching `Mikan-Windows-x64-Setup.exe` or `Mikan-Windows-arm64-Setup.exe`. Quit from the tray before running Setup. It installs or updates Mikan for your account and keeps your cats, reminders and preferences. Windows builds are unsigned. The Mac build uses an ad hoc signature without Apple notarization. Only run copies you trust. Both Windows programs were tested on Windows 11 Arm in Parallels, with x64 under emulation. Native Intel and AMD feedback is welcome.
+On Windows, quit Mikan from the tray before running Setup. It installs or updates Mikan for your account and keeps your cats, reminders and preferences. Windows builds are unsigned. The Mac build uses an ad hoc signature without Apple notarization. Only run copies you trust. Both Windows programs were tested on Windows 11 Arm in Parallels, with x64 under emulation. Native Intel and AMD feedback is welcome.
 
 ## When you need to focus
 

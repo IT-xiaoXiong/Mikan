@@ -52,7 +52,7 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 - 第七次检查手势教学页，第八次检查普通动作与声音页。
 - [共享动作测试](../../Tests/SharedActionTests.swift)检查两页动作映射、栏上点名、区域限制、喝水和追扑落点。
 - 分别加 `--eraser` 和 `--outline` 重测按钮中心、身体外缘和移开后的像素。组合 `--outline --bird` 查看同一个设置窗口里的细线稿选项与扑鸟预览。用 `--guide --sulk` 检查第八课，`--sulk-run` 回放一次完整的追逐、抗议、离开和恢复。
-- [陪伴测试](../../Tests/Companion22Tests.swift)覆盖对角线限速、支撑脚漂移、模式、玩具和键位。[窗边测试](../../Tests/WindowPlayTests.swift)验证双向起跳、前后爪落地顺序、20 种随机窗边动作和停稳后指针避让。
+- [陪伴测试](../../Tests/Companion22Tests.swift)覆盖对角线限速、支撑脚漂移、模式、玩具和键位。[窗边测试](../../Tests/WindowPlayTests.swift)验证双向起跳、前后爪落地顺序、21 种随机窗边动作和停稳后指针避让。[休息姿势测试](../../Tests/ReposeTests.swift)覆盖跑后抬头、窄窗沿回退、受惊落地顺序、尾长和足爪间距。
 - [互动回归](../../Tests/NextTests.swift)覆盖六种性格在 30、60、120 Hz 的追逐和恢复、提前召回、抚摸、传球、玩具、跨屏及暂停规则。还检查扑鸟时的落脚点、起跳与振翅的顺序、尾尖余量和悬停让位。
 - [探索测试](../../Tests/ExplorationTests.swift)覆盖九组速度和步幅、手势、三种模式下各十二分钟的模拟、七种桌面偶遇、毛球反弹后的两种结果、捂眼和上下栏。
 

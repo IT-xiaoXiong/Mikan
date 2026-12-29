@@ -1,10 +1,10 @@
-# Mikan for Windows · Preview
+# Mikan for Windows
 
 [简体中文](README.zh-CN.md) · [Project home](../README.md)
 
-Choose the appropriate [release](https://github.com/IT-xiaoXiong/Mikan/releases/latest) or open `dist/Windows` after a local build. Running Mikan requires no Mac, VM, browser or network.
+Choose the build for your processor on [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases/latest) or [Gitee](https://gitee.com/it-xiaoxiong/Mikan/releases/latest) or open `dist/Windows` after a local build. Running Mikan requires no Mac, VM, browser or network.
 
-| Computer | 2.5 install or update | Portable app after extraction |
+| Computer | Install or update | Portable app after extraction |
 | --- | --- | --- |
 | Windows 11 Arm, including Parallels on Apple Silicon | `Mikan-Windows-arm64-Setup.exe` | `Mikan-ARM64.exe` |
 | Intel or AMD PC | `Mikan-Windows-x64-Setup.exe` | `Mikan-x64.exe` |
@@ -13,7 +13,7 @@ Setup installs to `%LOCALAPPDATA%\Programs\Mikan` for the current user and adds 
 
 ## Try it
 
-These instructions cover the 2.5 development source. Earlier downloads may have fewer features.
+In 2.5.1, try **Play → Food & rest → Sploot** or **Window lounge**. If the rim is too short, the cat lounges on the desktop. You can also choose **Play → Expressions → Tail tuck**.
 
 - Choose Close, Roam or Quiet from **Companion mode**. Close includes occasional play breaks. In Roam the cat explores the current display, runs, rests and occasionally visits your pointer. Quiet favors both ends of the bottom edge. You can call the cat over in any mode.
 - In **Play**, try **Window** (window), **Please!** (bow), **Yarn** (yarn) or **Hiss** (hiss). With room above a window, the cat faces it, jumps up and chooses an activity. Some Edit and RichEdit controls can also provide a ledge when typing assistance is on and input has paused. A request with no suitable surface becomes a peek from the side. See the [synthetic window demo](../docs/media/ledge.mp4).
@@ -33,7 +33,7 @@ These instructions cover the 2.5 development source. Earlier downloads may have 
 
 ![Ginkgo in the appearance panel](../docs/media/windows-settings.png)
 
-Right-click the tray icon and select **Mikan settings**, or open the program again. The left panel previews 34 desktop animations. Under the typing preview, click **Try keys** and try Q, A, Z, P, Space and Return. Esc or moving focus ends this local test. Live typing supports symbols, letters or just paw movements. **Cat** offers thirteen cats, two accessories, nicknames, temperament and tail length per cat, size, outline and pointer decorations. **Interact → Motion & sound** controls chase speed, stride length, energy, sleep delay, scroll play, stumbling and sound. The default pairing is **Brisk** (brisk) and **Easy** (open stride). **Interact → Habits** controls independent activities, typing and recall. Enter saves a nickname and Esc cancels. Sound is off by default.
+Right-click the tray icon and select **Mikan settings**, or open the program again. The left panel previews 37 desktop animations. Under the typing preview, click **Try keys** and try Q, A, Z, P, Space and Return. Esc or moving focus ends this local test. Live typing supports symbols, letters or just paw movements. **Cat** offers thirteen cats, two accessories, nicknames, temperament and tail length per cat, size, outline and pointer decorations. **Interact → Motion & sound** controls chase speed, stride length, energy, sleep delay, scroll play, stumbling and sound. The default pairing is **Brisk** (brisk) and **Easy** (open stride). **Interact → Habits** controls independent activities, typing and recall. Enter saves a nickname and Esc cancels. Sound is off by default.
 
 Open **Cat → Cat Studio** to create a cat or import a recipe. Photo sampling uses colors from the center and leaves the tail alone. Keep the length unspecified or select short, standard or long. Preview JSON or `MIKAN1-` imports before saving.
 

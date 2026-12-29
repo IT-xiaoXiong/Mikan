@@ -2,7 +2,16 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-## 2.5.0 · Unreleased / 尚未发布
+## 2.5.1 · 2026-12-30
+
+This release brings together the 2.2–2.5 development milestones. The Mac build number is 21. Users testing 2.5.0 can upgrade directly.
+
+本次正式版合并 2.2 至 2.5 的开发里程碑，Mac 构建号为 21。使用 2.5.0 测试包的用户可以直接升级。
+
+- A long run can end in a sploot. Bring the pointer close and the cat raises its head. On wide window rims it can lounge on one hip. After a fright it draws its tail in, checks its surroundings and relaxes. All thirteen coats share 37 desktop previews.
+- 跑累了偶尔板鸭趴，鼠标靠近就抬头。宽窗沿上可以侧身贵妃躺，受惊落地叫完后会夹尾张望。十三只猫共用 37 种桌面预览。
+
+### 2.5 · Development milestone / 开发里程碑
 
 - Scroll up to climb, down to reach downhill or sideways to paw in profile, with an occasional roll. Each burst keeps one action. Every cat has a tail length option, including imported Cat Studio recipes.
 - Windows now includes Cat Studio, reminders, optional local agent integration, opt-in A–Z bubbles for supported editors and a per-user Setup wizard alongside the portable ZIP. On both platforms, the cat lands before speaking unless it is restricted to the bar or the card is pinned.
@@ -13,7 +22,7 @@
 - 两端设置归为「猫咪、互动、乐园、办公」。鼠标移到猫身上，它会先停下来等你摸。Mac 拼音跟打会分别确认相邻的落爪动作，空格选词不再挤掉等待确认的字母。
 
 - The cat stalks a bird in two quick bursts, freezes low between them, wiggles its haunches and springs from planted paws. Pick **Play → Play & explore → Stalk a bird** or wait for a spontaneous visit.
-- **Motion → Hover** defaults to a solid cat that steps aside. A local cutout or a fine outline can appear after 0.25, 0.45 or 0.80 seconds. Passing under a stationary pointer never activates either effect. On macOS the wait for a Metal drawable moved off the main thread.
+- **Interact → Motion & sound → Hover** defaults to a solid cat that steps aside. A local cutout or a fine outline can appear after 0.25, 0.45 or 0.80 seconds. Passing under a stationary pointer never activates either effect. On macOS the wait for a Metal drawable moved off the main thread.
 - Four new cats join the same motion system. Cocoa has dark points, Opal has mismatched eyes, Toast takes short-legged strides and Lilac has folded ears. Put a tangerine or a bow on any cat.
 - Choose English or Simplified Chinese, run across adjoining screens and hide the cat in selected apps or fullscreen. An optional pause shortcut coexists with manual and automatic hiding.
 - Windows adds login launch, optional reminders from GitHub and Gitee and hardware refresh up to 120 Hz. On Mac, the letter-bubble panel explains how to check access after updating.
@@ -33,9 +42,9 @@
 - Pass a rolling yarn ball, stroke a sleeping cat or rub its belly for bunny kicks. Play with a laser dot, a feather wand or a fish. The paw menu groups activities and the guide now has eight lessons, including the later sulk.
 - 可以和猫传毛线球、睡梦轻抚、摸肚皮触发兔子蹬，也能用激光点、羽毛棒和小鱼干逗猫。菜单按玩法分组，加上后续的闹别扭，教程共八课。
 
-## 2.2.0 · Unreleased / 尚未发布
+### 2.2 · Development milestone / 开发里程碑
 
-- The cat stays visible for quick passes, petting, clicks and drags. A short hover opens a gap at the pointer. Follow the orange dot in the four new gesture lessons.
+- The cat stays visible for quick passes, petting, clicks and drags. The optional cutout opens a gap after a short hover. Follow the orange dot in the four new gesture lessons.
 - Front paws catch the window edge before the hind feet land. Cats can walk, wash, roll over, nap or bow on a ledge. Typing clears supported edit fields.
 - During a belly roll the shoulders settle first, the front paws curl in and the hind feet kick in turn. The tail curls around the feet on the desktop and hangs behind the hips on a ledge.
 - All nine coats share 30 desktop previews, three chase speeds and three stride lengths. Follow, Roam and Quiet mix pointer visits, exploration and naps at different rates.
@@ -44,8 +53,8 @@
 - Mac verifies the active editor in the background so Pinyin composition can take longer without interrupting the animation.
 - Discover a box, toy fish, yarn, food, water or a litter tray. Returning yarn can prompt a catch or a jump straight up, then a yowl and a little jaw chatter.
 - Thanks to [wangxuanran66](https://github.com/IT-xiaoXiong/Mikan/pull/1) for the macOS menu bar playground. Windows uses the horizontal taskbar edge. Automatic trips include the approach, jump and return.
-- Both settings windows support focused keyboard practice. In supported macOS editors, opt-in letters follow physical A–Z positions during Pinyin input. Windows follows timing across apps. The desktop cat covers its eyes for recognized password fields.
-- 普通划过、摸头、点击和拖动时小猫保持可见。停稳后才在指针尖留出空隙。跟着橙点学摸头、求抱抱、追扑和「老吴」。
+- Both settings windows support focused keyboard practice. In supported macOS editors, opt-in letters follow physical A–Z positions during Pinyin input. Windows initially followed typing rhythm, with opt-in letters added in 2.5. The desktop cat covers its eyes for recognized password fields.
+- 普通划过、摸头、点击和拖动时小猫保持可见。开启局部擦除后，停稳才会在指针尖留出空隙。跟着橙点学摸头、求抱抱、追扑和「老吴」。
 - 小猫转身翘臀起跳，前爪扒稳、后脚落地后沿窗边走动。可在窗沿洗脸、翻身、睡觉或双爪拜托。重新打字时让出输入框。
 - 翻肚皮时先侧躺，再收起前爪、交替蹬腿，歇一会儿才撑起身子。睡着翻身时，尾巴在桌面上绕着后脚弯，在窗沿上从后胯自然垂下。
 - 九只猫共享 30 种桌面动作预览。追赶速度和步幅各有三档。黏人、自由和安静模式会以不同频率跟随、探索和打盹。
@@ -54,7 +63,7 @@
 - Mac 在后台核实编辑区，给拼音输入法留出响应时间，减少跟打时只冒图案的情况。
 - 屏幕各处会出现纸箱、玩具鱼、毛线球、食碗、水碗和猫砂盆。球弹回来时，小猫有时接住，有时原地蹦起，落地后喊「老吴」、嚼两下缓缓神。
 - 感谢 [wangxuanran66](https://github.com/IT-xiaoXiong/Mikan/pull/1) 带来的 macOS 菜单栏乐园。Windows 对应横向任务栏边缘。自主出游时会走近、起跳，再跳回桌面。
-- 双端设置可试按键。Mac 可选择在已识别的多行编辑区跟随拼音的 A–Z 实体键位。Windows 跨应用只跟随节奏。识别到密码框时，桌面猫会捂眼。
+- 双端设置可试按键。Mac 可选择在已识别的多行编辑区跟随拼音的 A–Z 实体键位。Windows 跨应用跟打起初只跟随节奏，2.5 新增可选实际字母。识别到密码框时，桌面猫会捂眼。
 
 ## 1.8.0
 
