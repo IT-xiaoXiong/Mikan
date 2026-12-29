@@ -99,6 +99,8 @@ git diff --check
 
 [调度与演出测试](../../Tests/ReminderTests.swift)和[协议测试](../../Tests/AgentBridgeTests.swift)由 test.sh 运行。[集成测试](../../Tests/test_mikan_mcp.py)默认使用回环模拟服务，在临时 `--home` 下验证 `--setup`、路径迁移、`--dry-run` 和 `--uninstall`。`--live` 使用独立的 QA 发现文件验证端口回退、审批 Hook、重置、复用 Token 和关闭清理。若 48291 空闲，测试会短暂占用它。若已有服务，则保留原进程，仅连接 QA 声明的备用端口。测试使用临时偏好域和发现目录。检查 `.build/reminders-*.png` 的卡片、道具、设置和工坊截图。主猫咪窗口始终穿透点击，QA 仅向自己的卡片、设置页和编辑器投递交互事件。
 
+[Windows 构建与测试](../../Windows/README.zh-CN.md)覆盖两种架构、Direct3D 前爪和阴影、设置四入口及隔离安装向导。请用虚拟机的普通用户运行。[共享回归](../../Tests/MotionTests.swift)在 30、60 和 120 Hz 下核验连续滚动、换向、支撑爪和收爪。
+
 ## 媒体
 
 | 命令 | 输出 |

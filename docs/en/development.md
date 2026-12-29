@@ -99,6 +99,8 @@ git diff --check
 
 The shell suite runs the [scheduler and performance tests](../../Tests/ReminderTests.swift) and [protocol tests](../../Tests/AgentBridgeTests.swift). The [integration test](../../Tests/test_mikan_mcp.py) uses a loopback mock and verifies `--setup`, relocation, `--dry-run` and `--uninstall` under a temporary `--home`. The `--live` option checks fallback, approval hooks, rotation, token reuse and shutdown cleanup with isolated QA preferences and discovery files. It temporarily occupies port 48291 if free. Otherwise it leaves the existing listener alone and uses only the port announced by QA. Inspect the card, prop, settings and Studio captures in `.build/reminders-*.png`. The overlay stays click-through. QA interacts only with its own cards, settings and editor.
 
+The [Windows build and test guide](../../Windows/README.md) covers both target architectures, the Direct3D paw and shadow checks, the four settings sections and isolated wizard tests. The [shared tests](../../Tests/MotionTests.swift) exercise continuous scrolling, reversal, fixed support and release at 30, 60 and 120 Hz. Use the regular user account in the guest.
+
 ## Media
 
 | Command | Output |

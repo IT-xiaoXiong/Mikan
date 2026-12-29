@@ -64,6 +64,12 @@ Open **Play → Play guide** in the paw menu or use the button at the bottom of 
 - Brush a sleeping cat slowly. An ear twitches and the nap continues.
 - Nudge a rolling yarn ball back toward the cat. See how many passes you can keep going.
 
+### Give the wheel a spin
+
+<p align="center"><img src="docs/media/wheel.gif" width="660" alt="Three cats climb, reach downhill and paw sideways, then reverse direction and roll"></p>
+
+Scroll up and the cat climbs away from you. Scroll down and it reaches toward you. The back paws stay put as the front paws scratch straight ahead, with a little hip wiggle and an occasional flick of the tail. Scroll sideways for a profile view. Reverse direction and the cat plants its paw before turning. Sometimes it rolls once. Dragging, typing along and independent play take priority. Turn off **Scroll play** in **Interact → Motion & sound**.
+
 ### Fine, I’m done chasing
 
 <p align="center">
@@ -124,7 +130,7 @@ When there is no room above a window and typing assistance is enabled, a focused
 
 ## Choose a build
 
-Download from [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases/latest) or [Gitee Releases](https://gitee.com/it-xiaoxiong/Mikan/releases/latest). Extract the archive, then run the app.
+Download from [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases/latest) or [Gitee Releases](https://gitee.com/it-xiaoxiong/Mikan/releases/latest). The table lists the portable archives. Windows installers start with the 2.5 development build.
 
 | Computer | Archive | Open settings |
 | --- | --- | --- |
@@ -132,13 +138,13 @@ Download from [GitHub Releases](https://github.com/IT-xiaoXiong/Mikan/releases/l
 | Windows 11 on Intel or AMD | `Mikan-Windows-x64.zip` | Right-click the tray cat → Mikan settings |
 | Windows 11 Arm, including Parallels on Apple Silicon | `Mikan-Windows-arm64.zip` | Right-click the tray cat → Mikan settings |
 
-The Windows preview is portable and keeps your system pointer. Quit before replacing it with a newer build. Windows builds are unsigned. The Mac build uses an ad hoc signature without Apple notarization. Only run copies you trust. Both Windows programs were tested on Windows 11 Arm in Parallels, with x64 under emulation. Native Intel and AMD feedback is welcome.
+On Windows, extract the portable ZIP or choose the matching `Mikan-Windows-x64-Setup.exe` or `Mikan-Windows-arm64-Setup.exe`. Quit from the tray before running Setup. It installs or updates Mikan for your account and keeps your cats, reminders and preferences. Windows builds are unsigned. The Mac build uses an ad hoc signature without Apple notarization. Only run copies you trust. Both Windows programs were tested on Windows 11 Arm in Parallels, with x64 under emulation. Native Intel and AMD feedback is welcome.
 
 ## When you need to focus
 
 In **Work**, opt into hiding the cat for fullscreen windows or selected apps. You can also enable `Control + Option + M` on Mac or `Ctrl + Alt + M` on Windows to pause or resume. Switching away or leaving fullscreen brings the cat back unless you paused it yourself. During a chase the cat can run across the seam between adjacent displays.
 
-On Windows, startup at login and daily update reminders are optional. Checks use GitHub first and fall back to Gitee if unavailable. Choose a download site, quit Mikan and replace the executable yourself.
+On Windows, startup at login and daily update reminders are optional. Checks use GitHub first and fall back to Gitee if unavailable. Choose a download site, quit Mikan and run Setup or replace the portable files.
 
 ## Meet Mikan on Windows
 
@@ -152,7 +158,11 @@ On Windows, startup at login and daily update reminders are optional. Checks use
 
 Open **Play** in Settings to choose the desktop, both areas or just the taskbar. The cat walks, plays and naps along the edge of a horizontal taskbar. It returns to the desktop if no usable strip is reserved, including vertical or hidden taskbars. The cat can cover its eyes for standard Windows password boxes. Web and custom controls may not expose the flag.
 
-Opening the app again also brings up settings. Windows remembers nicknames, size, outline, pointer decorations, motion and sound locally. Live typing uses timing and the available caret position. Choose symbols or just paw movements. The video uses scripted letters and a simulated pointer path. Only the focused **Try keys** control in Settings responds to actual keys on Windows.
+Opening the app again also brings up settings. Live typing shows symbols by default. Opt into **Letters** to show A–Z key positions only when the toy keyboard is open and a supported multiline editor has focus. Unrecognized fields use rhythm alone. The video uses scripted keys and pointer movements. **Try keys** responds only while it has focus.
+
+| ![Windows Cat Studio with tail options](docs/media/windows-studio.png) | ![Weekly reminder editor and speech preview in Settings](docs/media/windows-weekly-rule.png) |
+| --- | --- |
+| Save a custom cat or paste a friend’s share code under **Cat**. | Edit the schedule and snooze settings under **Work**. |
 
 ## Meet the cats
 
@@ -196,15 +206,19 @@ Click the pencil beside a cat’s name in **Mikan settings** to give it a nickna
 
 <p align="center"><img src="docs/media/settings.png" width="590" alt="Mikan settings with Ginkgo selected and the system pointer enabled"></p>
 
-Settings has four sections called **Cat**, **Interact**, **Play** and **Work**. Open **Interact** and use the top-right button to switch between **Motion & sound** and **Habits**. On Mac, **Work** has a similar button for **General & focus** and **Alerts & Agent**. Each section remembers its last page during this session.
+Settings has four sections called **Cat**, **Interact**, **Play** and **Work**. Open **Interact** and use the top-right button to switch between **Motion & sound** and **Habits**. **Work** has a similar button for **General & focus** and **Alerts & Agent**. Each section remembers its last page during this session.
 
-Under **Cat**, choose a cat, size, outline and cursor. **System** keeps the system pointer. **Ring** and **Paw** place a hollow ring around the click location. Recognized text and resize cursors keep their system shape. macOS may keep its own pointer visible too. Under **Interact → Motion & sound**, adjust energy, sleep delay, rolling, dizzy spells and sound. Try **Nap** to preview a nap.
+Under **Cat**, choose a cat, tail length, size, outline and cursor. **System** keeps the system pointer. **Ring** and **Paw** place a hollow ring around the click location. Recognized text and resize cursors keep their system shape. macOS may keep its own pointer visible too. Under **Interact → Motion & sound**, adjust energy, sleep delay, scroll play, dizzy spells and sound. Try **Nap** to preview a nap.
 
 Sound and launch at login are off by default. Move the app to Applications before enabling **Start at login**. To remove it, turn off that option, quit and delete the app.
 
 </details>
 
-## Cat Studio on Mac
+## Cat Studio
+
+Each built-in cat can keep its original tail or wear a short, standard or long one. Custom cats can leave the length unspecified. Local color sampling never changes it. The optional photo prompt gives priority to the owner’s description and asks the model to omit `tailLength` when the tail is cropped, curled or foreshortened. Check the preview before saving. Share codes retain your choice. Older versions may reject new codes with an explicit tail length.
+
+On Windows, open **Cat → Cat Studio**. Local color sampling uses the center of the photo. Both platforms import recipes and share codes. Here’s how the Mac editor works.
 
 Go to **Mikan settings → Cat → My cats** and click **Create a cat**. Start with five looks, then pick from six patterns, fur and eye colors, long hair, white paws and chin, four hats and three neck accessories. Watch the 3D preview run, nap, peek and chase a butterfly. Choose one of eight personalities and fine-tune appetite, playfulness, laziness, affection and shyness.
 
@@ -213,15 +227,15 @@ Go to **Mikan settings → Cat → My cats** and click **Create a cat**. Start w
 - **复制分享码** creates an offline `MIKAN1-` code containing the name, appearance and personality. Paste it in the same box to preview. Importing while editing replaces the current draft.
 - Click **保存并换上这只猫** to save and switch. Store up to 24 cats locally. Click a portrait under Appearance to switch or use the adjacent **…** menu to edit or delete. The menu bar paw also lists saved cats.
 
-## Reminders and agents on Mac
+## Reminders and agents
 
 Open **Mikan settings → Work → Alerts & Agent**. Enable the rules you want. The five presets cover water every 50 minutes, medication at 09:00, a weekday report at 18:00, a Friday summary at 16:30 and a stretch every hour. All start off. Use the pencil to change the copy, schedule, hours and action, or the play icon to try a reminder. Type interval and retry values from 1 to 1440 minutes. Enter whole hours from 0 to 24 with the start before the end. The medication template repeats every five minutes until acknowledged. Set the times to fit your schedule.
 
-Cards can follow the cat above its head on the desktop or directly beneath it along the menu bar. Select **始终右上角** to pin cards at the top right. Choose **✓ 已完成** to acknowledge or snooze for the number of minutes shown. Interval reminders use the interval. Sticky daily and weekly reminders use the retry delay. Both are capped at ten minutes. Other local reminders snooze for ten minutes. Keep Mikan running to receive local reminders, even with the bridge off.
+With **Near the cat**, a cat on the menu bar or taskbar hops down and lands before its [speech bubble](docs/media/windows-bubble.png) appears. A cat restricted to the bar speaks there. Select **始终右上角** to pin cards at the top right. Choose **✓ 已完成** to acknowledge or snooze for the number of minutes shown. Interval reminders use the interval. Sticky daily and weekly reminders use the retry delay. Both are capped at ten minutes. Other local reminders snooze for ten minutes. Keep Mikan running to receive local reminders, even with the bridge off.
 
 ### Recommended setup for agents
 
-With Python 3.9+ installed, enable local integration in **Work → Alerts & Agent**, choose **接入指引 → 复制一键配置命令**, then paste the command into Terminal and run it. Restart the client or open a new session to load all five tools. For an app in Applications, the command looks like this.
+With Python 3.9+ installed, enable local integration in **Work → Alerts & Agent**, choose **接入指引 → 复制一键配置命令**, then paste the command into Terminal and run it. On Windows, use PowerShell and keep `mikan_mcp.py` beside the app. Restart the client or open a new session to load all five tools. For an app in Applications, the command looks like this.
 
 ```sh
 python3 '/Applications/Mikan.app/Contents/Resources/mikan_mcp.py' --setup
@@ -288,7 +302,8 @@ Both hosts serve the same application ZIP. Checks use no account credentials. Th
 | Make two quick passes close by and pause | A puff, an “Yowl” call and a little jaw chatter. Teasing again later may get a hiss. Continuous shaking triggers a tumble. |
 | Left, right or middle click | A left or right swat, or a two-paw pounce. |
 | Drag, then release | Both paws grip and let go. |
-| Scroll or shake the pointer quickly | A roll in the scroll direction, or a dizzy tumble and recovery. |
+| Scroll | Climb up, reach down or paw sideways, with an occasional roll. |
+| Shake the pointer quickly | A dizzy tumble and recovery. |
 | Leave the pointer alone | A seat near the pointer, then a nap after 10 seconds by default. |
 
 **macOS privacy**　Mikan observes pointer events and detects typing by sampling a keypress counter. With Accessibility access it can use the insertion point for positioning. Otherwise it uses the pointer. The optional letter monitor runs only while the tiny keyboard is out and stops during system secure input. Mikan never reads editor contents, saves an input history or uploads keystrokes. Pausing removes the monitors. Only the separate test app captures its own windows.

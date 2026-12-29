@@ -6,7 +6,7 @@ Select `sync_description` on a manual Sync Gitee run to copy only the public Git
 
 ## Windows reminders
 
-The optional [Windows checker](../../Windows/updates.c) requests release metadata from GitHub, falling back to Gitee if needed. The [version check](../../Windows/version.h) looks for a stable three-part tag and the exact ZIP name for the running architecture. A valid response with no newer version ends the check. Links in the app open the project’s fixed release pages. Download, quit and replace manually. The QA window test makes no update requests.
+The optional [Windows checker](../../Windows/updates.c) requests release metadata from GitHub, falling back to Gitee if needed. The [version check](../../Windows/version.h) looks for a stable three-part tag and the exact Setup executable name for the running architecture, falling back to its portable ZIP. A valid response with no newer version ends the check. Links in the app open the project’s fixed release pages. Download from a release page, quit Mikan and run Setup or extract the portable edition. The checker never runs a downloaded program. The QA window test makes no update requests.
 
 ## Choose a macOS source
 
@@ -33,9 +33,9 @@ For ordinary merges to GitHub `main`, [the mirror](../../scripts/mirror.py) fast
 ## Publish a stable release
 
 1. Increment both versions in [Info.plist](../../Resources/Info.plist), update the changelog and run `python3 scripts/test_mirror.py` and `python3 scripts/package.py` on a Mac. Packaging rebuilds from the public sources, runs tests and checks the app.
-   Prepare the [Windows tools](../../Windows/README.md) and Parallels guest, quit the Windows app and run `python3 scripts/windows_release.py`. This builds both targets, exercises the windows and produces two checksummed ZIPs. Rebuild after changing inputs or archives. Windows updates are manual.
+   Prepare the [Windows tools](../../Windows/README.md) and Parallels guest, quit the Windows app and run `python3 scripts/windows_release.py`. This builds both targets, tests the windows and isolated setup wizards, then stages two portable ZIPs and two per-user installers. Rebuild after changing inputs or archives. Windows updates are manual.
 2. On the signing Mac run `python3 scripts/appcast.py`. [The signer](../../scripts/appcast.py) checks the Keychain public key, signs the app ZIP and two feeds and verifies each signature. Review and commit `updates/gitee.xml`, then merge into `main`. Check the source ZIP against that commit. Tag the tested commit with an annotated tag. Leave the signed assets unchanged.
-3. Use the current version in the example below. Preflight both remotes. Push to GitHub, wait for checks, then publish a stable GitHub release with exactly these seven files.
+3. Use the current version in the example below. Preflight both remotes. Push to GitHub, wait for checks, then publish a stable GitHub release with exactly these nine files.
 
 ```sh
 tag=v$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
@@ -44,10 +44,10 @@ python3 scripts/sync.py --tag "$tag"
 git push --atomic origin main "refs/tags/$tag"
 # Wait for Check Mikan to pass and review the release notes before continuing
 gh release create "$tag" --verify-tag --latest --title "Mikan $tag" --notes-file release-notes.md \
-  dist/signed/"$tag"/{Mikan-macOS-arm64.zip,Mikan-Windows-arm64.zip,Mikan-Windows-x64.zip,Mikan-source.zip,SHA256SUMS,appcast.xml,gitee.xml}
+  dist/signed/"$tag"/{Mikan-macOS-arm64.zip,Mikan-Windows-arm64.zip,Mikan-Windows-x64.zip,Mikan-Windows-arm64-Setup.exe,Mikan-Windows-x64-Setup.exe,Mikan-source.zip,SHA256SUMS,appcast.xml,gitee.xml}
 ```
 
-4. Watch [Sync Gitee](https://github.com/IT-xiaoXiong/Mikan/actions/workflows/gitee.yml). It checks the tag, versions, SHA-256 of all four archives and download URLs in the signed manifests. It mirrors the notes, all four ZIPs, `SHA256SUMS` and `gitee.xml`, verifies anonymous downloads byte for byte and then advances Gitee main. GitHub serves `appcast.xml` from the latest stable release. Gitee serves `updates/gitee.xml` from `main`. Both reference a specific release on their own host.
+4. Watch [Sync Gitee](https://github.com/IT-xiaoXiong/Mikan/actions/workflows/gitee.yml). It checks the tag, versions, SHA-256 of all four archives and both installers and download URLs in the signed manifests. It mirrors the notes, all four ZIPs, both installers, `SHA256SUMS` and `gitee.xml`, verifies anonymous downloads byte for byte and then advances Gitee main. GitHub serves `appcast.xml` from the latest stable release. Gitee serves `updates/gitee.xml` from `main`. Both reference a specific release on their own host.
 5. To resume an interrupted release, select **Sync Gitee → Run workflow → main** with the same tag. Leave it empty for ordinary commits. Investigate any differing asset, tag conflict or branch divergence. Run `python3 scripts/mirror.py --tag "$tag"` on current main for read-only verification. If Actions is unavailable, use [the local script](../../scripts/sync.py) with `--tag "$tag" --push` once downloads are ready. It pushes refs to both hosts without uploading assets.
 
 The [SDK setup](../../scripts/sparkle.sh) verifies the pinned archive. The app includes `Contents/Resources/Sparkle-LICENSE`. Clients require a signed feed bound to their bundle identifier and verify the archive before extraction. Keep the private key in the login Keychain under `local.mikan.cursorpet.sparkle` with a secure independent backup. Keep it out of CI. Sparkle signing does not provide Apple Developer ID signing or notarization. Forks should use their own bundle identifier, URLs, Keychain account and public key, or build with `--offline`.

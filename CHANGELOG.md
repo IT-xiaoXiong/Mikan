@@ -4,6 +4,11 @@
 
 ## 2.5.0 · Unreleased / 尚未发布
 
+- Scroll up to climb, down to reach downhill or sideways to paw in profile, with an occasional roll. Each burst keeps one action. Every cat has a tail length option, including imported Cat Studio recipes.
+- Windows now includes Cat Studio, reminders, optional local agent integration, opt-in A–Z bubbles for supported editors and a per-user Setup wizard alongside the portable ZIP. On both platforms, the cat lands before speaking unless it is restricted to the bar or the card is pinned.
+- 向上滚动背身攀爬，向下滚动俯身探爪，横向滚动侧身扒拉，偶尔翻一圈。连续滚动保持同一种动作。每只猫都能选尾长，捏猫工坊的导入与分享保留这一选择。
+- Windows 新增捏猫工坊、提醒、可选本机协同、受支持编辑框的可选字母气泡，以及当前用户安装向导。保留便携 ZIP。两端跟随提醒都会等猫跳下、落稳再说，限定栏上时就地提醒，固定卡片仍在右上角。
+
 - Settings now groups pet care into Cat, Interact, Play and Work on both platforms. Approach a resting cat to let it watch your hand before you stroke its forehead. On Mac, adjacent Pinyin strikes no longer cancel an in-flight focus check. A confirmation space cannot displace a waiting letter.
 - 两端设置归为「猫咪、互动、乐园、办公」。鼠标移到猫身上，它会先停下来等你摸。Mac 拼音跟打会分别确认相邻的落爪动作，空格选词不再挤掉等待确认的字母。
 

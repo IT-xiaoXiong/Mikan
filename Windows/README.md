@@ -2,7 +2,14 @@
 
 [简体中文](README.zh-CN.md) · [Project home](../README.md)
 
-Unzip the appropriate [release](https://github.com/IT-xiaoXiong/Mikan/releases/latest) or open `dist/Windows` after a local build. Use `Mikan-ARM64.exe` on Windows 11 Arm, including Parallels on Apple Silicon. Use `Mikan-x64.exe` on Intel or AMD PCs. These are unsigned, portable builds. Only run trusted builds. When running from a shared folder, keep the share mounted or copy the program and license files to Windows first. Running the app requires no Mac, VM, browser or network.
+Choose the appropriate [release](https://github.com/IT-xiaoXiong/Mikan/releases/latest) or open `dist/Windows` after a local build. Running Mikan requires no Mac, VM, browser or network.
+
+| Computer | 2.5 install or update | Portable app after extraction |
+| --- | --- | --- |
+| Windows 11 Arm, including Parallels on Apple Silicon | `Mikan-Windows-arm64-Setup.exe` | `Mikan-ARM64.exe` |
+| Intel or AMD PC | `Mikan-Windows-x64-Setup.exe` | `Mikan-x64.exe` |
+
+Setup installs to `%LOCALAPPDATA%\Programs\Mikan` for the current user and adds a Start shortcut. No elevation is needed. Quit from the tray before updating. Removing Mikan through Installed apps keeps your cats, reminders and preferences. For the portable build, extract the whole ZIP. Keep the share mounted if using a shared folder. Both types of build are unsigned. Only run trusted copies.
 
 ## Try it
 
@@ -17,30 +24,36 @@ These instructions cover the 2.5 development source. Earlier downloads may have 
 - Independent play brings [a box, a fish toy, yarn, food, water and a litter tray](../docs/media/finds.mp4) to different places. Roam offers the most encounters and Quiet the fewest. Try **Yarn** manually to watch a catch or a [startled jump](../docs/media/rebound.mp4) after the ball bounces.
 - **Play** lets you choose the desktop, the taskbar, or both. Use **Taskbar** in the tray menu to pick from 30 activities. The 25 shared actions play where the cat is and preserve taskbar-only mode. On a bottom taskbar the cat walks above the buttons. Without reserved horizontal space, for example on a vertical or auto-hidden taskbar, play returns to the desktop.
 - Approach slowly, move quickly, then stop. Watch the kitten back up, chase, turn, sit, nap and stretch awake.
-- Left and right buttons swat with the corresponding paw. Middle clicks use both paws. Drag to grip, scroll to roll, shake to stumble. A kitten on an outing ignores the wheel.
+- Left and right clicks swat with the corresponding paw. Middle clicks use both. Drag to grip or shake to make the cat dizzy. [Scroll up to see the cat climb away, down to see it reach toward you, or sideways for a profile view](../docs/media/wheel.gif). On vertical scrolls the cat braces its back paws and scratches straight ahead, with a little tail flick. Occasionally it rolls once. Each gesture keeps one action. Dragging, typing along and independent play take priority.
 - Left-click the cat icon in the notification area to pause or resume. Right-click for the menu. Check the hidden tray icons if necessary.
 - Choose **Switch cat → Ginkgo** for the silver longhair, **Preview → Type** for a scripted typing animation, **Type with me next time** to invite the kitten to type along, or **Quit Mikan** to quit.
-- Live typing uses input timestamps, mouse activity and the system caret when available. It falls back to the pointer. It never reads typed characters or records input. With typing enabled, recognized native Windows password controls pause typing and make the desktop cat cover its eyes. Browser and custom fields may be undetectable. Touchpads, input methods and remote desktops can affect this estimate. The **Interaction** submenu disables typing assistance.
+- Live typing defaults to rhythm and uses the caret or pointer for positioning. With **Letters** enabled, A–Z key positions appear only while the toy keyboard is out and a supported multiline Edit or RichEdit control has focus. Recognized password fields make the cat cover its eyes. Unknown controls use rhythm alone. The app never reads editor text or stores keystrokes. Some browser and custom fields are unrecognizable. Very brief taps can be missed. Switch to symbols before screen sharing.
 
 ## Settings
 
 ![Ginkgo in the appearance panel](../docs/media/windows-settings.png)
 
-Right-click the tray icon and select **Mikan settings**, or open the program again. The left panel previews 34 desktop animations. Under the typing preview, click **Try keys** and try Q, A, Z, P, Space and Return. Esc or moving focus ends this local test. Across applications you can choose rhythm symbols or just paw movements. **Cat** offers thirteen cats, two accessories, nicknames, temperament per cat, size, outline and pointer decorations. **Interact → Motion & sound** controls chase speed, stride length, energy, sleep delay, rolling, stumbling and sound. The default pairing is **Brisk** (brisk) and **Easy** (open stride). **Interact → Habits** controls independent activities, typing and recall. Enter saves a nickname and Esc cancels. Sound is off by default.
+Right-click the tray icon and select **Mikan settings**, or open the program again. The left panel previews 34 desktop animations. Under the typing preview, click **Try keys** and try Q, A, Z, P, Space and Return. Esc or moving focus ends this local test. Live typing supports symbols, letters or just paw movements. **Cat** offers thirteen cats, two accessories, nicknames, temperament and tail length per cat, size, outline and pointer decorations. **Interact → Motion & sound** controls chase speed, stride length, energy, sleep delay, scroll play, stumbling and sound. The default pairing is **Brisk** (brisk) and **Easy** (open stride). **Interact → Habits** controls independent activities, typing and recall. Enter saves a nickname and Esc cancels. Sound is off by default.
 
-The app keeps preferences under `HKCU\Software\Mikan\Desktop`. Upgrades read `Options1` through `Options4`. New settings use `Options5`. Quit before extracting a newer build. The Windows ZIP is separate from the Mac app.
+Open **Cat → Cat Studio** to create a cat or import a recipe. Photo sampling uses colors from the center and leaves the tail alone. Keep the length unspecified or select short, standard or long. Preview JSON or `MIKAN1-` imports before saving.
+
+Preferences live in `HKCU\Software\Mikan\Desktop`. Upgrades read `Options1` through `Options6`. New settings use `Options7`. Closing settings leaves the cat running. Quit from the tray.
 
 ### Focus and updates
 
+Go to **Work → Alerts & Agent** to edit an interval, daily or weekly reminder. Preview the speech bubble on the left. A cat on the taskbar hops down before speaking unless limited to the taskbar. Pinned reminders stay in the top right. Confirm or snooze in the bubble.
+
+The local agent bridge is optional and off by default. To connect it, use Python 3.9+, keep `mikan_mcp.py` beside the app and paste the command from the setup guide into PowerShell. Reminders work with the bridge off.
+
 Choose the system language, Simplified Chinese or English under **Work**. Fullscreen hiding, an app list, the `Ctrl + Alt + M` pause shortcut and startup at login are opt-in. If you move the executable, turn login launch off first and re-enable it from its new location.
 
-Update reminders are also opt-in. A check runs on enabling, at launch and every 24 hours while open. It asks GitHub for the latest release and falls back to Gitee if the reply is unavailable or unusable. Mikan checks the version tag and exact archive name for this architecture. Choose a release page to download the ZIP, quit and extract it manually. The app never runs a downloaded installer.
+Update reminders are also opt-in. A check runs on enabling, at launch and every 24 hours while open. It asks GitHub for the latest release and falls back to Gitee if the reply is unavailable or unusable. Mikan checks the version tag and exact installer or portable archive name for this architecture. Choose a release page, download the file and quit before running Setup or replacing the portable files. The app never runs a downloaded installer.
 
 ## Scope
 
 The app uses a click-through Win32 layered window and Direct3D 11. It shares [motion](../Sources/Core/Motion.swift), [foot placement](../Sources/Core/Footsteps.swift), [tail dynamics](../Sources/Core/TailDynamics.swift), [activities](../Sources/Core/Companion.swift) and the [rig](../Sources/Geometry/Rig.swift). The active rate follows the display up to 120 fps on hardware and 30 with software rendering. Rest and sleep use the shared adaptive timing.
 
-The system cursor stays visible. Only the focused practice box responds to letters. ARM64 and emulated x64 have been exercised in a Windows 11 Arm VM. Native Intel/AMD PCs, other GPUs and mixed-DPI monitors still need testing.
+The system cursor stays visible. ARM64 and emulated x64 have been exercised in a Windows 11 Arm VM. Native Intel/AMD PCs, other GPUs and mixed-DPI monitors still need testing.
 
 ## Build on Apple Silicon
 
@@ -51,14 +64,15 @@ python3 Windows/bootstrap.py
 ./Windows/build.sh
 python3 Windows/guest.py test
 python3 Windows/guest.py windows
+python3 Windows/guest.py setup-test
 ```
 
-For an isolated build use `./Windows/build.sh --qa`, then `python3 Windows/guest.py test` and `python3 Windows/guest.py windows --qa`. QA output goes to `.build/windows/qa/`.
+For an isolated build use `./Windows/build.sh --qa`, then `python3 Windows/guest.py test`, `python3 Windows/guest.py windows --qa` and `python3 Windows/guest.py setup-test --qa`. QA output goes to `.build/windows/qa/`.
 
-Bootstrap verifies pinned Swift Wasm SDK, WABT and Zig downloads with SHA-256 and extracts them under `.build/windows/tools`. Override the default `Windows 11` VM with `MIKAN_VM`. Set `MIKAN_WINDOWS_ROOT` to the guest's project path when it cannot be derived from `\\Mac\Home`.
+Bootstrap verifies pinned Swift Wasm SDK, WABT, Zig and NSIS downloads with SHA-256 and extracts them under `.build/windows/tools`. Override the default `Windows 11` VM with `MIKAN_VM`. Set `MIKAN_WINDOWS_ROOT` to the guest's project path when it cannot be derived from `\\Mac\Home`.
 
 Only build copies of the Swift files have platform imports replaced. A small vector math shim fills the remaining gaps. Swift targets WASI, then wasm2c and Zig compile it ahead of time to machine code. The [shader converter](shader.py) translates [Metal](../Resources/Mikan.metal) into HLSL for the guest's built-in shader compiler. The executable embeds the bytecode. Edit sources, regenerate and check the 370-vector buffer contract after rig changes.
 
-The `test` command uses synthetic input and the renderer's own pixels. On Windows, passing a new output path to `.build/windows/test-aarch64.exe` exports 15 premultiplied BGRA samples at 320 × 320. The `windows` check runs each build with a dedicated QA window class and mutex. It checks the overlay, tray, practice control and clean exit without touching regular preferences. Neither test injects input into other apps.
+The `test` command uses synthetic input and the renderer's own pixels. On Windows, passing a new output path to `.build/windows/test-aarch64.exe` exports 15 premultiplied BGRA samples at 320 × 320. The `windows` check runs each build with a dedicated QA window class and mutex. It checks the overlay, tray, practice control and clean exit without touching regular preferences. The `setup-test` command recompiles the wizard with unique test paths and registry keys. It checks fresh installs, upgrades, removal and preservation of unrelated files. Tests send events only to their own windows.
 
 Keep the [noncommercial license](../LICENSE) and `ThirdPartyNotices.txt` with redistributed copies.
