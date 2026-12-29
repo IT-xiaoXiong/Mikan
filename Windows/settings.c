@@ -22,7 +22,7 @@ enum { W=762, H=510, R=350, L=380, RW=350, NAME=1, SIZE_ID, ENERGY, VOLUME, LIST
        CALL, RESET_NAME, MORE, NATURE, TRY_KEYS, SWITCH_INTERACTION, TAB=20, CAT=30, SHOW=50, TOGGLE=70, WAIT=140,
        MARKER=160, COMPANY=170, BUBBLES=180, SPEED=190, STRIDE=200, SCOPE=210, LESSON=220, GUIDE_OPEN=230, GUIDE_BACK=231, ACCESSORY=240,
        LANG=250, SHORTCUT=260, FULLSCREEN, EXCLUSIONS, START_UP, UPDATE_AUTO, UPDATE_MANUAL, GITHUB, GITEE,
-       HOVER_STYLE=270, HOVER_DELAY=280 };
+       HOVER_STYLE=270, HOVER_DELAY=280, BAR_SIZE=290, BAR_AVOID=300, BAR_OPTION=310, PERFORM=320, SHUFFLE };
 static const wchar_t *names[]={L"蜜柑",L"奶茶",L"银灰",L"小黑",L"桃酥",L"银杏",L"云朵",L"芝麻糊",L"花卷",L"可可",L"雪梨",L"年糕",L"芋泥"};
 static const wchar_t *english[]={L"M I K A N",L"M I L K   T E A",L"S M O K E",L"M I D N I G H T",L"P E A C H",L"G I N K G O",
     L"C L O U D",L"S E S A M E",L"H A N A M I",L"C O C O A",L"O P A L",L"T O A S T",L"L I L A C"};
@@ -54,6 +54,9 @@ static HINSTANCE app;
 static WNDPROC editProc;
 static int section,mode,hot,focus,drag,editing,lastCoat=-1,lesson=-1;
 static BOOL showHabits;
+static int barDemo;
+static const int barQuick[]={0,1,3,15};
+static const int sizeOrder[]={0,2,1};
 static BOOL habits_page(void) { return section==INTERACTION_PAGE && showHabits; }
 static float ratio;
 static ULONGLONG start, soundAt;
@@ -83,8 +86,8 @@ void settings_load(void) {
     qa = GetEnvironmentVariableW(L"MIKAN_WINDOW_TEST",NULL,0)>0;
     if (qa) { prefs.language=1; return; }
     Preferences stored={0};
-    const wchar_t *versions[]={L"Options5",L"Options4",L"Options3",L"Options2",L"Options1"};
-    const DWORD sizes[]={sizeof(stored),OPTIONS4_BYTES,OPTIONS3_BYTES,OPTIONS2_BYTES,LEGACY_BYTES};
+    const wchar_t *versions[]={L"Options6",L"Options5",L"Options4",L"Options3",L"Options2",L"Options1"};
+    const DWORD sizes[]={sizeof(stored),OPTIONS5_BYTES,OPTIONS4_BYTES,OPTIONS3_BYTES,OPTIONS2_BYTES,LEGACY_BYTES};
     for (unsigned i=0;i<ARRAYSIZE(versions);++i) {
         DWORD bytes=sizes[i];
         LSTATUS result=RegGetValueW(HKEY_CURRENT_USER,key,versions[i],RRF_RT_REG_BINARY,NULL,&stored,&bytes);
@@ -99,7 +102,7 @@ void settings_save(void) {
     HKEY storage;
     if (RegCreateKeyExW(HKEY_CURRENT_USER,key,0,NULL,REG_OPTION_NON_VOLATILE,KEY_SET_VALUE,
                         NULL,&storage,NULL)==ERROR_SUCCESS) {
-        RegSetValueExW(storage,L"Options5",0,REG_BINARY,(const BYTE*)&prefs,sizeof(prefs));
+        RegSetValueExW(storage,L"Options6",0,REG_BINARY,(const BYTE*)&prefs,sizeof(prefs));
         RegCloseKey(storage);
     }
 }
@@ -291,7 +294,7 @@ void marker_update(POINT p,float scale,BOOL visible) {
 }
 
 typedef struct {int id,x,y,w,h;} Control;
-static Control controls[40];
+static Control controls[64];
 static int count;
 static GpGraphics *canvas;
 static ARGB accent;
@@ -446,25 +449,41 @@ static void habits(void) {
     if (prefs.company==FOLLOW) toggle(L"空闲时自己玩",L,199,RW,HABITS);
     box(L,242,RW,1,0,track);
     toggle(prefs.company==QUIET?L"打字时让路":L"打字时让路或跟打",L,254,RW,TYPING);
-    const wchar_t *bubbles[]={L"可爱气泡",L"只敲键盘"};
-    segmented(bubbles,BUBBLES,2,prefs.hideBubbles,L,296,RW,38,14);
-    label(L"跨应用只跟节奏，识别到密码框时会捂眼。",L,342,RW,24,13,0,0,muted);
-    label(L"在左侧点「试按键」体验字母、空格和回车。",L,366,RW,24,13,0,0,muted);
+    const wchar_t *bubbles[]={L"可爱气泡",L"实际字母",L"只敲键盘"};
+    segmented(bubbles,BUBBLES,3,prefs.hideBubbles?2:prefs.letters,L,296,RW,38,14);
+    label(prefs.letters?L"仅普通多行编辑框显示 A–Z。共享屏幕前请切回图案。":L"跨应用只跟节奏，识别到密码框时会捂眼。",L,342,RW,24,12,0,0,muted);
+    label(prefs.letters?typing_hint():L"在左侧点「试按键」体验字母、空格和回车。",L,366,RW,24,13,0,0,muted);
     action(INVITE_ID,L"下次一起打字",L,407,166,TRUE);
     action(CALL,L"叫来陪我",L+178,407,RW-178,FALSE);
 }
 
+static void bar_check(int i,const wchar_t *name,int x,int y,int w,BOOL enabled) {
+    BOOL on=(prefs.barOff&(1<<i))==0;
+    box(x,y+7,17,17,5,enabled && on?accent:track);
+    if(on) raw_label(L"✓",x,y+5,17,20,13,1,1,enabled?white:muted);
+    label(name,x+23,y,w-23,31,13,0,0,enabled?ink:muted);
+    if(enabled) hit(BAR_OPTION+i,x,y,w,31);
+}
 static void taskbar_options(void) {
     const wchar_t *ranges[]={L"只在桌面",L"两边都去",L"只在任务栏"};
-    heading(L"活动范围",L"",86);
-    segmented(ranges,SCOPE,3,prefs.scope,L,121,RW,38,14);
-    label(L"小猫沿任务栏上沿走动，指针靠近时会让路。",L,172,RW,26,14,0,0,muted);
-    label(L"没有可用的横向任务栏时，回到桌面活动。",L,198,RW,26,14,0,0,muted);
-    box(L,242,RW,1,0,track);
-    heading(L"任务栏乐园",L"",259);
-    label(L"右键托盘爪印，打开「任务栏乐园」。",L,298,RW,26,14,0,0,muted);
-    label(L"可以点名让它探头、追蝴蝶、吃饭或睡个午觉。",L,324,RW,26,14,0,0,muted);
-    action(CALL,L"叫回桌面",L,407,166,TRUE);
+    const wchar_t *sizes[]={L"贴合任务栏",L"舒适大号",L"保持原大小"};
+    const wchar_t *avoid[]={L"反方向避让",L"原地淡出",L"关闭"};
+    heading(L"活动范围",L"",63);
+    segmented(ranges,SCOPE,3,prefs.scope,L,90,RW,34,13);
+    heading(L"任务栏体型",L"",131);
+    segmented(sizes,BAR_SIZE,3,sizeOrder[prefs.barSize],L,158,RW,34,13);
+    heading(L"指针靠近时",L"",199);
+    segmented(avoid,BAR_AVOID,3,prefs.barAvoid,L,226,RW,34,13);
+    heading(L"活动区域",(prefs.barOff&7)==7?L"请保留一个区域":L"",268);
+    bar_check(0,L"自由活动",L,294,118,TRUE);
+    bar_check(1,L"边缘",L+122,294,106,TRUE);
+    bar_check(2,L"托盘区",L+232,294,118,TRUE);
+    box(L,330,RW,1,0,track);
+    bar_check(3,L"生活起居",L,336,163,TRUE);
+    bar_check(4,L"追逐玩耍",L+176,336,174,TRUE);
+    bar_check(5,L"连续追赶时躲到屏幕边缘",L,369,RW,!prefs.barAvoid && !(prefs.barOff&BAR_EDGE));
+    bar_check(6,L"全屏遮住任务栏时暂停",L,402,RW,TRUE);
+    label(L"没有可用的横向任务栏时，回到桌面活动。",L,435,RW,22,12,0,0,muted);
 }
 
 static BOOL startup;
@@ -547,7 +566,10 @@ static void repaint(HDC target, BOOL previewOnly) {
     ULONGLONG elapsed=GetTickCount64();
     float age=start ? (elapsed-start)/1000.f : 0;
     if(!start) start=elapsed;
-    const PetFrame *preview=pet_preview(lesson<0 ? mode : DEMO_COUNT+lesson,age,side);
+    BOOL bar=section==PLAY_PAGE;
+    int previewID=lesson>=0 ? DEMO_COUNT+lesson : bar ? -barDemo-1 : mode;
+    const PetFrame *preview=pet_preview(previewID,age,side);
+    if(bar && lesson<0) box(42,330,265,4,2,0x56ffffff);
     const BYTE *data=render_preview(preview,side);
     if(data) {
         GpBitmap *image;
@@ -568,18 +590,20 @@ static void repaint(HDC target, BOOL previewOnly) {
         const wchar_t *choices[4];
         int selected=-1;
         for(int j=0;j<4;j++) {
-            int k=habits_page()?quick[j]:j;
-            choices[j]=demos[k];
-            if(mode==k) selected=j;
+            int k=bar?barQuick[j]:habits_page()?quick[j]:j;
+            choices[j]=bar?(j==3 ? L"蝴蝶" : shelfNames[k]):demos[k];
+            if((bar?barDemo:mode)==k) selected=j;
         }
         segmented(choices,SHOW,4,selected,29,407,292,40,14);
         wchar_t caption[48];
-        swprintf(caption,48,tr(L"预览 · %ls  ▾"),tr(demos[mode]));
-        int left=mode==7 || mode==4 ? 29 : 88;
+        swprintf(caption,48,tr(L"预览 · %ls  ▾"),tr(bar?shelfNames[barDemo]:demos[mode]));
+        int left=24;
         label(caption,left,456,174,35,14,1,1,accent);
         hit(MORE,left,456,174,35);
-        if(mode==7) action(LISTEN,L"试听",213,456,83,FALSE);
-        if(mode==4) action(TRY_KEYS,practicing?L"试按中 · Esc":L"试按键",208,456,108,practicing);
+        if(!bar && mode==4) action(TRY_KEYS,practicing?L"试按中 · Esc":L"试按键",208,456,108,practicing);
+        else if(!bar && mode==7) action(LISTEN,L"试听",213,456,83,FALSE);
+        else if(settings_can_play(bar?barDemo:mode,bar)) action(PERFORM,L"让它做",206,456,115,FALSE);
+        else action(SHUFFLE,L"换一个",206,456,115,FALSE);
         segmented(tabs,TAB,SECTION_COUNT,section,L,15,RW,38,14);
         switch(section) {
         case CAT_PAGE: cats(); break;
@@ -689,24 +713,6 @@ static void practice(BOOL enabled) {
     settings_refresh();
 }
 
-// Only WM_KEYDOWN sent to the focused settings panel can reach this
-// function, after explicitly clicking the practice button. No global hook.
-static int practice_key(WPARAM k) {
-    if(k>='A' && k<='Z') return (int)k-'A'+1;
-    if(k>='0' && k<='9') return (int)k;
-    switch(k) {
-    case VK_SPACE: return 27;
-    case VK_RETURN: return 28;
-    case VK_BACK: case VK_DELETE: return 29;
-    case VK_TAB: return 30;
-    case VK_LEFT: return 128;
-    case VK_RIGHT: return 129;
-    case VK_UP: return 130;
-    case VK_DOWN: return 131;
-    default: return 0;
-    }
-}
-
 static void activate(int id) {
     if(id==TRY_KEYS) { practice(!practicing); return; }
     practice(FALSE);
@@ -720,6 +726,9 @@ static void activate(int id) {
     if(id==NAME) { rename_cat(); return; }
     if(id==RESET_NAME) prefs.names[prefs.coat][0]=0;
     if(id>=SCOPE && id<SCOPE+3) prefs.scope=id-SCOPE;
+    if(id>=BAR_SIZE && id<BAR_SIZE+3) prefs.barSize=sizeOrder[id-BAR_SIZE];
+    if(id>=BAR_AVOID && id<BAR_AVOID+3) prefs.barAvoid=id-BAR_AVOID;
+    if(id>=BAR_OPTION && id<BAR_OPTION+7) prefs.barOff^=1<<(id-BAR_OPTION);
     if((id>=TAB && id<TAB+SECTION_COUNT) || id==SWITCH_INTERACTION) {
         if(id==SWITCH_INTERACTION) showHabits=!showHabits;
         else section=id-TAB;
@@ -744,15 +753,41 @@ static void activate(int id) {
     if(id==UPDATE_AUTO) prefs.checkUpdates=!prefs.checkUpdates;
     if(id==UPDATE_MANUAL) update_check(TRUE);
     if(id==GITHUB || id==GITEE) update_open(id==GITEE);
-    if(id>=SHOW && id<SHOW+4) {mode=habits_page()?quick[id-SHOW]:id-SHOW;start=0;}
-    if(id==MORE) {mode=choose(MORE,demos,DEMO_COUNT,mode);start=0;}
+    if(id>=SHOW && id<SHOW+4) {
+        if(section==PLAY_PAGE) barDemo=barQuick[id-SHOW];
+        else mode=habits_page()?quick[id-SHOW]:id-SHOW;
+        start=0;
+    }
+    if(id==MORE) {
+        if(section==PLAY_PAGE) barDemo=choose(MORE,shelfNames,ARRAYSIZE(shelfNames),barDemo);
+        else mode=choose(MORE,demos,DEMO_COUNT,mode);
+        start=0;
+    }
+    if(id==SHUFFLE) {
+        int *selection=section==PLAY_PAGE?&barDemo:&mode;
+        int n=section==PLAY_PAGE?(int)ARRAYSIZE(shelfNames):DEMO_COUNT;
+        *selection=(*selection+1+GetTickCount64()%(n-1))%n;
+        start=0;
+    }
+    if(id==PERFORM) {
+        BOOL bar=section==PLAY_PAGE;
+        if(settings_can_play(bar?barDemo:mode,bar)) {
+            settings_play(bar?barDemo:mode,bar);
+            ShowWindow(panel,SW_MINIMIZE);
+        }
+        return;
+    }
     if(id==NATURE) prefs.nature[prefs.coat]=choose(NATURE,characters,7,prefs.nature[prefs.coat]);
     if(id>=SPEED && id<SPEED+3) {prefs.speed=id-SPEED;mode=0;start=0;}
     if(id>=STRIDE && id<STRIDE+3) {prefs.stride=id-STRIDE;mode=0;start=0;}
     if(id>=HOVER_STYLE && id<HOVER_STYLE+3) prefs.hoverStyle=id-HOVER_STYLE;
     if(id>=HOVER_DELAY && id<HOVER_DELAY+3 && prefs.hoverStyle!=HOVER_SOLID) prefs.hoverDelay=id-HOVER_DELAY;
     if(id>=COMPANY && id<COMPANY+3) prefs.company=id-COMPANY;
-    if(id>=BUBBLES && id<BUBBLES+2) {prefs.hideBubbles=id-BUBBLES;mode=4;start=0;}
+    if(id>=BUBBLES && id<BUBBLES+3) {
+        prefs.hideBubbles=id==BUBBLES+2;
+        prefs.letters=id==BUBBLES+1;
+        mode=4; start=0;
+    }
     if(id>=CAT && id<CAT+CAT_COUNT) prefs.coat=id-CAT;
     if(id>=ACCESSORY && id<ACCESSORY+3) prefs.accessory=id-ACCESSORY;
     if(id>=WAIT && id<WAIT+6) prefs.wait=waits[id-WAIT];
@@ -819,6 +854,7 @@ static LRESULT CALLBACK panel_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         return 0;
     case WM_APP+7:
         // Only the isolated QA panel answers navigation checks.
+        if(qa && wp==1) return prefs.barOff | (prefs.barSize<<8) | (prefs.barAvoid<<12);
         if(qa) return habits_page()?5:section+1;
         break;
     case WM_APP+2: if(edit==(HWND)lp && GetFocus()!=edit) end_edit(TRUE); return 0;
@@ -851,7 +887,7 @@ static LRESULT CALLBACK panel_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         if(practicing) {
             if(wp==VK_ESCAPE) {practice(FALSE);return 0;}
             if(mode==4 && GetFocus()==w && !(lp&(1L<<30)) && !(GetKeyState(VK_CONTROL)&0x8000)) {
-                int key=practice_key(wp);
+                int key=toy_key((unsigned)wp);
                 if(key) pet_event(PRACTICE_TAP,key,(GetKeyState(VK_SHIFT)&0x8000)?1:0,0);
             }
             return 0;

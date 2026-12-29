@@ -9,6 +9,9 @@ import Foundation
             encoder.outputFormatting = .withoutEscapingSlashes
             return "L" + String(decoding:try encoder.encode(name),as:UTF8.self)
         }
+        func taskbarLabel(_ scene: TopScenario) -> String {
+            scene == .notchPeek ? "边缘偷看" : scene == .tapIcon ? "拍托盘图标" : scene.name
+        }
         var rows = "static const struct { int kind; const wchar_t *name, *group; int shared; } toys[] = {\n"
         for group in Pastime.menu {
             for (i,action) in group.entries.enumerated() {
@@ -20,12 +23,16 @@ import Foundation
         rows += "enum { DAILY_SCENES = \(TopScenario.daily.count) };\n"
         rows += "static const struct { int kind; const wchar_t *name; } shelfGames[] = {\n"
         for scene in TopScenario.activities {
-            rows += "    {\(scene.rawValue),\(try literal(scene.name))},\n"
+            rows += "    {\(scene.rawValue),\(try literal(taskbarLabel(scene)))},\n"
         }
         rows += "};\n"
+        let demoKinds = Demo.desktop.map { String($0.pastime?.rawValue ?? -1) }.joined(separator:",")
+        rows += "static const int demoKinds[]={\(demoKinds)};\n"
         try rows.write(to:folder.appendingPathComponent("actions.h"),atomically:true,encoding:.utf8)
         let demos = try Demo.desktop.map { try literal($0.name) }.joined(separator:",")
         var preview = "static const wchar_t *demos[]={\(demos)};\n"
+        let shelf = try TopScenario.activities.map { try literal(taskbarLabel($0)) }.joined(separator:",")
+        preview += "static const wchar_t *shelfNames[]={\(shelf)};\n"
         preview += "static const struct { const wchar_t *name, *hint; } lessons[]={\n"
         for lesson in PlayLesson.allCases {
             preview += "    {\(try literal(lesson.title)),\(try literal(lesson.hint))},\n"

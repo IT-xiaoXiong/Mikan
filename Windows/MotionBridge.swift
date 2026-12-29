@@ -39,7 +39,7 @@ public func petConfig(_ size: Float, _ coat: Int32, _ flags: Int32, _ nap: Float
     options.stumbles = flags & 4 != 0
     options.habits = CompanionOptions(independent: flags & 8 != 0, typing: flags & 16 != 0)
     options.habits.mode = Company(rawValue:Int((flags >> 6) & 3)) ?? .follow
-    options.habits.bubbles = flags & 256 == 0 ? .hearts : .off
+    options.habits.bubbles = flags & 256 != 0 ? .off : flags & (1 << 24) != 0 ? .letters : .hearts
     options.chaseSpeed = ChaseSpeed(rawValue:Int((flags >> 12) & 3)) ?? .brisk
     options.stepSize = StepSize(rawValue:Int((flags >> 14) & 3)) ?? .open
     options.nature = Temperament(rawValue:Int((flags >> 9) & 7)-1) ?? options.coat.traits.nature
@@ -52,6 +52,19 @@ public func petConfig(_ size: Float, _ coat: Int32, _ flags: Int32, _ nap: Float
 @_cdecl("pet_needs_surface")
 public func petNeedsSurface() -> Int32 { motion.needsWindow(options) ? 1 : 0 }
 
+@_cdecl("pet_wants_keys")
+public func petWantsKeys() -> Int32 {
+    options.habits.canType && options.habits.bubbles == .letters && motion.wantsKeys ? 1 : 0
+}
+
+// Menus, settings and autonomous selection consult the same Swift rules.
+@_cdecl("pet_allowed")
+public func petAllowed(_ id: Int32, _ pastime: Int32) -> Int32 {
+    let scene = pastime == 0 ? TopScenario(rawValue:Int(id)) : Pastime(rawValue:Int(id))?.topScene
+    guard let scene, TopScenario.activities.contains(scene) else { return 0 }
+    return options.top.allows(scene) ? 1 : 0
+}
+
 @_cdecl("pet_event")
 public func petEvent(_ kind: Int32, _ value: Int32, _ x: Float, _ y: Float) {
     let p = V2(x,y)
@@ -60,7 +73,9 @@ public func petEvent(_ kind: Int32, _ value: Int32, _ x: Float, _ y: Float) {
     case 1,2: motion.button(Int(value),down:kind == 1,at:p)
     case 3: motion.drag(to:p)
     case 4: motion.scroll(Float(value),enabled:options.rolls)
-    case 5: motion.key(caret:p)  // Timing only. No text, key codes or modifiers.
+    case 5:
+        let key = petWantsKeys() == 1 ? UInt8(truncatingIfNeeded:value) : 0
+        motion.key(caret:p,glyph:key,shifted:key != 0 && value & 256 != 0)
     case 6: motion.endInput()
     case 7: motion.invite(value != 0)
     case 8: motion.recall()
@@ -81,7 +96,7 @@ public func petEvent(_ kind: Int32, _ value: Int32, _ x: Float, _ y: Float) {
         shelfHeight = max(0,y)
         shelfEdge = Int(value)
     case 16:
-        if let scene = TopScenario(rawValue:Int(value)), TopScenario.activities.contains(scene) {
+        if let scene = TopScenario(rawValue:Int(value)), petAllowed(value,0) != 0 {
             motion.triggerTop(scene)
         }
     case 17: motion.protectInput(value != 0)
@@ -89,6 +104,14 @@ public func petEvent(_ kind: Int32, _ value: Int32, _ x: Float, _ y: Float) {
     case 19: displayOrigin=p; destination=nil
     case 20: destination=V4(displayOrigin.x,displayOrigin.y,x,y)
     case 21: arrival=p; destination=nil
+    case 22:
+        options.top = TopPlayOptions(scope:options.top.scope,
+            sizeMode:TopSizeMode(rawValue:Int(x)) ?? .fitNotch,
+            avoidance:TopAvoidanceMode(rawValue:Int(y)) ?? .dodgeOpposite,
+            hideInNotchOnChase:value & 32 == 0, freeRoam:value & 1 == 0,
+            notchZone:value & 2 == 0, trayZone:value & 4 == 0, dailyLife:value & 8 == 0,
+            chaseAndToys:value & 16 == 0, hideInFullscreen:value & 64 == 0)
+    case 23: motion.hideLetters()
     default: break
     }
 }
@@ -176,22 +199,30 @@ private func copyUniforms(_ packed: [V4]) -> UnsafePointer<Float> {
 public func petPreview(_ demo: Int32, _ elapsed: Float, _ pixels: Float) -> UnsafePointer<Float> {
     let id = Int(demo)
     let guide = id-Demo.desktop.count
+    let index = -id-1
+    let top = TopScenario.activities.indices.contains(index) ? TopScenario.activities[index] : nil
     let selected = Demo.desktop.indices.contains(id) ? Demo.desktop[id] :
         Demo.guides.indices.contains(guide) ? Demo.guides[guide] : .play
-    if selected != cycle.demo || cycle.options.coat != options.coat ||
+    if selected != cycle.demo || cycle.topPreview != top || cycle.options.coat != options.coat ||
         cycle.options.habits.bubbles != options.habits.bubbles || elapsed == 0 {
-        cycle = PreviewCycle(options:options,demo:selected)
+        cycle = PreviewCycle(options:options,demo:selected,topPreview:top)
     }
     cycle.options = options
     let pose = selected == .keyboard && practice.active ? practice.sample(elapsed) : cycle.sample(elapsed)
-    var actor = cycle.previewItem
+    let span = top == nil ? cycle.span : max(7.1,cycle.span)
+    var actor = top == nil ? cycle.previewItem : cycle.motion.worldActor
     if var item = actor {
-        item.position = V2(repeating:0.5) + item.position/cycle.span
-        item.scale /= cycle.span
+        if top != nil {
+            let unit = max(1,cycle.motion.effectiveSize/3.55)
+            item.position = (item.position-cycle.motion.center)/unit
+            item.scale /= unit
+        }
+        item.position = V2(repeating:0.5) + item.position/span
+        item.scale /= span
         actor = item
     }
     describe(actor,side:pixels)
-    return copyUniforms(Rig(pose,coat:options.rigCoat).pack(options,pixels:pixels,span:cycle.span,fieldRes:160))
+    return copyUniforms(Rig(pose,coat:options.rigCoat).pack(options,pixels:pixels,span:span,fieldRes:160))
 }
 
 @_cdecl("pet_cue")

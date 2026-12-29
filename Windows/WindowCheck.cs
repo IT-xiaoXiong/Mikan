@@ -143,6 +143,8 @@ public static class MikanWindowCheck {
         // Verify language changes do not lose the selected cat or section.
         OpenPage(w,683,34,4);
         Click(w,666,100);
+        OpenPage(w,598,34,3);
+        Capture(w,output,"windows-taskbar-en");
         OpenPage(w,427,34,1);
         Thread.Sleep(1430);
         Capture(w,output,"windows-settings-en");
@@ -192,6 +194,20 @@ public static class MikanWindowCheck {
         Click(w,410,309);
         OpenPage(w,598,34,3);
         Capture(w,output,"windows-taskbar");
+        Click(w,554,173);
+        Click(w,552,244);
+        Click(w,568,310);
+        Click(w,589,350);
+        IntPtr barFlags;
+        Require(SendMessageTimeoutW(w,0x8007,1,0,2,1000,out barFlags)!=IntPtr.Zero &&
+                barFlags.ToInt32()==(2|16|(2<<8)|(1<<12)),"bar sizing, avoidance, edge and toys");
+        Click(w,568,310);
+        Click(w,589,350);
+        Click(w,413,174);
+        Click(w,425,245);
+        Click(w,277,426);
+        Thread.Sleep(1350);
+        Capture(w,output,"windows-taskbar-butterfly");
         OpenPage(w,683,34,4);
         Capture(w,output,"windows-office");
         Click(w,666,100);

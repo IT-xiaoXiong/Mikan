@@ -24,6 +24,8 @@ void pet_stop(void) { wasm2c_pet_free(&core); }
 float pet_config(float size, int coat, int flags, float nap, float energy) {
     return w2c_pet_pet_config(&core, size, coat, flags, nap, energy);
 }
+int pet_wants_keys(void) { return w2c_pet_pet_wants_keys(&core); }
+int pet_allowed(int scene, int pastime) { return w2c_pet_pet_allowed(&core,scene,pastime); }
 int pet_needs_surface(void) { return w2c_pet_pet_needs_surface(&core); }
 void pet_event(int kind, int value, float x, float y) {
     w2c_pet_pet_event(&core, kind, value, x, y);

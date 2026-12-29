@@ -30,8 +30,49 @@ static void native_fields(void) {
     HWND secret = CreateWindowExW(0,L"Edit",L"",WS_CHILD|WS_VISIBLE|ES_PASSWORD,0,35,110,25,panel,NULL,NULL,NULL);
     CHECK(plain && secret && edit_style(panel,plain) && !(edit_style(panel,plain)&ES_PASSWORD));
     CHECK((edit_style(panel,secret)&ES_PASSWORD) && !edit_style(panel,panel) && !edit_style(NULL,secret));
+    HWND multi=CreateWindowExW(0,L"Edit",L"",WS_CHILD|WS_VISIBLE|ES_MULTILINE,0,60,110,20,panel,NULL,NULL,NULL);
+    CHECK(multi && letter_field(edit_style(panel,multi)) && !letter_field(edit_style(panel,plain)));
+    CHECK(!letter_field(edit_style(panel,secret)) && !letter_field(edit_style(NULL,multi)));
+    CHECK(!letter_field(ES_MULTILINE|ES_READONLY) && !letter_field(ES_MULTILINE|ES_PASSWORD));
+    for(int i=0;i<26;i++) CHECK(toy_key('A'+i)==1+i);
+    CHECK(toy_key(VK_RETURN)==28 && toy_key(VK_SPACE)==27 && toy_key(VK_OEM_4)=='[' && !toy_key(VK_ESCAPE));
     DestroyWindow(panel);
     printf("Win32 native edit and password flags passed\n");
+}
+
+static int has_glyph(const PetFrame *frame,int target) {
+    for(int i=52;i<=56;i++) if(frame->uniforms[i*4+3]==target) return TRUE;
+    return FALSE;
+}
+static void typing_modes(void) {
+    for (int enabled=0;enabled<=1;enabled++) {
+        CHECK(pet_start(8));
+        pet_config(86,5,31|(enabled?LETTER_BUBBLES:0),10,.85f);
+        event(PLACE,0);
+        CHECK(!pet_wants_keys());
+        event(INVITE,1);
+        BOOL ready=FALSE;
+        for(int i=0;i<600;i++) {
+            if(i%14==0) event(KEY_BEAT,0);
+            const PetFrame *p=tick(0,0);
+            if(p->keyboard>.98f) { ready=TRUE; break; }
+        }
+        CHECK(ready && pet_wants_keys()==enabled);
+        for(int i=0;i<10;i++) tick(0,0);
+        for(int i=0;i<4;i++) {
+            int cap=toy_key("MIAO"[i]);
+            event(KEY_BEAT,cap);
+            for(int k=0;k<11;k++) tick(0,0);
+            CHECK(has_glyph(tick(0,0),cap)==enabled);
+        }
+        event(HIDE_LETTERS,0);
+        for(int i=0;i<4;i++) CHECK(!has_glyph(tick(0,0),toy_key("MIAO"[i])));
+        event(PROTECT_INPUT,1);
+        event(KEY_BEAT,1);
+        CHECK(!pet_wants_keys() && !has_glyph(tick(0,0),1));
+        pet_stop();
+    }
+    puts("PASS opt-in visible toy keys, anonymous defaults, focus change and protected fields");
 }
 
 static void migration(void) {
@@ -70,6 +111,14 @@ static void migration(void) {
     CHECK(saved.coat==12 && saved.language==2 && !wcscmp(saved.names[12],L"Lilac"));
     CHECK(((motion_flags(&saved)>>ACCESSORY_SHIFT)&3)==2 && saved.nature[8]==6);
     CHECK(!decode_options(&saved,&current,sizeof(current)-1));
+    current.letters=1;
+    current.barSize=2; current.barOff=BAR_DAILY; current.barAvoid=1; current.hideBubbles=0;
+    CHECK(decode_options(&saved,&current,OPTIONS5_BYTES));
+    CHECK(saved.barOff==0 && !saved.letters && !saved.barSize && !saved.barAvoid && saved.hoverStyle==HOVER_INK);
+    CHECK(decode_options(&saved,&current,sizeof(current)));
+    CHECK(saved.barOff==BAR_DAILY && saved.letters && (motion_flags(&saved)&LETTER_BUBBLES) && saved.barSize==2 && saved.barAvoid==1);
+    current.letters=2; current.barOff=-1; current.barSize=42; current.barAvoid=-5;
+    CHECK(decode_options(&saved,&current,sizeof(current)) && !saved.letters && saved.barOff==127 && saved.barSize==2 && !saved.barAvoid);
 }
 
 static void screen_crossing(void) {
@@ -381,6 +430,16 @@ static void shelf_and_items(void) {
         if(f->item>=0) {CHECK(f->itemSize>0 && f->itemAlpha>0);objects++;}
     }
     CHECK(objects>=5);
+    CHECK(pet_allowed(0,0) && pet_allowed(15,0) && pet_allowed(10,1) && !pet_allowed(9999,0));
+    pet_event(BAR_OPTIONS,BAR_TOYS,1,2);
+    CHECK(pet_allowed(0,0) && !pet_allowed(15,0) && !pet_allowed(14,1));
+    event(GO_TO_BAR,1);
+    CHECK(tick(0,0)->side==SIDE);
+    event(GO_TO_BAR,15);
+    CHECK(tick(0,0)->scene==1);
+    pet_event(BAR_OPTIONS,BAR_EDGE|BAR_TRAY,0,0);
+    CHECK(!pet_allowed(0,0) && !pet_allowed(1,0) && pet_allowed(15,0));
+    pet_event(BAR_OPTIONS,0,0,0);
     pet_event(TASKBAR,-1,0,48);
     CHECK(tick(0,0)->scene<0);
     pet_event(TASKBAR,0,0,0);
@@ -503,8 +562,9 @@ int main(int argc, char **argv) {
     CHECK(release_compare("{\"obj\":{\"tag_name\":\"v3.0.0\"}," HAS_X64 "}","2.0.0",name)==-1);
     CHECK(release_compare(" {\"body\":\"\\\"tag_name\\\": \\\"v1.0.0\\\"\"," HAS_X64 ",\"tag_name\": \"v3.0.0\"} ","2.0.0",name)==1);
     #undef HAS_X64
-    puts("PASS Options1-5, DND, display rates and release metadata");
+    puts("PASS Options1-6, DND, display rates and release metadata");
     native_fields();
+    typing_modes();
     screen_crossing();
     shelf_and_items();
     pursuit();
@@ -526,6 +586,19 @@ int main(int argc, char **argv) {
         for (int k = 0; k < 165; ++k) tick(0, 0);
         paint(tick(0, 0), sheet);
     }
+    int props=0;
+    for(int i=0;i<30;i++) {
+        int appeared=0;
+        for(int j=0;j<150;j++) {
+            const PetFrame *f=pet_preview(-1-i,j/30.f,SIDE);
+            CHECK(f->uniforms[0]==SIDE);
+            if(f->item>=0 && f->itemAlpha>.1f) appeared=1;
+        }
+        props+=appeared;
+        paint(pet_preview(-1-i,5.0f,SIDE),NULL);
+    }
+    CHECK(props>=5);
+    printf("PASS 30 taskbar previews, %d with props\n",props);
     for (int demo = 4; demo <= 9; ++demo) {
         for (int k = 0; k < 105; ++k) tick(demo, k/60.f);
         paint(tick(demo, 1.75f), sheet);

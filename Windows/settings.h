@@ -20,20 +20,22 @@ typedef struct {
     int speed, stride, scope;
     int accessory, language, fullScreen, hotKey, checkUpdates;
     int hoverStyle, hoverDelay;
+    int barSize, barAvoid, barOff, letters;
 } Preferences;
 
-enum { OPTIONS4_BYTES = offsetof(Preferences, hoverStyle),
+enum { BAR_WALK=1, BAR_EDGE=2, BAR_TRAY=4, BAR_DAILY=8, BAR_TOYS=16, BAR_HIDE=32, BAR_FULLSCREEN=64 };
+enum { OPTIONS5_BYTES = offsetof(Preferences, barSize), OPTIONS4_BYTES = offsetof(Preferences, hoverStyle),
        OPTIONS2_BYTES = offsetof(StoredNine, speed), OPTIONS3_BYTES = sizeof(StoredNine),
        LEGACY_BYTES = offsetof(StoredNine, names) + 6 * sizeof(((StoredNine*)0)->names[0]) };
 _Static_assert(LEGACY_BYTES == 340, "Options1 layout changed");
 _Static_assert(OPTIONS2_BYTES==540 && OPTIONS3_BYTES==552, "Options2/3 layout changed");
-_Static_assert(OPTIONS4_BYTES==796 && sizeof(Preferences)==804 &&
+_Static_assert(OPTIONS4_BYTES==796 && OPTIONS5_BYTES==804 && sizeof(Preferences)==820 &&
                 offsetof(Preferences,names)==offsetof(StoredNine,names),
-               "Introduce a new settings version before extending Options5");
+               "Introduce a new settings version before extending Options6");
 static inline int bounded(int v,int lo,int hi) {return v<lo ? lo : v>hi ? hi : v;}
 static inline BOOL decode_options(Preferences *target, const void *data, DWORD bytes) {
     Preferences s = {.hoverDelay=1};
-    if (bytes == sizeof(s) || bytes == OPTIONS4_BYTES) {
+    if (bytes == sizeof(s) || bytes == OPTIONS5_BYTES || bytes == OPTIONS4_BYTES) {
         memcpy(&s,data,bytes);
         s.coat = bounded(s.coat,0,CAT_COUNT-1);
     } else {
@@ -51,6 +53,10 @@ static inline BOOL decode_options(Preferences *target, const void *data, DWORD b
     }
     if (s.hoverStyle<HOVER_SOLID || s.hoverStyle>HOVER_INK) s.hoverStyle=HOVER_SOLID;
     if (s.hoverDelay<0 || s.hoverDelay>2) s.hoverDelay=1;
+    s.letters = s.letters==1 && !s.hideBubbles;
+    s.barSize = bounded(s.barSize,0,2);
+    s.barAvoid = bounded(s.barAvoid,0,2);
+    s.barOff &= 127;
     s.accessory = bounded(s.accessory,0,2);
     s.language = bounded(s.language,0,2);
     s.hotKey = !!s.hotKey;
@@ -82,7 +88,8 @@ static inline int motion_flags(const Preferences *s) {
     return s->flags | s->company << MODE_SHIFT | (s->hideBubbles ? HIDE_BUBBLES : 0)
         | s->nature[s->coat] << NATURE_SHIFT
         | s->speed << SPEED_SHIFT | s->stride << STRIDE_SHIFT | s->scope << SCOPE_SHIFT | s->accessory << ACCESSORY_SHIFT
-        | s->hoverStyle << HOVER_SHIFT | s->hoverDelay << DELAY_SHIFT;
+        | s->hoverStyle << HOVER_SHIFT | s->hoverDelay << DELAY_SHIFT
+        | (s->letters && !s->hideBubbles ? LETTER_BUBBLES : 0);
 }
 static inline BOOL allows_typing(const Preferences *s) {
     return (s->flags & TYPING) && (s->company!=FOLLOW || (s->flags & HABITS));
@@ -99,7 +106,39 @@ static inline LONG_PTR edit_style(HWND front, HWND focus) {
     return GetWindowLongPtrW(focus,GWL_STYLE);
 }
 
+static inline BOOL letter_field(LONG_PTR style) {
+    return (style & ES_MULTILINE) && !(style & (ES_READONLY|ES_PASSWORD|WS_DISABLED));
+}
+
+// Positions on the shared toy keyboard. Only A-Z have visible glyphs.
+static inline int toy_key(unsigned k) {
+    if(k>='A' && k<='Z') return (int)k-'A'+1;
+    if(k>='0' && k<='9') return (int)k;
+    switch(k) {
+    case VK_SPACE: return 27;
+    case VK_RETURN: return 28;
+    case VK_BACK: case VK_DELETE: return 29;
+    case VK_TAB: return 30;
+    case VK_LEFT: return 128;
+    case VK_RIGHT: return 129;
+    case VK_UP: return 130;
+    case VK_DOWN: return 131;
+    case VK_OEM_MINUS: return '-';
+    case VK_OEM_PLUS: return '=';
+    case VK_OEM_1: return ';';
+    case VK_OEM_2: return '/';
+    case VK_OEM_3: return 96;
+    case VK_OEM_4: return '[';
+    case VK_OEM_5: return 92;
+    case VK_OEM_6: return ']';
+    case VK_OEM_7: return 39;
+    case VK_OEM_COMMA: return ',';
+    case VK_OEM_PERIOD: return '.';
+    default: return 0;
+    }
+}
 extern Preferences prefs;
+const wchar_t *typing_hint(void);
 extern float topSpeed;
 const wchar_t *tr(const wchar_t *s);
 const wchar_t *pet_name(int i);
@@ -111,6 +150,8 @@ void settings_close(void);
 void item_update(const PetFrame *frame, POINT origin, float scale);
 void settings_changed(void);
 void settings_action(int action);
+void settings_play(int index,BOOL taskbar);
+BOOL settings_can_play(int index,BOOL taskbar);
 void settings_refresh(void);
 void play_cue(int id);
 void marker_update(POINT p, float scale, BOOL visible);

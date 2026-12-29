@@ -4,11 +4,11 @@
 enum { OUTLINE = 1, ROLL = 2, STUMBLE = 4, HABITS = 8, TYPING = 16 };
 enum { PLACE, BUTTON_DOWN, BUTTON_UP, DRAG, WHEEL, KEY_BEAT, END_INPUT, INVITE, RECALL,
        TRICK, CURSOR_ROLE, LEDGE_START, LEDGE_END, PRACTICE, PRACTICE_TAP, TASKBAR, GO_TO_BAR, PROTECT_INPUT, LURE,
-       SCREEN_MIN, SCREEN_MAX, ENTER_SCREEN };
+       SCREEN_MIN, SCREEN_MAX, ENTER_SCREEN, BAR_OPTIONS, HIDE_LETTERS };
 enum { FOLLOW, ROAM, QUIET };
 enum { CAT_COUNT = 13, DEMO_COUNT = 34, LESSON_COUNT = 8 };
 enum { MODE_SHIFT = 6, HIDE_BUBBLES = 256, NATURE_SHIFT = 9, SPEED_SHIFT = 12, STRIDE_SHIFT = 14, SCOPE_SHIFT = 16,
-       ACCESSORY_SHIFT = 18, HOVER_SHIFT = 20, DELAY_SHIFT = 22 };
+       ACCESSORY_SHIFT = 18, HOVER_SHIFT = 20, DELAY_SHIFT = 22, LETTER_BUBBLES = 1<<24 };
 enum { HOVER_SOLID, HOVER_ERASER, HOVER_INK };
 enum { DESKTOP_ONLY, BOTH, BAR_ONLY };
 enum { FIELD = 160, VECTORS = 370 };
@@ -23,6 +23,8 @@ int pet_start(uint32_t seed);
 void pet_stop(void);
 float pet_config(float size, int coat, int flags, float nap, float energy);
 int pet_needs_surface(void);
+int pet_allowed(int scene, int pastime);
+int pet_wants_keys(void);
 const PetFrame *pet_preview(int demo, float elapsed, int pixels);
 int pet_cue(void);
 void pet_event(int kind, int value, float x, float y);

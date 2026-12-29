@@ -189,10 +189,15 @@ struct PreviewCycle {
         }
         if let scene = previewScene {
             // 预览使用独立的虚拟菜单栏，不受真实光标和区域开关影响。
+            #if os(WASI)
+            // The taskbar has two outer edges and no camera cutout.
+            let bar = PerchZones.taskbar(width:312,height:360,edge:1,thickness:32)
+            #else
             let n = Self.notch
             let bar = PerchZones(barMinY:n.y,barMaxY:n.w,barHeight:n.w-n.y,notch:n,
                                  leftZone:V4(0,n.y,n.x,n.w),trayZone:V4(n.z,n.y,312,n.w),
                              ownStatusIcon:scene == .tapIcon ? Self.pawIcon : nil)
+            #endif
             let period: Float
             switch scene {
             case .notchPeek: period = TopStage.peekDuration

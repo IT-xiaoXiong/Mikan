@@ -96,25 +96,61 @@ static BOOL focused_editor(HWND front, RECT *r) {
     return style && !(style & (ES_PASSWORD|ES_READONLY)) && GetWindowRect(g.hwndFocus,r);
 }
 
-// Sample focus before accepting any anonymous beat, including on entry via
-// Tab. No key, caret or typing rate is sent to the pet in a password box.
+// The default path uses only the last-input timestamp. In opt-in mode,
+// resolve a single still-held toy key only for this beat in a known native
+// multiline editor. Never query text, buffer a sequence or install hooks.
+static HWND letterEditor;
+static const wchar_t *letterHint;
+const wchar_t *typing_hint(void) {
+    return letterHint ? letterHint : L"小键盘展开后，在多行编辑区试按字母。";
+}
+static void reset_letters(void) {
+    if (letterEditor) pet_event(HIDE_LETTERS,0,0,0);
+    letterEditor=NULL;
+}
+
+static int held_cap(void) {
+    if ((GetAsyncKeyState(VK_CONTROL)|GetAsyncKeyState(VK_MENU)|
+         GetAsyncKeyState(VK_LWIN)|GetAsyncKeyState(VK_RWIN))&0x8000) return 0;
+    static const int extra[]={VK_SPACE,VK_RETURN,VK_BACK,VK_DELETE,VK_TAB,VK_LEFT,VK_RIGHT,VK_UP,VK_DOWN,
+        VK_OEM_MINUS,VK_OEM_PLUS,VK_OEM_1,VK_OEM_2,VK_OEM_3,VK_OEM_4,VK_OEM_5,VK_OEM_6,VK_OEM_7,
+        VK_OEM_COMMA,VK_OEM_PERIOD};
+    int cap=0;
+    for (unsigned i=0;i<36+ARRAYSIZE(extra);i++) {
+        int vk=i<26 ? 'A'+(int)i : i<36 ? '0'+(int)i-26 : extra[i-36];
+        if (!(GetAsyncKeyState(vk)&0x8000)) continue;
+        if (cap) return 0;
+        cap=toy_key(vk);
+    }
+    return cap && (GetAsyncKeyState(VK_SHIFT)&0x8000) ? cap|256 : cap;
+}
+
 static void typing(double t) {
     static double nextFocus;
     static BOOL covered;
     LASTINPUTINFO info = {.cbSize=sizeof(info)};
-    if (!GetLastInputInfo(&info)) return;
+    if (!GetLastInputInfo(&info)) { reset_letters(); return; }
     BOOL changed = lastInput != info.dwTime;
     lastInput = info.dwTime;
     BOOL enabled = allows_typing(&prefs);
-    if (!changed && t<nextFocus && enabled) return;
+    if (!changed && t<nextFocus && enabled && !letterEditor) return;
     nextFocus=t+.18;
     GUITHREADINFO g = {.cbSize=sizeof(g)};
-    BOOL focused = enabled && GetGUIThreadInfo(0,&g);
-    BOOL password = focused && (edit_style(GetForegroundWindow(),g.hwndFocus)&ES_PASSWORD);
+    HWND front = GetForegroundWindow();
+    BOOL focused = enabled && front && GetGUIThreadInfo(0,&g);
+    LONG_PTR style=focused ? edit_style(front,g.hwndFocus) : 0;
+    BOOL password=(style&ES_PASSWORD)!=0;
     if (covered != password) {
         covered = password;
         pet_event(PROTECT_INPUT,covered,0,0);
     }
+    BOOL live = enabled && prefs.letters && !prefs.hideBubbles && pet_wants_keys();
+    DWORD pid=0;
+    HWND target = live && letter_field(style) && GetWindowThreadProcessId(front,&pid) &&
+        pid!=GetCurrentProcessId() && g.hwndActive==front && !(g.flags & ~GUI_CARETBLINKING) ? g.hwndFocus : NULL;
+    BOOL stable = target && letterEditor==target;
+    if (target!=letterEditor) { reset_letters(); letterEditor=target; }
+    if (password) letterHint=L"检测到密码框，已捂眼。";
     if (!changed || !enabled || password || t-lastMouse < .15 ||
         pressed[0] || pressed[1] || pressed[2]) return;
     POINT point = pointer;
@@ -122,7 +158,16 @@ static void typing(double t) {
         POINT caret = {g.rcCaret.left, g.rcCaret.bottom};
         if (ClientToScreen(g.hwndCaret, &caret) && PtInRect(&area, caret)) point = caret;
     }
-    at(KEY_BEAT, 0, point);
+    int cap=0;
+    if (stable && (DWORD)(GetTickCount()-info.dwTime)<=100) {
+        cap=held_cap();
+        GUITHREADINFO after={.cbSize=sizeof(after)};
+        if (GetForegroundWindow()!=front || !GetGUIThreadInfo(0,&after) ||
+            after.hwndFocus!=target || after.hwndActive!=front || (after.flags & ~GUI_CARETBLINKING) ||
+            !letter_field(edit_style(front,target))) { reset_letters(); return; }
+    }
+    if (live) letterHint=target ? L"上次检测 · 普通多行编辑框" : L"上次检测 · 焦点不明确，仅跟随节奏";
+    at(KEY_BEAT,cap,point);
 }
 
 // Compare public cursor handles only. Applications with custom shapes fall
@@ -291,7 +336,9 @@ static BOOL draw(double t) {
 }
 
 static void configure(void) {
+    if (!prefs.letters || !allows_typing(&prefs)) {reset_letters(); letterHint=NULL;}
     topSpeed=pet_config(prefs.size,prefs.coat,motion_flags(&prefs),prefs.wait,prefs.energy/100.f);
+    pet_event(BAR_OPTIONS,prefs.barOff,prefs.barSize,prefs.barAvoid);
     swprintf(tray.szTip, ARRAYSIZE(tray.szTip), tr(L"%ls%ls · 右键打开菜单"),
              paused ? tr(L"已暂停 · ") : L"", pet_name(prefs.coat));
     if (added) Shell_NotifyIconW(NIM_MODIFY, &tray);
@@ -301,6 +348,7 @@ static void refresh_pause(void) {
     BOOL hide=manualPause||automaticPause;
     if (paused==hide) return;
     paused=hide;
+    reset_letters();
     demo=0;
     release_buttons();
     at(END_INPUT,0,pointer);
@@ -333,6 +381,7 @@ static void command(UINT id) {
         manualPause=FALSE;
         refresh_pause();
         demo=0;
+        if (!pet_allowed(shelfGames[id-BAR_GAME].kind,0)) return;
         if (prefs.scope==DESKTOP_ONLY) prefs.scope=BOTH;
         shelfDue=0;
         at(GO_TO_BAR,shelfGames[id-BAR_GAME].kind,pointer);
@@ -345,6 +394,7 @@ static void command(UINT id) {
         at(LURE,(int)id-LURE_SELECT,pointer);
     }
     BOOL trick = id >= TOY && id < TOY+ARRAYSIZE(toys);
+    if (trick && (onBar || prefs.scope==BAR_ONLY) && !pet_allowed(toys[id-TOY].kind,1)) return;
     if (id == COME || id == ASK || trick || (id >= DEMO && id < DEMO+ARRAYSIZE(activities))) {
         if (!trick && prefs.scope==BAR_ONLY) prefs.scope=BOTH;
         manualPause=FALSE;
@@ -361,6 +411,7 @@ static void command(UINT id) {
             at(INVITE, 0, pointer);
         }
         if (id >= DEMO && !trick) {
+            reset_letters();
             demo = (int)(id-DEMO) + 4;
             demoStart = now();
         }
@@ -384,6 +435,20 @@ static void command(UINT id) {
     lastMouse = now();
 }
 
+static UINT preview_command(int index, BOOL taskbar) {
+    if (index<0 || automaticPause || manualPause) return 0;
+    if (taskbar) return (unsigned)index<ARRAYSIZE(shelfGames) && prefs.scope!=DESKTOP_ONLY &&
+        pet_allowed(shelfGames[index].kind,0) ? BAR_GAME+index : 0;
+    if ((unsigned)index>=ARRAYSIZE(demoKinds)) return 0;
+    for (unsigned i=0;i<ARRAYSIZE(toys);i++)
+        if (toys[i].kind==demoKinds[index] && (!(onBar || prefs.scope==BAR_ONLY) || pet_allowed(toys[i].kind,1))) return TOY+i;
+    return 0;
+}
+BOOL settings_can_play(int index, BOOL taskbar) { return preview_command(index,taskbar)!=0; }
+void settings_play(int index, BOOL taskbar) {
+    UINT id=preview_command(index,taskbar);
+    if (id) command(id);
+}
 void settings_action(int action) { command(action ? ASK : COME); }
 void settings_changed(void) {
     office_sync();
@@ -410,8 +475,11 @@ static void menu(void) {
     HMENU life=CreatePopupMenu(), play=CreatePopupMenu();
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)life,tr(L"陪伴与起居"));
     AppendMenuW(bar,MF_POPUP,(UINT_PTR)play,tr(L"玩具与惊喜"));
-    for(UINT i=0;i<ARRAYSIZE(shelfGames);++i)
-        option(i<DAILY_SCENES ? life : play,BAR_GAME+i,shelfGames[i].name,FALSE);
+    for(UINT i=0;i<ARRAYSIZE(shelfGames);++i) {
+        HMENU group=i<DAILY_SCENES ? life : play;
+        option(group,BAR_GAME+i,shelfGames[i].name,FALSE);
+        if (!pet_allowed(shelfGames[i].kind,0)) EnableMenuItem(group,BAR_GAME+i,MF_BYCOMMAND|MF_GRAYED);
+    }
     for (UINT i=0; i<ARRAYSIZE(company); ++i)
         option(modes, MODE+i, company[i], (int)i == prefs.company);
     option(tricks,HELP_CATS,L"怎么逗猫…",FALSE);
@@ -431,7 +499,7 @@ static void menu(void) {
             AppendMenuW(tricks,MF_POPUP,(UINT_PTR)list,tr(toys[i].group));
         }
         option(list,TOY+i,toys[i].name,FALSE);
-        if ((onBar || prefs.scope==BAR_ONLY) && !toys[i].shared)
+        if ((onBar || prefs.scope==BAR_ONLY) && (!toys[i].shared || !pet_allowed(toys[i].kind,1)))
             EnableMenuItem(list,TOY+i,MF_BYCOMMAND|MF_GRAYED);
     }
     for (UINT i = 0; i < ARRAYSIZE(prefs.names); ++i)
@@ -445,7 +513,7 @@ static void menu(void) {
     option(options, ROLLS, L"滚轮打滚", prefs.flags & ROLL);
     option(options, SHAKE, L"晃晕", prefs.flags & STUMBLE);
     if (prefs.company==FOLLOW) option(options, PLAY, L"空闲时自己玩", prefs.flags & HABITS);
-    option(options, TYPE, L"打字避让与跟打（仅节奏）", prefs.flags & TYPING);
+    option(options, TYPE, prefs.letters?L"打字避让与跟打":L"打字避让与跟打（仅节奏）", prefs.flags & TYPING);
     AppendMenuW(root, MF_STRING, SETTINGS, tr(L"蜜柑设置…"));
     SetMenuDefaultItem(root, SETTINGS, FALSE);
     AppendMenuW(root, MF_SEPARATOR, 0, NULL);

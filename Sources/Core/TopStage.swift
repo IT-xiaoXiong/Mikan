@@ -389,8 +389,10 @@ struct TopStage {
         if scene == .notchHide {
             if outside >= 0.9 || top.avoidance != .dodgeOpposite || !top.hideInNotchOnChase || !top.notchZone {
                 sinceChase = 10
+                let hiddenSide = peekSide
                 begin(top.allows(.notchPeek) ? .notchPeek : .topRoam,in:lane)
                 if scene == .notchPeek {
+                    if z.taskbar { peekSide = hiddenSide }
                     center.x = lane.peekX(side:peekSide,extend:0)
                     arriving = false
                 }
@@ -406,12 +408,16 @@ struct TopStage {
         if worldActor?.kind == .heart { worldActor = nil }
         let atEdge = scene == .notchPeek && !arriving
         arriving = false
-        if sinceChase <= 3.2 && top.hideInNotchOnChase && top.notchZone && z.notch != nil {
+        if sinceChase <= 3.2 && top.hideInNotchOnChase && top.notchZone && (z.notch != nil || z.taskbar) {
             scene = .notchHide
             crossing = nil
             peekSide = -side
             peekExtend = 0
-            center.x = z.midX
+            if z.taskbar {
+                // Finish the escape at the nearest outside edge before hiding.
+                peekSide = center.x < z.midX ? 1 : -1
+                crossing = Crossing(kind:.dodgeOpposite,from:center.x,to:lane.peekX(side:peekSide,extend:0))
+            } else { center.x = z.midX }
             worldActor = nil
         } else if atEdge && z.notch != nil {
             peekSwitching = true
@@ -793,7 +799,7 @@ struct TopStage {
         p.stepScale = o.stepSize.factor
         phase = (phase + dt * p.walk * lerp(2.2,3.1,p.run)/sqrt(p.stepScale)).truncatingRemainder(dividingBy:1)
         p.phase = phase
-        p.opacity = scene == .notchHide ? 0 : opacity
+        p.opacity = scene == .notchHide && crossing == nil ? 0 : opacity
         if !arriving && !hold && !peekSwitching && crossing == nil && (p.peekSide != 0 || p.sit == 1) {
             p.typingCheer = interaction.beat
             if p.peekSide != 0 && interaction.teasing {
