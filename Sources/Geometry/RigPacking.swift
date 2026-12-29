@@ -142,6 +142,7 @@ extension Rig {
             let splay = 0.29 + 0.61*pose.activity.puff + (s > 0 ? earTwitch : -0.5 * earTwitch) + 0.19 * pose.sleep
                 + 0.08 * pose.run * pose.walk - 0.06 * pose.attention + 0.10 * pose.pawPress + 0.106 * fluff
                 + 0.51 * pose.flinch + 0.23*act.pet + (s == pose.activity.side ? 0.41*act.scratch : 0)
+                + s*pose.activity.side*0.15*act.rollChest
             let leanFwd = 0.025 - 0.38*pose.activity.puff - 0.34 * pose.run * pose.walk + 0.16 * pose.attention
             let baseLocal = V3(s * 0.464, 0.31, 0.0)
             let baseW = headW + hx * baseLocal.x + hy * baseLocal.y + hz * baseLocal.z
@@ -176,7 +177,7 @@ extension Rig {
         var caps = [V4]()
         caps.reserveCapacity(capLimit)
         let rPelvis = lerp(0.545, 0.716, loaf) + 0.105 * fluff - 0.138 * sprawl
-        let rMid = 0.079*pose.activity.puff + lerp(0.441, 0.664, loaf) - 0.083 * pose.sleep + 0.096 * fluff - 0.081 * sprawl
+        let rMid = 0.079*pose.activity.puff + lerp(0.441, 0.664, loaf) - 0.083 * pose.sleep + 0.096 * fluff - 0.081 * sprawl + 0.095*act.rollHip
         let rChest = lerp(0.528, 0.61, loaf) + 0.086 * fluff - 0.051 * sprawl
         let rNeck = lerp(0.426, 0.495, loaf) + 0.103 * fluff
 
@@ -218,8 +219,9 @@ extension Rig {
             let start = l.socket + (attach - l.socket) * 0.22
             let ctrl = l.bend * 1.65 - (start + l.ankle) * 0.325
             let lifted = !l.front && l.side != pose.tailSide ? sprawl : 0
-            let r0 = (l.front ? 0.278 : lerp(0.318, 0.445, loaf)) + fluff * 0.043 - 0.115 * lifted
-            let r1 = (l.front ? 0.229 : lerp(0.265, 0.36, loaf)) + fluff * 0.028 - 0.201 * lifted
+            let turned = l.front ? act.rollChest : act.rollHip
+            let r0 = (l.front ? 0.278 : lerp(0.318, 0.445, loaf)) + fluff * 0.043 - 0.115 * lifted - 0.028*turned
+            let r1 = (l.front ? 0.229 : lerp(0.265, 0.36, loaf)) + fluff * 0.028 - 0.201 * lifted - 0.047*turned
             let typing = l.front ? pose.activity.keyboard.reveal : 0
             let r2: Float = 0.193 - 0.043 * lifted - 0.042*typing
             var prevP = worldPt(start)
@@ -234,10 +236,12 @@ extension Rig {
                 prevLR = r
                 prevU = u
             }
-            let outD = simd_normalize(projectDir(worldDir(V3(l.side, 0.05, 0.35))))
-            legOuts.append(V4(outD, 0))
-
             let fDir = worldDir(l.footDir)
+            // The little pads turn with a raised paw and disappear when it
+            // takes weight. Keep the existing four vectors in both shaders.
+            let padUp = simd_normalize(V3(0.68*fDir.x,0.78,0))
+            let show = smooth(0.48,0.93,turned) * smooth(0.40,0.68,l.toe.y)
+            legOuts.append(V4(padUp,show))
             let fRight = simd_normalize(simd_cross(Y, fDir))
             let fUp = simd_normalize(simd_cross(fDir, fRight))
             let flat = idx == 0 ? pose.pawPress * pose.left : idx == 1 ? pose.pawPress * pose.right : 0
@@ -344,7 +348,7 @@ extension Rig {
         for bubble in pad.bubbles { header.append(bubble.packed) }
         header += repeatElement(V4.zero,count:KeyBubble.capacity - pad.bubbles.count)
         let excitement = max(pose.activity.puff,act.focused,pose.interest,pose.flinch,0.78*pose.walk*pose.run)
-        header.append(V4(excitement,act.tongue,act.belly,act.beg))
+        header.append(V4(excitement,act.tongue,act.rollChest,act.beg))
         header.append(act.ball)
         header.append(V4(act.box,act.hiss,act.peek,act.perch))
         header.append(V4(Float(profile.pattern.rawValue),profile.ears,act.rollHip,o.habits.bubbles == .hearts ? 1 : 0))

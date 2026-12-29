@@ -9,7 +9,10 @@ struct PlayMotion {
     var knead: Float = 0
     var paws = V2.zero
     var belly: Float = 0
+    var rollChest: Float = 0
     var rollHip: Float = 0
+    var rock: Float = 0
+    var wrists = V2.zero
     var kick = V2.zero
     var beg: Float = 0
     var reach = V2.zero
@@ -79,14 +82,21 @@ struct PlayMotion {
             knead = w*window(t,0.04,0.67,3.55,4.24)
             content = knead*(0.65 + 0.26*cos(t*3.3))
         case .belly:
-            // The near shoulder touches first. The hips follow, then the
-            // hind paws fold/extend in two distinct bunny-kick bursts.
-            belly = w*window(t,0.08,1.08,4.09,5.17)
-            rollHip = w*window(t,0.41,1.38,3.98,4.82)
-            let burst = window(t,1.28,1.55,2.26,2.54)+window(t,2.73,2.92,3.53,3.80)
-            let cycle = 0.5+0.5*sin(16.3*t)
-            kick = V2(cycle,1-cycle)*burst*rollHip
-            content = belly*window(t,2.14,2.46,2.70,3.18)
+            // Lower the chest onto a supporting paw, then let the hips
+            // follow. On the way up the hind feet land before the push.
+            belly = w*window(t,0.04,0.78,4.56,5.17)
+            rollChest = belly*window(t,0.21,1.15,4.12,4.82)
+            rollHip = belly*window(t,0.49,1.49,3.92,4.55)
+            // The high foot stretches, the other answers, then a pause
+            // before one lazy reach. The forepaws have a slower rhythm.
+            kick.x = rollHip*(window(t,1.39,1.64,1.72,2.04)+0.62*window(t,2.88,3.22,3.41,3.86))
+            kick.y = rollHip*(window(t,1.83,2.06,2.11,2.44)+0.27*window(t,3.37,3.54,3.58,3.83))
+            wrists.x = rollChest*(window(t,0.97,1.35,1.43,1.88)+0.66*window(t,2.72,3.04,3.19,3.74))
+            wrists.y = rollChest*window(t,1.77,2.24,2.51,2.96)
+            rock = rollChest*(window(t,0.81,1.23,1.29,1.76) - 0.73*window(t,1.79,2.27,2.44,2.92)
+                   + 0.54*window(t,2.95,3.36,3.48,3.97))
+            content = belly*(0.75*window(t,0.41,0.67,0.83,1.14) + window(t,2.06,2.39,2.72,3.04)
+                    + 0.59*window(t,3.47,3.76,3.93,4.26))
         case .beg:
             beg = w*window(t,0.18,0.76,2.10,2.73)
             crouch = w*0.3*window(t,0,0.16,0.19,0.39)

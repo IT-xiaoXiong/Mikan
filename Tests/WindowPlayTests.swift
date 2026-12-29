@@ -83,6 +83,7 @@ extension Checks {
         }
         expect(Set(picks.keys)==Set(WindowVisit.games) && picks.count==17,
                "every stationary game can be picked on the rim")
+        testRolls(napSeed:picks[.nap]!,bellySeed:picks[.belly]!)
         func visitor(_ kind: Pastime) -> Motion {
             var cat=Motion(companionSeed:picks[kind])
             cat.context=surface

@@ -51,12 +51,16 @@ struct PointerSpace {
         seed=rng
     }
 
+    static func outerRadius(inner: Float, unit: Float) -> Float {
+        inner+min(23,max(13,unit*0.73))
+    }
+
     func apply(to pose: inout Pose, cursor: V2, center: V2, unit: Float, role: PointerRole,
                pressed: Bool, busy: Bool) {
         guard seed != nil else { return }
         let p=(cursor-center)/unit
         let inner: Float = pressed || role != .arrow || roomy ? 16 : 12
-        let outer=inner+min(23,max(13,unit*0.73))
+        let outer=Self.outerRadius(inner:inner,unit:unit)
         pose.clearance=V4(p.x,p.y,inner/unit,outer/unit)
         pose.opacity=min(pose.opacity,dim)
         guard let reaction, !busy, !pressed, !role.needsSpace, role != .drag else { return }

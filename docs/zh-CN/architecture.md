@@ -50,6 +50,8 @@ flowchart LR
 
 [窗边动作](../../Sources/Core/WindowVisit.swift) 复用[动作时间曲线](../../Sources/Core/PlayMotion.swift)和[四肢与尾巴](../../Sources/Geometry/PlayRig.swift)。跳跃先对准落点，前爪锁定后再落后脚。沿边行走期间固定高度，到达后从 17 个原地活动中选一个。窗口消失、移动或恢复输入时，先结束腾空阶段，再从原屏幕上的位置离开。站立撒娇期间锁定后掌，让肩背自由摆动。
 
+翻肚皮时肩和胯错开转动，每条腿的根部、弯折处和爪子一起转。[静卧时的尾巴](../../Sources/Geometry/RestingTail.swift) 从后胯逐节弯曲，在平地上绕开后脚，在窗沿上越过边缘后垂下。[翻身测试](../../Tests/RollTests.swift) 也覆盖了侧睡时临时切换动作、醒来再翻肚皮的过程。
+
 ## 一帧数据怎样显示出来
 
 [Swift 打包代码](../../Sources/Geometry/RigPacking.swift) 和 [Metal 着色器](../../Resources/Mikan.metal) 约定头部有 62 个 `float4`，后面为 56 个胶囊体和 20 个椭球体预留空间，每个形状占 4 个向量。总计 366 个向量，即 5,856 字节。头部记录实际使用的形状数量。[契约测试](../../Tests/Contracts.swift) 检查字段顺序、大小与容量。修改布局时三处需要同步。

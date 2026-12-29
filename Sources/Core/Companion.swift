@@ -274,6 +274,24 @@ struct Companion {
             if simd_distance(end,destination) > unit*2 { trailEnd = end }
         } else if choice == .nuzzle {
             destination = simd_clamp(mouse + V2(side*0.74,0.62)*unit,low,high)
+        } else if choice == .belly {
+            // The cheek comes much closer to the pointer than a sitting
+            // face. Pick a clear spot once, before lowering the shoulder.
+            let cheek = V2(side*1.36,0.64)
+            let here = (center-mouse)/unit
+            let space = 1.04+PointerSpace.outerRadius(inner:16,unit:unit)/unit
+            if simd_distance(here,cheek)<space {
+                let back = V2(side*(1.48+space),here.y+0.26)
+                let highSpot = V2(here.x,0.76+space)
+                let lowSpot = V2(here.x,0.52-space)
+                for spot in [back,highSpot,lowSpot] {
+                    let end = simd_clamp(mouse+spot*unit,low,high)
+                    if simd_distance((end-mouse)/unit,cheek)>=space {
+                        destination=end
+                        break
+                    }
+                }
+            }
         }
         if choice != .nuzzle && choice != .wash && choice != .hunt && choice != .loaf {
             side = destination.x >= mouse.x ? 1 : -1
@@ -314,8 +332,9 @@ struct Companion {
         let path = destination - center
         let floor = V2(path.x,-path.y/floorProjection)
         let opposite = simd_dot(floor,V2(sin(yaw),cos(yaw))) < -0.65*simd_length(floor)
-        walkBack = forTyping && choice != .wander && opposite && simd_length(path)<7.7*unit
+        walkBack = (forTyping || choice == .belly) && choice != .wander && opposite && simd_length(path)<7.7*unit
         fromSeat = seated && !forTyping && !choice.standing && choice != .wander && choice != .perch
+            && (choice != .belly || simd_length(path)<0.08*unit)
             && (abs(wrap(yaw-finalYaw)) < 0.40 || (choice == .caress && abs(yaw)<1.36))
         if fromSeat { finalYaw = yaw }
         keptSeat = false
@@ -547,7 +566,9 @@ struct Companion {
                 enter(.finish)
             }
         case .finish:
-            let release: Float = kind == .perch && recalled ? 0.18 : 0.40
+            // Leave room to fold the feet back under the body. Preserve
+            // the quick exit while walking or catching a moving edge.
+            let release: Float = kind == .perch && recalled && !visit.lying(at:playAge) ? 0.18 : 0.40
             amount = smooth(0,0.24,playAge)*(1 - smooth(0,release,age))
             if playAge > 0 && !kind.standing &&
                 (kind != .perch || (playAge > 4.8 && !recalled && !visit.naps(at:playAge))) {

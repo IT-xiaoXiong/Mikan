@@ -485,7 +485,10 @@ struct Motion {
         // The eyes open first. The torso stays low until the forepaws reach,
         // then the back rounds as the cat gathers her feet to depart.
         let wakeAge = time - wakeAt
-        let wake = window(wakeAge, 0.066, 0.326, 0.545, 0.852)
+        // From a side nap, gather the raised hind leg before reaching
+        // full extension. Keep the ordinary loaf wake-up unchanged.
+        let unfold = 0.056*wakeSprawl
+        let wake = window(wakeAge,0.066+unfold,0.326+unfold,0.545,0.852)
         pose.drowsy = wakeDepth * (1 - smooth(0.10,0.315,wakeAge)) * ready
         pose.gather = window(wakeAge,0.555,0.784,0.813,Self.wakeLength) * ready
         pose.tailRise = sat((wakeAge - 0.008) / 0.47)
@@ -493,7 +496,10 @@ struct Motion {
         // Relax onto one side only after dozing off. A wake-up midway through
         // the roll starts at that exact pose and gathers the legs before launch.
         if o.coat.longHair || ledgeActivity == .nap || (waking && wakeSprawl>0) {
-            let relax = ledgeActivity == .nap ? (waking ? 0 : pose.activity.performance.turnOver) :
+            // The visit clock pauses through a wake-up. A stale turnover
+            // cue must not put an already awake cat back on her side.
+            let asleep = smooth(0.71,0.98,pose.sleep)
+            let relax = ledgeActivity == .nap ? (waking ? 0 : asleep*pose.activity.performance.turnOver) :
                 (o.coat.longHair ? smooth(o.sleepDelay + 0.16, o.sleepDelay + 1.32, idle) : 0)
             pose.sprawl = max(relax, wakeSprawl * (1 - smooth(0, 0.32, wakeAge))) * ready
         } else {
@@ -659,7 +665,7 @@ struct Motion {
         pose.time = time
         pose.energy = o.energy
         pose.turn = min(1, max(-1, yawSpeed * 0.11))
-        if max(pose.sit, pose.sleep) < 0.02 { pose.tailSide = sin(yaw) > 0 ? -1 : 1 }
+        if max(pose.sit,pose.tailRest.x,pose.sleep) < 0.02 { pose.tailSide = sin(yaw) > 0 ? -1 : 1 }
         pose.bend = bend
         pose.stride = stride
         pose.brake = braking

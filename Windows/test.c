@@ -250,6 +250,20 @@ int main(int argc, char **argv) {
         paint(tick(demo, 1.75f), sheet);
     }
     if (sheet) fclose(sheet);
+    // Sample both stretches and the quiet beat in the real settings
+    // preview. The raised toes must stay distinct on the D3D path too.
+    const float bellyTimes[] = {1.66f, 2.07f, 2.56f};
+    for (int i=0; i<CAT_COUNT; ++i) {
+        pet_config(84,i,31,10,.85f);
+        for (int k=0; k<3; ++k) {
+            const PetFrame *p = pet_preview(12,bellyTimes[k],SIDE);
+            const float *u=p->uniforms;
+            CHECK(u[57*4+2]>.98f && u[60*4+2]>.98f);
+            CHECK(hypotf(u[20*4+2]-u[21*4],u[20*4+3]-u[21*4+1])>.33f);
+            paint(p,NULL);
+        }
+    }
+    puts("PASS D3D11 belly roll, both kicks and rest for every coat");
     for (int demo = 0; demo < DEMO_COUNT; ++demo) {
         for (int k = 0; k < 75; ++k) pet_preview(demo, k/30.f, SIDE);
         paint(pet_preview(demo, 2.5f, SIDE), NULL);

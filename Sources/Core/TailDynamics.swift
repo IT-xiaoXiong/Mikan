@@ -7,6 +7,12 @@ struct TailDynamics {
     var liftVelocity = [Float](repeating: 0, count: 12)
     init(heading: Float = 0) { direction = Array(repeating: heading, count: 12) }
     mutating func advance(_ dt: Float, heading: Float, canter: Float, pose: inout Pose) {
+        // The root follows the hips. The free end catches up a beat later,
+        // including when the cat changes its mind partway through a roll.
+        let act = pose.activity.performance
+        let hip = max(pose.sprawl,act.rollHip) - 0.22*act.rock
+        let rest = V3(pose.sit,act.perch,hip)
+        pose.tailRest += (rest-pose.tailRest)*damp(8.5,dt)
         let count = max(1, Int(ceil(dt * 120)))
         let h = dt / Float(count)
         for _ in 0..<count {

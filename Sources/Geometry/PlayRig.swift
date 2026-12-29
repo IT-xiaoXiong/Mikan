@@ -14,8 +14,6 @@ extension PlayMotion {
             let together = V3(s*(0.187+0.036*bow),1.282+0.59*reach[i]-0.065*bow,0.87+0.23*bow)
             foot = blend(foot,together,prayer)
             d = blend(d,V3(-s*0.12,0.46-0.87*bow,1),prayer)
-            foot = blend(foot,V3(-s*0.31,1.26+0.12*kick[i],0.396+0.053*s),belly)
-            d = blend(d,V3(-s*0.17,0.48,-0.92),belly)
             if s == side {
                 foot = blend(foot,V3(s*0.355,0.39,1.86),bat)
                 foot = blend(foot,V3(s*0.49,1.26+0.22*box,1.03),peek)
@@ -24,9 +22,6 @@ extension PlayMotion {
             foot = blend(foot,V3(s*0.38,0.17,1.31),land)
             d = blend(d,V3(s*0.14,-0.21,1),launch)
         } else {
-            let extensionY = kick[i-2]
-            foot = blend(foot,V3(-s*0.395,1.34+0.45*extensionY,-0.80-0.51*extensionY),rollHip)
-            d = blend(d,V3(-s*0.33,0.72,-0.52),rollHip)
             if s == side {
                 foot = blend(foot,V3(s*(0.986+0.057*itch),1.91+0.146*itch,0.815),scratch)
                 d = blend(d,V3(-s*0.65,0.76,0.06),scratch)
@@ -38,24 +33,46 @@ extension PlayMotion {
         }
     }
 
+    // All four joints of a limb turn in the same frame. The lower forepaw
+    // remains on the floor longer and is the first to take the weight again.
+    func rollLimb(_ leg: inout Limb, around center: V3, basis: simd_float3x3, side: Float) {
+        let s = leg.side
+        let high = s == side
+        let swing = leg.front ? rollChest : rollHip
+        let lift = smooth(high ? 0.02 : 0.25,high ? 0.43 : 0.73,swing)
+        let rest = leg.front ? V3(s*0.34,0.18,high ? 0.88 : 1.11) : V3(s*0.46,0.18,-0.34)
+        let wrist, elbow, toes: V3
+        if leg.front {
+            let flex = wrists[high ? 0 : 1]
+            wrist = V3(s*(0.25-0.07*flex),-0.814-0.148*flex,(high ? -0.08 : -0.39)+0.14*flex)
+            elbow = V3(s*0.345,-0.454,0.092)
+            toes = V3(-0.17*s,-0.30-0.45*flex,-0.88+0.24*flex)
+        } else {
+            let reach = kick[high ? 0 : 1]
+            wrist = V3(s*(0.308+0.058*reach),-0.813-0.405*reach,(high ? -0.386 : 0.063)-0.395*reach)
+            elbow = V3(s*0.368,-0.473-0.122*reach,0.224-0.40*reach)
+            toes = V3(s*0.23,-0.83+0.24*reach,-0.51-0.32*reach)
+        }
+        var pad = blend(rest,center+basis*wrist,lift)
+        pad.y = max(pad.y,0.18)
+        let folded = V3(s*0.41,0.33,leg.front ? 0.54 : -0.51)
+        let bend = blend(folded,center+basis*elbow,swing)
+        leg.bend = blend(leg.bend,bend,belly)
+        let dir = blend(V3(side*0.42,0,1),basis*toes,lift)
+        leg.footDir = simd_normalize(blend(leg.footDir,dir,belly))
+        leg.toe = blend(leg.toe,pad,belly)
+        leg.ankle = leg.toe-leg.footDir*0.14
+    }
+
     func tailJoint(_ p: V3, hip: V3, u: Float, side s: Float, time: Float) -> V3 {
         var joint = p
         if box > 0 {
             let tucked = qbez(hip,V3(s*1.38,0.12,-0.28),V3(s*0.16,0.29,0.44),u)
             joint = blend(joint,tucked,box)
         }
-        if rollHip > 0 {
-            let flop = qbez(hip,V3(-s*1.28,0.22,-1.05),V3(-s*0.28,0.24,-2.25),u)
-            joint = blend(joint,flop,rollHip)
-        }
         if beg > 0 {
             let base = qbez(hip,V3(-s*1.39,0.23,-1.14),V3(-s*1.90-2*counter,0.28,-0.33),u)
             joint = blend(joint,base,beg)
-        }
-        if perch > 0 {
-            let wave = sin(time*2.2-1.9*u)
-            let hang = qbez(hip,V3(2.385*s,0.62,0.18),V3(1.62*s+0.27*wave,-1.22,0.77),u)
-            joint = blend(joint,hang,perch)
         }
         if spin > 0 {
             joint = blend(joint,qbez(hip,V3(-s*2.03,0.81,-1.52),V3(-s*1.38,1.28,0.73),u),spin)

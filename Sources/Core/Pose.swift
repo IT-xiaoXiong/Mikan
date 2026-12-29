@@ -45,4 +45,5 @@ struct Pose {
     var tailDrop = [Float](repeating: 0, count: 12)
     var simulatedTail = false
     var tailSide: Float = 1
+    var tailRest = V3.zero  // delayed seat, ledge support and hip turn
 }

@@ -39,7 +39,7 @@ struct CatParams {
     float4 fxPos0;      // head.u, head.v, pawL.u, pawL.v
     float4 fxPos1;      // pawR.u, pawR.v, seconds since left/right ground contact
     float4 spine[5];
-    float4 legOut[4];
+    float4 legOut[4];   // paw pad orientation and visibility during a roll
     float4 shadow[8];
     float4 sAlpha[2];
     float4 tailInfo;    // tailTip.u, tailTip.v, loaf, long hair
@@ -1175,14 +1175,25 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
             col = mix(col, blush, mask(shape, aa * 1.18) * visible * 0.94);
         }
 
-        if (owner == 0) col = mix(col,kPearl,0.79*c.mood.z);
+        if (owner == 0 && c.mood.z > 0.001) {
+            // A warm oval follows the ventral surface, preserving the
+            // darker flank and the original coat as the cat rolls back.
+            float u = clamp(auxPart[0],0.0,1.0);
+            float3 middle = mix(c.spine[0].xyz,c.spine[4].xyz,u);
+            float underside = dot(middle-float3(uv,bestZ),c.backDir.xyz);
+            float tummy = smoothstep(0.04,0.36,underside-0.88*sq(u-0.52));
+            float3 soft = mix(kPearl,float3(1.0,0.877,0.819),0.45*tummy);
+            col = mix(col,soft,0.96*tummy*c.mood.z);
+        }
         if ((owner == 3 || owner == 4) && (c.headCenter.w > 0.35 || c.traits.z > 0.35)) {
             // The last four limb ellipsoids follow the two ears. Only the
             // upturned back paw exposes its pads during the side nap.
             float2 toe = c.ellips[15 + owner - 1].c.xy;
-            float visible = smoothstep(0.38,0.89,max(c.headCenter.w,c.traits.z)) *
-                            smoothstep(0.48,0.9,toe.y - c.spine[0].y);
+            float visible = max(smoothstep(0.38,0.89,c.headCenter.w),c.legOut[owner-1].w) *
+                            smoothstep(0.28,0.72,toe.y - c.spine[0].y);
             float2 p = uv - toe;
+            float2 up = mix(float2(0,1),c.legOut[owner-1].xy,c.traits.z);
+            p = float2(p.x*up.y-p.y*up.x,dot(p,up));
             float pad = length(float2(p.x,(p.y+0.025)*1.17))-0.086;
             float toes = min(length(float2(abs(p.x)-0.083,p.y-0.065))-0.029,
                              length(p-float2(0,0.098))-0.034);
@@ -1195,10 +1206,12 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
             float age = owner == 1 ? c.fxPos1.z : c.fxPos1.w;
             float amount = owner == 1 ? c.fx1.x : c.fx1.y;
             float visible = amount * (1.0 - smoothstep(-0.075, -0.026, age));
-            visible = max(visible,max(c.mood.w,c.mood.z));
+            visible = max(visible,max(c.mood.w,c.legOut[owner-1].w));
             if (visible > 0.01) {
                 float2 hand = owner == 1 ? c.fxPos0.zw : c.fxPos1.xy;
                 float2 q = uv - hand;
+                float2 up = mix(float2(0,1),c.legOut[owner-1].xy,c.mood.z);
+                q = float2(q.x*up.y-q.y*up.x,dot(q,up));
                 float pad = length(float2(q.x, (q.y + 0.041)*1.18)) - 0.091;
                 float beans = min(length(float2(abs(q.x)-0.10,q.y-0.072)),
                                   length(float2(q.x,q.y-0.127))) - 0.039;
@@ -1235,7 +1248,7 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
                 partGain *= (1.0 - 0.55 * c.fx0.w);
                 if (silver) {
                     if (owner==9 || behindPart==9) partGain *= owner==6 ? 0.42 : 0.21;
-                    if (owner >= 1 && owner <= 4 && behindPart == 0) partGain *= 0.6;
+                    if (owner >= 1 && owner <= 4 && behindPart == 0) partGain *= 0.6+0.4*c.mood.z;
                 }
                 float rimWidth = max(0.030, px * 1.15);
                 float rimMask = mask(edgeIn - rimWidth, aa) * smoothstep(gapLo, gapHi, gap) * awayFromSticker * partGain;

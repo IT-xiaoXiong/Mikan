@@ -36,6 +36,9 @@ struct WindowVisit {
     func naps(at time: Float) -> Bool {
         activity == .nap && time>=start && pending == nil
     }
+    func lying(at time: Float) -> Bool {
+        time>=start && (activity == .nap || activity == .belly)
+    }
     private func fade(_ time: Float) -> Float {
         pending == nil ? 1 : 1-smooth(changeAt,changeAt+0.35,time)
     }
@@ -66,8 +69,8 @@ struct WindowVisit {
             art.performance.content=w*window(t,0,0.58,2.43,3.42)
             return
         }
-        // A raised back or a complete roll needs the tail for balance.
-        let freeTail=activity.standing || activity == .belly || activity == .beg || activity == .pray
+        // A roll changes which flank bears weight, not the edge below it.
+        let freeTail=activity.standing || activity == .beg || activity == .pray
         let drape=art.performance.perch*(freeTail ? 1-w : 1)
         art.play(activity,age:t,dt:dt,weight:w,side:side)
         art.performance.perch=drape

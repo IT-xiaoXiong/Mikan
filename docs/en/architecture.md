@@ -50,6 +50,8 @@ The desktop uses global points with positive Y up. `Motion.step` receives elapse
 
 [Window visits](../../Sources/Core/WindowVisit.swift) reuse the [gesture timing](../../Sources/Core/PlayMotion.swift) and [paw and tail targets](../../Sources/Geometry/PlayRig.swift). Face the landing before takeoff, anchor the front paws and wait for rear contact before turning. The walk stays level and ends in one of 17 stationary activities. If the window moves, vanishes or typing resumes on a field, finish the airborne phase before leaving from the original display. During an upright bow both hind paws stay anchored as the shoulders sway.
 
+During a belly roll the shoulders and hips turn at different times. Each leg keeps its socket, bend and paw in the same rotating frame. The [resting tail](../../Sources/Geometry/RestingTail.swift) follows the pelvis link by link. It curves around the hind foot on a flat surface and drops over the edge on a ledge. [Roll tests](../../Tests/RollTests.swift) cover the transition out of a side nap, including a request for a second gesture before the cat wakes up.
+
 ## Frame layout and presentation
 
 [The Swift packer](../../Sources/Geometry/RigPacking.swift) and [Metal shader](../../Resources/Mikan.metal) agree on a header of 62 `float4` values, room for 56 capsules and 20 ellipsoids, four vectors per shape. The allocation is 366 vectors, or 5,856 bytes. Counts in the header tell the shader how many entries are live. [Contract tests](../../Tests/Contracts.swift) check field order, sizes and capacities. Update all three together.
