@@ -21,13 +21,15 @@ struct PerchZones: Equatable {
 enum TopScenario: Int {
     case notchPeek, topSleep, topRoam, vaultJump, notchTunnel, topEat, dodgeOpposite, notchHide
     case litter, bird, yarn, topWash, topHunt, tapIcon, topStretch
+    case butterfly, fish, boxHide, topPuff
 
     static let activities: [TopScenario] = [.notchPeek,.topRoam,.topSleep,.topEat,.litter,
-                                            .bird,.yarn,.topWash,.topHunt,.tapIcon,.topStretch]
-    static let games: [TopScenario] = [.bird,.yarn,.topHunt,.tapIcon]
+                                            .bird,.yarn,.topWash,.topHunt,.tapIcon,.topStretch,
+                                            .butterfly,.fish,.boxHide,.topPuff]
+    static let games: [TopScenario] = [.butterfly,.fish,.bird,.yarn,.boxHide,.tapIcon]
 }
 
-enum WorldActorKind { case none, bowl, litter, bird, yarn, heart }
+enum WorldActorKind { case none, bowl, litter, bird, yarn, heart, butterfly, fish, box }
 
 struct WorldActor {
     var kind: WorldActorKind
@@ -35,7 +37,7 @@ struct WorldActor {
     var velocity = V2.zero
     var facing: Float = 1
     var reveal: Float = 0
-    var progress: Float = 1   // 碗中剩余的猫粮
+    var progress: Float = 1   // 各道具独立使用，例如余粮、吊线长度或纸箱遮挡深度
     var phase: Float = 0
     var opacity: Float = 1
     var scale: Float = 1      // 每个模型单位对应的点数
@@ -48,8 +50,9 @@ extension TopPlayOptions {
         case .topSleep, .topEat, .litter: return trayZone && dailyLife
         case .topWash: return (freeRoam || trayZone) && dailyLife
         case .topStretch: return dailyLife && hasZone
-        case .bird, .yarn: return freeRoam && chaseAndToys
-        case .topHunt: return (freeRoam || trayZone) && chaseAndToys
+        case .bird, .yarn, .butterfly: return freeRoam && chaseAndToys
+        case .topHunt, .fish, .boxHide: return (freeRoam || trayZone) && chaseAndToys
+        case .topPuff: return hasZone && chaseAndToys
         case .tapIcon: return trayZone && chaseAndToys
         case .topRoam: return freeRoam
         case .vaultJump, .notchTunnel: return freeRoam && notchZone
@@ -60,6 +63,7 @@ extension TopPlayOptions {
 
 private struct TopCorridor {
     let zones: PerchZones
+    let top: TopPlayOptions
     let size: Float
     let y: Float
     var unit: Float { size / 3.55 }
@@ -79,14 +83,16 @@ private struct TopCorridor {
         return x < zones.midX ? left...max(left,n.x-0.66*unit) : min(right,n.z+0.66*unit)...right
     }
 
-    init(_ zones: PerchZones, size: Float, fit: Bool, pose: TopScenario?) {
+    init(_ zones: PerchZones, size: Float, top: TopPlayOptions, pose: TopScenario?) {
         self.zones = zones
+        self.top = top
         self.size = size
         // 按实际取整的画布对齐脚底。大号只对齐顶边，允许脚掌探出菜单栏。
         let scale = (size / 3.55 * canvasSpan).rounded() / canvasSpan
         let offset: Float = pose == .notchPeek ? 1.32 : pose == .topStretch ? 1.68 : 1.51
         let headroom: Float = size < 66 ? (pose == .topStretch ? 1.75 : 1.54) : (pose == .notchPeek ? 1.75 : 2.28)
-        y = fit ? zones.barMinY + offset * scale : zones.barMaxY - headroom * scale
+        y = top.sizeMode == .fitNotch ? zones.barMinY + offset * scale :
+            zones.barMaxY - (pose == .topPuff ? 2.64 : headroom) * scale
     }
 
     func peekX(side: Float, extend: Float) -> Float {
@@ -99,6 +105,16 @@ private struct TopCorridor {
     func landing(_ side: Float) -> Float {
         guard let n = zones.notch else { return side < 0 ? left : right }
         return side < 0 ? n.x - 3 * unit : n.z + 3 * unit
+    }
+
+    func toy(_ kind: WorldActorKind, near x: Float) -> WorldActor {
+        let range = ballRange(at:top.freeRoam ? x : right)
+        let lo = top.freeRoam ? range.lowerBound : max(range.lowerBound,zones.trayZone.x + 3*unit)
+        let hi = range.upperBound
+        let side: Float = x < (lo+hi)/2 ? 1 : -1
+        let margin = min(2*unit,max(0,(hi-lo)/2))
+        let spot = max(lo+margin,min(hi-margin,x+side*6*unit))
+        return WorldActor(kind:kind,position:V2(spot,y),facing:side,progress:0,scale:unit)
     }
 }
 
@@ -126,9 +142,12 @@ struct TopStage {
         case .topRoam: return 18
         case .topWash: return 4.8
         case .topStretch: return 2.2
+        case .fish: return 4.25
+        case .boxHide: return 4.15
+        case .topPuff: return 4.4
         case .topHunt: return 3.6
         case .yarn: return 9
-        case .topEat, .litter, .bird, .tapIcon: return .infinity // 由抵达时间决定结束时刻
+        case .topEat, .litter, .bird, .butterfly, .tapIcon: return .infinity // 由抵达时间决定结束时刻
         default: return 12
         }
     }
@@ -173,7 +192,7 @@ struct TopStage {
         case .cozy: return min(o.size,max(54,perch.corridorHeight * 1.65))
         case .fitNotch:
             let extra: Float = scene == .notchPeek && !arriving && crossing == nil ? 1.12 : 1
-            let height: Float = scene == .topStretch && !arriving ? 3.42 : 3.02
+            let height: Float = arriving ? 3.02 : scene == .topStretch ? 3.42 : scene == .topPuff ? 4.18 : 3.02
             let side = floor(perch.corridorHeight * canvasSpan * extra / height)
             return min(60,side / canvasSpan * 3.55) * lerp(0.9,1,smooth(0,0.18,visitAge))
         }
@@ -184,6 +203,10 @@ struct TopStage {
         if drives.energy < 0.28 && top.allows(.topSleep) { return .topSleep }
         if drives.fullness < 0.35 && top.allows(.topEat) { return .topEat }
         if interaction.typing && top.allows(.notchPeek) { return .notchPeek }
+        if scene == .topRoam || scene == .notchPeek {
+            let surprise: TopScenario = random.next(0,1) < 0.5 ? .boxHide : .topPuff
+            if top.allows(surprise) && random.next(0,1) < 0.12 { return surprise }
+        }
         if scene == .topStretch && waking && top.allows(.topWash) { return .topWash }
         let games = TopScenario.games.filter { top.allows($0) && $0 != scene }
         if drives.playfulness > 0.5 && !games.isEmpty &&
@@ -213,8 +236,14 @@ struct TopStage {
         case .notchPeek:
             peekSide = z.notch == nil ? -1 : -direction
             arriving = true
-        case .topSleep, .topWash, .topHunt, .topStretch:
+        case .topSleep, .topWash, .topHunt, .topStretch, .topPuff:
             arriving = !waking
+        case .fish, .boxHide:
+            arriving = true
+            worldActor = lane.toy(next == .fish ? .fish : .box,near:center.x)
+        case .butterfly:
+            arriving = true
+            worldActor = WorldActor(kind:.butterfly,position:center,facing:direction,progress:0,scale:lane.unit)
         case .topEat, .litter:
             let kind: WorldActorKind = next == .topEat ? .bowl : .litter
             worldActor = WorldActor(kind:kind,position:lane.dish(kind),progress:kind == .bowl ? 1 : 0,scale:lane.unit)
@@ -241,6 +270,11 @@ struct TopStage {
         let goal: Float
         if scene == .notchPeek {
             goal = lane.peekX(side:peekSide,extend:0)
+        } else if let toy = worldActor, toy.kind == .fish || toy.kind == .box {
+            goal = toy.position.x-toy.facing*(toy.kind == .fish ? 1.48 : 2.1)*lane.unit
+            worldActor?.reveal = smooth(0,0.22,toy.phase)
+            worldActor?.position.y = lane.y + (toy.kind == .fish ? 0.74 : -0.6)*lane.unit
+            if toy.kind == .fish { worldActor?.progress = (lane.zones.barMaxY-lane.y)/lane.unit-0.74 }
         } else if scene == .topSleep || (!top.freeRoam && top.trayZone) {
             goal = lane.right
         } else {
@@ -250,7 +284,10 @@ struct TopStage {
             else { goal = max(x,lane.landing(1)) }
         }
         travel(dt,lane:lane,to:goal,running:true,top:top,speed:max(600,lane.unit*40),pose:&p)
-        if abs(center.x-goal) < 0.01 && crossing == nil { arriving = false }
+        if abs(center.x-goal) < 0.01 && crossing == nil {
+            arriving = false
+            startX = center.x
+        }
     }
 
     private mutating func avoid(_ dt: Float, mouse: V2, lane: TopCorridor, top: TopPlayOptions) -> Bool {
@@ -489,7 +526,7 @@ struct TopStage {
             arriving = !waking
         }
         let size = effectiveSize(options:o,perch:z)
-        let lane = TopCorridor(z,size:size,fit:top.sizeMode == .fitNotch,pose:arriving || crossing != nil ? nil : scene)
+        let lane = TopCorridor(z,size:size,top:top,pose:arriving || crossing != nil ? nil : scene)
         if first || moved { center.x = min(lane.right,max(lane.left,startX)) }
         if let next {
             begin(next,in:lane)
@@ -509,7 +546,9 @@ struct TopStage {
         p = Pose()
         p.energy = o.energy
         p.renderSize = size
-        if scene == .bird { chaseBird(dt,lane:lane,top:top,pose:&p,cue:&cue) }
+        if !arriving && (scene == .bird || scene == .butterfly) {
+            chaseFlyer(dt,lane:lane,top:top,pose:&p,cue:&cue)
+        }
         if let move = crossing {
             cross(dt,move,pose:&p)
         } else if arriving {
@@ -537,6 +576,13 @@ struct TopStage {
                 p.stretch = window(age,0.15,0.55,1.45,2.05)
                 p.happy = 0.85*p.stretch
             case .topEat: eat(dt,lane:lane,top:top,pose:&p,cue:&cue)
+            case .fish: catchFish(dt,lane:lane,pose:&p,cue:&cue)
+            case .boxHide: hideInBox(dt,lane:lane,pose:&p,cue:&cue)
+            case .topPuff:
+                let side: Float = center.x < z.midX ? 1 : -1
+                p.yaw = -1.13*side
+                p.activity.play(.puff,age:age,dt:dt,weight:window(age,0,0.2,4,4.4),side:side)
+                if age >= 0.86 && age-dt < 0.86 { cue = .yowl }
             case .litter: litter(dt,lane:lane,top:top,pose:&p,cue:&cue)
             case .yarn: playYarn(dt,lane:lane,pose:&p,cue:&cue)
             case .tapIcon: tapIcon(dt,lane:lane,top:top,pose:&p,cue:&cue)
@@ -657,25 +703,37 @@ private extension TopStage {
         }
     }
 
-    mutating func chaseBird(_ dt: Float, lane: TopCorridor, top: TopPlayOptions,
+    mutating func chaseFlyer(_ dt: Float, lane: TopCorridor, top: TopPlayOptions,
                             pose p: inout Pose, cue: inout Cue?) {
-        guard var bird = worldActor else { return }
+        guard var flyer = worldActor else { return }
         let u = lane.unit
         let side: Float = startX < lane.zones.midX ? 1 : -1
         let plain = lane.zones.notch == nil
         let fliesAcross = !plain && top.notchZone
-        let origin = lane.landing(plain ? side : -side)
+        let butterfly = flyer.kind == .butterfly
+        let nose = startX + side*0.32*u
+        let origin = butterfly ? nose : lane.landing(plain ? side : -side)
         let flight = fliesAcross ? side : -side
         let end = fliesAcross ? min(lane.right,max(lane.left,lane.landing(side)+side*7*u))
                               : side > 0 ? lane.left : lane.right
-        bird.facing = age < 1.8 ? -side : flight
-        bird.reveal = smooth(0,0.25,age)
-        let t = age-1.8
-        if age <= dt || (t >= 0 && t < dt) { cue = .chirp }
-        if t < 0 {
+        let t = age - (butterfly ? 3.1 : 1.8)
+        flyer.facing = t < 0 ? -side : flight
+        flyer.reveal = smooth(0,0.25,age)
+        if !butterfly && (age <= dt || (t >= 0 && t < dt)) { cue = .chirp }
+        if butterfly && t < 0 {
+            let approach = smooth(0,2,age)
+            let wave = V2(side*(4+0.64*sin(age*6)),0.54+0.57*sin(age*8))
+            flyer.position = V2(nose,lane.y-0.12*u) + wave*(1-approach)*u
+            flyer.progress = smooth(1.7,2,age)
+            p.yaw = 0.26*side
+            p.attention = 1
+            p.look = side*0.46*(1-approach)
+            p.sit = 1
+            p.drowsy = 0.2*approach
+        } else if t < 0 {
             let stalk = smooth(0,1.8,age)
             center.x = lerp(startX,origin-side*3.5*u,stalk)
-            bird.position = V2(origin,lane.y + (abs(sin(age*7))*0.38-0.55)*u)
+            flyer.position = V2(origin,lane.y + (abs(sin(age*7))*0.38-0.55)*u)
             p.yaw = side*1.34
             p.gather = 0.8
             p.walk = 1
@@ -683,7 +741,9 @@ private extension TopStage {
             p.squash = 0.88
         } else {
             let f = smooth(0,0.57,t)
-            bird.position = V2(lerp(origin,end,f),lane.y+(sin(.pi*f)*1.14-0.55)*u)
+            flyer.progress = butterfly ? 1-smooth(0,0.15,t) : 1
+            let lift = butterfly ? 0.73*sin(.pi*f) + 0.20*sin(12*t) - 0.12 : sin(.pi*f)*1.14-0.55
+            flyer.position = V2(lerp(origin,end,f),lane.y+lift*u)
             let target = end-flight*1.55*u
             if actionAge == 0 && (abs(target-center.x) > 0.01 || t < 0.57) {
                 if crossing == nil && abs(target-center.x) > 0.01 {
@@ -698,17 +758,19 @@ private extension TopStage {
                 p.yaw = flight*1.18
                 p.look = -flight*0.4
                 p.mouthOpen = 0.5*leap
-                if actionAge <= dt { cue = .hop }
-                let escape = smooth(0.08,0.62,actionAge)
-                bird.position += V2(2.8*flight,4.6)*u*escape
-                bird.reveal = 1-escape
+                if butterfly {
+                    if actionAge >= PawBeat.contact && actionAge-dt < PawBeat.contact { cue = .pat }
+                } else if actionAge <= dt { cue = .hop }
+                let escape = smooth(butterfly ? 0.20 : 0.08,0.62,actionAge)
+                flyer.position += V2(2.8*flight,4.6)*u*escape
+                flyer.reveal = 1-escape
                 if actionAge >= 1.36 {
                     begin(top.allows(.notchPeek) ? .notchPeek : .topRoam,in:lane)
                     return
                 }
             }
         }
-        worldActor = bird
+        worldActor = flyer
     }
 
     mutating func playYarn(_ dt: Float, lane: TopCorridor, pose p: inout Pose, cue: inout Cue?) {
@@ -776,5 +838,63 @@ private extension TopStage {
         if actionAge >= 3.2 {
             begin(top.allows(.notchPeek) ? .notchPeek : .topRoam,in:lane)
         }
+    }
+}
+
+private extension TopStage {
+    mutating func catchFish(_ dt: Float, lane: TopCorridor, pose p: inout Pose, cue: inout Cue?) {
+        guard var fish = worldActor else { return }
+        let side = fish.facing
+        let sway = sin(fish.phase*4.6)
+        let first = window(age,0.38,0.68,0.78,1.04)
+        let second = window(age,1.29,1.59,1.72,2.06)
+        let caught = smooth(1.65,2.18,age)
+        p.yaw = 0.98*side
+        p.attention = 0.83
+        p.look = -0.24*side + 0.16*sway*(1-caught)
+        p.gather = window(age,0.06,0.25,0.32,0.5) + window(age,1.04,1.18,1.24,1.45)
+        p.hop = 0.74*first + 0.85*second
+        p.left = p.hop
+        p.right = p.hop
+        p.leftAge = 0.08
+        p.rightAge = 0.08
+        p.mouthOpen = second
+        if [0.38,1.29].contains(where:{ age >= $0 && age-dt < $0 }) { cue = .hop }
+        let t = age-2.1
+        if t >= 0 {
+            p.eating = window(t,0,0.14,1.42,1.9)
+            p.activity.eat(t)
+            p.happy = window(t,0.12,0.32,1.62,2.04)
+            if [0.41,1.11].contains(where:{ t >= $0 && t-dt < $0 }) { cue = .munch }
+        }
+        let bait = V2(side*1.48+0.28*sway,0.82+0.07*abs(sway))
+        let bite = V2(side*1.06,-0.51-0.34*p.activity.sniff)
+        fish.position = center + (bait + (bite-bait)*caught)*lane.unit
+        fish.progress = age < 1.68 ? max(0,(lane.zones.barMaxY-fish.position.y)/lane.unit) : 0
+        fish.reveal = smooth(0,0.22,fish.phase)*(1-smooth(2.24,3.71,age))
+        worldActor = fish
+    }
+
+    mutating func hideInBox(_ dt: Float, lane: TopCorridor, pose p: inout Pose, cue: inout Cue?) {
+        guard var box = worldActor else { return }
+        let dive = smooth(0.53,1.03,age)
+        let exit = smooth(3.13,3.81,age)
+        let inside = dive-exit
+        let pop = window(age,2.53,2.76,2.89,3.16)
+        center.x = lerp(startX,box.position.x,inside)
+        p.yaw = box.facing*1.06*(1-dive) - box.facing*1.18*exit
+        p.attention = 0.65*(1-inside)
+        p.activity.sniff = window(age,0.03,0.16,0.37,0.52)
+        p.hop = 0.48*window(age,0.53,0.73,0.76,1.03) + 0.85*pop + 0.5*sin(.pi*exit)
+        p.sit = inside
+        p.boxDepth = window(age,0.82,1.1,2.53,2.76)
+        p.squash = 1-0.28*p.boxDepth
+        p.mouthOpen = 0.6*pop
+        p.happy = pop
+        if age >= 2.53 && age-dt < 2.53 { cue = .hop }
+        box.progress = p.boxDepth
+        box.position.y = lane.y-0.58*lane.unit
+        box.reveal = smooth(0,0.23,box.phase)*(1-smooth(3.66,4.12,age))
+        worldActor = box
     }
 }

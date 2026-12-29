@@ -45,7 +45,11 @@ struct PreviewPet: NSViewRepresentable {
             pet.layer?.insertSublayer(bezel,at:0)
         }
         let timer=Timer(timeInterval:1.0/60,repeats:true) { [weak loop,weak pet] _ in
-            guard let loop, let pet, pet.window?.occlusionState.contains(.visible)==true else { return }
+            guard let loop, let pet, let window = pet.window, window.isVisible else { return }
+            #if !MIKAN_QA
+            // QA 只采集本进程窗口，即使被其他窗口遮挡也需要完整预览帧。
+            guard window.occlusionState.contains(.visible) else { return }
+            #endif
             let t=Float(CACurrentMediaTime()-loop.begin)
             let p=loop.cycle.sample(t)
             if fixedCamera {
@@ -57,10 +61,13 @@ struct PreviewPet: NSViewRepresentable {
                 switch loop.cycle.demo {
                 case .topPeek: zoom = 4.25; focus = n.x - 4
                 case .topJump: zoom = 1.10; focus = 156
-                case .topBird:
-                    let bird = actor?.position.x ?? center.x
-                    zoom = min(2.65,182/CGFloat(abs(center.x-bird)+36))
-                    focus = (center.x+bird)/2
+                case .topBird, .topButterfly:
+                    let target = actor?.position.x ?? center.x
+                    let maxZoom: CGFloat = loop.cycle.demo == .topButterfly ? 4.25 : 2.65
+                    zoom = min(maxZoom,182/CGFloat(abs(center.x-target)+36))
+                    focus = (center.x+target)/2
+                case .topFish: zoom = 3.65; focus = 100
+                case .topBox: zoom = 3.42; focus = (actor?.position.x ?? center.x)-7
                 case .topYarn: zoom = 1.95; focus = 86
                 case .topLitter where actor == nil: zoom = 0.77; focus = 156
                 case .topLitter: zoom = 3.65; focus = 285
@@ -72,7 +79,8 @@ struct PreviewPet: NSViewRepresentable {
                 let rect = CGRect(x:x,y:pet.bounds.midY-height/2,width:width,height:height)
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
-                bezel.isHidden = loop.cycle.demo == .topEat || (loop.cycle.demo == .topLitter && actor != nil)
+                bezel.isHidden = [.topEat,.topBox,.topSleep].contains(loop.cycle.demo) ||
+                    (loop.cycle.demo == .topLitter && actor != nil)
                 bezel.frame = CGRect(x:pet.bounds.midX-120,y:rect.minY-9,width:240,height:height+15)
                 bezel.sublayers?.first?.frame = bezel.bounds.insetBy(dx:6,dy:0).offsetBy(dx:0,dy:-6)
                 notch.frame = rect.offsetBy(dx:-bezel.frame.minX,dy:-bezel.frame.minY)

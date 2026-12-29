@@ -108,7 +108,7 @@ struct Rig {
                     a.wipe, a.rub, a.lick*0.82, a.loaf*(0.26 + 0.15*sin(t*1.41)))
         let flick = t.truncatingRemainder(dividingBy: 6.9)
         earTwitch = sin(flick * 32) * window(flick, 0.85, 0.95, 1.1, 1.36) * 0.13 - run * gait * 0.07
-                    + 0.135*a.peek - 0.08*a.wipe + 0.030*tap
+                    + 0.135*a.peek - 0.08*a.wipe + 0.030*tap + p.boxDepth*0.09*sin(t*15)
 
         let sq = min(1.30, max(0.75, p.squash * (compact ? 0.94 + 0.06*p.sleep : 1)))
         let kxz = 1.0 / sqrt(sq)
@@ -471,6 +471,11 @@ struct Rig {
             let brush = qbez(hind + V3(0,0.055,-0.31),V3(0.08,2.67,-1.04),
                              V3(0.14,1.89+0.075*sin(t*13),-2.16),u)
             joint = blend(joint,brush,bristle)
+            if p.boxDepth > 0 {
+                let tip = V3(side*1.41 + 0.12*sin(t*7),2.23,0.11)
+                let upright = qbez(hind,V3(side*1.62,0.92,-0.5),tip,u)
+                joint = blend(joint,upright,p.boxDepth)
+            }
             let extra = bristle*(0.105 + 0.109*sin(.pi*u) + 0.026*cos(27*u))
             if compact { joint.y += u*u*(0.24*sit - 0.45*(1-loaf)) }
             else if p.renderSize > 0 {

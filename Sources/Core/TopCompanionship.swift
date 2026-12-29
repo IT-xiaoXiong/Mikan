@@ -7,7 +7,7 @@ struct PetDrives {
     var playfulness: Float = 0.65
 
     mutating func advance(_ dt: Float, scene: TopScenario?, pose: Pose) {
-        let playing = scene == .bird || scene == .yarn || scene == .topHunt || scene == .tapIcon
+        let playing = scene.map { TopScenario.games.contains($0) || $0 == .topHunt } ?? false
         let effort = max(pose.run,pose.hop,playing ? 0.72 : 0)
         energy = sat(energy + dt*(pose.sleep > 0.8 ? 0.08 : -0.004 - 0.041*effort))
         fullness = sat(fullness - dt*(0.007 + 0.006*effort))

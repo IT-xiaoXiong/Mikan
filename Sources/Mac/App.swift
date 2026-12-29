@@ -110,17 +110,22 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         playground.autoenablesItems = false
         let pin = playground.addItem(withTitle:"仅留在顶部",action:#selector(toggleTop),keyEquivalent:"")
         pin.target = self
-        playground.addItem(.separator())
-        let scenes: [(String,TopScenario)] = [("去刘海偷看我",.notchPeek),("去右上角干饭",.topEat),
-                                             ("去猫砂盆如厕",.litter),("放一只小鸟",.bird),
-                                             ("扔个毛线球",.yarn),("顶部洗脸理毛",.topWash),
-                                             ("顶部扑星",.topHunt),("拍拍爪印图标",.tapIcon),
-                                             ("去角落打盹",.topSleep),("在顶部自由逛逛",.topRoam)]
-        for (title,scene) in scenes {
-            let entry = playground.addItem(withTitle:title,action:#selector(visitTop(_:)),keyEquivalent:"")
-            entry.tag = scene.rawValue
-            entry.target = self
+        func group(_ name: String, _ scenes: [(String,TopScenario)]) {
+            playground.addItem(.separator())
+            let label = playground.addItem(withTitle:name,action:nil,keyEquivalent:"")
+            label.isEnabled = false
+            label.attributedTitle = NSAttributedString(string:name,attributes:[.font:NSFont.boldSystemFont(ofSize:11)])
+            for (title,scene) in scenes {
+                let entry = playground.addItem(withTitle:title,action:#selector(visitTop(_:)),keyEquivalent:"")
+                entry.tag = scene.rawValue
+                entry.target = self
+            }
         }
+        group("陪伴与起居",[("去刘海偷看我",.notchPeek),("去右上角干饭",.topEat),("去猫砂盆如厕",.litter),
+                          ("去角落打盹",.topSleep),("伸个大懒腰",.topStretch),("洗脸理毛",.topWash)])
+        group("玩具与惊喜",[("放只小蝴蝶",.butterfly),("挂条小鱼干",.fish),("放个猫纸箱",.boxHide),
+                          ("放一只小鸟",.bird),("扔个毛线球",.yarn),("顶部扑星",.topHunt),
+                          ("炸毛喊老吴",.topPuff),("拍拍爪印图标",.tapIcon),("在顶部自由逛逛",.topRoam)])
         menu.addItem(top)
         typingItem=add("下次一起打字","keyboard",#selector(invite))
         recallItem=add("叫回来","hand.wave",#selector(callBack))
@@ -249,27 +254,32 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     #if MIKAN_QA
     private func checkPlayground(_ pet: Desktop) {
+        let entries = playground.items.filter { $0.action == #selector(visitTop(_:)) }
         guard let menu = item.menu, let pin = playground.items.first, let toggle = pin.action,
-              playground.items.count == 12, NSApp.sendAction(toggle,to:pin.target,from:pin) else { exit(13) }
+              playground.items.count == 20, entries.count == 15, NSApp.activationPolicy() == .accessory, NSApp.sendAction(toggle,to:pin.target,from:pin) else { exit(13) }
         menuWillOpen(menu)
         guard pin.state == .on, pet.options.top.scope == .topOnly, pet.passesClicks else { exit(14) }
         showSettings()
         prefs.tab = 3
-        let scenes: [TopScenario] = [.notchPeek,.topEat,.litter,.bird,.yarn,.topWash,.topHunt,.tapIcon,.topSleep,.topRoam]
-        let demos: [Demo] = [.topPeek,.topEat,.topLitter,.topBird,.topYarn,.topLitter,.topBird,.topYarn,.topSleep,.topJump]
-        let interval = 2.0
+        let scenes: [TopScenario] = [.notchPeek,.topEat,.litter,.topSleep,.topStretch,.topWash,
+                                     .butterfly,.fish,.boxHide,.bird,.yarn,.topHunt,.topPuff,.tapIcon,.topRoam]
+        let demos: [Demo] = [.topPeek,.topEat,.topLitter,.topSleep,.topSleep,.topLitter,.topButterfly,
+                             .topFish,.topBox,.topBird,.topYarn,.topBird,.topPeek,.topPeek,.topJump]
+        let interval = 2.1
+        var delay = 0.25
         prefs.options.top.avoidance = .none
         prefs.options.top.hideInFullscreen = false
         for (i,scene) in scenes.enumerated() {
-            DispatchQueue.main.asyncAfter(deadline:.now() + 0.25 + Double(i)*interval) {
-                let entry = self.playground.items[i+2]
+            DispatchQueue.main.asyncAfter(deadline:.now() + delay) {
+                let entry = entries[i]
                 self.prefs.demo = demos[i]
                 self.prefs.options.top.sizeMode = i == 5 ? .cozy : i == 6 ? .keepSize : .fitNotch
                 guard entry.tag == scene.rawValue, entry.isEnabled, let action = entry.action,
                       NSApp.sendAction(action,to:entry.target,from:entry), pet.passesClicks,
                       pet.topScenario == scene || pet.topScenario == .vaultJump else { exit(15) }
                 print("top menu",entry.title,"scene",pet.topScenario as Any,pet.diagnostics)
-                DispatchQueue.main.asyncAfter(deadline:.now()+0.86) {
+                let sample = scene == .butterfly ? 2.57 : scene == .boxHide ? 1.85 : scene == .topSleep ? 1.6 : 0.86
+                DispatchQueue.main.asyncAfter(deadline:.now()+sample) {
                     let mode = pet.options.top.sizeMode
                     if mode == .keepSize && pet.topSize != pet.options.size { exit(20) }
                     if mode == .cozy && !(54...pet.options.size).contains(pet.topSize) { exit(21) }
@@ -277,8 +287,9 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.snapshot("top-\(i)")
                 }
             }
+            delay += [.butterfly,.boxHide,.topSleep].contains(scene) ? 3.6 : interval
         }
-        let finish = 0.25 + Double(scenes.count)*interval
+        let finish = delay
         DispatchQueue.main.asyncAfter(deadline:.now()+finish) {
             self.callBack()
             self.menuWillOpen(menu)
@@ -286,7 +297,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
                   pet.framesSubmitted > 20 else { exit(16) }
             self.prefs.options.top = TopPlayOptions(freeRoam:false,notchZone:false,trayZone:false)
             self.menuWillOpen(menu)
-            guard self.playground.items.dropFirst(2).allSatisfy({ !$0.isEnabled }) else { exit(17) }
+            guard entries.allSatisfy({ !$0.isEnabled }) else { exit(17) }
             self.prefs.demo = .topPeek
         }
         DispatchQueue.main.asyncAfter(deadline:.now()+finish+0.65) { self.snapshot("top-disabled") }
