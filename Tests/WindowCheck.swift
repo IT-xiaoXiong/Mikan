@@ -125,6 +125,50 @@ func verifyEvents(_ pet:Desktop) {
               Typing.resolve(code:36,characters:nil) == KeyLayout.enter,
               Typing.resolve(code:55,characters:nil) == 0 else { exit(13) }
         print("26 physical letter positions, IME fallback, layout override and Return passed")
+        // Test only synthetic events in this process. A marked word or
+        // empty characters must not change a cross-app A–Z key position.
+        for text in ["", "喵", "miao", "M", " "] {
+            for (code,id) in Typing.physical {
+                let e=NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:0,
+                    windowNumber:0,context:nil,characters:text,charactersIgnoringModifiers:text,
+                    isARepeat:false,keyCode:code)!
+                precondition(Typing.liveKey(code:e.keyCode)==id)
+            }
+        }
+        precondition(Typing.liveKey(code:49)==KeyLayout.space && Typing.liveKey(code:0xffff)==0)
+        precondition(Typing.classify(role:kAXTextAreaRole,subrole:nil)==nil)
+        precondition(Typing.classify(role:kAXTextAreaRole,subrole:kAXSecureTextFieldSubrole) == .password)
+        precondition(Typing.classify(role:kAXTextFieldRole,subrole:kAXSecureTextFieldSubrole,geometryOnly:true) == .password)
+        precondition(Typing.classify(role:kAXTextFieldRole,subrole:nil) == .unsupported)
+        precondition(Typing.classify(role:nil,subrole:nil) == .unsupported)
+        for (code,id) in Typing.physical {
+            precondition(Typing.singleHeldLetter(flags:[],isDown:{ $0==code })==id)
+        }
+        for chord in [[UInt16](), [46,34], [0,49], [49], [36], [0,36], [0,48], [8,51], [0,123]] {
+            precondition(Typing.singleHeldLetter(flags:[],isDown:chord.contains)==nil)
+        }
+        for modifier: NSEvent.ModifierFlags in [.command,.option,.control,.function] {
+            precondition(Typing.singleHeldLetter(flags:modifier,isDown:{ _ in preconditionFailure() }) == nil)
+        }
+        let editor=AXUIElementCreateApplication(getpid())
+        let other=AXUIElementCreateSystemWide()
+        func pending(_ previous: UInt32?,_ total: UInt32,_ field: AXUIElement?,_ flags: NSEvent.ModifierFlags = []) -> Typing.PendingBeat? {
+            Typing.PendingBeat(at:12,previous:previous,total:total,field:field,flags:flags)
+        }
+        precondition(pending(nil,1,editor)==nil && pending(1,1,editor)==nil && pending(1,3,editor)==nil)
+        precondition(pending(1,2,nil)==nil && pending(1,2,editor,.command)==nil)
+        let tick=pending(1,2,editor,.shift)!
+        precondition(tick.maySample(at:12.028,focus:editor,sameApp:true,secure:false))
+        precondition(!tick.maySample(at:12.008,focus:editor,sameApp:true,secure:false))
+        precondition(!tick.maySample(at:12.100,focus:editor,sameApp:true,secure:false))
+        precondition(!tick.maySample(at:12.028,focus:editor,sameApp:false,secure:false))
+        precondition(!tick.maySample(at:12.028,focus:editor,sameApp:true,secure:true))
+        precondition(!tick.maySample(at:12.028,focus:other,sameApp:true,secure:false))
+        precondition(!tick.maySample(at:12.028,focus:nil,sameApp:true,secure:false))
+        print("Missed beat: same editor only, app switch, lost focus, secure, latency and count guards passed")
+        var timeout = AXError.cannotComplete
+        precondition(Typing.roleFailure(AXValueCreate(.axError,&timeout)!) == .timeout)
+        print("130 IME / Latin events, 26 held keys, ambiguous keys, timeouts and field protection passed")
         for cue in Cue.allCases {
             guard let sound=NSSound(data:Foley.wave(cue)), sound.duration>0.06 else { pet.stop(); exit(5) }
             if cue == .scratch && abs(sound.duration-0.20) > 0.001 { exit(18) }

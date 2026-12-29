@@ -181,6 +181,7 @@ final class Desktop: NSObject {
             }
             self.motion.key(caret:localPoint,glyph:glyph,shifted:shifted)
         }
+        typing.protect = { [weak self] in self?.motion.protectInput($0) }
         typing.clear = { [weak self] in self?.motion.hideLetters() }
         typing.changed = { [weak self] in self?.reportTyping?($0) }
         typing.endInput = { [weak self] in self?.motion.endInput() }
@@ -454,6 +455,7 @@ final class Desktop: NSObject {
         options.habits.mode = .roam
         let point=NSPoint(x:rect.midX,y:rect.midY)
         testPointer=point
+        motion.context.pointer = .hand
         motion.place(at:point.vector,options)
         let p=motion.center+V2(0.14,0.29)*options.unit
         return (NSPoint(x:CGFloat(p.x),y:CGFloat(p.y)),rect)
