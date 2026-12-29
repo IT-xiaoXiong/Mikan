@@ -21,6 +21,7 @@ struct TopInteraction {
     private var keyCount = 0
     private(set) var sinceKey: Float = 10
     private(set) var teaserAge: Float = 10
+    var cheerPending = false
     private var extreme: Float?
     private var direction: Float = 0
     private var turns: [(time: Float, x: Float)] = []
@@ -38,25 +39,26 @@ struct TopInteraction {
     mutating func endInput() {
         keyCount = 0
         sinceKey = 10
+        cheerPending = false
     }
 
-    mutating func advance(_ dt: Float, teaserX: Float?) -> Bool {
+    mutating func advance(_ dt: Float, teaserX: Float?) {
         time += dt
         teaserAge += dt
         sinceKey += dt
-        let cheer = keyCount >= 6 && sinceKey >= 1.8
+        if keyCount >= 6 && sinceKey >= 1.8 { cheerPending = true }
         if sinceKey >= 1.8 { keyCount = 0 }
         guard let x = teaserX, !teasing else {
             direction = 0
             extreme = nil
             turns.removeAll(keepingCapacity:true)
-            return cheer
+            return
         }
         let previous = extreme ?? x
         if extreme == nil { extreme = x }
         let delta = x-previous
         if direction*delta > 0 { extreme = x }
-        guard abs(delta) >= 6 && direction*delta <= 0 else { return cheer }
+        guard abs(delta) >= 6 && direction*delta <= 0 else { return }
         if direction != 0 {
             turns.removeAll { time-$0.time > 0.8 }
             turns.append((time,previous))
@@ -67,6 +69,5 @@ struct TopInteraction {
         }
         direction = delta > 0 ? 1 : -1
         extreme = x
-        return cheer
     }
 }

@@ -33,7 +33,7 @@ extension Checks {
         expect(Cue.allCases == cues && cues.map(\.rawValue) == Array(1...9),
                "Swift 桥接和 WAV 导出保持九个音效编号")
         expect(Demo.topSleep.rawValue == 13 && Demo.top.map(\.topScene) ==
-               [.notchPeek,.vaultJump,.topEat,.litter,.bird,.yarn],"保留蜷睡预览编号并按顺序展示六种场景")
+               [.notchPeek,.topEat,.litter,.butterfly,.fish,.boxHide],"保留蜷睡预览编号并按顺序展示六种精选场景")
         let original: [Coat] = [.apricot, .milkTea, .smoke, .midnight, .rose, .ginkgo]
         expect(original.enumerated().allSatisfy { $0.element.rawValue == $0.offset } &&
                Coat.allCases.map(\.rawValue) == Array(Coat.allCases.indices),

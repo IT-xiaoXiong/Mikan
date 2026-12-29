@@ -245,8 +245,10 @@ extension Checks {
         let toys = TopPlayOptions(dailyLife:false)
         let tray = TopPlayOptions(freeRoam:false,notchZone:false)
         expect(TopScenario.activities.filter(life.allows) == [.notchPeek,.topRoam,.topSleep,.topEat,.litter,.topWash,.topStretch] &&
-               TopScenario.activities.filter(toys.allows) == [.topRoam,.bird,.yarn,.topHunt,.tapIcon] &&
-               TopScenario.activities.filter(tray.allows) == [.topSleep,.topEat,.litter,.topWash,.topHunt,.tapIcon,.topStretch],
+               TopScenario.activities.filter(toys.allows) ==
+                   [.topRoam,.bird,.yarn,.topHunt,.tapIcon,.butterfly,.fish,.boxHide,.topPuff] &&
+               TopScenario.activities.filter(tray.allows) ==
+                   [.topSleep,.topEat,.litter,.topWash,.topHunt,.tapIcon,.topStretch,.fish,.boxHide,.topPuff],
                "生活、玩耍和区域开关共同限制菜单与调度候选")
         var auto = Motion(companionSeed:44)
         var seen = Set<TopScenario>()
@@ -255,14 +257,16 @@ extension Checks {
             if let scene = auto.topStage.scenario { seen.insert(scene) }
             if seen.isSuperset(of:TopScenario.activities) { break }
         }
-        expect(seen.isSuperset(of:TopScenario.activities),"仅顶部模式自动轮换覆盖全部十个主场景")
-        for (demo,kind) in [(Demo.topEat,WorldActorKind.bowl),(.topLitter,.litter),(.topBird,.bird),(.topYarn,.yarn)] {
+        expect(seen.isSuperset(of:TopScenario.activities),"仅顶部模式自动轮换覆盖全部十五个动作")
+        for (demo,kind) in [(Demo.topEat,WorldActorKind.bowl),(.topLitter,.litter),(.topBird,.bird),(.topYarn,.yarn),
+                            (.topButterfly,.butterfly),(.topFish,.fish),(.topBox,.box)] {
             var cycle = PreviewCycle(options:Options(),demo:demo)
             for i in 0...54 { _ = cycle.sample(Float(i)/60) }
             expect(cycle.motion.worldActor?.kind == kind && cycle.motion.worldActor?.reveal == 1,
                    "\(demo.name) 预览中显示对应道具")
         }
-        for scene: TopScenario in [.litter,.bird,.yarn,.topWash,.topHunt,.tapIcon] {
+        for scene: TopScenario in [.litter,.bird,.yarn,.topWash,.topHunt,.tapIcon,
+                                   .butterfly,.fish,.boxHide,.topPuff,.topStretch] {
             var pet = Motion()
             pet.triggerTop(scene)
             var sounds = [Cue]()
@@ -270,17 +274,28 @@ extension Checks {
             var departed = false, returned = false, jumped = false, rolled = false
             var washed = false, batted = false, happy = false, bounced = false
             var previous: WorldActor?
+            var perched = 0, hiding = 0
+            var grabbed = false, popped = false, puffed = false, stretched = false
             for _ in 0..<900 {
                 pet.step(1/60,mouse:work,bounds:bounds,options:o,perch:z)
+                if pet.topStage.scenario != scene && pet.topStage.scenario != .vaultJump { break }
                 if let cue = pet.cue { sounds.append(cue); pet.cue = nil }
                 let p = pet.pose
-                if pet.topStage.scenario != scene && pet.topStage.scenario != .vaultJump { break }
+                if p.boxDepth > 0.99 { hiding += 1 }
+                popped = popped || (p.hop > 0.8 && p.mouthOpen > 0.5 && p.happy > 0.9)
+                puffed = puffed || (p.activity.puff > 0.9 && p.activity.call > 0.7)
+                stretched = stretched || p.stretch > 0.95
                 jumped = jumped || pet.topStage.scenario == .vaultJump
                 washed = washed || (p.activity.wipe > 0.8 && p.sit == 1)
                 batted = batted || (p.activity.bat > 0.8 && p.activity.peek > 0.8)
                 happy = happy || (p.happy == 1 && abs(pet.center.x-1323) < 30)
                 rolled = rolled || (p.tuck > 0.9 && abs(p.roll) > 1)
                 if let actor = pet.worldActor {
+                    if actor.kind == .butterfly && actor.progress == 1 && p.look == 0 &&
+                       p.attention == 1 && p.sit == 1 && simd_length(pet.velocity) < 0.01 { perched += 1 }
+                    if actor.kind == .fish && actor.progress == 0 && p.activity.chew > 0.5 && p.happy == 1 {
+                        grabbed = true
+                    }
                     if actor.kind == .litter { stages.insert(actor.progress) }
                     if let prev = previous, actor.kind == .yarn && prev.velocity.x > 0 && actor.velocity.x < 0 {
                         bounced = bounced || (abs(actor.position.x-660) < actor.scale &&
@@ -306,6 +321,11 @@ extension Checks {
             case .topWash: expect(washed,"顶部坐下抹脸")
             case .topHunt: expect(batted,"顶部坐定扑星")
             case .tapIcon: expect(happy && sounds == [.pat,.pat],"抵达自身爪印，拍两下后眯眼")
+            case .butterfly: expect(perched >= 60 && jumped && sounds == [.pat],"蝴蝶停鼻尖一秒，起飞后跨刘海轻扑")
+            case .fish: expect(grabbed && sounds == [.hop,.hop,.munch,.munch],"两跳扯下鱼干后开心嚼两下")
+            case .boxHide: expect(hiding >= 84 && popped && sounds == [.hop],"藏在箱中至少 1.4 秒后弹出")
+            case .topStretch: expect(stretched && sounds == [.wake],"原地伸展并播放一次唤醒声")
+            case .topPuff: expect(puffed && sounds == [.yowl],"炸毛喊老吴并播放一次叫声")
             default: break
             }
 
@@ -427,6 +447,23 @@ extension Checks {
         for _ in 0..<8 { pet.key(caret:nil); advance(5) }
         advance(110)
         expect(pet.worldActor == nil && pet.pose.typingCheer == 0,"关闭打字后不响应顶部节拍")
+        for hz in [30,60,120] {
+            var route = Motion(companionSeed:8)
+            var last: V2?
+            var continuous = true
+            for scene in TopScenario.activities {
+                route.triggerTop(scene)
+                for _ in 0..<(hz*6) {
+                    route.step(1/Float(hz),mouse:V2(580,400),bounds:bounds,options:o,perch:z)
+                    if let last {
+                        let speed = abs(route.center.x-last.x)*Float(hz)
+                        continuous = continuous && speed < 2200 && route.pose.opacity == 1
+                    }
+                    last = route.center
+                }
+            }
+            expect(continuous,"\(hz) Hz 顺序触发全部场景，位置连续且不淡出")
+        }
     }
 
     static func testActivities() throws {

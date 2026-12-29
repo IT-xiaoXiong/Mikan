@@ -90,9 +90,15 @@ private struct TopCorridor {
         // 按实际取整的画布对齐脚底。大号只对齐顶边，允许脚掌探出菜单栏。
         let scale = (size / 3.55 * canvasSpan).rounded() / canvasSpan
         let offset: Float = pose == .notchPeek ? 1.32 : pose == .topStretch ? 1.68 : 1.51
-        let headroom: Float = size < 66 ? (pose == .topStretch ? 1.75 : 1.54) : (pose == .notchPeek ? 1.75 : 2.28)
+        let headroom: Float
+        switch pose {
+        case .topStretch: headroom = size < 66 ? 1.75 : 2.4
+        case .topPuff: headroom = 2.64
+        case .notchPeek: headroom = size < 66 ? 1.54 : 1.75
+        default: headroom = size < 66 ? 1.54 : 2.31
+        }
         y = top.sizeMode == .fitNotch ? zones.barMinY + offset * scale :
-            zones.barMaxY - (pose == .topPuff ? 2.64 : headroom) * scale
+            zones.barMaxY - headroom * scale
     }
 
     func peekX(side: Float, extend: Float) -> Float {
@@ -320,6 +326,7 @@ struct TopStage {
         let propOnSide = worldActor.map { ($0.position.x < z.midX ? -1 : 1) == side } ?? false
         guard side == catSide || propOnSide || min(near,propNear) < 130 else { return hold }
         protectedSide = side
+        if worldActor?.kind == .heart { worldActor = nil }
         let atEdge = scene == .notchPeek && !arriving
         arriving = false
         if sinceChase <= 3.2 && top.hideInNotchOnChase && top.notchZone && z.notch != nil {
@@ -496,11 +503,11 @@ struct TopStage {
         if !o.habits.typing { interaction.endInput() }
         let canTease = scene == .notchPeek && peekExtend > 0.85 && !peekSwitching &&
                        mouse.y < z.barMinY-22 && abs(mouse.x-center.x) < 280
-        let cheer = interaction.advance(dt,teaserX:canTease ? mouse.x : nil)
+        interaction.advance(dt,teaserX:canTease ? mouse.x : nil)
         if scene != nil { drives.advance(dt,scene:scene,pose:p) }
         let occupied = arriving || crossing != nil || held || peekSwitching || scene == .notchHide
         if top.scope == .both && visitAge >= 32 && !occupied && !interaction.typing &&
-           sceneDuration.isFinite && scene != .topSleep && scene != .topStretch {
+           sceneDuration.isFinite && scene != .topSleep && (scene != .topStretch || age >= sceneDuration) {
             reset()
             return false
         }
@@ -508,12 +515,12 @@ struct TopStage {
         var next = manual
         if next == nil {
             if let scene {
-                let accompany = interaction.typing && top.allows(.notchPeek)
-                let stay = scene == .notchPeek && (accompany || interaction.teasing || cheer || worldActor?.kind == .heart)
+                let accompany = (interaction.typing || interaction.cheerPending) && top.allows(.notchPeek)
+                let stay = scene == .notchPeek && (accompany || interaction.teasing || worldActor?.kind == .heart)
                 let expired = age > sceneDuration && !stay
                 let disabled = scene != .notchHide && !top.allows(scene) &&
                                (scene != .topRoam || (top.dailyLife && !held && crossing == nil))
-                if !occupied && accompany && scene == .topRoam {
+                if !occupied && accompany && scene != .notchPeek && scene != .topStretch {
                     next = .notchPeek
                 } else if disabled || (expired && !occupied) {
                     next = choose(top)
@@ -619,12 +626,14 @@ struct TopStage {
                     cue = .pat
                 }
             }
-            if cheer && worldActor == nil {
-                let side = p.peekSide == 0 ? p.yaw.sign == .minus ? Float(-1) : 1 : p.peekSide
-                let spot = center + V2(side*1.94,0.35)*lane.unit
-                worldActor = WorldActor(kind:.heart,position:spot,scale:lane.unit)
-            }
             if interaction.teasing || interaction.sinceKey < 0.3 || worldActor?.kind == .heart { fps = 60 }
+        }
+        if interaction.cheerPending && worldActor == nil && !occupied &&
+           (p.peekSide != 0 || p.sit == 1 || !top.allows(.notchPeek)) {
+            let side: Float = p.peekSide != 0 ? p.peekSide : p.yaw < 0 ? -1 : 1
+            let spot = center + V2(side*1.94,0.35)*lane.unit
+            worldActor = WorldActor(kind:.heart,position:spot,scale:lane.unit)
+            interaction.cheerPending = false
         }
         if let n = z.notch {
             p.notchClip = (n - V4(center.x,center.y,center.x,center.y)) / lane.unit
