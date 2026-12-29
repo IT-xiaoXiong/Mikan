@@ -63,7 +63,7 @@ fn itemIndex(value: Text, keys: []const Text) !i32 {
 }
 
 fn readStyle(cat: *w.WireCat, style: *const [16]u8) !void {
-    if (style[12] > 5 or style[13] > 4 or style[14] > 3 or style[15] > 3) return invalid;
+    if (style[12] > 5 or style[13] > 4 or style[14] > 3 or style[15] > 15) return invalid;
     for (&cat.colors, 0..) |*c, i| c.* = std.mem.readInt(u24, style[3 * i ..][0..3], .big);
     cat.pattern = style[12];
     cat.hat = style[13];
@@ -75,7 +75,8 @@ fn share(a: Alloc, cat: *const w.WireCat, out: []u8) !usize {
     var style: [16]u8 = undefined;
     for (cat.colors, 0..) |c, i| std.mem.writeInt(u24, style[3 * i ..][0..3], @truncate(c), .big);
     for ([_]i32{ cat.pattern, cat.hat, cat.neck, cat.flags }, 0..) |v, i| {
-        if (v < 0 or v > 5) return invalid;
+        const limits = [_]i32{ 5, 4, 3, 15 };
+        if (v < 0 or v > limits[i]) return invalid;
         style[12 + i] = @intCast(v);
     }
     var encoded: [24]u8 = undefined;
@@ -129,11 +130,11 @@ fn readCode(a: Alloc, data: Text, cat: *w.WireCat) !void {
 // Only canonicalize syntax here. Pattern aliases, fallback colours,
 // personality presets and name validation come from the shared Swift code.
 fn recipeFields(a: Alloc, obj: Value, out: *w.WireFields) !void {
-    const keys = [_]Text{ "name", "pattern", "fur", "baseColor", "pat1", "stripe", "pat2", "stripe2", "eye", "eyeColor", "longHair", "socks", "hat", "neck", "preset", "personality", "appetite", "playfulness", "laziness", "affection", "shyness" };
+    const keys = [_]Text{ "name", "pattern", "fur", "baseColor", "pat1", "stripe", "pat2", "stripe2", "eye", "eyeColor", "longHair", "socks", "hat", "neck", "preset", "personality", "appetite", "playfulness", "laziness", "affection", "shyness", "tailLength" };
     const personality = member(obj, "personality") orelse obj;
     var count: usize = 0;
     for (keys, 0..) |key, i| {
-        const v = (if (i == 14 or i >= 16) member(personality, key) orelse member(obj, key) else member(obj, key)) orelse continue;
+        const v = (if (i == 14 or (i >= 16 and i <= 20)) member(personality, key) orelse member(obj, key) else member(obj, key)) orelse continue;
         var color: [7]u8 = undefined;
         const value: Text = switch (v) {
             .string => v.string,

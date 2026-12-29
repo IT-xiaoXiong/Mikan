@@ -102,6 +102,12 @@ struct CustomCatRecipe: Codable, Equatable, Identifiable {
     var eye = RGBColor(0xA5CE91)
     var longHair = false
     var socks = true
+    // nil keeps old recipes readable and distinguishes unknown from confirmed standard.
+    private(set) var tailLength: TailStyle?
+    var tailStyle: TailStyle {
+        get { tailLength ?? .original }
+        set { tailLength = newValue == .original ? nil : newValue }
+    }
     var hat: CatHat = .none
     var neck: CatNeck = .none
     var personality = CatPersonality()
@@ -135,6 +141,8 @@ extension CustomCatRecipe {
     请尽量给出 pattern、fur，每种有花纹的猫还要给 pat1。其他不确定的字段可省略。
     name 为 1–8 字昵称。pattern 取 tabby 虎斑、solid 纯色、bicolor 奶牛双色、calico 三花、colorpoint 重点色、shaded 渐层之一。
     fur 主毛色、pat1 第一斑纹或毛尖、pat2 第二斑纹、eye 瞳色均为 #RRGGBB。longHair 长毛和 socks 白手套与白下巴均为布尔值。
+    tailLength 为可选项。优先采用主人明确说明的尾长。否则，只有能从尾根看清到尾尖且比例可靠时才填写：短尾或绒球尾 short、普通长度 standard、明显长尾 long。
+    尾巴被身体挡住、裁出画面、蜷起、正对镜头或只露出一截时，请省略 tailLength。不要凭三花、毛长、品种或毛量推断尾长。
     反复出现条带选 tabby，大块双色选 bicolor，仅白、橘、深色三块都明显时选 calico。双色和三花的 fur 填浅色底毛，三花的 pat1、pat2 分别填橘色块和深色块。
     脸、耳、爪、尾末端明显更深选 colorpoint，背部毛尖逐渐变深选 shaded，底毛均匀选 solid。不要把阴影当成第二种斑纹。没有白袜或白下巴时 socks 填 false。
     personality 中 appetite 干饭欲、playfulness 爱玩度、laziness 懒度、affection 粘人度、shyness 社恐度均为 0 到 1 的数值，也可只填 preset 模板名。
@@ -145,7 +153,7 @@ extension CustomCatRecipe {
       "name":{"type":"string","minLength":1,"maxLength":8},
       "pattern":{"enum":["tabby","solid","bicolor","calico","colorpoint","shaded"]},
       "fur":{"$ref":"#/$defs/rgb"},"pat1":{"$ref":"#/$defs/rgb"},"pat2":{"$ref":"#/$defs/rgb"},"eye":{"$ref":"#/$defs/rgb"},
-      "longHair":{"type":"boolean"},"socks":{"type":"boolean"},
+      "longHair":{"type":"boolean"},"socks":{"type":"boolean"},"tailLength":{"enum":["short","standard","long"]},
       "hat":{"enum":["none","orange","bow","crown","headphones"]},"neck":{"enum":["none","bell","bowtie","scarf"]},
       "personality":{"type":"object","additionalProperties":false,"properties":{
        "preset":{"enum":["\(PersonalityPreset.allCases.map(\.rawValue).joined(separator:"\",\""))"]},

@@ -21,21 +21,22 @@ typedef struct {
     int accessory, language, fullScreen, hotKey, checkUpdates;
     int hoverStyle, hoverDelay;
     int barSize, barAvoid, barOff, letters;
+    uint32_t tails; // Two bits per built-in cat. Custom tails live in their recipes.
 } Preferences;
 
 enum { BAR_WALK=1, BAR_EDGE=2, BAR_TRAY=4, BAR_DAILY=8, BAR_TOYS=16, BAR_HIDE=32, BAR_FULLSCREEN=64 };
-enum { OPTIONS5_BYTES = offsetof(Preferences, barSize), OPTIONS4_BYTES = offsetof(Preferences, hoverStyle),
+enum { OPTIONS6_BYTES = offsetof(Preferences, tails), OPTIONS5_BYTES = offsetof(Preferences, barSize), OPTIONS4_BYTES = offsetof(Preferences, hoverStyle),
        OPTIONS2_BYTES = offsetof(StoredNine, speed), OPTIONS3_BYTES = sizeof(StoredNine),
        LEGACY_BYTES = offsetof(StoredNine, names) + 6 * sizeof(((StoredNine*)0)->names[0]) };
 _Static_assert(LEGACY_BYTES == 340, "Options1 layout changed");
 _Static_assert(OPTIONS2_BYTES==540 && OPTIONS3_BYTES==552, "Options2/3 layout changed");
-_Static_assert(OPTIONS4_BYTES==796 && OPTIONS5_BYTES==804 && sizeof(Preferences)==820 &&
+_Static_assert(OPTIONS4_BYTES==796 && OPTIONS5_BYTES==804 && OPTIONS6_BYTES==820 && sizeof(Preferences)==824 && CAT_COUNT<=16 &&
                 offsetof(Preferences,names)==offsetof(StoredNine,names),
-               "Introduce a new settings version before extending Options6");
+               "Introduce a new settings version before extending Options7");
 static inline int bounded(int v,int lo,int hi) {return v<lo ? lo : v>hi ? hi : v;}
 static inline BOOL decode_options(Preferences *target, const void *data, DWORD bytes) {
     Preferences s = {.hoverDelay=1};
-    if (bytes == sizeof(s) || bytes == OPTIONS5_BYTES || bytes == OPTIONS4_BYTES) {
+    if (bytes == sizeof(s) || bytes == OPTIONS6_BYTES || bytes == OPTIONS5_BYTES || bytes == OPTIONS4_BYTES) {
         memcpy(&s,data,bytes);
         s.coat = bounded(s.coat,0,CAT_COUNT-1);
     } else {
@@ -84,12 +85,19 @@ static inline BOOL decode_options(Preferences *target, const void *data, DWORD b
     *target = s;
     return TRUE;
 }
+static inline int coat_tail(const Preferences *s) {
+    return (s->tails >> (2*s->coat)) & 3;
+}
+static inline void set_coat_tail(Preferences *s,int tail) {
+    int offset=2*s->coat;
+    s->tails=(s->tails & ~(3u<<offset)) | (((uint32_t)tail&3)<<offset);
+}
 static inline int motion_flags(const Preferences *s) {
     return s->flags | s->company << MODE_SHIFT | (s->hideBubbles ? HIDE_BUBBLES : 0)
         | s->nature[s->coat] << NATURE_SHIFT
         | s->speed << SPEED_SHIFT | s->stride << STRIDE_SHIFT | s->scope << SCOPE_SHIFT | s->accessory << ACCESSORY_SHIFT
         | s->hoverStyle << HOVER_SHIFT | s->hoverDelay << DELAY_SHIFT
-        | (s->letters && !s->hideBubbles ? LETTER_BUBBLES : 0);
+        | (s->letters && !s->hideBubbles ? LETTER_BUBBLES : 0) | coat_tail(s) << TAIL_SHIFT;
 }
 static inline BOOL allows_typing(const Preferences *s) {
     return (s->flags & TYPING) && (s->company!=FOLLOW || (s->flags & HABITS));

@@ -299,7 +299,9 @@ public static class MikanWindowCheck {
         IntPtr state;
         OpenPage(w,683,77,6);
         Click(w,644,115);
-        Click(w,650,274);
+        Click(w,650,241);
+        Click(w,692,281);
+        Require(Read(w,4)==3,"long tail in the studio draft");
         Click(w,648,321);
         Capture(w,output,"windows-studio");
         OpenPage(w,541,73,6);
@@ -311,15 +313,29 @@ public static class MikanWindowCheck {
         Require(SendMessageTimeoutW(w,0x8007,2,0,2,1000,out state)!=IntPtr.Zero && state.ToInt32()==0,"studio changed desktop before save");
         OpenPage(w,635,477,1);
         Require(SendMessageTimeoutW(w,0x8007,2,0,2,1000,out state)!=IntPtr.Zero && state.ToInt32()==101,"adoption");
+        Require(Read(w,4)==3,"adoption kept the tail");
         Capture(w,output,"windows-adopted");
+        Click(w,563,373);
+        Require(Read(w,4)==1,"change adopted tail independently");
         OpenPage(w,443,274,6);
         Click(w,677,73);
         Click(w,554,237);
+        Wait(delegate{return Read(w,4)==3;},"share code kept the long tail");
         OpenPage(w,638,474,1);
         Require(SendMessageTimeoutW(w,0x8007,2,0,2,1000,out state)!=IntPtr.Zero && state.ToInt32()==202,"paste as new draft");
         Click(w,654,128);
         Require(SendMessageTimeoutW(w,0x8007,2,0,2,1000,out state)!=IntPtr.Zero && state.ToInt32()==200,"back to catalog");
-        Console.WriteLine("PASS Cat Studio, staged changes, adopt, private QA clipboard, paste as new cat and built-in selection");
+        Require(Read(w,4)==0,"a custom tail must not affect the stock cat");
+        Click(w,454,207); // Hanami
+        Click(w,695,371);
+        Require(Read(w,4)==3,"override Hanami tail");
+        Click(w,654,128);
+        Require(Read(w,4)==0,"per-cat tail selection");
+        Click(w,454,207);
+        Require(Read(w,4)==3,"remember Hanami tail");
+        Click(w,494,371);
+        Click(w,654,128);
+        Console.WriteLine("PASS Cat Studio, adopt, private clipboard, new draft, individual tails and shared length");
     }
     static void CheckPanel(IntPtr pet,uint pid,string output) {
         PostMessageW(pet,0x111,110,0);

@@ -651,7 +651,10 @@ func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NS
     defer { defaults.removePersistentDomain(forName:suite) }
     do {
         var cat = try store.importDraft(from:CustomCatRecipe.aiPromptTemplate.components(separatedBy:"示例").last!)
+        guard cat.tailLength == nil else { exit(96) }
+        cat.tailStyle = .long
         cat = try store.importDraft(from:RecipeShareCode.encode(cat))
+        guard cat.tailStyle == .long else { exit(97) }
         guard let url = Bundle.main.url(forResource:"Cats",withExtension:"png") else { exit(30) }
         let colors = try CustomCatStore.extractPalette(from:url)
         guard colors.fur != colors.stripe else { exit(31) }
@@ -691,7 +694,8 @@ func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NS
             }
             guard !draft.sampling, !draft.failed, draft.cat.fur == colors.fur, draft.cat.pat1 == colors.stripe,
                   draft.cat.pat2 == colors.stripe2, draft.cat.pattern == colors.pattern, draft.cat.socks == colors.socks,
-                  draft.cat.personality == cat.personality, draft.cat.hat == cat.hat else { exit(50) }
+                  draft.cat.personality == cat.personality, draft.cat.hat == cat.hat,
+                  draft.cat.tailStyle == .long else { exit(50) }
             draft.apply(cat)
             draft.report("")
         }

@@ -3,7 +3,7 @@
 enum { STUDIO_OPEN=400, MY_CATS, STUDIO_APPLY, STUDIO_CANCEL, STUDIO_REMOVE, STUDIO_NEW,
        STUDIO_PICK, STUDIO_HAIR, STUDIO_SOCKS, STUDIO_PHOTO, STUDIO_IMPORT, STUDIO_COPY, STUDIO_PROMPT,
        STUDIO_TAB=420, STUDIO_STYLE=430, STUDIO_PATTERN=440, STUDIO_COLOR=450, STUDIO_HAT=460,
-       STUDIO_NECK=470, STUDIO_TRAITS=480, STUDIO_PRESET=490 };
+       STUDIO_NECK=470, STUDIO_TRAITS=480, STUDIO_PRESET=490, STUDIO_TAIL=491 };
 void studio_load(void);
 BOOL studio_open(void);
 int studio_count(void);
@@ -12,6 +12,7 @@ const WireCat *studio_cat(int index);
 const WireCat *studio_shown(void);
 const wchar_t *studio_subtitle(void);
 BOOL studio_select(int index);
+void studio_tail(int style);
 BOOL studio_leave(void);
 void studio_menu_name(int i,wchar_t text[128]);
 void studio_begin(const WireCat *imported);

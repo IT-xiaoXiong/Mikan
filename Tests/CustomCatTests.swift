@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 extension Checks {
     static func testRecipes() throws {
@@ -21,7 +22,11 @@ extension Checks {
         let prompt = CustomCatRecipe.aiPromptTemplate.components(separatedBy:"示例")
         let schema = prompt[0].components(separatedBy:"JSON Schema").last!
         let fields = try JSONSerialization.jsonObject(with:Data(schema.utf8)) as? [String:Any]
-        expect((fields?["properties"] as? [String:Any])?.count == 11,"识图提示词包含 11 个配方字段的 JSON Schema")
+        let properties = fields?["properties"] as? [String:Any]
+        let tail = properties?["tailLength"] as? [String:Any]
+        expect(properties?.count == 12 && tail?["enum"] as? [String] == ["short","standard","long"] &&
+               prompt[0].contains("省略 tailLength"),"识图提示词声明可选尾长，看不清时允许留空")
+        try testTailChoices()
         let example = try importCat(prompt.last!)
         expect(example.name == "布丁" && example.personality == PersonalityPreset.clingy.personality,"识图提示词示例可直接导入")
         var sizes = [Int]()
@@ -61,6 +66,80 @@ extension Checks {
         expect(options == Options() && options.resolvedPersonality == CatPersonality(),"切回官方猫清除配方与 ID")
     }
 
+    static func testTailChoices() throws {
+        let source = RecipeShareCode.importDraft
+        var selected = Options(coatIndex:Coat.roll.rawValue)
+        selected.coatTail = .long
+        selected.select(.cloud)
+        selected.coatTail = .short
+        selected.select(.roll)
+        let saved = try JSONDecoder().decode(Options.self,from:JSONEncoder().encode(selected))
+        expect(saved.resolvedTail == .long && saved.tailChoices?[Coat.cloud.rawValue] == .short,
+               "内置猫切换与偏好往返保留各自尾长")
+        // Produced by the Windows codec, including its short exponent spelling for traits.
+        let windows = try source("MIKAN1-AUMAvP9bIuWwj-WbouWtkCIsIi8vVGo3cEkrUlQxQ3BjNlJBd0FBRFE9PSIsWzVlLTEsNWUtMSw1ZS0xLDVlLTEsNWUtMV1dyYd4Xw")
+        expect(windows.pattern == .calico && windows.tailStyle == .long,"Windows 分享码跨端保留长尾")
+        let implicit = try source(#"{"pattern":"calico","longHair":true}"#)
+        let unclear = try source(#"{"pattern":"calico","tailLength":"unknown"}"#)
+        let old = try JSONEncoder().encode(implicit)
+        let legacy = try JSONDecoder().decode(CustomCatRecipe.self,from:old)
+        selected.activeCustomCat = legacy
+        expect(legacy.tailLength == nil && unclear.tailLength == nil && selected.resolvedTail == .original &&
+               !String(decoding:old,as:UTF8.self).contains("tailLength") && !selected.rigCoat.traits.bobtail,
+               "未指定的长毛三花不继承先前的尾长，也不自动缩尾")
+        for style in TailStyle.allCases {
+            var cat = try source(#"{"name":"米粒","pattern":"calico","tailLength":"\#(style.rawValue)"}"#)
+            let code = try RecipeShareCode.encode(cat)
+            let copy = try source(code)
+            let restored = try JSONDecoder().decode(CustomCatRecipe.self,from:JSONEncoder().encode(cat))
+            cat.id = copy.id
+            expect(cat.tailStyle == style && cat == copy && restored.tailStyle == style,
+                   "导入、保存和分享尾长 \(style)")
+        }
+        func length(_ rig: Rig) -> Float {
+            var sum: Float = 0
+            for i in 1..<rig.tail.count {
+                let v = rig.tail[i]-rig.tail[i-1]
+                sum += simd_length(V3(v.x,v.y,v.z))
+            }
+            return sum
+        }
+        var seated = Pose(), asleep = Pose(), sprint = Pose(), edge = Pose()
+        seated.sit = 1
+        asleep.sit = 1; asleep.sleep = 1
+        sprint.walk = 1; sprint.run = 1; sprint.yaw = -1.47; sprint.phase = 0.43
+        edge.sit = 1; edge.tailRest.y = 1
+        var roll = ActivityPreview()
+        var samples = [Pose(),seated,asleep,sprint,edge]
+        for i in 0...126 {
+            let f = roll.sample(.belly,time:Float(i)/30)
+            if i%9==0 { samples.append(f) }
+        }
+        for coat in Coat.allCases {
+            var lengths = true, sane = true
+            for (index,pose) in samples.enumerated() {
+                let short = Rig(pose,coat:coat,tailStyle:.short)
+                let normal = Rig(pose,coat:coat,tailStyle:.standard)
+                let extended = Rig(pose,coat:coat,tailStyle:.long)
+                let original = Rig(pose,coat:coat)
+                let common = coat == .roll ? short : normal
+                lengths = lengths && original.tail == common.tail && length(short)<length(normal)*0.66 &&
+                    length(extended)>length(normal)*1.09 && length(extended)<length(normal)*1.27
+                sane = sane && extended.tail[0] == normal.tail[0] && extended.limbs[0].toe == normal.limbs[0].toe
+                for i in 1..<extended.tail.count {
+                    let p = extended.tail[i]
+                    sane = sane && p.w == normal.tail[i].w && p.x.isFinite && p.y.isFinite && p.z.isFinite
+                    if pose.tailRest.y == 0 && p.y < min(normal.tail[i].y,p.w)-0.002 {
+                        print("tail below floor",coat,index,i,p.y,normal.tail[i].y,p.w)
+                        sane = false
+                    }
+                }
+                if !lengths { print("tail arc lengths",coat,index,length(short),length(normal),length(extended)) }
+            }
+            expect(lengths && sane,"\(coat.name) 短尾、标准、长尾在站立、坐卧、奔跑、翻身和窗沿姿态保持尾根、脚点与地面约束")
+        }
+    }
+
     static func testPhotoCoats() throws {
         let n = 72, pale = RGBColor(0xF2F1E9).vector, dark = RGBColor(0x262127).vector
         let orange = RGBColor(0xEE923E).vector, cream = RGBColor(0xE8CBAB).vector
@@ -80,10 +159,12 @@ extension Checks {
                tuxedo.stripe.hex == "#262127" && tuxedo.socks && calico.stripe.hex == "#EE923E" &&
                calico.stripe2.hex == "#262127","纯色保留底毛，双色与三花分别采集浅底和真实斑块色")
         var draft = CustomCatRecipe(name:"小卷",longHair:true,hat:.orange,neck:.bell,personality:PersonalityPreset.shy.personality)
+        draft.tailStyle = .long
         let original = draft
         calico.apply(to:&draft)
         solid.apply(to:&draft)
-        expect(draft.id == original.id && draft.name == original.name && draft.personality == original.personality &&
+        expect(draft.id == original.id && draft.tailStyle == .long && draft.name == original.name &&
+               draft.personality == original.personality &&
                draft.eye == original.eye && draft.hat == .orange && draft.neck == .bell && draft.longHair &&
                draft.pattern == .solid && !draft.socks && draft.pat2 == solid.stripe2,
                "连续换图更新全部毛色字段并保留其余草稿")

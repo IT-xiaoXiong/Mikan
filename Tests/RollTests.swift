@@ -3,7 +3,7 @@ import simd
 
 extension Checks {
     private static func checkTail(_ r: Rig, _ coat: Coat, hanging: Bool) {
-        let short = coat.traits.tailLength<0.5
+        let short = coat.traits.bobtail
         let start = r.tail[0]
         precondition(r.hip.z-start.z>0.24 && abs(start.x-r.hip.x)<0.01)
         var length: Float = 0

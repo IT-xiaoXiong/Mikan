@@ -34,6 +34,21 @@ let accent=Color(red:0.85, green:0.365, blue:0.108)
 let ink=Color(red:0.26,green:0.185,blue:0.148)
 let teal=Color(red:0.055,green:0.515,blue:0.465)
 
+struct TailPicker: View {
+    @Binding var selection: TailStyle
+    let custom: Bool
+    var body: some View {
+        HStack {
+            Text(tr("尾巴长度")).fontWeight(.semibold).lineLimit(1).frame(width:82,alignment:.leading)
+            Picker(tr("尾巴长度"),selection:$selection) {
+                ForEach(TailStyle.allCases,id:\.rawValue) { style in
+                    Text(tr(custom && style == .original ? "未指定" : style.name)).tag(style)
+                }
+            }.pickerStyle(.segmented).labelsHidden()
+        }
+    }
+}
+
 struct SettingsView: View {
     static let height: CGFloat = 592
     @ObservedObject var prefs: Preferences
@@ -364,9 +379,20 @@ struct SettingsView: View {
             Text(value).font(.system(size:12).monospacedDigit()).foregroundStyle(.secondary)
         }
     }
+    private var tailSelection: Binding<TailStyle> {
+        Binding(get:{ prefs.options.resolvedTail },set:{ value in
+            if var cat = prefs.options.activeCustomCat {
+                cat.tailStyle = value
+                do { try prefs.customCats.save(cat) }
+                catch { NSAlert(error:error).runModal() }
+            } else { prefs.options.coatTail = value }
+        })
+    }
+
     @ViewBuilder private var appearance: some View {
         VStack(spacing:8) {
-            header(tr("选择猫咪"),tr(prefs.options.activeCustomCat?.pattern.name ?? prefs.options.coat.description))
+            let normalCalico = prefs.options.coat == .roll && [.standard,.long].contains(prefs.options.coatTail)
+            header(tr("选择猫咪"),tr(prefs.options.activeCustomCat?.pattern.name ?? (normalCalico ? "三花" : prefs.options.coat.description)))
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:4),count:7),spacing:7) {
                 ForEach(Coat.allCases,id:\.rawValue) { item in
                     let chosen = prefs.options.customCatID == nil && prefs.options.coat == item
@@ -408,6 +434,7 @@ struct SettingsView: View {
             header(tr("大小"),"\(Int(prefs.options.size)) pt")
             Slider(value:$prefs.options.size,in:56...184,step:2).accessibilityLabel(tr("猫咪大小"))
         }
+        TailPicker(selection:tailSelection,custom:prefs.options.activeCustomCat != nil)
         HStack {
             Text(tr("配饰")).fontWeight(.semibold).lineLimit(1).frame(width:82,alignment:.leading)
             Picker(tr("配饰"),selection:$prefs.options.decoration) {

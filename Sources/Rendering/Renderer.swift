@@ -102,7 +102,7 @@ final class Renderer {
               let cmd = queue.makeCommandBuffer(),
               let encoder = cmd.makeComputeCommandEncoder()
         else { return nil }
-        let params = Rig(pose, coat: options.rigCoat).pack(options, pixels: Float(target.width), span: span, fieldRes: Float(scratch.fieldRes))
+        let params = Rig(pose, options: options).pack(options, pixels: Float(target.width), span: span, fieldRes: Float(scratch.fieldRes))
         _ = params.withUnsafeBytes { raw in
             precondition(raw.count == Rig.uniformBytes)
             return memcpy(scratch.uniforms.contents(), raw.baseAddress!, raw.count)

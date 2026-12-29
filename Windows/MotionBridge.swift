@@ -38,6 +38,7 @@ public func petInit(_ seed: UInt32) -> Int32 {
 public func petConfig(_ size: Float, _ coat: Int32, _ flags: Int32, _ nap: Float, _ energy: Float) -> Float {
     options.size = size
     options.coatIndex = Int(coat)
+    options.coatTail = TailStyle(index:Int((flags >> 25) & 3))
     options.decoration = Accessory(rawValue:Int((flags >> 18) & 3)) ?? .none
     options.hoverStyle = HoverStyle(rawValue:Int((flags >> 20) & 3)) ?? .solid
     options.hoverDelay = HoverDelay(rawValue:Int((flags >> 22) & 3)) ?? .normal
@@ -149,7 +150,7 @@ public func petFrame(_ dt: Float, _ x: Float, _ y: Float, _ width: Float, _ heig
     let size = motion.effectiveSize
     let scale = pixels/(options.unit*canvasSpan).rounded()
     let side = size != options.size ? max(32,((size/3.55*canvasSpan).rounded()*scale).rounded()) : pixels
-    let packed = Rig(pose,coat:options.rigCoat).pack(options,pixels:side,fieldRes:res)
+    let packed = Rig(pose,options:options).pack(options,pixels:side,fieldRes:res)
     frame[0] = motion.center.x
     frame[1] = motion.center.y
     frame[2] = Float(motion.fps)
@@ -244,7 +245,7 @@ private func drawStage(_ pose: Pose, actor: WorldActor?, span: Float, pixels: Fl
         actor = item
     }
     describe(actor,side:pixels)
-    return copyUniforms(Rig(pose,coat:options.rigCoat).pack(options,pixels:pixels,span:span,fieldRes:160))
+    return copyUniforms(Rig(pose,options:options).pack(options,pixels:pixels,span:span,fieldRes:160))
 }
 
 @_cdecl("pet_cue")

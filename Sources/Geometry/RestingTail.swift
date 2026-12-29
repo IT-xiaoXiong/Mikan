@@ -2,6 +2,34 @@ import Foundation
 import simd
 
 extension Rig {
+    // Follow the already simulated links, including their lag and individual
+    // flicks. Give the tip most of the extra reach. At floor contact any
+    // remaining length travels along the ground, but a hanging tip is free.
+    mutating func extendTail(rail: Float, compact: Bool, wrap: Float) {
+        let gain: Float = (compact ? 0.15 : 0.245) * (1-0.42*wrap)
+        var source = V3(tail[0].x,tail[0].y,tail[0].z)
+        var point = source
+        let last = Float(tail.count-1)
+        for i in 1..<tail.count {
+            let node = tail[i]
+            let next = V3(node.x,node.y,node.z)
+            let u = (Float(i)-0.5)/last
+            var step = (next-source)*(1+gain*(0.6+0.8*u))
+            source = next
+            let contact = min(node.w+0.01,next.y)
+            // Thick plumes widen away from the base. Even a rising link
+            // can dip under the floor when its radius grows faster than Y.
+            if point.y+step.y < contact, rail < 1 {
+                let rise = lerp(step.y,min(simd_length(step),contact-point.y),1-rail)
+                let run = sqrt(max(0,simd_dot(step,step)-rise*rise))
+                let tangent = V3(step.x,0,step.z)
+                step = tangent*(run/max(0.001,simd_length(tangent))) + V3(0,rise,0)
+            }
+            point += step
+            tail[i] = V4(point,node.w)
+        }
+    }
+
     // Start with the live tail, then turn its links, keeping their lengths.
     // Blending the points of a forward curl into a backward curve would
     // retract the tail through the haunch halfway through a roll.

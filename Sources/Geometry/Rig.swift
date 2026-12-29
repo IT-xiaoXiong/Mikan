@@ -64,7 +64,11 @@ struct Rig {
         return V2(p.x,p.y)
     }
 
-    init(_ p: Pose, coat: Coat = .apricot) {
+    init(_ p: Pose, options: Options) {
+        self.init(p,coat:options.rigCoat,tailStyle:options.resolvedTail)
+    }
+
+    init(_ p: Pose, coat: Coat = .apricot, tailStyle: TailStyle = .original) {
         pose = p
         longHair = coat.longHair
         sprawl = p.sprawl
@@ -622,8 +626,7 @@ struct Rig {
         var point = hind + V3(0, 0.12 - 0.08 * loaf, -0.34 - 0.04 * loaf)
         let seat = p.simulatedTail ? p.tailRest.x : sit
         let side: Float = p.tailSide
-        let profile = coat.traits
-        let short = profile.tailLength < 0.5
+        let short = tailStyle == .short || (tailStyle == .original && coat.traits.bobtail)
         let lowTail = compact && p.sleep < 1
         let segCount = 12
         for i in 0...segCount {
@@ -681,7 +684,7 @@ struct Rig {
                 // 大体型保留竖尾，起跳时让尾尖滞后于尾根，抵消整体腾空位移。
                 joint.y -= u*u*spring
             }
-            if compact && curl > 0 {
+            if compact && curl > 0 && !short {
                 // 抱球翻滚时，把尾巴环在后腿外侧，随躯干一起转动。
                 let wrapped = qbez(hind + V3(0,0,-0.16),V3(side*1.1,0.84,-0.59),V3(side*0.57,1,0.41),u)
                 joint = blend(joint,wrapped,curl)
@@ -787,6 +790,9 @@ struct Rig {
         }
         if max(sprawl,act.rollHip,act.perch,p.tailRest.y)>0.0001 {
             settleTail(short:short)
+        }
+        if tailStyle == .long {
+            extendTail(rail:max(act.perch,p.tailRest.y),compact:compact,wrap:max(curl,a.loaf))
         }
     }
 }

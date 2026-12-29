@@ -38,7 +38,7 @@ final class CatStudioDraft: ObservableObject {
                 switch result {
                 case .success(let coat):
                     coat.apply(to:&self.cat)
-                    self.report("照片估计为\(coat.pattern.name)，主毛色 \(coat.fur.hex)，可手动微调。")
+                    self.report("照片估计为\(coat.pattern.name)，主毛色 \(coat.fur.hex)。取色不改变尾长。")
                 case .failure(let error): self.report(error.localizedDescription,failed:true)
                 }
             }
@@ -178,6 +178,7 @@ struct CatStudioView: View {
                         var cat = style
                         cat.name = draft.cat.name
                         cat.personality = draft.cat.personality
+                        cat.tailStyle = draft.cat.tailStyle
                         cat.hat = draft.cat.hat
                         cat.neck = draft.cat.neck
                         draft.apply(cat)
@@ -214,7 +215,7 @@ struct CatStudioView: View {
     }
 
     private var appearance: some View {
-        VStack(alignment:.leading,spacing:17) {
+        VStack(alignment:.leading,spacing:12) {
             HStack(spacing:12) {
                 Text("名字").font(.headline)
                 TextField("1–8 字昵称",text:$draft.cat.name).textFieldStyle(.roundedBorder)
@@ -237,6 +238,7 @@ struct CatStudioView: View {
                 Spacer()
                 Toggle("白手套和白下巴",isOn:$draft.cat.socks)
             }.toggleStyle(.switch).controlSize(.small)
+            TailPicker(selection:$draft.cat.tailStyle,custom:true)
             Divider()
             Picker("头饰",selection:$draft.cat.hat) {
                 ForEach(CatHat.allCases,id:\.self) { Text($0.name).tag($0) }
@@ -331,7 +333,10 @@ struct CatStudioView: View {
                 Button("解析导入") {
                     do {
                         draft.apply(try store.importDraft(from:draft.reply))
-                        draft.report("已导入「\(draft.cat.name)」的草稿，保存后才会切换。")
+                        draft.tab = 0
+                        draft.report(draft.cat.tailStyle == .original
+                                     ? "尾长未指定，暂按标准预览。可以对照照片再选。"
+                                     : "已载入草稿，请核对尾长与花纹后保存。")
                     } catch { draft.report(error.localizedDescription,failed:true) }
                 }.disabled(draft.reply.isEmpty)
                 Spacer()

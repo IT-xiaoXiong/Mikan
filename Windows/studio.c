@@ -56,6 +56,13 @@ static BOOL commit_catalog(const Catalog *next) {
     use_active();
     return TRUE;
 }
+void studio_tail(int style) {
+    if(!studio_cat(catalog.active) || style<0 || style>3) return;
+    Catalog next=catalog;
+    WireCat *c=&next.cats[next.active];
+    c->flags=(c->flags&3)|(style<<2);
+    commit_catalog(&next);
+}
 BOOL studio_select(int i) {
     if(i==catalog.active) return TRUE;
     if(i!=-1 && !studio_cat(i)) return FALSE;
@@ -82,7 +89,7 @@ void studio_begin(const WireCat *imported) {
     opened=TRUE; page=0; dirty=FALSE;
     DragAcceptFiles(panel,TRUE);
     editing=imported?-1:catalog.active;
-    if(imported) {draft=*imported; preview(TRUE,L"已载入新草稿，保存后才会领养。");}
+    if(imported) {draft=*imported; preview(TRUE,draft.flags>>2?L"请核对尾长与花纹后保存。":L"尾长未指定，暂按标准预览。可对照照片再选。");}
     else if(editing<0) new_cat();
     else {draft=catalog.cats[editing]; preview(FALSE,NULL);}
 }
@@ -153,7 +160,7 @@ void studio_photo(const wchar_t *path) {
     if(bmp) GdipDisposeImage((GpImage*)bmp);
     if(src) GdipDisposeImage(src);
     if(ok && pet_exchange(CAT_PHOTO,1,0,&image,sizeof(image),&draft,sizeof(draft)))
-        preview(TRUE,L"已按照片中央估色，可以继续微调。");
+        preview(TRUE,L"已按照片中央取色，尾长保持不变。");
     else preview(FALSE,L"无法取色，请选择主体居中的猫咪照片。");
 }
 static void pick_photo(void) {
@@ -174,7 +181,7 @@ static void paste_cat(void) {
     if(!ok) {feedback=L"未识别配方。请复制完整分享码或 JSON。";return;}
     if(!studio_leave()) return;
     editing=-1; draft=cat; page=0;
-    preview(TRUE,L"已载入新草稿，保存后才会领养。");
+    preview(TRUE,draft.flags>>2?L"请核对尾长与花纹后保存。":L"尾长未指定，暂按标准预览。可对照照片再选。");
 }
 static void share(BOOL prompt) {
     wchar_t code[2112];
@@ -219,12 +226,14 @@ void studio_command(int id) {
         WireCat sample={0};
         if(!cat_change(CAT_PRESET,id-STUDIO_STYLE,&sample)) return;
         sample.hat=draft.hat; sample.neck=draft.neck;
+        sample.flags=(sample.flags&3)|(draft.flags&12);
         memcpy(sample.traits,draft.traits,sizeof(draft.traits));
         memcpy(sample.name,draft.name,sizeof(draft.name));
         draft=sample;
     } else if(id>=STUDIO_PATTERN && id<STUDIO_PATTERN+6) draft.pattern=id-STUDIO_PATTERN;
     else if(id>=STUDIO_HAT && id<STUDIO_HAT+5) draft.hat=id-STUDIO_HAT;
     else if(id>=STUDIO_NECK && id<STUDIO_NECK+4) draft.neck=id-STUDIO_NECK;
+    else if(id>=STUDIO_TAIL && id<STUDIO_TAIL+4) draft.flags=(draft.flags&3)|((id-STUDIO_TAIL)<<2);
     else if(id==STUDIO_HAIR) draft.flags^=2;
     else if(id==STUDIO_SOCKS) draft.flags^=1;
     else if(id==STUDIO_PRESET) {
@@ -238,17 +247,20 @@ static void appearance(void) {
     segmented(templates,STUDIO_STYLE,5,-1,L+59,100,RW-59,33,12);
     const wchar_t *tiles[6];
     for(int i=0;i<6;i++) tiles[i]=(i==2 && !in_english())?L"双色":patterns[i];
-    segmented(tiles,STUDIO_PATTERN,6,draft.pattern,L,144,RW,35,13);
+    segmented(tiles,STUDIO_PATTERN,6,draft.pattern,L,139,RW,31,13);
     const wchar_t *names[]={L"底色",L"花纹",L"点缀",L"眼睛"};
     for(int i=0;i<4;i++) {
         int x=L+i*89;
-        box(x,193,82,49,12,track);
-        box(x+7,205,25,25,13,0xff000000|draft.colors[i]);
-        label(names[i],x+33,193,47,49,12,1,1,ink);
-        hit(STUDIO_COLOR+i,x,193,82,49);
+        box(x,177,82,39,12,track);
+        box(x+7,184,25,25,13,0xff000000|draft.colors[i]);
+        label(names[i],x+33,177,47,39,12,1,1,ink);
+        hit(STUDIO_COLOR+i,x,177,82,39);
     }
-    action(STUDIO_HAIR,L"长毛",L,256,167,draft.flags&2);
-    action(STUDIO_SOCKS,L"白袜",L+180,256,170,draft.flags&1);
+    action(STUDIO_HAIR,L"长毛",L,222,167,draft.flags&2);
+    action(STUDIO_SOCKS,L"白袜",L+180,222,170,draft.flags&1);
+    const wchar_t *tails[]={L"未指定",L"短尾",L"标准",L"长尾"};
+    label(L"尾长",L,265,56,32,14,1,0,ink);
+    segmented(tails,STUDIO_TAIL,4,draft.flags>>2,L+58,265,RW-58,32,13);
     label(L"头饰",L,304,66,32,14,1,0,ink);
     segmented(hats,STUDIO_HAT,5,draft.hat,L+58,304,RW-58,33,13);
     label(L"颈饰",L,348,66,32,14,1,0,ink);
@@ -284,7 +296,8 @@ void studio_paint(void) {
     if(page==0) appearance();
     else if(page==1) personality();
     else sharing();
-    label(feedback?feedback:L"点左侧名字改名。保存前只在预览中生效。",L,430,RW,24,12,0,0,feedback?accent:muted);
+    const wchar_t *hint=page==0 && !(draft.flags>>2)?L"尾长未指定，暂按标准预览。可对照照片再选。":L"点左侧名字改名。保存前只在预览中生效。";
+    label(feedback?feedback:hint,L,430,RW,24,12,0,0,feedback?accent:muted);
     action(STUDIO_CANCEL,L"返回",L,458,117,FALSE);
     action(STUDIO_APPLY,editing<0?L"保存并领养":L"保存修改",L+129,458,RW-129,TRUE);
 }

@@ -106,6 +106,17 @@ struct Options: Codable, Equatable {
     // Keep earlier settings documents decodable without resetting the selected cat.
     private(set) var companion: CompanionOptions?
     private(set) var personalities: [Int:Temperament]?
+    private(set) var tailChoices: [Int:TailStyle]?
+    var coatTail: TailStyle {
+        get { tailChoices?[coat.rawValue] ?? .original }
+        set {
+            if newValue == coatTail { return }
+            var choices = tailChoices ?? [:]
+            choices[coat.rawValue] = newValue == .original ? nil : newValue
+            tailChoices = choices.isEmpty ? nil : choices
+        }
+    }
+    var resolvedTail: TailStyle { activeCustomCat?.tailStyle ?? coatTail }
     var nature: Temperament {
         get {
             if let p = activeCustomCat?.personality {
@@ -152,7 +163,7 @@ struct Options: Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case size, coatIndex, cursor, energy, sleepDelay, rolls, stumbles, outline, sounds, volume
         case companion, personalities, topPlay, dockIcon, savedSpeed, savedStride, customCatID
-        case savedHoverStyle, savedHoverDelay, accessory
+        case savedHoverStyle, savedHoverDelay, accessory, tailChoices
     }
     private(set) var customCatID: String?
     var activeCustomCat: CustomCatRecipe? {

@@ -593,5 +593,14 @@
   "重置后旧 Token 将失效，继续吗？": "Replace your token? The old one will stop working.",
   "重置失败，请检查本机配置目录权限。": "Check the profile folder permissions.",
   "链接无需 Token。仅支持通知、状态和配方草稿。": "Links need no token. Alerts, status and drafts only.",
-  "长任务开始、等待我审批和完成时，请用蜜柑告诉我。请勿发送密码或私密内容，审批由我在原会话完成。": "Use Mikan when long tasks start, need approval or finish. Keep secrets and private information out of messages. I review requests in the original conversation."
+  "长任务开始、等待我审批和完成时，请用蜜柑告诉我。请勿发送密码或私密内容，审批由我在原会话完成。": "Use Mikan when long tasks start, need approval or finish. Keep secrets and private information out of messages. I review requests in the original conversation.",
+  "原样": "Original",
+  "未指定": "Unset",
+  "尾巴长度": "Tail length",
+  "短尾": "Short",
+  "长尾": "Long",
+  "尾长": "Tail",
+  "请核对尾长与花纹后保存。": "Check the tail and pattern before saving.",
+  "尾长未指定，暂按标准预览。可对照照片再选。": "Tail unconfirmed. Preview uses regular length.",
+  "已按照片中央取色，尾长保持不变。": "Colors sampled. Tail length unchanged."
 }

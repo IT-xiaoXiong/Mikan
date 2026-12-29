@@ -26,7 +26,7 @@ enum { W=762, H=510, R=350, NAME=1, SIZE_ID, ENERGY, VOLUME, LISTEN, INVITE_ID,
        CALL, RESET_NAME, MORE, NATURE, TRY_KEYS, SWITCH_INTERACTION, TAB=20, CAT=30, SHOW=50, TOGGLE=70, WAIT=140,
        MARKER=160, COMPANY=170, BUBBLES=180, SPEED=190, STRIDE=200, SCOPE=210, LESSON=220, GUIDE_OPEN=230, GUIDE_BACK=231, ACCESSORY=240,
        LANG=250, SHORTCUT=260, FULLSCREEN, EXCLUSIONS, START_UP, UPDATE_AUTO, UPDATE_MANUAL, GITHUB, GITEE,
-       HOVER_STYLE=270, HOVER_DELAY=280, BAR_SIZE=290, BAR_AVOID=300, BAR_OPTION=310, PERFORM=320, SHUFFLE };
+       HOVER_STYLE=270, HOVER_DELAY=280, BAR_SIZE=290, BAR_AVOID=300, BAR_OPTION=310, PERFORM=320, SHUFFLE, TAIL=330 };
 static const wchar_t *names[]={L"蜜柑",L"奶茶",L"银灰",L"小黑",L"桃酥",L"银杏",L"云朵",L"芝麻糊",L"花卷",L"可可",L"雪梨",L"年糕",L"芋泥"};
 static const wchar_t *english[]={L"M I K A N",L"M I L K   T E A",L"S M O K E",L"M I D N I G H T",L"P E A C H",L"G I N K G O",
     L"C L O U D",L"S E S A M E",L"H A N A M I",L"C O C O A",L"O P A L",L"T O A S T",L"L I L A C"};
@@ -92,8 +92,8 @@ void settings_load(void) {
     panel_qa = GetEnvironmentVariableW(L"MIKAN_WINDOW_TEST",NULL,0)>0;
     if (panel_qa) { prefs.language=1; return; }
     Preferences stored={0};
-    const wchar_t *versions[]={L"Options6",L"Options5",L"Options4",L"Options3",L"Options2",L"Options1"};
-    const DWORD sizes[]={sizeof(stored),OPTIONS5_BYTES,OPTIONS4_BYTES,OPTIONS3_BYTES,OPTIONS2_BYTES,LEGACY_BYTES};
+    const wchar_t *versions[]={L"Options7",L"Options6",L"Options5",L"Options4",L"Options3",L"Options2",L"Options1"};
+    const DWORD sizes[]={sizeof(stored),OPTIONS6_BYTES,OPTIONS5_BYTES,OPTIONS4_BYTES,OPTIONS3_BYTES,OPTIONS2_BYTES,LEGACY_BYTES};
     for (unsigned i=0;i<ARRAYSIZE(versions);++i) {
         DWORD bytes=sizes[i];
         LSTATUS result=RegGetValueW(HKEY_CURRENT_USER,key,versions[i],RRF_RT_REG_BINARY,NULL,&stored,&bytes);
@@ -108,7 +108,7 @@ void settings_save(void) {
     HKEY storage;
     if (RegCreateKeyExW(HKEY_CURRENT_USER,key,0,NULL,REG_OPTION_NON_VOLATILE,KEY_SET_VALUE,
                         NULL,&storage,NULL)==ERROR_SUCCESS) {
-        RegSetValueExW(storage,L"Options6",0,REG_BINARY,(const BYTE*)&prefs,sizeof(prefs));
+        RegSetValueExW(storage,L"Options7",0,REG_BINARY,(const BYTE*)&prefs,sizeof(prefs));
         RegCloseKey(storage);
     }
 }
@@ -412,20 +412,24 @@ static void cats(void) {
         action(STUDIO_PICK,L"编辑这只猫",L,260,176,FALSE);
     } else {
         int choice=prefs.nature[prefs.coat];
-    wchar_t caption[40];
-    swprintf(caption,40,L"%ls%ls  ▾",tr(characters[choice?choice:defaults[prefs.coat]]),choice?L"":tr(L" · 默认"));
-    label(in_english()?L"Trait":L"性格",L,262,53,32,15,1,0,ink);
-    action(NATURE,caption,L+55,260,142,FALSE);
+        wchar_t caption[40];
+        swprintf(caption,40,L"%ls%ls  ▾",tr(characters[choice?choice:defaults[prefs.coat]]),choice?L"":tr(L" · 默认"));
+        label(in_english()?L"Trait":L"性格",L,262,53,32,15,1,0,ink);
+        action(NATURE,caption,L+55,260,142,FALSE);
     }
-    slider(SIZE_ID,L"猫咪大小",308,prefs.size);
+    slider(SIZE_ID,L"猫咪大小",297,prefs.size);
+    const wchar_t *lengths[]={custom?L"未指定":L"原样",L"短尾",L"标准",L"长尾"};
+    int length=custom?studio_shown()->flags>>2:coat_tail(&prefs);
+    label(L"尾巴长度",L,356,82,31,14,1,0,ink);
+    segmented(lengths,TAIL,4,length,L+85,356,RW-85,31,12);
     const wchar_t *accessories[]={L"无",L"小蜜柑",L"蝴蝶结"};
-    label(L"配饰",L,380,82,32,14,1,0,ink);
-    if(custom) action(STUDIO_OPEN,L"去工坊搭配",L+85,378,RW-85,FALSE);
-    else segmented(accessories,ACCESSORY,3,prefs.accessory,L+85,380,RW-85,32,14);
+    label(L"配饰",L,392,82,32,14,1,0,ink);
+    if(custom) action(STUDIO_OPEN,L"去工坊搭配",L+85,390,RW-85,FALSE);
+    else segmented(accessories,ACCESSORY,3,prefs.accessory,L+85,392,RW-85,32,14);
     toggle(L"奶白描边",L+208,262,RW-208,OUTLINE);
-    label(L"光标",L,418,75,32,15,1,0,ink);
+    label(L"光标",L,428,75,32,15,1,0,ink);
     const wchar_t *styles[]={L"系统",L"圆点",L"爪印"};
-    segmented(styles,MARKER,3,prefs.marker,L+85,418,RW-85,32,14);
+    segmented(styles,MARKER,3,prefs.marker,L+85,428,RW-85,32,14);
 }
 static void behavior(void) {
     const wchar_t *speeds[]={L"原速",L"轻快",L"飞奔"};
@@ -574,7 +578,9 @@ static void repaint(HDC target, BOOL previewOnly) {
             if (!previewOnly) hit(NAME,36,32,292,50);
         }
     }
-    label(shown?studio_subtitle():in_english()?fur[prefs.coat]:english[prefs.coat],0,81,R,23,12,1,1,accent);
+    const wchar_t *subtitle=shown?studio_subtitle():in_english()?fur[prefs.coat]:english[prefs.coat];
+    if(!shown && in_english() && prefs.coat==8 && coat_tail(&prefs)>=2) subtitle=L"三花";
+    label(subtitle,0,81,R,23,12,1,1,accent);
     if(editor_page()<0 && !shown && prefs.names[prefs.coat][0] && !edit) {
         label(L"恢复默认名",226,82,120,24,12,0,1,muted);
         if (!previewOnly) hit(RESET_NAME,236,83,108,22);
@@ -846,6 +852,10 @@ static void activate(int id) {
         mode=4; start=0;
     }
     if(id>=CAT && id<CAT+CAT_COUNT) {if(studio_select(-1)) prefs.coat=id-CAT;}
+    if(id>=TAIL && id<TAIL+4) {
+        if(studio_active()>=0) studio_tail(id-TAIL);
+        else set_coat_tail(&prefs,id-TAIL);
+    }
     if(id>=ACCESSORY && id<ACCESSORY+3) prefs.accessory=id-ACCESSORY;
     if(id>=WAIT && id<WAIT+6) prefs.wait=waits[id-WAIT];
     if(id>=MARKER && id<MARKER+3) prefs.marker=id-MARKER;
@@ -939,6 +949,7 @@ static LRESULT CALLBACK panel_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         if(panel_qa && wp==1) return prefs.barOff | (prefs.barSize<<8) | (prefs.barAvoid<<12);
         if(panel_qa && wp==2) return studio_count()*100+studio_active()+1;
         if(panel_qa && wp==3) return agenda_count();
+        if(panel_qa && wp==4) return studio_shown()?studio_shown()->flags>>2:coat_tail(&prefs);
         if(panel_qa && editor_page()>=0) return 8+editor_page();
         if(panel_qa && section==WORK_PAGE && showAgenda) return agent_page()?11:7;
         if(panel_qa) return studio_open()?6:habits_page()?5:section+1;

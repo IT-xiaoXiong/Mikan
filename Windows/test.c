@@ -118,6 +118,13 @@ static void migration(void) {
     CHECK(saved.barOff==0 && !saved.letters && !saved.barSize && !saved.barAvoid && saved.hoverStyle==HOVER_INK);
     CHECK(decode_options(&saved,&current,sizeof(current)));
     CHECK(saved.barOff==BAR_DAILY && saved.letters && (motion_flags(&saved)&LETTER_BUBBLES) && saved.barSize==2 && saved.barAvoid==1);
+    set_coat_tail(&current,3);
+    CHECK(decode_options(&saved,&current,OPTIONS6_BYTES) && coat_tail(&saved)==0 && saved.letters);
+    CHECK(decode_options(&saved,&current,sizeof(current)) && coat_tail(&saved)==3 && (motion_flags(&saved)>>TAIL_SHIFT)==3);
+    int lastCoat=saved.coat;
+    saved.coat=4;CHECK(coat_tail(&saved)==0);
+    set_coat_tail(&saved,1);CHECK(coat_tail(&saved)==1);
+    saved.coat=lastCoat;CHECK(coat_tail(&saved)==3);
     current.letters=2; current.barOff=-1; current.barSize=42; current.barAvoid=-5;
     CHECK(decode_options(&saved,&current,sizeof(current)) && !saved.letters && saved.barOff==127 && saved.barSize==2 && !saved.barAvoid);
 }
@@ -425,10 +432,20 @@ static void recipes(void) {
     const char *json="here {not-json} {\"recipe\":{\"name\":\"Daisy\",\"fur\":\"#fca\",\"pattern\":\"shaded\",\"hat\":\"orange\",\"personality\":{\"appetite\":0.95}}}";
     CHECK(cat_import(json,strlen(json),&back));
     CHECK(back.pattern==5 && back.colors[0]==0xffccaa && back.hat==1 && back.traits[0]>.94f);
+    const char *tails[]={"{\"pattern\":\"calico\"}","{\"tailLength\":\"short\"}",
+                         "{\"tailLength\":\"standard\"}","{\"pattern\":\"calico\",\"tailLength\":\"long\"}"};
+    for(int t=0;t<4;t++) {
+        WireCat a={0};
+        CHECK(cat_import(tails[t],strlen(tails[t]),&a) && (a.flags>>2)==t);
+        CHECK(codec_share(&a,own,sizeof(own))>0 && cat_import(own,strlen(own),&back));
+        CHECK(back.flags==a.flags);
+        if(t==3) printf("QA long tail %s\n",own);
+    }
     WirePhoto photo={.cat=cat};
+    photo.cat.flags|=12;
     for(unsigned i=0;i<ARRAYSIZE(photo.argb);i++) photo.argb[i]=0xffcc3333;
     CHECK(pet_exchange(CAT_PHOTO,1,0,&photo,sizeof(photo),&back,sizeof(back)));
-    CHECK(back.pattern==1 && back.colors[0]==0xcc3333 && back.hat==4 && back.neck==1 && back.flags==2);
+    CHECK(back.pattern==1 && back.colors[0]==0xcc3333 && back.hat==4 && back.neck==1 && back.flags==14);
     pet_config(86,3,31,10,.85f);
     for(int i=0;i<8;i++) {
         CHECK(cat_change(CAT_PRESET,10+i,&back));
@@ -664,7 +681,7 @@ int main(int argc, char **argv) {
     CHECK(release_compare("{\"obj\":{\"tag_name\":\"v3.0.0\"}," HAS_X64 "}","2.0.0",name)==-1);
     CHECK(release_compare(" {\"body\":\"\\\"tag_name\\\": \\\"v1.0.0\\\"\"," HAS_X64 ",\"tag_name\": \"v3.0.0\"} ","2.0.0",name)==1);
     #undef HAS_X64
-    puts("PASS Options1-6, DND, display rates and release metadata");
+    puts("PASS Options1-7, per-cat tails, DND, display rates and release metadata");
     native_fields();
     typing_modes();
     reminders();

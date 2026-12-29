@@ -12,7 +12,7 @@ enum {
 };
 typedef struct {
     uint32_t colors[4]; // fur, marking, accent, eyes (0xRRGGBB)
-    int32_t pattern, hat, neck, flags;
+    int32_t pattern, hat, neck, flags; // socks 0, long hair 1, tail style 2-3 (MIKAN1)
     float traits[5];
     uint16_t name[64];
 } WireCat;
