@@ -569,7 +569,7 @@ struct TopStage {
                 if o.top.sizeMode == .fitNotch { center.y += 0.06*lane.unit*p.sleep }
                 p.yaw = center.x < z.midX ? 0.65 : -0.65
                 p.tailSide = p.yaw > 0 ? -1 : 1
-                p.sprawl = o.coat.longHair ? smooth(0.42,1.35,age) : 0
+                p.sprawl = o.isLongHair ? smooth(0.42,1.35,age) : 0
                 p.squash = 1 + (0.018*sin(age*2.04) - 0.075) * p.sleep
                 if age > 1.3 { fps = 12 }
             case .topStretch:
@@ -578,7 +578,7 @@ struct TopStage {
                 p.yaw = side * lerp(0.65,1.5,smooth(0,0.48,age))
                 p.tailSide = p.yaw > 0 ? -1 : 1
                 p.sleep = waking ? 1-smooth(0,0.32,age) : 0
-                p.sprawl = o.coat.longHair ? p.sleep : 0
+                p.sprawl = o.isLongHair ? p.sleep : 0
                 p.squash = 1-0.075*p.sleep
                 p.stretch = window(age,0.15,0.55,1.45,2.05)
                 p.happy = 0.85*p.stretch

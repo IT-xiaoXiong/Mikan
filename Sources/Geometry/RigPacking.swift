@@ -101,13 +101,13 @@ extension Rig {
     // Packed buffer matching CatParams in Resources/Mikan.metal.
     static let capsuleCapacity = 56
     static let ellipsoidCapacity = 20
-    static let headerCount = 52 + KeyBubble.capacity + 1
+    static let headerCount = 52 + KeyBubble.capacity + 4
     static let primitiveStride = 4
     static let uniformCount = headerCount + primitiveStride * (capsuleCapacity + ellipsoidCapacity)
     static let uniformBytes = uniformCount * MemoryLayout<V4>.stride
 
     func pack(_ o: Options, pixels: Float, span: Float = canvasSpan, fieldRes: Float = 192) -> [V4] {
-        let pal = o.coat.palette
+        let pal = o.resolvedPalette
         let skull = longHair ? V3(0.853,0.713,0.763) : Self.skullRadii
         let fluff: Float = longHair ? 1 - 0.55 * pose.tuck : 0
         let legMelt: Float = lerp(0.128, 0.28, loaf) * (1 - 0.5 * abs(pose.fall)) * (1 - 0.67 * sprawl)
@@ -346,6 +346,14 @@ extension Rig {
         // 顶部 UV 以有效体型为单位。补偿宿主将画布边长取整到整点的误差。
         let side = (pose.renderSize > 0 ? pose.renderSize : o.size) / 3.55 * span
         header.append(pose.notchClip * (side / max(1,side.rounded())))    // 57: notchClip
+        if let cat = o.activeCustomCat {
+            header.append(V4(Float(cat.pattern.rawValue),cat.socks ? 1 : 0,
+                             Float(cat.hat.rawValue),Float(cat.neck.rawValue)))
+            header.append(V4(cat.pat2.vector,1))
+            header.append(V4(project3D(chestW),atan2(-headUp.x,headUp.y)))
+        } else {
+            header += [V4.zero,.zero,.zero]
+        }
         precondition(header.count == Self.headerCount, "CatParams header size mismatch")
         header += caps
         header += ellips

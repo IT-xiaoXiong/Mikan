@@ -45,6 +45,7 @@ final class Renderer {
     private let blurH: MTLComputePipelineState
     private let blurV: MTLComputePipelineState
     private let composite: MTLComputePipelineState
+    private let customComposite: MTLComputePipelineState
 
     init(shader: URL) throws {
         guard let device = MTLCreateSystemDefaultDevice(),
@@ -55,13 +56,20 @@ final class Renderer {
         let library = try device.makeLibrary(source: String(contentsOf: shader, encoding: .utf8), options: nil)
         guard let fBuild = library.makeFunction(name: "buildFields"),
               let fBlurH = library.makeFunction(name: "blurFieldH"),
-              let fBlurV = library.makeFunction(name: "blurFieldV"),
-              let fComp = library.makeFunction(name: "compositeCat")
+              let fBlurV = library.makeFunction(name: "blurFieldV")
         else { throw RenderError.pipeline }
         buildFields = try device.makeComputePipelineState(function: fBuild)
         blurH = try device.makeComputePipelineState(function: fBlurH)
         blurV = try device.makeComputePipelineState(function: fBlurV)
-        composite = try device.makeComputePipelineState(function: fComp)
+        func makeComposite(custom: Bool) throws -> MTLComputePipelineState {
+            let values = MTLFunctionConstantValues()
+            var enabled = custom
+            values.setConstantValue(&enabled,type:.bool,index:0)
+            let function = try library.makeFunction(name:"compositeCat",constantValues:values)
+            return try device.makeComputePipelineState(function:function)
+        }
+        composite = try makeComposite(custom:false)
+        customComposite = try makeComposite(custom:true)
     }
 
     func texture(_ size: Int, shared: Bool = false) -> MTLTexture? {
@@ -86,7 +94,7 @@ final class Renderer {
               let cmd = queue.makeCommandBuffer(),
               let encoder = cmd.makeComputeCommandEncoder()
         else { return nil }
-        let params = Rig(pose, coat: options.coat).pack(options, pixels: Float(target.width), span: span, fieldRes: Float(scratch.fieldRes))
+        let params = Rig(pose, longHair: options.isLongHair).pack(options, pixels: Float(target.width), span: span, fieldRes: Float(scratch.fieldRes))
         _ = params.withUnsafeBytes { raw in
             precondition(raw.count == Rig.uniformBytes)
             return memcpy(scratch.uniforms.contents(), raw.baseAddress!, raw.count)
@@ -119,7 +127,7 @@ final class Renderer {
         }
 
         // Pass 3: Full-resolution Retina composite (sticker outline, flat cel stripes, rims, eyes, shadow, FX).
-        encoder.setComputePipelineState(composite)
+        encoder.setComputePipelineState(options.activeCustomCat == nil ? composite : customComposite)
         encoder.setBuffer(scratch.uniforms, offset: 0, index: 0)
         encoder.setTexture(scratch.fieldA, index: 0)
         encoder.setTexture(target, index: 1)

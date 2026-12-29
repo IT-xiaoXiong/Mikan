@@ -1,6 +1,9 @@
 #include <metal_stdlib>
 using namespace metal;
 
+// 官方猫编译时去掉自定义分支，避免合成运算重排引起颜色舍入差异。
+constant bool enableCustom [[function_constant(0)]];
+
 struct Cap2D {
     float4 ab;     // ax, ay, bx, by
     float4 rz;     // ra, rb, az, bz
@@ -51,6 +54,9 @@ struct CatParams {
     float4 strikes;     // active key center for each paw
     float4 bubbles[5];  // position, normalized age, temporary glyph
     float4 notchClip;   // minU, minV, maxU, maxV
+    float4 coatStyle;   // 花纹、白袜、头饰、颈饰
+    float4 stripe2;     // 第二斑纹 RGB、自定义标记
+    float4 neckAnchor;  // 胸颈投影 u、v、深度、头部滚转角
     Cap2D caps[56];
     Ellip2D ellips[20];
 };
@@ -553,6 +559,18 @@ inline float3 silverFace(float3 h, float aa, constant CatParams &c) {
 inline float3 silverCoat(int owner, float u, float2 uv, float depth, float edge,
                          float aa, constant CatParams &c) {
     float3 col = c.fur.rgb;
+    // 渐层共用银杏的背部渐变，毛尖和毛根由配方指定。
+    bool custom = enableCustom && c.stripe2.w > 0.5;
+    if (custom && owner != 0) {
+        float tip = 0.0;
+        if (owner == 6) {
+            float3 h = toSkullLocal(uv,depth,c);
+            tip = smoothstep(-0.23,0.64,h.y-0.13*h.z);
+        } else if (owner == 7 || owner == 8) tip = 0.94;
+        else if (owner == 5) tip = smoothstep(0.8,11.95,u);
+        else if (owner <= 4) tip = 0.26*(1.0-smoothstep(0.08,0.74,u));
+        return mix(col,c.stripe.rgb,tip);
+    }
     if (owner == 6) return silverFace(toSkullLocal(uv,depth,c),aa,c);
     if (owner == 7 || owner == 8) return kSilver;
     if (owner == 9) {
@@ -579,8 +597,52 @@ inline float3 silverCoat(int owner, float u, float2 uv, float depth, float edge,
     // top of the saddle have a smoky cast, with no tabby bands.
     float saddle = smoothstep(-0.23,0.48,dorsal + 0.035*cos(13*u) - 0.49*c.headCenter.w);
     float belly = max(c.headCenter.w,smoothstep(0.68,1.12,u)) * (1.0-smoothstep(0.23,0.97,dorsal));
+    if (custom) return mix(col,c.stripe.rgb,saddle*(1.0-belly));
     col = mix(float3(0.967,0.956,0.933),kSilver,saddle);
     return mix(col,kPearl,belly);
+}
+
+// 斑块坐标随头骨和脊柱移动。四肢和尾巴共用胶囊上的纵向参数。
+inline float3 customCoat(int owner, float u, float2 uv, float depth, float aa, constant CatParams &c) {
+    int pattern = int(c.coatStyle.x);
+    float3 col = c.fur.rgb;
+    float3 h = toSkullLocal(uv,depth,c);
+    bool tri = pattern == 3;
+    if (pattern == 2 || tri) {
+        float a = 0.0, b = 0.0;
+        if (owner == 0) {
+            float f = clamp(u*4.0,0.0,3.999);
+            int i = int(f);
+            float3 mid = mix(c.spine[i].xyz,c.spine[i+1].xyz,fract(f));
+            float dorsal = dot(float3(uv,depth)-mid,c.backDir.xyz);
+            float2 q = float2(u,dorsal + 0.055*cos(u*19.0));
+            a = mask(length((q-float2(0.13,0.41))*float2(1.63,1.0))-0.42,aa+0.021);
+            b = mask(length((q-float2(0.69,0.25))*float2(1.42,1.0))-0.39,aa+0.019);
+        } else if (owner == 6) {
+            float y = h.y + 0.06*cos(8.0*h.x);
+            float cap = smoothstep(0.04,0.35,y + 0.78*abs(h.x) - 0.33*h.z);
+            float split = smoothstep(-0.055,0.02,h.x+0.12*y);
+            a = cap;
+            b = tri ? cap * (1.0-split) : 0.0;
+        } else if (owner == 7) a = 1.0;
+        else if (owner == 8) b = 1.0;
+        else if (owner == 5) {
+            a = 1.0;
+            b = smoothstep(6.9,7.6,u);
+        }
+        col = mix(col,c.stripe.rgb,a);
+        col = mix(col,tri ? c.stripe2.rgb : c.stripe.rgb,b);
+    } else if (pattern == 4) {
+        float amount = 0.0;
+        if (owner == 6) {
+            float face = length((h.xy+float2(0,0.11))*float2(0.9,1.1));
+            amount = smoothstep(0.25,0.46,h.z)*(1.0-smoothstep(0.26,0.69,face));
+        } else if (owner == 7 || owner == 8) amount = 1.0;
+        else if (owner >= 1 && owner <= 4) amount = smoothstep(0.65,0.96,u);
+        else if (owner == 5) amount = smoothstep(5.0,10.0,u);
+        col = mix(col,c.stripe.rgb,amount);
+    }
+    return col;
 }
 
 inline float roundRect(float2 p, float2 size, float radius) {
@@ -815,6 +877,95 @@ inline float4 effects(float2 uv, constant CatParams &c, float aa, float4 body, f
     return (bubbles + result*(1-bubbles.a))*opacity;
 }
 
+// 贴纸使用头骨的投影方向，与皮毛共用深度、描边开关、透明度和刘海裁切。
+inline float4 ornament(float d, float3 ink, float aa, float border) {
+    float a = mask(d-border,aa);
+    float3 fill = mix(ink*0.70,ink,mask(d+0.025,aa));
+    return float4(mix(kSticker,fill,mask(d,aa))*a,a);
+}
+
+inline float4 ribbon(float2 p, float aa, float border) {
+    float2 q = float2(abs(p.x),abs(p.y));
+    float wing = roundRect(q-float2(0.136,0),float2(0.143,0.062+0.37*q.x),0.045);
+    float knot = length(p)-0.087;
+    float3 red = mix(float3(0.96,0.25,0.31),float3(0.75,0.12,0.22),mask(knot,aa));
+    red = mix(red,float3(1,0.67,0.56),mask(length(p-float2(-0.02,0.02))-0.033,aa));
+    return ornament(min(wing,knot),red,aa,border);
+}
+
+inline float4 accessories(float2 uv, float depth, int owner, float aa, constant CatParams &c) {
+    int hat = int(c.coatStyle.z), neck = int(c.coatStyle.w);
+    float border = c.fx2.w*0.48;
+    float2 right = float2(cos(c.neckAnchor.w),sin(c.neckAnchor.w));
+    float2 up = float2(-right.y,right.x);
+    float4 item = float4(0.0);
+    if (neck > 0 && owner != 6 && owner != 7 && owner != 8) {
+        // 坐姿胸部常被下巴挡住。沿头部局部竖轴将吊坠移到可见的颈线，侧睡时收回。
+        float2 center = c.neckAnchor.xy+c.headFwd.xy*0.31;
+        float drop = max(0.0,dot(center-c.headCenter.xy,up)+c.headInv1.w+0.14);
+        center -= up*drop*(1.0-c.fx0.x)*(1.0-c.fx0.w);
+        float2 delta = uv-center;
+        float2 p = float2(dot(delta,right),dot(delta,up));
+        float visibility = smoothstep(-0.52,0.04,c.headFwd.z) *
+                           smoothstep(-0.10,0.09,c.neckAnchor.z+0.91-depth);
+        float band = abs(p.y-0.31*sq(p.x));
+        if (neck == 1) {
+            float strap = max(band-0.069,abs(p.x)-0.435);
+            float2 q = p+float2(0,0.114);
+            float bell = length(q)-0.154;
+            float3 gold = mix(kGold,float3(1.0,0.86,0.33),smoothstep(-0.11,0.09,q.y));
+            float slit = min(abs(q.y+0.036)-0.015,length(q+float2(0,0.037))-0.037);
+            gold = mix(gold,float3(0.47,0.22,0.10),mask(slit,aa));
+            gold = mix(gold,kSticker,mask(length(q-float2(-0.045,0.069))-0.035,aa));
+            item = ornament(min(strap,bell),mix(float3(0.87,0.16,0.20),gold,mask(bell,aa)),aa,border);
+        } else if (neck == 2) {
+            item = ribbon(p*0.88,aa,border);
+        } else {
+            float wrap = roundRect(float2(p.x,p.y-0.36*sq(p.x)),float2(0.49,0.13),0.10);
+            float endD = line2(p,float2(0.194,-0.02),float2(0.312,-0.37))-0.109;
+            float3 green = mix(float3(0.03,0.48,0.44),float3(0.16,0.72,0.63),mask(wrap,aa));
+            float trim = min(abs(p.y+0.327),abs(p.y+0.387))-0.014;
+            green = mix(green,kPearl,mask(trim,aa));
+            item = ornament(min(wrap,endD),green,aa,border);
+        }
+        item *= visibility;
+    }
+    if (hat > 0) {
+        float3 anchor = c.headCenter.xyz+c.headUp.xyz*c.headInv1.w;
+        if (hat == 2) anchor += c.headRight.xyz*0.50-c.headUp.xyz*0.11;
+        float2 delta = uv-anchor.xy;
+        float2 p = float2(dot(delta,right),dot(delta,up));
+        float4 cap = float4(0.0);
+        if (hat == 1) {
+            float fruit = length((p-float2(0,0.136))*float2(0.91,1.0))-0.216;
+            float leaf = line2(p,float2(0.009,0.339),float2(0.148,0.408))-0.059;
+            float3 orange = mix(float3(0.98,0.41,0.055),float3(1,0.69,0.13),smoothstep(-0.04,0.30,p.y));
+            orange = mix(orange,kPearl,mask(length(p-float2(-0.082,0.209))-0.039,aa));
+            cap = ornament(min(fruit,leaf),mix(orange,float3(0.20,0.61,0.27),mask(leaf,aa)),aa,border);
+        } else if (hat == 2) {
+            cap = ribbon(float2(p.x-0.24*p.y,p.y+0.24*p.x),aa,border);
+        } else if (hat == 3) {
+            float x = abs(p.x);
+            float peaks = max(0.33-1.38*x,0.11+1.01*(x-0.116));
+            float crown = max(max(p.y-peaks,-p.y-0.056),x-0.238-0.247*p.y);
+            float gems = min(length(p-float2(0,0.328)),length(float2(x-0.303,p.y-0.287)))-0.047;
+            float3 gold = mix(kGold,float3(1,0.87,0.23),smoothstep(0.01,0.22,p.y));
+            gold = mix(gold,float3(0.97,0.25,0.27),mask(length(p-float2(0,0.066))-0.064,aa));
+            cap = ornament(min(crown,gems),gold,aa,border);
+        } else {
+            float2 q = float2(abs(p.x),p.y+0.55);
+            float arc = max(abs(length(q*float2(0.87,1))-0.752)-0.061,-q.y);
+            float ear = roundRect(q-float2(0.82,0.027),float2(0.148,0.253),0.118);
+            float3 blue = mix(float3(0.23,0.23,0.40),float3(0.47,0.48,0.82),mask(ear+0.04,aa));
+            blue = mix(blue,float3(0.77,0.83,1),mask(length(q-float2(0.84,0.05))-0.066,aa));
+            cap = ornament(min(arc,ear),blue,aa,border);
+        }
+        cap *= smoothstep(-0.04,0.06,anchor.z+0.65-depth);
+        item = cap + item*(1.0-cap.a);
+    }
+    return item;
+}
+
 // 3D-wrapped stripes, depth-tested occlusion rim lines, curved skull eyes, layered shadow & FX.
 kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
                          texture2d<float, access::write> out [[texture(1)]],
@@ -839,14 +990,18 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
 
     float4 result = float4(0.0);
 
+    bool custom = enableCustom && c.stripe2.w > 0.5;
+    bool decorated = custom && (c.coatStyle.z > 0.5 || c.coatStyle.w > 0.5);
     // Fast path for empty background pixels: only shadow & FX.
-    if (stickerM <= 0.001) {
+    if (stickerM <= 0.001 && !decorated) {
         float sh = evalShadow(uv, c);
         result = sh * float4(0.14, 0.10, 0.13, 1.0);
         out.write(effects(uv,c,aa,result,0.0),id);
         return;
     }
 
+    int surface = -1;
+    float depth = -1e5;
     float3 coatColor = kSticker;
 
     if (bodyM > 0.001) {
@@ -880,7 +1035,7 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
             if (dz.x < dPart[part]) dPart[part] = dz.x;
             if (dz.y > zPart[part]) {
                 zPart[part] = dz.y;
-                if (c.tailInfo.w > 0 && part >= 1 && part <= 4) auxPart[part] = 1.0;
+                if ((custom || c.tailInfo.w > 0) && part >= 1 && part <= 4) auxPart[part] = 1.0;
             }
         }
 
@@ -903,13 +1058,20 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
         }
 
         float3 col = c.fur.rgb;
+        surface = owner;
+        depth = bestZ;
         float3 stripeCol = c.stripe.rgb;
         bool isBlackCat = c.eye.w > 0.5;
 
         // Clean flat tabby stripes & markings (skip noisy stripes on black cat).
         bool silver = c.tailInfo.w > 0;
-        if (silver) {
-            if (owner == 5 && plumeUV.y > 1e-5) auxPart[5] = plumeUV.x / plumeUV.y;
+        if (silver && owner == 5 && plumeUV.y > 1e-5) auxPart[5] = plumeUV.x / plumeUV.y;
+        if (custom && c.coatStyle.x > 0.5) {
+            if (!inFillet) {
+                if (c.coatStyle.x > 4.5) col = silverCoat(owner,auxPart[owner],uv,bestZ,dPart[owner],aa,c);
+                else col = customCoat(owner,auxPart[owner],uv,bestZ,aa,c);
+            }
+        } else if (!custom && silver) {
             col = inFillet ? mix(c.fur.rgb,kPearl,0.54)
                            : silverCoat(owner,auxPart[owner],uv,bestZ,dPart[owner],aa,c);
         } else if (!inFillet && !isBlackCat) {
@@ -948,7 +1110,7 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
             } else if (owner >= 1 && owner <= 4) {
                 // Two cute curved tabby bands cleanly wrapped along continuous leg `u`!
                 float u = auxPart[owner];
-                if (u > 0.86) {
+                if (!custom && u > 0.86) {
                     float sock = smoothstep(0.88, 0.97, u);
                     col = mix(col, float3(1.0, 0.932, 0.805), 0.87 * sock);
                 }
@@ -969,7 +1131,7 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
                 float2 q = float2(abs(h.x), h.y);
                 float muzzle = length((q - float2(0.086, -0.318)) / float2(0.233, 0.166)) - 1.0;
                 float chin = mask(muzzle * 0.19, aa * 1.2) * smoothstep(0.27, 0.51, h.z);
-                col = mix(col, float3(1.0, 0.938, 0.83), chin * 0.87);
+                if (!custom) col = mix(col, float3(1.0, 0.938, 0.83), chin * 0.87);
                 if (h.y > 0.28 && h.z > -0.15) {
                     float cBar = abs(q.x) - 0.053 * smoothstep(0.285, 0.46, q.y) * smoothstep(0.70, 0.58, q.y);
                     float sBar = abs(q.x - 0.205 - 0.21 * (q.y - 0.46)) - 0.045 * smoothstep(0.32, 0.45, q.y) * smoothstep(0.68, 0.57, q.y);
@@ -980,6 +1142,14 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
                     float w2 = line2(q, float2(0.535, -0.225), float2(0.764, -0.31)) - 0.022;
                     col = mix(col, stripeCol, mask(min(w1, w2), aa * 1.1));
                 }
+            }
+        }
+        if (custom && c.coatStyle.y > 0.5 && !inFillet) {
+            if (owner >= 1 && owner <= 4) col = mix(col,kPearl,smoothstep(0.81,0.91,auxPart[owner]));
+            if (owner == 6) {
+                float3 h = toSkullLocal(uv,bestZ,c);
+                float muzzle = length((float2(abs(h.x),h.y)-float2(0.086,-0.318))/float2(0.25,0.18))-1.0;
+                col = mix(col,kPearl,mask(muzzle*0.19,aa*1.2)*smoothstep(0.27,0.51,h.z));
             }
         }
         if (!inFillet && (owner == 7 || owner == 8)) {
@@ -1000,6 +1170,7 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
                 float lock = abs(local.y + local.x * 0.36 - 0.113);
                 blush = mix(float3(0.921,0.668,0.66),kPearl,0.63*mask(lock-0.014,aa));
             }
+            if (custom) blush = float3(c.mouthInfo.w,mix(c.fur.gb,float2(0.61,0.58),0.64));
             col = mix(col, blush, mask(shape, aa * 1.18) * visible * 0.94);
         }
 
@@ -1078,6 +1249,11 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
     }
 
     float4 cat = float4(coatColor * stickerM, stickerM);
+    if (decorated) {
+        float4 gear = accessories(uv,depth,surface,aa,c);
+        cat = gear + cat*(1.0-gear.a);
+        stickerM = cat.a;
+    }
     float sh = evalShadow(uv, c) * (1.0 - stickerM);
     result = cat + sh * float4(0.14, 0.10, 0.13, 1.0);
     out.write(effects(uv,c,aa,result,stickerM),id);

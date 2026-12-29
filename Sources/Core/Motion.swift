@@ -416,7 +416,7 @@ struct Motion {
         pose.tailCurl = wakeDepth * ready
         // Relax onto one side only after dozing off. A wake-up midway through
         // the roll starts at that exact pose and gathers the legs before launch.
-        if o.coat.longHair {
+        if o.isLongHair {
             let relax = smooth(o.sleepDelay + 0.16, o.sleepDelay + 1.32, idle)
             pose.sprawl = max(relax, wakeSprawl * (1 - smooth(0, 0.32, wakeAge))) * ready
         } else {
@@ -477,7 +477,7 @@ struct Motion {
         // Leave room for the entire wake-up pose while asleep so that a
         // raised tail or extended foreleg never pushes the bed away mid-bow.
         // A side-sleeping longhair also needs room for the outer ear.
-        let sideRoom: Float = o.coat.longHair ? 2.96 : 2.40
+        let sideRoom: Float = o.isLongHair ? 2.96 : 2.40
         let margin = V2(min(unit * sideRoom, (bounds.z - bounds.x) * 0.45), min(unit * 2.24, (bounds.w - bounds.y) * 0.45))
         let low = V2(bounds.x, bounds.y) + margin
         let top = min(2.83 * unit, (bounds.w - bounds.y) * 0.45)

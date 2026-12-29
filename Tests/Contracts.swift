@@ -93,14 +93,15 @@ extension Checks {
             "fx0", "fx1", "fx2", "earTips", "headCenter", "headInv0", "headInv1",
             "headInv2", "headFwd", "headUp", "headRight", "backDir", "fxPos0",
             "fxPos1", "spine[5]", "legOut[4]", "shadow[8]", "sAlpha[2]", "tailInfo",
-            "earBase[2]", "mouthInfo", "keyboard", "grid", "rows[4]", "strikes", "bubbles[5]", "notchClip"
+            "earBase[2]", "mouthInfo", "keyboard", "grid", "rows[4]", "strikes", "bubbles[5]", "notchClip",
+            "coatStyle", "stripe2", "neckAnchor"
         ]
         let shapes = "Cap2Dcaps[\(Rig.capsuleCapacity)];Ellip2Dellips[\(Rig.ellipsoidCapacity)];"
         expect(matches("Cap2D", ["ab","rz","meta","box"]) &&
                matches("Ellip2D", ["c","q","w","box"]) &&
                matches("CatParams", header, shapes), "Metal field order and array capacities")
-        expect(Rig.primitiveStride == 4 && Rig.headerCount == 58 && Rig.uniformCount == 362 &&
-               Rig.uniformBytes == (58 + 4 * (Rig.capsuleCapacity + Rig.ellipsoidCapacity)) * 16,
+        expect(Rig.primitiveStride == 4 && Rig.headerCount == 61 && Rig.uniformCount == 365 &&
+               Rig.uniformBytes == (61 + 4 * (Rig.capsuleCapacity + Rig.ellipsoidCapacity)) * 16,
                "Swift buffer matches Metal float4 stride")
         var peek = Pose()
         peek.renderSize = 31
@@ -108,11 +109,20 @@ extension Checks {
         let clip = Rig(peek).pack(options,pixels:112)[57]
         let side = peek.renderSize / 3.55 * canvasSpan
         expect(clip == peek.notchClip * (side / side.rounded()), "裁切框使用顶部画布实际比例")
+        var custom = options
+        let recipe = CustomCatRecipe(pattern:.calico,longHair:true,socks:true,hat:.crown,neck:.bell)
+        custom.activeCustomCat = recipe
+        let rig = Rig(peek,longHair:custom.isLongHair)
+        let packed = rig.pack(custom,pixels:112)
+        expect(packed[58] == V4(3,1,3,1) && packed[59] == V4(recipe.pat2.vector,1) &&
+               packed[60] == V4(project3D(rig.worldPt(rig.chest)),packed[60].w) &&
+               packed[60].w.isFinite && packed[41].w > 0 &&
+               V3(packed[2].x,packed[2].y,packed[2].z) == recipe.fur.vector,"自定义花纹、配色、长毛与胸颈锚点按约定打包")
         for cat in cats {
             var o = options
             o.coatIndex = cat.rawValue
             let data = Rig(Pose(), coat:cat).pack(o, pixels:316, fieldRes:160)
-            expect(data.count == Rig.uniformCount && data[0].x == 316 && data[57] == .zero &&
+            expect(data.count == Rig.uniformCount && data[0].x == 316 && data[57...60].allSatisfy({ $0 == .zero }) &&
                    data[1].z == 160 && data[1].w == Float(cat.rawValue) &&
                    data[1].x <= Float(Rig.capsuleCapacity) && data[1].y <= Float(Rig.ellipsoidCapacity),
                    "buffer header and shape limits for \(cat.englishName)")

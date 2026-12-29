@@ -50,7 +50,7 @@ public func petFrame(_ dt: Float, _ x: Float, _ y: Float, _ width: Float, _ heig
     if demo > 0, demo <= Pastime.allCases.count {
         pose = preview.sample(Pastime.allCases[Int(demo)-1],time:age)
     }
-    let packed = Rig(pose,coat:options.coat).pack(options,pixels:pixels,fieldRes:res)
+    let packed = Rig(pose,longHair:options.isLongHair).pack(options,pixels:pixels,fieldRes:res)
     frame[0] = motion.center.x
     frame[1] = motion.center.y
     frame[2] = Float(motion.fps)
@@ -87,7 +87,7 @@ public func petPreview(_ demo: Int32, _ elapsed: Float, _ pixels: Float) -> Unsa
     cycle.options = options
     let pose = cycle.sample(elapsed)
     let span = canvasSpan - (options.size - Options().size)/160
-    return copyUniforms(Rig(pose,coat:options.coat).pack(options,pixels:pixels,span:span,fieldRes:160))
+    return copyUniforms(Rig(pose,longHair:options.isLongHair).pack(options,pixels:pixels,span:span,fieldRes:160))
 }
 
 @_cdecl("pet_cue")

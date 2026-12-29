@@ -205,7 +205,7 @@ struct Companion {
                         bounds: V4, options o: Options, idle: Float, safe: Bool,
                         sleeping: Bool, waking: Bool) -> Excursion? {
         let u = o.unit
-        let pad = simd_min(V2(o.coat.longHair ? 2.96 : 2.4, 2.83)*u,
+        let pad = simd_min(V2(o.isLongHair ? 2.96 : 2.4, 2.83)*u,
                            V2(bounds.z-bounds.x,bounds.w-bounds.y)*0.45)
         let lo = V2(bounds.x,bounds.y) + pad
         let hi = V2(bounds.z,bounds.w) - pad

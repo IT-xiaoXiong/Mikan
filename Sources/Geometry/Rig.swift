@@ -65,8 +65,12 @@ struct Rig {
     }
 
     init(_ p: Pose, coat: Coat = .apricot) {
+        self.init(p,longHair:coat.longHair)
+    }
+
+    init(_ p: Pose, longHair: Bool) {
         pose = p
-        longHair = coat.longHair
+        self.longHair = longHair
         sprawl = longHair ? p.sprawl : 0
         let a = p.activity
         let compact = p.renderSize > 0 && p.renderSize < 66
