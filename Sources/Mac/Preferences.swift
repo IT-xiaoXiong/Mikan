@@ -14,7 +14,9 @@ final class Preferences: ObservableObject {
     @Published var names: CatNames
     @Published var demo: Demo = .play
     @Published var tab = 0
+    @Published var letterState = LetterState.waiting
     var changed: ((Options) -> Void)?
+    var perform: ((Pastime) -> Void)?
     private let persist: Bool
     init(persist: Bool, preview: Coat? = nil) {
         self.persist=persist

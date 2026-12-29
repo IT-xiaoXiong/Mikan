@@ -1,8 +1,51 @@
 import Foundation
 import simd
 
-enum Pastime: CaseIterable {
+enum Pastime: Int, CaseIterable {
     case aside, nap, wander, keyboard, wash, loaf, nuzzle, hunt, puff
+    case caress, knead, belly, beg, chase, yarn, box, edge, perch, shake, scratch, tail, blep, sneeze
+    case pray, hiss
+
+    var name: String {
+        ["让路","小睡","散步","跟打","洗脸","揣手","蹭蹭","扑星","老吴",
+         "摸头","踩奶","翻肚皮","求抱抱","追扑","毛线球","纸箱","探头","窗边","甩毛","挠耳朵","追尾巴","吐舌头","喷嚏","拜托啦","哈气"][rawValue]
+    }
+    var standing: Bool {
+        switch self {
+        case .nuzzle,.puff,.chase,.yarn,.shake,.tail,.edge,.hiss: return true
+        default: return false
+        }
+    }
+    var duration: Float {
+        switch self {
+        case .puff: return 4.55
+        case .wash: return 4.46
+        case .loaf: return 9
+        case .hunt: return 3.25
+        case .nuzzle: return 2.29
+        case .wander: return 2.05
+        case .keyboard: return 48
+        case .nap: return 0.45
+        case .aside: return 2.1
+        case .caress: return 3.66
+        case .knead: return 4.25
+        case .belly: return 5.2
+        case .beg: return 2.8
+        case .pray: return 3.72
+        case .hiss: return 2.24
+        case .chase: return 2.45
+        case .yarn: return 5.8
+        case .box: return 6.4
+        case .edge: return 4.8
+        case .perch: return 10
+        case .shake: return 1.86
+        case .scratch: return 3
+        case .tail: return 3.8
+        case .blep: return 2.7
+        case .sneeze: return 1.85
+        }
+    }
+    static let toys: [Pastime] = [.puff,.hiss,.yarn,.box,.chase,.beg,.pray,.belly,.caress,.knead,.edge,.perch,.wander]
 }
 
 struct Excursion {
@@ -12,18 +55,38 @@ struct Excursion {
     var rest: Float = 0
     var look: Float = 0
     var backing = false
+    var atEdge = false
+    var ledgeAnchor: V2?
 }
 
 // The cat can borrow the locomotion system without turning a pretend mouse
 // into motion events. Only a settled, unoccupied follower may start a trip.
 struct Companion {
-    private enum Stage { case notice, travel, sniff, turn, play, finish, stay, home }
+    private enum Stage { case notice, travel, sniff, turn, play, finish, dismount, stay, home }
     private var stage = Stage.notice
     private var age: Float = 0
     private var seed: UInt64
     private var nextGame: Float
     private var nextTrick: Float = 0
     private var nextPuff: Float = 0
+    private var skippedPuff = 0, skippedWalk = 0
+    private var requested: Pastime?
+    private var isRequest = false
+    private var mode = Company.follow
+    private var nook: V2?
+    private var visitUntil: Float = -1
+    private var bubbleMode = Bubbles.hearts
+    private var returnSpot = RestSpot.classic(-0.67)
+    private var summoned = false
+    private var pendingVisit = false
+    var visiting: Bool { summoned || pendingVisit }
+    var detached: Bool { mode != .follow && !visiting }
+    var readyForGesture: Bool { !busy && requested == nil && !typing && !pendingVisit }
+    func needsWindow(at now: Float, automatic: Bool) -> Bool {
+        if requested == .perch { return true }
+        if action == .perch { return stage != .finish && stage != .dismount && stage != .home }
+        return automatic && !busy && !typing && !summoned && now >= nextGame-0.65
+    }
     private var lastGame: Pastime?
     private var lastTrick: Pastime?
     private var energy: Float = 0.67
@@ -38,6 +101,15 @@ struct Companion {
     private var startMouse = V2.zero
     private var destination = V2.zero
     private var trailEnd: V2?
+    private var context = DesktopContext()
+    private var screen = V4.zero
+    private var ledge: DesktopContext.Ledge?
+    private var visit = WindowVisit()
+    private var lastVisit: Pastime?
+    var ledgeActivity: Pastime? { action == .perch ? visit.activity : nil }
+    private var launchPoint = V2.zero
+    private var landing = V2.zero
+    private var rebound = false
     private(set) var invited = false
     private var walkBack = false
     private var fromSeat = false
@@ -45,6 +117,9 @@ struct Companion {
     private var side: Float = 1
     private var finalYaw: Float = 0
     private var playAge: Float = 0
+    // On interruption, skip the playful wind-up but keep the same launch,
+    // airborne arc and landing. The pose and root must use the same clock.
+    private var stepOffAge: Float { recalled ? min(age*3,age+0.48) : age }
     private var attendedUntil: Float = 0
     private var recalled = false
     private(set) var action: Pastime?
@@ -71,13 +146,22 @@ struct Companion {
         return pool[Int(random(0,Float(pool.count)))]
     }
 
+    private mutating func typingChoice(at now: Float) -> Pastime {
+        if invited { return .keyboard }
+        if mode == .quiet || now < nextTrick { return .aside }
+        return pick([.keyboard,.keyboard,.aside,.nap,.wander],excluding:lastTrick)
+    }
+
     mutating func key(at now: Float, caret: V2?, glyph: UInt8 = 0, shifted: Bool = false) {
         // Sliding window over the last three beats, without storing keys.
         if now - previousKey <= 1.24 { typing = true }
         previousKey = lastKey
         workPoint = caret
         lastKey = now
-        if wantsKeys { art.keyboard.tap(glyph,shifted:shifted) }
+        if wantsKeys {
+            let identified = bubbleMode == .letters
+            art.keyboard.tap(identified ? glyph : 0,shifted:identified && shifted,showBubble:bubbleMode != .off)
+        }
     }
 
     mutating func endInput() {
@@ -91,20 +175,40 @@ struct Companion {
     mutating func hideLetters() { art.keyboard.anonymize() }
 
     mutating func pointerRequest(at now: Float) {
-        if resting && now - lastKey > 2.7 { recall() }
+        if resting && now - lastKey > 2.7 && !detached { recalled = true }
     }
 
     mutating func invite(_ yes: Bool) { invited = yes }
 
     mutating func recall() {
+        requested = nil
+        pendingVisit = true
+        if busy { recalled = true }
+    }
+
+    mutating func request(_ kind: Pastime) {
+        guard kind != .keyboard && kind != .aside && kind != .nap else { return }
+        if action == .perch, !recalled, stage != .finish, stage != .dismount, stage != .home,
+           WindowVisit.games.contains(kind) {
+            visit.request(kind,at:playAge)
+            lastVisit=kind
+            return
+        }
+        requested = kind
+        pendingVisit = false
         if busy { recalled = true }
     }
 
     mutating func relocate(at now: Float) {
-        let pending = invited
-        self = Companion(seed:seed)
-        invited = pending
-        nextGame += now
+        // Keep timers, invitations and cooldowns when switching Spaces.
+        action = nil
+        recalled = false
+        working = false
+        art = ActivityPose()
+        opacity = 1
+        endInput()
+        nook = nil
+        enter(.notice)
     }
 
     private mutating func enter(_ next: Stage) {
@@ -134,8 +238,14 @@ struct Companion {
         return winner
     }
 
-    private mutating func begin(_ choice: Pastime, at now: Float, center: V2, mouse: V2,
+    private mutating func begin(_ selection: Pastime, at now: Float, center: V2, mouse: V2,
                         low: V2, high: V2, unit: Float, forTyping: Bool, yaw: Float, seated: Bool) {
+        var choice = selection
+        ledge = nil
+        if choice == .perch {
+            ledge = context.ledge(near:center,low:low,high:high,unit:unit,allowEditor:now-lastKey>3.6)
+            if ledge == nil { choice = .edge }
+        }
         let movingBoard = action == .keyboard && stage == .finish && choice == .keyboard
         if !movingBoard { boardTime = 0 }
         blockedFor = 0
@@ -145,6 +255,7 @@ struct Companion {
         side = center.x > mouse.x ? 1 : -1
         destination = center
         trailEnd = nil
+        rebound = false
         if forTyping {
             let focus = workPoint ?? mouse
             destination = shelter(focus,from:center,low:low,high:high,unit:unit)
@@ -168,13 +279,45 @@ struct Companion {
             side = destination.x >= mouse.x ? 1 : -1
         }
         finalYaw = -side * (choice == .keyboard ? 0.05 : choice == .puff ? 1.13 : choice == .nuzzle ? 0.46 : 0.57)
-        if choice == .puff { nextPuff = now + 780 }
+        if choice == .puff { nextPuff = now + 210; skippedPuff = 0 }
+        if choice == .chase || choice == .yarn {
+            if (side > 0 ? center.x-low.x : high.x-center.x) < 4*unit { side = -side }
+            let forward = V2(-side,0)
+            let distance = min(4.72,max(2.34,abs(mouse.x-center.x)/unit-0.87))
+            let rise = detached ? 0 : max(-1.12,min(1.12,(mouse.y-center.y)/unit))
+            landing = simd_clamp(center+(forward*distance+V2(0,rise))*unit,low,high)
+            finalYaw = -side*(choice == .yarn ? 1.18 : 1.31+0.49*rise)
+            rebound = choice == .yarn && now > nextPuff && random(0,1)<0.30
+        }
+        if choice == .edge {
+            side = (center.x < (low.x+high.x)/2) ? 1 : -1
+            destination = V2(side > 0 ? screen.x : screen.z,center.y)
+            finalYaw = side*0.36
+        }
+        if let ledge {
+            var choices = WindowVisit.games + [.nap,.wash,.belly,.pray]
+            if now <= nextPuff { choices.removeAll { $0 == .puff } }
+            let chosen = pick(choices,excluding:lastVisit)
+            visit = WindowVisit(chosen)
+            lastVisit = chosen
+            landing = ledge.from
+            destination = simd_clamp(landing - V2(ledge.direction*PlayMotion.reachAcross,PlayMotion.rise)*unit,low,high)
+            side = -ledge.direction
+            // Aim along the projected floor, not at the future seated pose.
+            let rise = landing-destination
+            finalYaw = atan2(rise.x,-rise.y/floorProjection)
+        }
+        if choice == .tail || choice == .belly { finalYaw = -side*1.12 }
+        if choice == .beg || choice == .box { finalYaw = -side*0.22 }
+        if choice == .pray || choice == .hiss { finalYaw = -side*0.14 }
         // A small retreat keeps the eyes on the toy, avoiding two 180° spins.
         let path = destination - center
         let floor = V2(path.x,-path.y/floorProjection)
         let opposite = simd_dot(floor,V2(sin(yaw),cos(yaw))) < -0.65*simd_length(floor)
         walkBack = forTyping && choice != .wander && opposite && simd_length(path)<7.7*unit
-        fromSeat = seated && !forTyping && (choice == .wash || choice == .loaf || choice == .hunt)
+        fromSeat = seated && !forTyping && !choice.standing && choice != .wander && choice != .perch
+            && (abs(wrap(yaw-finalYaw)) < 0.40 || (choice == .caress && abs(yaw)<1.36))
+        if fromSeat { finalYaw = yaw }
         keptSeat = false
         playAge = 0
         recalled = false
@@ -188,21 +331,52 @@ struct Companion {
             }
         } else {
             lastGame = choice
-            nextGame = now + random(145,290)
+            skippedWalk = choice == .wander ? 0 : skippedWalk+1
+            if choice != .puff && now > nextPuff { skippedPuff += 1 }
+            nextGame = now + (mode == .roam ? random(50,106) : random(145,238))
         }
     }
 
     mutating func guide(_ dt: Float, now: Float, mouse: V2, center: V2, yaw: Float,
                         bounds: V4, options o: Options, idle: Float, safe: Bool,
-                        sleeping: Bool, waking: Bool) -> Excursion? {
+                        sleeping: Bool, waking: Bool, home: RestSpot = .classic(-0.67),
+                        context: DesktopContext = DesktopContext(), canRespond: Bool = true) -> Excursion? {
         let u = o.unit
+        self.context = context
+        screen = bounds
         let pad = simd_min(V2(o.coat.longHair ? 2.96 : 2.4, 2.83)*u,
                            V2(bounds.z-bounds.x,bounds.w-bounds.y)*0.45)
         let lo = V2(bounds.x,bounds.y) + pad
         let hi = V2(bounds.z,bounds.w) - pad
+        let habits = o.habits
+        if bubbleMode != habits.bubbles {
+            art.keyboard.clearBubbles()
+            bubbleMode = habits.bubbles
+        }
+        if mode != habits.mode {
+            mode = habits.mode
+            nook = nil
+            summoned = false
+            visitUntil = -1
+            if busy { recalled = true }
+            if mode == .roam { nextGame = now + random(7,18) }
+            if mode == .follow { nextGame = now + random(48,94) }
+        }
+        if pendingVisit {
+            pendingVisit = false
+            summoned = true
+            visitUntil = now + 16
+            if !busy {
+                action = .aside
+                recalled = true
+                playAge = 0
+                enter(.home)
+            }
+        }
+        if now > visitUntil { summoned = false }
+        returnSpot = home
         energy = sat(energy + dt * (sleeping ? 0.004 : busy ? -0.018 : -0.0007))
-        if now-lastKey > 2.7 || !o.habits.typing || !o.habits.independent {
-            // Keep the time of the last beat for the longer rest timer.
+        if now-lastKey > 2.7 || !habits.canType {
             typing = false
             previousKey = -99
             workPoint = nil
@@ -218,32 +392,53 @@ struct Companion {
         let targetOpacity: Float = obscures ? 0.18 : 1
         opacity += (targetOpacity-opacity)*damp(obscures ? 18 : 5,dt)
 
-        if !o.habits.independent || !o.habits.typing { invited = false }
-        // After typing, the pointer may never move again. A resting companion
-        // gets the same chance to explore as a cat sleeping beside the mouse.
+        if !habits.canType { invited = false }
         let longRest = resting && !recalled && age > 48 && now-lastKey > 48 && !waking
-        if ((!busy && safe) || longRest) && o.habits.independent {
+        let ready = !busy && (safe || (detached && canRespond))
+        if let request = requested, !busy, canRespond {
+            requested = nil
+            isRequest = true
+            begin(request,at:now,center:center,mouse:mouse,low:lo,high:hi,unit:u,
+                  forTyping:false,yaw:yaw,seated:idle > 2.6 && !sleeping)
+        } else if ready || longRest {
             var chosen: Pastime?
             if typing && (invited || now >= attendedUntil) {
-                if invited { chosen = .keyboard }
-                else if now >= nextTrick {
-                    let modes: [Pastime] = [.keyboard,.keyboard,.aside,.nap,.wander]
-                    chosen = pick(modes,excluding:lastTrick)
-                } else { chosen = .aside }
-            } else if !typing && idle > 3.4 && now >= nextGame {
-                var choices: [Pastime] = [.wash,.loaf,.nuzzle,.wander,.hunt]
-                choices += energy > 0.5 ? [.wander,.hunt] : [.wash,.loaf]
-                if now > nextPuff { choices.append(.puff) }
-                chosen = sleeping && lastGame != nil && lastGame != .wander
-                    ? .wander : pick(choices,excluding:lastGame)
+                if invited || mode != .quiet || obscures { chosen = typingChoice(at:now) }
+            } else if habits.canPlay && !typing && idle > 3.4 && now >= nextGame && !summoned {
+                let hasLedge=context.ledge(near:center,low:lo,high:hi,unit:u,allowEditor:now-lastKey>3.6) != nil
+                chosen = chooseGame(now:now,options:o,hasLedge:hasLedge)
             }
             if let chosen {
-                begin(chosen,at:now,center:center,mouse:mouse,low:lo,high:hi,unit:u,forTyping:typing,yaw:yaw,seated:idle > 2.6 && !sleeping)
+                isRequest = false
+                begin(chosen,at:now,center:center,mouse:mouse,low:lo,high:hi,unit:u,
+                      forTyping:typing,yaw:yaw,seated:idle > 2.6 && !sleeping)
             }
         }
-        guard let kind = action else { return nil }
-        if !o.habits.independent || (working && !o.habits.typing) { recalled = true }
-        if recalled && stage != .home && stage != .finish {
+        guard let kind = action else {
+            guard detached else { return nil }
+            if mode == .quiet {
+                if nook == nil {
+                    let side: Float = mouse.x < (lo.x+hi.x)/2 ? 1 : -1
+                    nook = simd_clamp(V2(side > 0 ? hi.x-u : lo.x+u,lo.y+u),lo,hi)
+                }
+                if let nook, simd_distance(nook,center) > 0.12*u {
+                    let d = nook-center
+                    let face = atan2(d.x,-d.y/floorProjection)
+                    let aligned = 1-smooth(0.39,1.38,abs(wrap(face-yaw)))
+                    return Excursion(goal:nook,heading:face,pace:min(7,simd_length(d)/u*3)*aligned)
+                }
+                let face: Float = center.x > (lo.x+hi.x)/2 ? -0.64 : 0.64
+                if abs(wrap(yaw-face)) > 0.08 { return Excursion(goal:center,heading:face) }
+            }
+            return Excursion(goal:center,heading:yaw,rest:idle)
+        }
+        if (!habits.canPlay && !isRequest && !working) || (working && !habits.canType) { recalled = true }
+        if kind == .perch, let ledge, stage != .finish && stage != .dismount && stage != .home,
+           !ledge.matches(context) || (ledge.field && now-lastKey<0.4) {
+            recalled = true
+        }
+        let airborne = stage == .play && (kind == .chase || kind == .perch) && (0.67...1.49).contains(playAge)
+        if recalled && !airborne && stage != .home && stage != .finish && stage != .dismount {
             enter(stage == .play ? .finish : .home)
         }
         if !waking { age += dt }
@@ -263,10 +458,11 @@ struct Companion {
             guide.look = (destination.x >= center.x ? 1 : -1) * 0.38 * smooth(0,0.2,age)
             if !waking && age > 0.32 { enter(.travel) }
         case .travel:
-            destination = simd_clamp(destination,lo,hi)
-            let rate: Float = walkBack ? 2.43 : kind == .wander ? 2.54 : 3.95
+            if kind != .edge { destination = simd_clamp(destination,lo,hi) }
+            let far = kind == .edge || kind == .perch
+            let rate: Float = far ? 8.5 : walkBack ? 2.43 : kind == .wander ? 2.54 : 3.95
             guide = walk(to:destination,rate:rate,backwards:walkBack)
-            if simd_distance(destination,center) < u*0.082 || age > 9 {
+            if simd_distance(destination,center) < u*0.082 || age > (far ? 24 : 9) {
                 enter(trailEnd == nil ? .turn : .sniff)
             }
         case .sniff:
@@ -282,47 +478,97 @@ struct Companion {
             } else { enter(.turn) }
         case .turn:
             guide.heading = finalYaw
-            if abs(wrap(yaw-finalYaw)) < 0.065 && age > 0.24 { enter(.play) }
+            if abs(wrap(yaw-finalYaw)) < 0.065 && age > 0.24 {
+                launchPoint = center
+                enter(.play)
+            }
         case .play:
             // Get weight onto the haunches before lifting either forepaw.
-            let settle: Float = fromSeat || kind == .nuzzle || kind == .puff ? 0 : 0.45
+            let settle: Float = fromSeat || kind.standing || kind == .perch ? 0 : 0.45
             playAge = max(0,age-settle)
             guide.heading = finalYaw
             guide.rest = (fromSeat ? 2.92 : 1.82) + age
             amount = smooth(0,0.24,playAge)
-            let duration: Float
-            switch kind {
-            case .puff: duration = 4.55
-            case .wash: duration = 4.46
-            case .loaf: duration = 9.0
-            case .hunt: duration = 3.25
-            case .nuzzle: duration = 2.29
-            case .wander: duration = 2.05
-            case .keyboard:
-                // Two remembered beats if the user pauses while the cat
-                // walks over. These imitate rhythm with no input characters.
-                if now-lastKey > 1.0 && ((playAge >= 0.83 && playAge-dt < 0.83) ||
-                                        (playAge >= 1.21 && playAge-dt < 1.21)) { art.keyboard.tap() }
+            var duration = kind.duration
+            if kind == .keyboard {
                 if playAge > 0 { boardTime += dt }
-                duration = now-lastKey > 2.2 ? 3.0 : 48
+                duration = now-lastKey > 2.2 ? 4.2 : 48
                 if blockedFor > Self.moveDelay && playAge > 0.75 && boardTime < 46 {
                     enter(.finish)
                 }
-            case .nap: duration = 0.45
-            case .aside: duration = 2.1
             }
-            if kind == .nuzzle || kind == .puff { guide.rest = 0 }
-            if kind == .loaf { guide.rest = min(3,guide.rest) }
-            if kind == .keyboard { guide.rest = min(3,guide.rest) }
+            if kind.standing { guide.rest = 0 }
+            switch kind {
+            case .chase,.perch:
+                guide.goal = launchPoint+(landing-launchPoint)*PlayMotion.jumpProgress(playAge)
+                guide.pace = 12
+                if kind == .perch, let ledge {
+                    // Commit the jump before turning onto the rim. Both
+                    // endpoints use the same y, keeping the supporting paws
+                    // level throughout the walk and the settling turn.
+                    let walk=PlayMotion.rimTravel(playAge)
+                    guide.goal += (ledge.to-ledge.from)*walk
+                    guide.heading=ledge.direction*PlayMotion.rimHeading(playAge,takeoff:abs(finalYaw))
+                    if playAge < 1.54 { guide.ledgeAnchor=landing }
+                    guide.rest=playAge<4.81 ? 0 : 1.84+playAge-4.81
+                    visit.advance(playAge)
+                    visit.arrange(&guide,at:playAge,sleepDelay:o.sleepDelay)
+                    duration=visit.duration
+                }
+            case .yarn:
+                guide.goal = launchPoint - V2(side*PlayMotion.yarnTravel(playAge)*u,0)
+                guide.pace = 4
+                if rebound {
+                    // One outing, including the surprise and recovery. The
+                    // ball stays in view as it bounces back toward the nose.
+                    duration = 4.17 + Pastime.puff.duration
+                    if playAge >= 4.17 && playAge-dt < 4.17 {
+                        nextPuff = now+210
+                        skippedPuff = 0
+                    }
+                }
+            case .edge:
+                let peek = window(playAge,0.06,1.22,3.42,4.68)
+                guide.goal = launchPoint+V2(side*u*(0.69*peek-0.31*sin(playAge*3.82)*peek),0)
+                guide.pace = 1.46
+                guide.look = 0.41*side*peek
+            case .tail:
+                guide.heading = wrap(finalYaw-side*2*tau*smooth(0.34,3.47,playAge))
+                guide.look = -0.68*side*window(playAge,0,0.47,3.28,3.74)
+            case .caress,.beg:
+                guide.look = max(-0.42,min(0.42,(mouse.x-center.x)/u*0.37))
+            default: break
+            }
+            if kind != .nap && !(kind == .perch && visit.naps(at:playAge)) {
+                guide.rest = min(3,guide.rest)
+            }
             if playAge >= duration || (kind == .keyboard && boardTime >= 48) {
                 blockedFor = 0
                 enter(.finish)
             }
         case .finish:
-            amount = 1 - smooth(0,0.40,age)
-            if playAge > 0 && kind != .nuzzle && kind != .puff { guide.rest = 2.9 }
-            if age >= 0.42 {
-                if working && !recalled {
+            let release: Float = kind == .perch && recalled ? 0.18 : 0.40
+            amount = smooth(0,0.24,playAge)*(1 - smooth(0,release,age))
+            if playAge > 0 && !kind.standing &&
+                (kind != .perch || (playAge > 4.8 && !recalled && !visit.naps(at:playAge))) {
+                guide.rest = 2.9
+            }
+            let stepOff = kind == .perch && playAge >= 1.35
+            if stepOff {
+                let leaveField = ledge?.field == true && now-lastKey<3.6
+                let stride = leaveField ? V2(-2.5*side,-0.42) : V2(-0.69*side,-2.52)
+                landing = simd_clamp(center+stride*u,lo,hi)
+                let drop = landing-center
+                finalYaw = atan2(drop.x,-drop.y/floorProjection)
+                guide.heading = finalYaw
+            }
+            if age >= release+0.02 && (!stepOff || abs(wrap(yaw-finalYaw))<0.87) {
+                if kind == .perch && playAge >= 1.35 {
+                    // The ledge may have moved or disappeared. Keep the
+                    // take-off point fixed and land on the original display.
+                    launchPoint = center
+                    enter(.dismount)
+                } else if working && !recalled {
                     if kind == .keyboard && blockedFor > Self.moveDelay && typing && now-lastKey < 0.8 {
                         // Re-evaluate the most recent caret after closing the
                         // keyboard. Keep this session's plan and time budget.
@@ -338,19 +584,48 @@ struct Companion {
                     enter(.home)
                 }
             }
+        case .dismount:
+            guide.heading = finalYaw
+            guide.goal = launchPoint+(landing-launchPoint)*PlayMotion.jumpProgress(stepOffAge)
+            guide.pace = 9.0
+            if stepOffAge >= 1.74 { enter(.home) }
         case .stay:
             guide.rest = kind == .nap ? o.sleepDelay-1.69+age : 2.9+age
             let asked = simd_distance(mouse,startMouse) > max(15,u*0.93) && now-lastKey > 0.98
-            if asked || recalled {
+            if (asked && !detached) || recalled || (detached && now-lastKey > 3.6) {
                 enter(.home)
             } else if typing && (invited || now >= nextTrick || blockedFor > Self.moveDelay && age > 2) {
-                let choice: Pastime = invited ? .keyboard : now >= nextTrick
+                let choice: Pastime = invited ? .keyboard : mode == .quiet ? .aside : now >= nextTrick
                     ? pick([.keyboard,.keyboard,.aside,.wander,.nap],excluding:lastTrick) : .aside
                 begin(choice,at:now,center:center,mouse:mouse,low:lo,high:hi,unit:u,forTyping:true,yaw:yaw,seated:false)
             }
         case .home:
-            let home: Float = (bounds.z - mouse.x) / u < 2.76 ? 0.67 : -0.67
-            let offset = V2(-sin(home)*1.66,1.17+0.68*cos(home))
+            if kind == .perch && ledge?.field == true && typing && habits.canType && !summoned && requested == nil {
+                // Transfer directly. Even one idle frame would start a chase
+                // back across the new line before the typing solver runs.
+                let next = typingChoice(at:now)
+                isRequest = false
+                begin(next,at:now,center:center,mouse:mouse,low:lo,high:hi,unit:u,
+                      forTyping:true,yaw:yaw,seated:false)
+                break
+            }
+            if kind == .edge, center.x < lo.x || center.x > hi.x {
+                let safe = V2(center.x < lo.x ? lo.x+u : hi.x-u,center.y)
+                guide = walk(to:safe,rate:3.75)
+                break
+            }
+            if detached || requested != nil {
+                action = nil
+                working = false
+                recalled = false
+                isRequest = false
+                attendedUntil = now + 3
+                ignoreWheelUntil = now + 0.4
+                guide.rest = idle
+                break
+            }
+            let home = returnSpot.heading
+            let offset = returnSpot.offset
             let end = simd_clamp(mouse + offset*u,V2(lo.x,bounds.y + min(2.24*u,(bounds.w-bounds.y)*0.45)),hi)
             let d = simd_distance(center,end)/u
             let retreat = kind == .nuzzle && d < 2.4 && simd_distance(mouse,startMouse) < 0.45*u
@@ -369,9 +644,40 @@ struct Companion {
                 nextGame = max(nextGame, now+45)
             }
         }
-        art.play(kind,age:playAge,dt:dt,weight:amount,side:side)
+        if stage == .dismount {
+            art.play(.chase,age:stepOffAge,dt:dt,weight:window(stepOffAge,0,0.32,1.48,1.74),side:side)
+        } else {
+            let wasCalling=art.calling
+            art.play(kind,age:playAge,dt:dt,weight:amount,side:side)
+            if kind == .perch && amount>0 {
+                visit.perform(&art,time:playAge,dt:dt,weight:amount,side:side)
+                if art.calling && !wasCalling { nextPuff=now+210; skippedPuff=0 }
+            }
+        }
+        if kind == .yarn && rebound && playAge > 4.17 {
+            let toy = art.performance.ball
+            art.play(.puff,age:playAge-4.17,dt:0,weight:amount,side:side)
+            art.performance.ball = toy
+        }
+        guide.atEdge = kind == .edge
         art.sniff = stage == .sniff ? window(age,0.12,0.52,0.96,1.38)
             * (0.91 + 0.09 * cos(18 * age)) : 0
         return guide
+    }
+
+    private mutating func chooseGame(now: Float, options o: Options, hasLedge: Bool) -> Pastime {
+        // Don't spend every other wake-up walking. A missed surprise becomes
+        // a little more likely, but never bypasses the bristle cooldown.
+        if skippedWalk >= 2 { return .wander }
+        var choices: [Pastime] = [.wash,.loaf,.wander,.hunt,.knead,.belly,.beg,.chase,
+                                  .yarn,.box,.edge,.shake,.scratch,.tail,.blep,.sneeze,.pray]
+        if hasLedge { choices.append(.perch) }
+        choices += o.nature.favorites
+        if !detached { choices.append(.nuzzle) }
+        else { choices.removeAll { $0 == .nuzzle } }
+        choices += energy > 0.5 ? [.wander,.hunt] : [.wash,.loaf]
+        if now > nextPuff { choices += Array(repeating:.puff,count:min(14,5+3*skippedPuff)) }
+        else { choices.removeAll { $0 == .puff } }
+        return pick(choices,excluding:lastGame)
     }
 }

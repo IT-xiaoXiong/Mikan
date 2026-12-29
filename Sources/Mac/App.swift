@@ -10,6 +10,8 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var typingItem: NSMenuItem!
     private var loginItem: NSMenuItem!
     private let cats = NSMenu(title:"切换猫咪")
+    private let modes = NSMenu(title:"陪伴模式")
+    private let tricks = NSMenu(title:"逗一逗")
     private var paused = false
     @MainActor private lazy var updates = Updates()
     private var settings: NSWindow?
@@ -54,11 +56,17 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let pet=Desktop(renderer,options:prefs.options)
         desktop=pet
         prefs.changed = { [weak pet] in pet?.configure($0) }
+        pet.reportTyping = { [weak self] in self?.prefs.letterState = $0 }
+        prefs.perform = { [weak pet] in pet?.play($0) }
         makeMenu()
         pet.start()
         #if MIKAN_QA
         if CommandLine.arguments.contains("--motion-run") { checkMotion(pet) }
         else if CommandLine.arguments.contains("--input-run") { checkInputs(pet) }
+        else if CommandLine.arguments.contains("--hover-run") {
+            if #available(macOS 14.4, *) { verifyDesktopClearance(pet) }
+            else { print("Hover window capture requires macOS 14.4"); exit(19) }
+        }
         else { checkWindow() }
         #else
         if CommandLine.arguments.contains("--settings") { showSettings() }
@@ -90,6 +98,22 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         picker.submenu=cats
         menu.addItem(picker)
+        for mode in Company.allCases {
+            let row=modes.addItem(withTitle:mode.name,action:#selector(changeMode(_:)),keyEquivalent:"")
+            row.target=self
+            row.tag=mode.rawValue
+        }
+        for action in Pastime.toys {
+            let row=tricks.addItem(withTitle:action.name,action:#selector(play(_:)),keyEquivalent:"")
+            row.target=self
+            row.tag=action.rawValue
+        }
+        for (submenu,icon) in [(modes,"heart"),(tricks,"tennisball")] {
+            let entry=NSMenuItem(title:submenu.title,action:nil,keyEquivalent:"")
+            entry.image=NSImage(systemSymbolName:icon,accessibilityDescription:nil)
+            entry.submenu=submenu
+            menu.addItem(entry)
+        }
         typingItem=add("下次一起打字","keyboard",#selector(invite))
         recallItem=add("叫回来","hand.wave",#selector(callBack))
         pauseItem=add("暂停陪伴","pause.fill",#selector(togglePause))
@@ -104,6 +128,12 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu=menu
     }
 
+    @objc private func changeMode(_ entry:NSMenuItem) {
+        if let mode = Company(rawValue:entry.tag) { prefs.options.habits.mode = mode }
+    }
+    @objc private func play(_ entry:NSMenuItem) {
+        if let kind = Pastime(rawValue:entry.tag) { desktop?.play(kind) }
+    }
     @objc private func chooseCat(_ entry:NSMenuItem) {
         guard let coat=Coat(rawValue:entry.tag) else { return }
         prefs.options.coatIndex=coat.rawValue
@@ -115,9 +145,14 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             entry.title = prefs.names[coat]
             entry.state = coat == prefs.options.coat ? .on : .off
         }
-        typingItem.isHidden = paused || !prefs.options.habits.independent || !prefs.options.habits.typing
+        for entry in modes.items {
+            entry.state = entry.tag == prefs.options.habits.mode.rawValue ? .on : .off
+        }
+        tricks.supermenu?.items.first(where:{ $0.submenu === tricks })?.isHidden = paused
+        typingItem.isHidden = paused || !prefs.options.habits.canType
         typingItem.state = desktop?.invited == true ? .on : .off
-        recallItem.isHidden = paused || desktop?.hasOwnPlans != true
+        recallItem.isHidden = paused || (desktop?.hasOwnPlans != true && prefs.options.habits.mode == .follow)
+        recallItem.title = prefs.options.habits.mode == .follow ? "叫回来" : "叫来陪我一会儿"
         let status = SMAppService.mainApp.status
         loginItem.state = status == .enabled ? .on : (status == .requiresApproval ? .mixed : .off)
         loginItem.title = status == .requiresApproval ? "登录启动等待系统批准…" : "登录时启动"
@@ -156,7 +191,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if settings == nil {
             let view=SettingsView(prefs:prefs,renderer:renderer)
             let host=NSHostingView(rootView:view)
-            let window=NSWindow(contentRect:NSRect(x:0,y:0,width:636,height:446),
+            let window=NSWindow(contentRect:NSRect(x:0,y:0,width:708,height:512),
                                 styleMask:[.titled,.closable,.fullSizeContentView],backing:.buffered,defer:false)
             window.title="蜜柑设置"
             window.titleVisibility = .hidden
@@ -165,7 +200,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             window.isReleasedWhenClosed=false
             host.sizingOptions=[]
             window.contentView=host
-            window.setFrame(NSRect(x:0,y:0,width:636,height:446),display:true)
+            window.setFrame(NSRect(x:0,y:0,width:708,height:512),display:true)
             window.center()
             settings=window
         }
@@ -246,6 +281,16 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.togglePause()
         }
         DispatchQueue.main.asyncAfter(deadline:.now()+3.95) { self.snapshot("behavior") }
+        DispatchQueue.main.asyncAfter(deadline:.now()+4.65) {
+            if let settings=self.settings {
+                let rect=settings.frame
+                guard let edge=DesktopHints.bounds(of:getpid()),
+                      abs(CGFloat(edge.w)-rect.maxY)<2,abs(CGFloat(edge.x)-rect.minX)<2,
+                      abs(CGFloat(edge.y)-rect.minY)<2,abs(CGFloat(edge.z)-rect.maxX)<2 else { exit(18) }
+                print("WindowServer top edge matches the AppKit settings frame")
+                if self.prefs.tab == 2 { verifyPractice(in:settings) }
+            }
+        }
         DispatchQueue.main.asyncAfter(deadline:.now()+5.3) {
             print("resumed",desktop.diagnostics)
             self.settings?.orderOut(nil)

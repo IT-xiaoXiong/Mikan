@@ -1,0 +1,77 @@
+import Foundation
+import simd
+
+// A button can keep an ordinary arrow. Reserve the actual hot spot on every
+// desktop frame, independently of cursor hints, gestures and reaction timers.
+struct PointerSpace {
+    enum Reaction: Int, CaseIterable { case tilt, peek, blink, sniff }
+    private var seed: UInt64?
+    private var stop: V2?
+    private var near: V2?
+    private var still: Float = 0
+    private var next: Float = 0
+    private var started: Float = -10
+    private var side: Float = 1
+    private var dim: Float = 1
+    private(set) var reaction: Reaction?
+    private(set) var roomy = false
+
+    init(_ seed: UInt64?) { self.seed = seed }
+    mutating func reset() { self = PointerSpace(seed) }
+
+    mutating func observe(_ dt: Float, time: Float, cursor: V2, center: V2, bounds: V4,
+                          unit: Float, role: PointerRole, react: Bool) {
+        guard var rng=seed else { return }
+        let distance=simd_distance(cursor,center)/unit
+        if distance<1.20 { near=cursor }
+        if let near, simd_distance(near,cursor)>max(22,unit) { self.near=nil }
+        let controls=role != .arrow || bounds.w-cursor.y<92
+        roomy=controls || near != nil
+        let direct=distance < (controls ? 2.16 : 1.34)
+        let opacity: Float = direct ? (controls ? 0.25 : 0.46) : 1
+        dim += (opacity-dim)*damp(direct ? 22 : 8,dt)
+        if abs(dim-opacity)<0.001 { dim=opacity }
+
+        if stop.map({ simd_distance($0,cursor)>max(4,0.19*unit) }) ?? true {
+            stop=cursor
+            still=0
+        }
+        still+=dt
+        guard react, roomy, !role.needsSpace, role != .drag, time>=next,
+              still>0.32, still<5.5, distance<4.5 else { return }
+        rng = rng &* 6364136223846793005 &+ 1442695040888963407
+        let previous = reaction?.rawValue ?? -1
+        // WASI's Int is signed 32-bit even in the x64 and ARM64 hosts.
+        var index=Int((rng >> 32) % UInt64(Reaction.allCases.count))
+        if index == previous { index=(index+1)%Reaction.allCases.count }
+        reaction=Reaction(rawValue:index)
+        side=cursor.x>=center.x ? 1 : -1
+        started=time
+        next=time+6.5+Float((rng >> 8)&255)/56
+        seed=rng
+    }
+
+    func apply(to pose: inout Pose, cursor: V2, center: V2, unit: Float, role: PointerRole,
+               pressed: Bool, busy: Bool) {
+        guard seed != nil else { return }
+        let p=(cursor-center)/unit
+        let inner: Float = pressed || role != .arrow || roomy ? 16 : 12
+        let outer=inner+min(23,max(13,unit*0.73))
+        pose.clearance=V4(p.x,p.y,inner/unit,outer/unit)
+        pose.opacity=min(pose.opacity,dim)
+        guard let reaction, !busy, !pressed, !role.needsSpace, role != .drag else { return }
+        let t=pose.time-started
+        let blend=window(t,0,0.32,0.86,1.46)*(1-max(pose.sleep,pose.stretch,pose.walk,pose.dazed,pose.tuck))
+        guard blend>0 else { return }
+        // Look at the target without revolving the body around the pointer.
+        let yaw=atan2(p.x,-p.y/floorProjection)
+        pose.look += min(0.43,max(-0.43,wrap(yaw-pose.yaw)))*blend
+        pose.interest=max(pose.interest,blend*0.78)
+        switch reaction {
+        case .tilt: pose.tilt += 1.42*side*blend
+        case .peek: pose.peekOffset=V2(0.23*side,0.14)*blend
+        case .blink: pose.slowBlink=max(pose.slowBlink,blend*window(t,0.12,0.38,0.60,0.91))
+        case .sniff: pose.peekOffset=V2(0.12*side,-0.14+0.052*cos(16*t))*blend
+        }
+    }
+}

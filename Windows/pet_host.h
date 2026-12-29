@@ -2,8 +2,12 @@
 #include <stdint.h>
 
 enum { OUTLINE = 1, ROLL = 2, STUMBLE = 4, HABITS = 8, TYPING = 16 };
-enum { PLACE, BUTTON_DOWN, BUTTON_UP, DRAG, WHEEL, KEY_BEAT, END_INPUT, INVITE, RECALL };
-enum { FIELD = 160, VECTORS = 361 };
+enum { PLACE, BUTTON_DOWN, BUTTON_UP, DRAG, WHEEL, KEY_BEAT, END_INPUT, INVITE, RECALL,
+       TRICK, CURSOR_ROLE, LEDGE_START, LEDGE_END, PRACTICE, PRACTICE_TAP };
+enum { FOLLOW, ROAM, QUIET };
+enum { CAT_COUNT = 9, DEMO_COUNT = 26 };
+enum { MODE_SHIFT = 6, HIDE_BUBBLES = 256, NATURE_SHIFT = 9 };
+enum { FIELD = 160, VECTORS = 366 };
 typedef struct {
     float x, y, fps, independent, walk, run, sleep, stretch;
     float left, right, hop, grip, tuck, dazed, keyboard, invited;
@@ -11,7 +15,8 @@ typedef struct {
 } PetFrame;
 int pet_start(uint32_t seed);
 void pet_stop(void);
-void pet_config(float size, int coat, int flags, float nap, float energy);
+float pet_config(float size, int coat, int flags, float nap, float energy);
+int pet_needs_surface(void);
 const PetFrame *pet_preview(int demo, float elapsed, int pixels);
 int pet_cue(void);
 void pet_event(int kind, int value, float x, float y);

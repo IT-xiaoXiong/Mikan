@@ -118,7 +118,7 @@ func catPicker() throws {
         var p=Pose()
         p.sit=1
         p.yaw=0
-        p.look=coat == .ginkgo ? -0.174 : 0
+        p.look=coat.longHair ? -0.174 : 0
         let image=try studio.render(p,o)
         let frame=CGRect(x:144 * coat.rawValue,y:0,width:144,height:144)
         let head=Rig(p,coat:coat).uniforms(o,pixels:480)[12]

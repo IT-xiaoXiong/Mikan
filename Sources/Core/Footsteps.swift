@@ -1,6 +1,49 @@
 import Foundation
 import simd
 
+// Each pair lands in a different part of the bound. Keep these contacts
+// separate from the diagonal walk so the flight phases stay completely free.
+struct SprintContacts {
+    // Do not let the largest pet spend half a second on one bound.
+    static func stride(_ unit: Float) -> Float { min(5,152/unit) }
+    struct Landing {
+        var anchor: V2?
+        var offset = V2.zero
+        var influence: Float = 0
+    }
+    private(set) var legs = [Landing](repeating:Landing(),count:4)
+    private var active = false
+
+    mutating func advance(center: V2, unit: Float, phase: Float, yaw: Float, velocity: V2, weight: Float) {
+        let strength = smooth(0.48,0.86,weight)
+        guard strength > 0 else {
+            if active { self = SprintContacts() }
+            return
+        }
+        active = true
+        let direction = velocity/max(0.1,simd_length(velocity))
+        let c = cos(yaw), s = sin(yaw)
+        for i in 0...3 {
+            let sign: Float = i.isMultiple(of:2) ? 1 : -1
+            let front = i<2
+            let mid: Float = front ? 0.58 : 0.177
+            let t = phase+sign*0.045-mid
+            let blend = 1-smooth(0.112,0.182,abs(t))
+            guard blend > 0 else { legs[i] = Landing(); continue }
+            let x = sign * 0.38
+            let z: Float = front ? 0.74 : -0.56
+            let neutral = V2(x*c+z*s,-0.9365-(z*c-x*s)*floorProjection)
+            if legs[i].anchor == nil {
+                legs[i].anchor = center + (neutral-direction*(Self.stride(unit)*t))*unit
+            }
+            let offset = ((legs[i].anchor ?? center)-center)/unit
+            // A hard reversal releases this paw instead of stretching a leg.
+            legs[i].influence = strength * blend * (1-smooth(0.85,1.21,simd_distance(offset,neutral)))
+            legs[i].offset = offset
+        }
+    }
+}
+
 // Orthographic ground plane used by the IK solver. During stance the target is
 // an absolute point on the desktop. Only a swinging foot gets a new target.
 struct PawTarget {

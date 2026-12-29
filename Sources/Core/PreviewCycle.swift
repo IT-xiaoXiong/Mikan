@@ -2,9 +2,11 @@ import Foundation
 
 enum Demo: Int, CaseIterable {
     case play, reach, roll, nap, keyboard, grooming, hunt, puff, loaf, nuzzle
+    case caress, knead, belly, beg, chase, yarn, box, edge, perch, shake, scratch, tail, blep, sneeze
+    case pray, hiss
     static let normal: [Demo] = [.play,.reach,.roll,.nap]
-    static let activities: [Demo] = [.keyboard,.grooming,.hunt,.puff,.loaf,.nuzzle]
-    var name: String { ["追跑","拍爪","打滚","打盹","跟打","洗脸","扑星","老吴","揣手","蹭蹭"][rawValue] }
+    static let activities = Array(allCases.dropFirst(4))
+    var name: String { pastime?.name ?? ["追跑","拍爪","打滚","打盹"][rawValue] }
     var pastime: Pastime? {
         switch self {
         case .keyboard: return .keyboard
@@ -13,7 +15,7 @@ enum Demo: Int, CaseIterable {
         case .puff: return .puff
         case .loaf: return .loaf
         case .nuzzle: return .nuzzle
-        default: return nil
+        default: return rawValue >= Demo.caress.rawValue ? Pastime(rawValue:rawValue-1) : nil
         }
     }
 
@@ -25,7 +27,6 @@ enum Demo: Int, CaseIterable {
         p.look = 0.105+0.134*sin(time*2.22)
         let t=time.truncatingRemainder(dividingBy: 3.32)
         switch self {
-        case .play, .nap, .keyboard, .grooming, .hunt, .puff, .loaf, .nuzzle: break // Driven by Motion in the live preview.
         case .reach:
             let both=window(t,1.88,2.02,2.21,2.48)
             p.leftAge = t - 0.15
@@ -40,6 +41,7 @@ enum Demo: Int, CaseIterable {
             p.tuck=window(u,0,0.22,0.76,1)
             p.roll=tau*smooth(0.095,0.93,u)
             p.yaw=0.88
+        default: break
         }
         return p
     }
@@ -52,8 +54,13 @@ struct PreviewCycle {
     var motion=Motion()
     var activity=ActivityPreview()
     var lastSample:Float=0
+    var span: Float {
+        max(demo == .yarn ? 6.18 : 0,canvasSpan - (options.size - Options().size)/160)
+    }
     mutating func sample(_ t:Float) -> Pose {
-        if let selected = demo.pastime { return activity.sample(selected,time:t) }
+        if let selected = demo.pastime {
+            return activity.sample(selected,time:t,bubbles:options.habits.bubbles)
+        }
         if demo == .nap {
             // Show the actual desktop sequence on a shorter idle timer.
             var preview = options

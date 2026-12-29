@@ -4,13 +4,33 @@ import simd
 // Coordinates in macOS points, y up. Ground plane in model space uses +z toward viewer.
 struct Motion {
     private var companion: Companion?
-    init(companionSeed: UInt64? = nil) { companion = companionSeed.map { Companion(seed:$0) } }
+    private var restPlanner: RestPlanner
+    private var homeSpot = RestSpot.classic(-0.67)
+    private var mode = Company.follow
+    private var nearRadius: Float = 60
+    private var attention = Curiosity()
+    private var pointerSpace: PointerSpace
+    private var pointerDim: Float = 1
+    private var tilt: Float = 0
+    private var nextClick: Float = 0
+    var context = DesktopContext()
+    init(companionSeed: UInt64? = nil) {
+        companion = companionSeed.map { Companion(seed:$0) }
+        restPlanner = RestPlanner(companionSeed)
+        pointerSpace = PointerSpace(companionSeed)
+    }
     var independent: Bool { companion?.busy == true }
+    var detached: Bool { mode != .follow && companion?.visiting != true }
     var pastime: Pastime? { companion?.action }
+    var ledgeActivity: Pastime? { companion?.ledgeActivity }
     var invited: Bool { companion?.invited == true }
+    func needsWindow(_ options: Options) -> Bool {
+        companion?.needsWindow(at:time,automatic:options.habits.canPlay && idle > 3) == true
+    }
     mutating func invite(_ value: Bool) { companion?.invite(value) }
     var wantsKeys: Bool { companion?.wantsKeys == true }
     mutating func recall() { companion?.recall() }
+    mutating func play(_ action: Pastime) { companion?.request(action) }
     mutating func key(caret: V2?, glyph: UInt8 = 0, shifted: Bool = false) {
         companion?.key(at:time,caret:caret,glyph:glyph,shifted:shifted)
     }
@@ -59,6 +79,8 @@ struct Motion {
     private var walk: Float = 0
     private var look: Float = 0
     private var stillFor: Float = 0
+    private var runningToStop = false
+    private var carryIntoTurn = false
     private var bearing = V2.zero
     private var driveSpeed: Float = 0
     private var pelvisAngle: Float = 0
@@ -68,6 +90,7 @@ struct Motion {
     private var tail = TailDynamics()
     private var feet = Footsteps()
     private var turnOrigin: V2?
+    private var departure: (pointer: V2, offset: V2)?
     private var pathAngle: Float = 0
     private var pathSweep: Float = 0
     private var pathDuration: Float = 0
@@ -89,6 +112,17 @@ struct Motion {
 
     mutating func place(at mouse: V2, _ opts: Options) {
         companion?.relocate(at:time)
+        attention = Curiosity()
+        mode = opts.habits.mode
+        nearRadius = 2.48 * opts.unit
+        restPlanner.reset()
+        pointerSpace.reset()
+        tilt=0
+        pointerDim=1
+        homeSpot = .classic(-0.67)
+        held = 0
+        dragging = false
+        pressAt = nil
         pose.activity = ActivityPose()
         center = mouse + V2(1.04, 1.79) * opts.unit
         lastMouse = mouse
@@ -101,6 +135,7 @@ struct Motion {
         yaw = -0.67
         look = 0
         stillFor = 1.5
+        runningToStop = false
         bearing = .zero
         driveSpeed = 0
         speed = 0
@@ -112,6 +147,7 @@ struct Motion {
         landingAngle = yaw
         tail = TailDynamics(heading: yaw)
         feet = Footsteps()
+        departure = nil
         turnOrigin = nil
         velocity = .zero
         lastDirection = .zero
@@ -137,7 +173,9 @@ struct Motion {
     }
 
     mutating func button(_ n: Int, down: Bool, at mouse: V2) {
-        guard (0...2).contains(n) else { return }
+        guard (0...2).contains(n), down || held & (1 << n) != 0 else { return }
+        if down && (context.pointer.needsSpace ||
+            (detached && (mode == .quiet || simd_distance(center,mouse)>nearRadius))) { return }
         if independent {
             if down { companion?.pointerRequest(at:time) }
             return
@@ -174,6 +212,7 @@ struct Motion {
     }
 
     mutating func scroll(_ delta: Float, enabled: Bool) {
+        guard !context.pointer.needsSpace && !detached else { return }
         guard time >= (companion?.ignoreWheelUntil ?? 0), abs(delta) > 0.01 else { return }
         if independent { companion?.pointerRequest(at:time); return }
         arouse()
@@ -233,43 +272,108 @@ struct Motion {
         let dtMouse = max(dt, stillFor + dt)
         let delta = mouse - (intentMouse ?? mouse)
         let distanceMoved = simd_length(delta)
-        var moved = distanceMoved >= 0.48
+        let settled = companion != nil && turnOrigin != nil && held == 0 && !waking
+        // Accumulate small corrections against the last intentional stop. Do
+        // not chase trackpad noise, or rebase a seated cat to the front paws.
+        let tolerance: Float = settled ? max(3,o.unit * 0.20) : 0.48
+        var moved = distanceMoved >= tolerance
+        let stop = settled && !moved ? intentMouse ?? mouse : mouse
+        if settled && moved, let point = intentMouse {
+            departure = (point,(center-point)/o.unit)
+        }
         let wasWaking = waking
         time += dt
         idle += dt
         let unit = o.unit
-        let safe = held == 0 && !dragging && !waking && time - rollAt > 0.85 &&
-                   time - fallAt > 3.25 && time - max(leftAt,rightAt) > 0.58 &&
-                   speed < 0.38 && !moved && stillFor > 0.2
+        nearRadius = 2.48 * unit
+        mode = o.habits.mode
+        let canRespond = held == 0 && !dragging && !waking && time - rollAt > 0.85 &&
+                   time - fallAt > 3.25 && time - max(leftAt,rightAt) > 0.58
+        let safe = canRespond && speed < 0.38 && !moved && stillFor > 0.2
+        let interactive = canRespond && companion?.readyForGesture == true && o.habits.canPlay
+            && context.pointer == .arrow && !independent
+        let request = attention.observe(mouse:mouse,previous:lastMouse ?? mouse,center:center,
+            unit:unit,time:time,dt:dt,enabled:interactive,asleep:pose.sleep > 0.6)
+        if let request { play(request) }
         let midStretch = waking
-        let guide = companion?.guide(dt,now:time,mouse:mouse,center:center,yaw:yaw,
+        let wasIndependent = independent
+        var guide = companion?.guide(dt,now:time,mouse:mouse,center:center,yaw:yaw,
                                      bounds:bounds,options:o,idle:idle,safe:safe,
-                                     sleeping:pose.sleep > 0.65,waking:midStretch)
+                                     sleeping:pose.sleep > 0.65,waking:midStretch,home:homeSpot,
+                                     context:context,canRespond:canRespond)
+        let watching = guide == nil && attention.watching && interactive && !waking
+        if watching {
+            if moved && distanceMoved > unit * 0.25 {
+                sense(delta,dt:dtMouse,enabled:o.stumbles)
+            }
+            guide = Excursion(goal:center,heading:yaw,rest:idle)
+        }
+        let toPointer = mouse-center
+        let distanceFromPointer = simd_length(toPointer)/unit
+        let pursuing = guide == nil && !waking && distanceFromPointer > 4.45
         if let guide {
             if guide.rest == 0 && idle > 1 { arouse() }
             idle = guide.rest
             moved = false
             intentMouse = mouse
-            lastDirection = .zero
-            shakePath = 0
-            changes.removeAll(keepingCapacity:true)
+            if !watching {
+                lastDirection = .zero
+                shakePath = 0
+                changes.removeAll(keepingCapacity:true)
+            }
             let wasCalling = pose.activity.calling
+            let previous = pose.activity.performance
+            let pressed = pose.activity.keyboard.press
             pose.activity = companion?.art ?? ActivityPose()
+            let performance = pose.activity.performance
             if !wasCalling && pose.activity.calling { cue = .yowl }
+            if previous.hiss<0.30 && performance.hiss>=0.30 { cue = .hiss }
+            if previous.pet < 0.52 && performance.pet >= 0.52 ||
+                previous.knead < 0.49 && performance.knead >= 0.49 && performance.pet == 0 { cue = .purr }
+            if performance.bat > 0.92 && previous.bat <= 0.92 { cue = .toy }
+            if performance.leap > 0.07 && previous.leap <= 0.07 { cue = .hop }
+            if time > nextClick && pose.activity.keyboard.reveal > 0.84 {
+                let strike = pose.activity.keyboard.press
+                if (strike.x > 0.62 && pressed.x <= 0.62) || (strike.y > 0.62 && pressed.y <= 0.62) {
+                    cue = .click
+                    nextClick = time+0.14
+                }
+            }
         }
-        pose.opacity = companion?.opacity ?? 1
+        let crossing = context.pointer.needsSpace && simd_distance(mouse,center) < 2.65*unit
+        // First make room. A glance is visible once the face is away from
+        // the protected area and all four feet have finished the turn.
+        let canGlance = pose.sit>0.52 && pose.sleep<0.1 && pose.walk<0.28 && distanceFromPointer>2.15
+        pointerSpace.observe(dt,time:time,cursor:mouse,center:center,bounds:bounds,unit:unit,
+            role:context.pointer,react:canGlance && canRespond && !independent && !detached && o.habits.canPlay)
+        pointerDim += ((crossing ? 0.23 : 1)-pointerDim)*damp(crossing ? 16 : 7,dt)
+        if pointerDim > 0.999 { pointerDim=1 }
+        pose.opacity = min(companion?.opacity ?? 1,pointerDim)
+        pose.flinch = attention.flinch
+        let curious = context.pointer == .hand || context.pointer == .forbidden
+        let hint: Float = curious && distanceFromPointer < 4.15 && !independent ? 1 : 0
+        tilt += (hint-tilt)*damp(7,dt)
+        pose.tilt=tilt
+        pose.peekOffset = .zero
+        pose.interest = max(attention.attention,tilt*0.46)
         if moved {
             sense(delta, dt: dtMouse, enabled: o.stumbles)
             intentMouse = mouse
         }
         lastMouse = mouse
         drag(to: mouse)
-        if held != 0 || waking { idle = 0 }
+        if held != 0 || waking || pursuing { idle = 0 }
         let cursorRate = moved ? distanceMoved / (dt * unit) : 0
         driveSpeed += (min(46, cursorRate) - driveSpeed) * damp(14, dt)
 
         if let guide {
             stillFor = 0
+            departure = nil
+            // A finished visit is already at its spot. Start the settling
+            // arc here instead of taking a step toward the old foot target.
+            if wasIndependent && !independent && !detached && distanceFromPointer < 4.45 {
+                stillFor = 0.61
+            }
             retreating = guide.backing
             bearing = .zero
             aim = guide.heading
@@ -330,6 +434,18 @@ struct Motion {
             stillFor += dt
             if stillFor > 1.84 { retreating = false }
         }
+        // The cursor can stop long before the runner arrives. Finish the
+        // pursuit first. Starting the orbit from half a screen away would
+        // swing the whole body sideways and inflate the final step.
+        if moved || guide != nil || waking { runningToStop = false }
+        if pursuing {
+            if !moved && stillFor > 0.35 { runningToStop = true }
+            stillFor = min(stillFor,0.60)
+            let heading = atan2(toPointer.x,-toPointer.y/floorProjection)
+            aim = wrap(aim+wrap(heading-aim)*damp(24,dt))
+            landingAngle = aim
+            retreating = false
+        }
         retreatAge = retreating ? retreatAge + dt : 0
         if let soundTime = pendingPawSound, time >= soundTime {
             if !dragging && time - fallAt > 3 { cue = .pat }
@@ -358,6 +474,12 @@ struct Motion {
         let rest = smooth(1.84, 2.44, idle)
         let lay = smooth(o.sleepDelay - 1.7, o.sleepDelay, idle)
         pose.sleep = max(lay, pose.sleep * exp(-dt * (waking ? 12 : 6.8)))
+        let beforeSleep = window(idle,o.sleepDelay-4.8,o.sleepDelay-4.16,o.sleepDelay-2.23,o.sleepDelay-1.74)
+        let biscuits = !independent && o.habits.canPlay && o.sleepDelay > 7 ? beforeSleep : 0
+        pose.bedtime += (biscuits-pose.bedtime)*damp(12,dt)
+        pose.slowBlink = window(idle,3.6,3.96,4.10,4.57)*(1-pose.sleep)
+        let twitch = time.truncatingRemainder(dividingBy:15.3)
+        pose.dream = pose.sleep*window(twitch,10.01,10.19,10.47,10.79)*sin(24*twitch)
         pose.sit += (rest * (1 - pose.sleep) - pose.sit) * damp(idle < 1 ? 15 : 6.5, dt)
         pose.grip += ((dragging && !waking ? 1 : 0) - pose.grip) * damp(17, dt)
         // The eyes open first. The torso stays low until the forepaws reach,
@@ -370,30 +492,41 @@ struct Motion {
         pose.tailCurl = wakeDepth * ready
         // Relax onto one side only after dozing off. A wake-up midway through
         // the roll starts at that exact pose and gathers the legs before launch.
-        if o.coat.longHair {
-            let relax = smooth(o.sleepDelay + 0.16, o.sleepDelay + 1.32, idle)
+        if o.coat.longHair || ledgeActivity == .nap || (waking && wakeSprawl>0) {
+            let relax = ledgeActivity == .nap ? (waking ? 0 : pose.activity.performance.turnOver) :
+                (o.coat.longHair ? smooth(o.sleepDelay + 0.16, o.sleepDelay + 1.32, idle) : 0)
             pose.sprawl = max(relax, wakeSprawl * (1 - smooth(0, 0.32, wakeAge))) * ready
         } else {
             pose.sprawl = 0
         }
-        let launch = smooth(riseUntil, riseUntil + 0.18, time)
+        let launch = smooth(riseUntil, riseUntil + (pursuing ? 0.092 : 0.18), time)
 
-        let roomRight = (bounds.z - mouse.x) / unit
-        let home: Float = roomRight < 2.76 ? 0.67 : -0.67
-        let sweep = wrap(home - landingAngle)
         // Plan the return once from the actual stop. Changing yaw no longer
         // drags the entire body along the projected offset of its forepaws.
         let wait: Float = retreating ? 0.73 : 0.61
-        let homeOffset = V2(-sin(home)*1.66,1.17+0.68*cos(home))
         if moved || held != 0 || waking || stillFor < wait { turnOrigin = nil }
         if turnOrigin == nil && held == 0 && stillFor >= wait {
-            let start = (center - mouse) / unit
+            departure = nil
+            homeSpot = restPlanner.choose(mouse:stop,center:center,bounds:bounds,unit:unit,
+                roomy:pointerSpace.roomy || context.pointer.needsSpace,longHair:o.coat.longHair)
+        }
+        let home = homeSpot.heading
+        let homeOffset = homeSpot.offset
+        let sweep = wrap(home - landingAngle)
+        if turnOrigin == nil && held == 0 && stillFor >= wait {
+            let start = (center - stop) / unit
             turnOrigin = start
             pathStart = wait
             pathAngle = atan2(start.y,start.x)
             pathSweep = wrap(atan2(homeOffset.y,homeOffset.x) - pathAngle)
             let span = max(abs(sweep),abs(pathSweep))
             pathDuration = min(retreating ? 1.15 : 0.85, 0.385 + 0.171 * span + (retreating ? 0.365 : 0))
+            carryIntoTurn = runningToStop
+            if carryIntoTurn {
+                // Carry the last bound into the curve without another pause.
+                pathDuration = min(pathDuration,0.44 + 0.08*abs(pathSweep))
+                runningToStop = false
+            }
         }
         let elapsed = stillFor - pathStart
         let u = turnOrigin == nil ? 0 : sat(elapsed / max(0.001,pathDuration))
@@ -412,7 +545,7 @@ struct Motion {
             aim = landingAngle + sweep * unwind - (pathSweep > 0 ? 0.82 : -0.82) * out
         }
         let angularError = wrap(aim - yaw)
-        let rateLimit: Float = guide != nil ? 4.35 : onPath ? 7.1 : 13
+        let rateLimit: Float = pastime == .tail ? 7.2 : guide != nil ? 4.35 : onPath ? 7.1 : 13
         let targetRate = max(-rateLimit, min(rateLimit, angularError * 17))
         yawSpeed += (targetRate - yawSpeed) * damp(25, dt)
         let turned = yawSpeed * dt * (1 - down) * launch
@@ -433,32 +566,45 @@ struct Motion {
         // A side-sleeping longhair also needs room for the outer ear.
         let sideRoom: Float = o.coat.longHair ? 2.96 : 2.40
         let margin = V2(min(unit * sideRoom, (bounds.z - bounds.x) * 0.45), min(unit * 2.24, (bounds.w - bounds.y) * 0.45))
-        let low = V2(bounds.x, bounds.y) + margin
+        var low = V2(bounds.x, bounds.y) + margin
         let top = min(2.83 * unit, (bounds.w - bounds.y) * 0.45)
-        let high = V2(bounds.z - margin.x, bounds.w - top)
+        var high = V2(bounds.z - margin.x, bounds.w - top)
+        if guide?.atEdge == true { low.x = bounds.x; high.x = bounds.z }
         let facing = yaw - bend * 0.22
         let backView = smooth(-0.38, 1.14, -cos(facing))
         let lateral = 1.66 + 0.46 * smooth(-0.49, 0.33, -cos(facing)) - pose.grip * 0.28
         let floorY = 1.17 + 0.68 * cos(facing) - pose.grip * 0.16 - 2.49 * backView
-        let footOffset = V2(-sin(facing) * lateral, floorY)
+        var footOffset = V2(-sin(facing) * lateral, floorY)
+        if let start = departure, !pursuing && held == 0 {
+            // While backing away keep yielding along the axis of approach.
+            // Blend toward a normal chase only as the pointer moves away.
+            let mix = retreating ? 0 : smooth(0.34,3.15,simd_distance(start.pointer,mouse)/unit)
+            footOffset = start.offset + (footOffset-start.offset)*mix
+            if mix == 1 { departure = nil }
+        } else { departure = nil }
         var goal = simd_clamp(mouse + footOffset * unit, low, high)
         if let start = turnOrigin {
             let angle = pathAngle + pathSweep * pivot
             let radius = lerp(simd_length(start),simd_length(homeOffset),pivot)
             let arc = V2(cos(angle),sin(angle)) * radius
-            goal = simd_clamp(mouse + arc * unit, low, high)
+            goal = simd_clamp(stop + arc * unit, low, high)
         }
         if let guide { goal = simd_clamp(guide.goal, low, high) }
         let before = center
         let deltaToGoal = goal - center
         let distance = simd_length(deltaToGoal)
         let response = lerp(10.5, 18.5, o.energy)
-        let limit = lerp(26, 48, o.energy) * unit + max(0, distance - unit * 7) * 4
-        var step = min(limit * dt, distance * damp(response, dt))
+        let limit = o.topSpeed
+        let acceleration = unit * 138
+        let runUp = simd_length(velocity) + acceleration*dt
+        let brakeLimit = sqrt(2 * acceleration * distance)
+        let alignment: Float = pursuing ? 1 - 0.82*smooth(0.62,2.4,abs(angularError)) : 1
+        var step = min(runUp*dt,brakeLimit*dt,limit*alignment*dt,distance*damp(response,dt))
         if let guide {
             step = min(distance, unit * guide.pace * dt)
         } else if onPath {
-            step = min(distance,unit * dt * (pathDuration > 0.85 ? 5.65 : 7.98))
+            let curveLimit: Float = carryIntoTurn ? 12.8 : pathDuration > 0.85 ? 5.65 : 7.98
+            step = min(distance,unit * dt * curveLimit)
         } else if retreating {
             // The toy can touch or pass over her. Give up some of the normal gap,
             // watch first, then take short steps at the cat's own pace.
@@ -468,7 +614,7 @@ struct Motion {
             let rejoin = lerp(3.65, 9.1, smooth(0.1, 1.0, abs(sweep)))
             step = min(step, lerp(yieldSpeed, rejoin, returning) * unit * dt)
         }
-        step *= (1 - down) * launch
+        step = min(step,limit*dt*launch) * (1 - down) * (pursuing ? 1 : launch)
         if distance > 0.045 { center += deltaToGoal * (step / distance) }
         center = simd_clamp(center, low, high)
         velocity = (center - before) / dt
@@ -482,15 +628,16 @@ struct Motion {
         backWeight += (reversing - backWeight) * damp(18, dt)
         let stepping = max(smooth(0.22, 1.27, speed), backWeight * smooth(0.06, 0.57, speed))
         let locomotion = max(stepping, turnSteps * 0.94) * launch
-        walk += (locomotion - walk) * damp(locomotion > walk ? 19 : 13, dt)
+        let coast: Float = pivot >= 1 && instant < 0.14 ? 21 : 13
+        walk += (locomotion - walk) * damp(locomotion > walk ? 19 : coast, dt)
         let chase = max(driveSpeed * 1.24 + 1.8, max(0, distance / unit - 1.34) * 9)
         let gallop = onPath ? 0 : smooth(4.15, 8.9, min(speed, chase)) * (1 - pivot) * (1 - backWeight)
-        run += (gallop - run) * damp(gallop > run ? 12 : 7.8, dt)
+        run += (gallop - run) * damp(gallop > run ? 14.5 : 7.8, dt)
 
         let pace = max(speed, abs(yawSpeed) * 0.42)
         // Snappy bouncy gait rates matching the playful sticker feel.
         let walkingRate = min(1.88, max(1.06, 1.12 + 0.135 * pace))
-        let boundingRate = 2.18 + 0.48 * smooth(7, 24, pace)
+        let boundingRate = max(1.95,instant / SprintContacts.stride(unit))
         // Convert screen velocity to the projected floor. During a reverse
         // step the planted paw travels FORWARD relative to the shoulders.
         let floorVelocity = V2(velocity.x, -velocity.y / floorProjection) / unit
@@ -505,7 +652,8 @@ struct Motion {
         pose.backing = backWeight
         pose.backwardStride = backStride
         stride += (length - stride) * damp(24, dt)
-        let phaseStep = frequency * dt * smooth(0, 0.8, walk)
+        let actualStride = simd_distance(center,before) / unit / SprintContacts.stride(unit)
+        let phaseStep = lerp(frequency * dt * smooth(0, 0.8, walk),actualStride,smooth(0.48,0.90,run))
         travel = (travel + phaseStep).truncatingRemainder(dividingBy: 1)
 
         pose.time = time
@@ -527,6 +675,11 @@ struct Motion {
         pose.look *= 1 - dazed
         pose.phase = travel
         pose.walk = walk * ready * (1 - pose.sleep) * (1 - pose.grip * 0.52)
+        let act = pose.activity.performance
+        if let anchor=guide?.ledgeAnchor {
+            pose.activity.performance.landingOffset=(anchor-center)/unit
+        }
+        pose.walk *= 1-max(act.launch,act.leap,act.land,act.crouch)
         pose.run = run
         pose.left = tapL * ready * (1 - pose.grip)
         pose.right = tapR * ready * (1 - pose.grip)
@@ -551,6 +704,11 @@ struct Motion {
         pose.squash = min(1.24, max(0.78, 1.0 + gaitBounce + hopSquash + rollSquash + napSquash + brakeSquash))
 
         feet.advance(dt, center:center, unit:unit, pivot:onPath, pose:&pose)
+        if act.leap+act.launch > 0 { pose.plantWeight *= 1-smooth(0.01,0.33,act.leap+act.launch) }
+        pose.gallop.advance(center:center,unit:unit,phase:travel,yaw:yaw,velocity:velocity,
+            weight:pose.run*pose.walk*ready*(1-pose.grip)*(1-pose.hop))
         tail.advance(dt, heading: yaw, canter: pose.walk * run, pose: &pose)
+        pointerSpace.apply(to:&pose,cursor:mouse,center:center,unit:unit,role:context.pointer,
+                           pressed:held != 0,busy:independent || detached)
     }
 }

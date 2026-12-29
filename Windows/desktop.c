@@ -6,33 +6,42 @@
 #include "wasm-rt-exceptions.h"
 #include <shellapi.h>
 #include <shellscalingapi.h>
+#include <dwmapi.h>
 #include <math.h>
 #include <stdio.h>
 
 enum {
     TRAY = WM_APP+1, PAUSE = 101, COME, QUIT, ASK, INK, ROLLS, SHAKE, PLAY, TYPE,
-    COAT = 200, SIZE_MENU = 300, DEMO = 400
+    MODE = 120, COAT = 200, SIZE_MENU = 300, DEMO = 400, TOY = 500
 };
 static const wchar_t title[] = L"蜜柑 · Mikan for Windows";
-static const wchar_t windowClass[] = L"Mikan.Windows.Prototype";
+static const wchar_t *windowClass = L"Mikan.Windows.Prototype";
 static const wchar_t *activities[] = {L"敲键盘", L"洗脸", L"揣手", L"蹭蹭", L"扑星星", L"炸毛 · 老吴"};
+static const wchar_t *company[] = {L"黏人", L"自由", L"安静"};
+// Pastime IDs come from the shared simulator, also exercised in test.c.
+static const struct { int kind; const wchar_t *name; } toys[] = {
+    {8,L"炸毛 · 老吴"},{24,L"哈气"},{14,L"毛线球"},{15,L"纸箱"},{13,L"追扑"},{12,L"求抱抱"},
+    {23,L"拜托啦"},{11,L"翻肚皮"},{9,L"摸头"},{10,L"踩奶"},{16,L"探头"},{17,L"窗边"},{2,L"散步"}
+};
 static const int sizes[] = {64, 86, 112, 144};
 static const int vkeys[] = {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON};
 static const UINT buttons[] = {RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_DOWN,
                                RI_MOUSE_MIDDLE_BUTTON_DOWN};
 
 static HWND window;
+static HWND beforeMenu;
 static NOTIFYICONDATAW tray;
 static UINT taskbarCreated;
 static HINSTANCE module;
-static BOOL paused, inMenu, independent, invited, added, pressed[3];
-static int demo, rate = 60;
-static double frequency, previous, due, demoStart, lastMouse;
+static BOOL qa, paused, inMenu, independent, invited, added, pressed[3];
+static int demo, currentRole, rate = 60;
+static double cursorDue, windowDue, frequency, previous, due, demoStart, lastMouse;
 static DWORD lastInput;
 static HMONITOR monitor;
 static RECT area;
 static POINT pointer;
 static float scale = 1;
+float topSpeed;
 
 static double now(void) {
     LARGE_INTEGER counter;
@@ -83,7 +92,7 @@ static void typing(double t) {
     LASTINPUTINFO info = {.cbSize = sizeof(info)};
     if (!GetLastInputInfo(&info) || lastInput == info.dwTime) return;
     lastInput = info.dwTime;
-    if ((prefs.flags & (TYPING|HABITS)) != (TYPING|HABITS) ||
+    if (!allows_typing(&prefs) ||
         t-lastMouse < .15 || pressed[0] || pressed[1] || pressed[2]) return;
     POINT point = pointer;
     GUITHREADINFO g = {.cbSize = sizeof(g)};
@@ -92,6 +101,66 @@ static void typing(double t) {
         if (ClientToScreen(g.hwndCaret, &caret) && PtInRect(&area, caret)) point = caret;
     }
     at(KEY_BEAT, 0, point);
+}
+
+// Compare public cursor handles only. Applications with custom shapes fall
+// back to an ordinary arrow. Never query a window title or take a screenshot.
+static int cursor_role(void) {
+    CURSORINFO info = {.cbSize=sizeof(info)};
+    if (!GetCursorInfo(&info) || !(info.flags & CURSOR_SHOWING)) return 0;
+    const LPCWSTR shapes[] = {IDC_IBEAM,IDC_HAND,IDC_CROSS,IDC_SIZEWE,IDC_SIZENS,
+                              IDC_SIZENESW,IDC_SIZENWSE,IDC_WAIT,IDC_APPSTARTING,IDC_NO,IDC_SIZEALL};
+    const int roles[] = {1,2,3,3,3,3,3,4,4,5,6};
+    if (info.hCursor == LoadCursorW(NULL,IDC_ARROW)) return 0;
+    for (unsigned i=0; i<ARRAYSIZE(shapes); i++)
+        if (info.hCursor == LoadCursorW(NULL,shapes[i])) return roles[i];
+    return 0;
+}
+
+// The only fallback is a visible, focused native edit control. Don't walk
+// accessibility trees or send messages to the application to read content.
+static BOOL focused_editor(HWND front, RECT *r) {
+    GUITHREADINFO g = {.cbSize=sizeof(g)};
+    wchar_t name[64];
+    if (!GetGUIThreadInfo(0,&g) || !g.hwndFocus ||
+        GetAncestor(g.hwndFocus,GA_ROOT)!=front || !IsWindowVisible(g.hwndFocus) ||
+        !GetClassNameW(g.hwndFocus,name,ARRAYSIZE(name))) return FALSE;
+    if (lstrcmpiW(name,L"Edit") && lstrcmpiW(name,L"RichEdit20W") &&
+        lstrcmpiW(name,L"RICHEDIT50W") && lstrcmpiW(name,L"RichEditD2DPT")) return FALSE;
+    LONG_PTR style = GetWindowLongPtrW(g.hwndFocus,GWL_STYLE);
+    return style && !(style & (ES_PASSWORD|ES_READONLY)) && GetWindowRect(g.hwndFocus,r);
+}
+
+static void surface(int field, const RECT *r) {
+    if (r) {
+        at(LEDGE_START,field,(POINT){r->left,r->bottom});
+        at(LEDGE_END,field,(POINT){r->right,r->top});
+    } else pet_event(LEDGE_START,field,0,0);
+}
+
+static void hints(double t) {
+    if (t>=cursorDue) {
+        cursorDue=t+.1;
+        currentRole=cursor_role();
+        pet_event(CURSOR_ROLE,currentRole,0,0);
+    }
+    if (t<windowDue) return;
+    if (!pet_needs_surface()) { windowDue=t+.24; return; }
+    windowDue=t+.52;
+    HWND front=GetForegroundWindow();
+    // The notification menu temporarily makes our overlay the foreground
+    // window. Use the previous application's frame while it is still visible.
+    if (front==window && IsWindow(beforeMenu)) front=beforeMenu;
+    DWORD pid=0;
+    RECT r, field;
+    BOOL valid=front && front!=window && GetWindowThreadProcessId(front,&pid) &&
+               IsWindowVisible(front) && !IsIconic(front) && front!=GetShellWindow();
+    BOOL top=valid && !IsZoomed(front) &&
+        (SUCCEEDED(DwmGetWindowAttribute(front,DWMWA_EXTENDED_FRAME_BOUNDS,&r,sizeof(r))) ||
+         GetWindowRect(front,&r)) && r.right-r.left>=220*scale && r.bottom-r.top>=110*scale;
+    surface(0,top ? &r : NULL);
+    BOOL canEdit=valid && pid!=GetCurrentProcessId() && allows_typing(&prefs) && focused_editor(front,&field);
+    surface(1,canEdit ? &field : NULL);
 }
 
 static BOOL display(void) {
@@ -104,6 +173,7 @@ static BOOL display(void) {
     scale = dx/96.f;
     area = mi.rcMonitor;
     monitor = next;
+    windowDue = cursorDue = 0;
     lastMouse = now();
     release_buttons();
     at(PLACE, 0, pointer);
@@ -116,7 +186,8 @@ static BOOL draw(double t) {
     if (p.x != pointer.x || p.y != pointer.y) lastMouse = t;
     pointer = p;
     if (!display()) { rate = 12; return TRUE; }
-    if (!demo) {
+    if (!demo && !qa) {
+        hints(t);
         // Also handles tablets/VM pointers that only expose the current state.
         for (int i = 0; i < 3; ++i)
             button(i, (GetAsyncKeyState(vkeys[i]) & 0x8000) != 0);
@@ -148,7 +219,7 @@ static BOOL draw(double t) {
     int x = area.left + (int)lroundf(f->x*scale) - side/2;
     int y = area.bottom - (int)lroundf(f->y*scale) - side/2;
     if (!present(window, x, y)) return FALSE;
-    marker_update(p, scale, !independent && !demo);
+    marker_update(p, scale, !independent && !demo && !currentRole);
     if (settings_has_pointer(p)) {
         if (IsWindowVisible(window)) ShowWindow(window, SW_HIDE);
     } else if (!IsWindowVisible(window)) ShowWindow(window, SW_SHOWNOACTIVATE);
@@ -156,7 +227,7 @@ static BOOL draw(double t) {
 }
 
 static void configure(void) {
-    pet_config(prefs.size, prefs.coat, prefs.flags, prefs.wait, prefs.energy/100.f);
+    topSpeed=pet_config(prefs.size,prefs.coat,motion_flags(&prefs),prefs.wait,prefs.energy/100.f);
     swprintf(tray.szTip, ARRAYSIZE(tray.szTip), L"%ls%ls · 右键打开菜单",
              paused ? L"已暂停 · " : L"", pet_name(prefs.coat));
     if (added) Shell_NotifyIconW(NIM_MODIFY, &tray);
@@ -177,22 +248,27 @@ static void command(UINT id) {
         }
         else monitor = NULL;
     }
-    if (id == COME || id == ASK || (id >= DEMO && id < DEMO+ARRAYSIZE(activities))) {
+    BOOL trick = id >= TOY && id < TOY+ARRAYSIZE(toys);
+    if (id == COME || id == ASK || trick || (id >= DEMO && id < DEMO+ARRAYSIZE(activities))) {
         if (paused) monitor = NULL;
         paused = FALSE;
         demo = 0;
-        at(RECALL, 0, pointer);
+        if (trick) {
+            windowDue = 0;
+            at(TRICK,toys[id-TOY].kind,pointer);
+        } else at(RECALL, 0, pointer);
         if (id == ASK) {
             prefs.flags |= HABITS|TYPING;
             at(INVITE, !invited, pointer);
         } else {
             at(INVITE, 0, pointer);
         }
-        if (id >= DEMO) {
+        if (id >= DEMO && !trick) {
             demo = (int)(id-DEMO) + 4;
             demoStart = now();
         }
     }
+    if (id >= MODE && id < MODE+ARRAYSIZE(company)) prefs.company = id-MODE;
     if (id >= COAT && id < COAT+ARRAYSIZE(prefs.names)) prefs.coat = id-COAT;
     if (id >= SIZE_MENU && id < SIZE_MENU+ARRAYSIZE(sizes)) prefs.size = sizes[id-SIZE_MENU];
     if (id == INK) prefs.flags ^= OUTLINE;
@@ -200,7 +276,7 @@ static void command(UINT id) {
     if (id == SHAKE) prefs.flags ^= STUMBLE;
     if (id == PLAY) prefs.flags ^= HABITS;
     if (id == TYPE) prefs.flags ^= TYPING;
-    if ((prefs.flags & (TYPING|HABITS)) != (TYPING|HABITS)) {
+    if (!allows_typing(&prefs)) {
         at(END_INPUT, 0, pointer);
         at(INVITE, 0, pointer);
     }
@@ -213,7 +289,7 @@ static void command(UINT id) {
 
 void settings_action(int action) { command(action ? ASK : COME); }
 void settings_changed(void) {
-    if ((prefs.flags & (HABITS|TYPING)) != (HABITS|TYPING)) {
+    if (!allows_typing(&prefs)) {
         at(END_INPUT, 0, pointer);
         at(INVITE, 0, pointer);
     }
@@ -228,6 +304,11 @@ static void menu(void) {
     release_buttons();
     HMENU root = CreatePopupMenu(), palette = CreatePopupMenu(), size = CreatePopupMenu();
     HMENU actions = CreatePopupMenu(), options = CreatePopupMenu();
+    HMENU modes = CreatePopupMenu(), tricks = CreatePopupMenu();
+    for (UINT i=0; i<ARRAYSIZE(company); ++i)
+        option(modes, MODE+i, company[i], (int)i == prefs.company);
+    for (UINT i=0; i<ARRAYSIZE(toys); ++i)
+        option(tricks, TOY+i, toys[i].name, FALSE);
     for (UINT i = 0; i < ARRAYSIZE(prefs.names); ++i)
         option(palette, COAT+i, pet_name(i), i == (UINT)prefs.coat);
     const wchar_t *names[] = {L"迷你", L"标准", L"大", L"超大"};
@@ -238,13 +319,15 @@ static void menu(void) {
     option(options, INK, L"贴纸描边", prefs.flags & OUTLINE);
     option(options, ROLLS, L"滚轮打滚", prefs.flags & ROLL);
     option(options, SHAKE, L"晃晕", prefs.flags & STUMBLE);
-    option(options, PLAY, L"自己玩耍", prefs.flags & HABITS);
+    if (prefs.company==FOLLOW) option(options, PLAY, L"空闲时自己玩", prefs.flags & HABITS);
     option(options, TYPE, L"打字避让与跟打（仅节奏）", prefs.flags & TYPING);
     AppendMenuW(root, MF_STRING, SETTINGS, L"蜜柑设置…");
     SetMenuDefaultItem(root, SETTINGS, FALSE);
     AppendMenuW(root, MF_SEPARATOR, 0, NULL);
     AppendMenuW(root, MF_STRING, PAUSE, paused ? L"继续陪伴" : L"暂停并隐藏");
-    AppendMenuW(root, MF_STRING, COME, L"叫回来");
+    AppendMenuW(root, MF_POPUP, (UINT_PTR)modes, L"陪伴模式");
+    AppendMenuW(root, MF_STRING, COME, prefs.company==FOLLOW ? L"叫回来" : L"叫来陪我一会儿");
+    AppendMenuW(root, MF_POPUP, (UINT_PTR)tricks, L"逗一逗");
     AppendMenuW(root, MF_STRING, ASK, invited ? L"取消跟打邀请" : L"下次打字时一起敲键盘");
     AppendMenuW(root, MF_SEPARATOR, 0, NULL);
     AppendMenuW(root, MF_POPUP, (UINT_PTR)palette, L"换只猫咪");
@@ -255,6 +338,8 @@ static void menu(void) {
     AppendMenuW(root, MF_STRING, QUIT, L"退出蜜柑");
     POINT p;
     GetCursorPos(&p);
+    HWND previousApp=GetForegroundWindow();
+    if (previousApp!=window) beforeMenu=previousApp;
     SetForegroundWindow(window);
     UINT id = TrackPopupMenuEx(root, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
                                p.x, p.y, window, NULL);
@@ -317,7 +402,7 @@ static int run(HINSTANCE instance, BOOL showSettings) {
     added = Shell_NotifyIconW(NIM_ADD, &tray);
     if (!added) return 4;
     RAWINPUTDEVICE mouse = {1, 2, RIDEV_INPUTSINK, window};
-    if (!RegisterRawInputDevices(&mouse, 1, sizeof(mouse))) return 5;
+    if (!qa && !RegisterRawInputDevices(&mouse, 1, sizeof(mouse))) return 5;
     HANDLE timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     if (!timer) timer = CreateWaitableTimerW(NULL, FALSE, NULL);
     if (!timer) return 6;
@@ -351,11 +436,13 @@ finished:
 }
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
-    HANDLE lock = CreateMutexW(NULL, FALSE, L"Local\\Mikan.Windows.Prototype.Single");
+    qa = GetEnvironmentVariableW(L"MIKAN_WINDOW_TEST",NULL,0)>0;
+    if (qa) windowClass = L"Mikan.Windows.QA";
+    HANDLE lock = CreateMutexW(NULL,FALSE,qa ? L"Local\\Mikan.Windows.QA.Single" : L"Local\\Mikan.Windows.Prototype.Single");
     if (!lock) return 1;
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         HWND other = FindWindowW(windowClass, NULL);
-        if (other) PostMessageW(other, WM_COMMAND, SETTINGS, 0);
+        if (other && !qa) PostMessageW(other, WM_COMMAND, SETTINGS, 0);
         CloseHandle(lock);
         return 0;
     }

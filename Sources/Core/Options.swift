@@ -1,9 +1,39 @@
 import Foundation
 
+enum Company: Int, Codable, CaseIterable {
+    case follow, roam, quiet
+    var name: String { ["黏人","自由","安静"][rawValue] }
+    var help: String {
+        switch self {
+        case .follow: return "追着指针跑，停下后在附近挑个舒服的位置。"
+        case .roam: return "自己散步、玩耍和睡觉。靠近才互动，远处滚动不打扰。"
+        case .quiet: return "到角落休息，保留打字避让。随时可以叫它过来。"
+        }
+    }
+}
+
+enum Bubbles: Int, CaseIterable {
+    case hearts, letters, off
+    var name: String { ["可爱气泡","实际字母","只敲键盘"][rawValue] }
+}
+
 struct CompanionOptions: Codable, Equatable {
     var independent = true
     var typing = true
     var letters = false
+    // Optional storage decodes the original three-flag document unchanged.
+    private(set) var hideBubbles: Bool?
+    private(set) var company: Company?
+    var mode: Company {
+        get { company ?? .follow }
+        set { company = newValue }
+    }
+    var bubbles: Bubbles {
+        get { hideBubbles == true ? .off : letters ? .letters : .hearts }
+        set { letters = newValue == .letters; hideBubbles = newValue == .off }
+    }
+    var canPlay: Bool { mode == .roam || (mode == .follow && independent) }
+    var canType: Bool { typing && (mode != .follow || independent) }
 }
 
 struct Options: Codable, Equatable {
@@ -20,9 +50,23 @@ struct Options: Codable, Equatable {
     var volume: Float = 0.32
     // Keep earlier settings documents decodable without resetting the selected cat.
     private(set) var companion: CompanionOptions?
+    private(set) var personalities: [Int:Temperament]?
+    var nature: Temperament {
+        get { personalities?[coat.rawValue] ?? coat.traits.nature }
+        set {
+            var values = personalities ?? [:]
+            values[coat.rawValue] = newValue == coat.traits.nature ? nil : newValue
+            personalities = values.isEmpty ? nil : values
+        }
+    }
     var habits: CompanionOptions {
         get { companion ?? CompanionOptions() }
         set { companion = newValue }
     }
     var unit: Float { size / 3.55 }
+    // Points per second. Crossing a larger desktop never increases this cap.
+    var topSpeed: Float {
+        let effort = sat(energy)
+        return min(lerp(415,680,effort),unit * lerp(14.5,26.8,effort))
+    }
 }

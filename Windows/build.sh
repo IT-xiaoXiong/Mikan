@@ -29,7 +29,7 @@ swiftc -target wasm32-unknown-wasip1 -resource-dir "$lib/swift_static" \
     "${sources[@]}" Windows/{MotionBridge,VectorMath}.swift -o "$b/pet.o"
 # swiftrt registers the generic Swift type metadata used by rig arrays.
 "$zig" wasm-ld --no-entry --export=pet_init --export=pet_config --export=pet_event \
-    --export=pet_preview --export=pet_cue --export=pet_frame --export-memory --stack-first -z stack-size=1048576 -O2 --strip-all \
+    --export=pet_preview --export=pet_cue --export=pet_frame --export=pet_needs_surface --export-memory --stack-first -z stack-size=1048576 -O2 --strip-all \
     -o "$b/core.wasm" "$wasi/crt1-reactor.o" "$lib/swift_static/wasi/wasm32/swiftrt.o" \
     "$b/pet.o" -L"$lib/swift_static/wasi" -lswiftCore -lswiftWASILibc -L"$wasi" \
     -lc -lc++ -lc++abi -lwasi-emulated-mman -lwasi-emulated-signal -lwasi-emulated-process-clocks \
@@ -73,7 +73,7 @@ for arch in aarch64 x86_64; do
             "$b/Mikan.res" -luser32 -lgdi32 -ld3d11 -lbcrypt)
     name=ARM64
     if [[ "$arch" = x86_64 ]]; then name=x64; fi
-    "$zig" cc "${common[@]}" Windows/desktop.c Windows/settings.c -lgdiplus -lshlwapi -lwinmm -ladvapi32 -lole32 -Wl,--subsystem,windows -lshell32 -lshcore \
+    "$zig" cc "${common[@]}" Windows/desktop.c Windows/settings.c -lgdiplus -lshlwapi -lwinmm -ladvapi32 -lole32 -Wl,--subsystem,windows -lshell32 -lshcore -ldwmapi \
         -o "dist/Windows/Mikan-$name.exe"
     "$zig" cc "${common[@]}" Windows/test.c -o "$b/test-$arch.exe"
 done

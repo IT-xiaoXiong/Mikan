@@ -40,11 +40,12 @@ struct SettingsView: View {
     @State private var editingName = false
     @State private var draftName = ""
     @State private var accessible = AXIsProcessTrusted()
+    @State private var practice = KeyboardPractice()
 
     var body: some View {
         HStack(spacing:0) {
             portrait
-            VStack(alignment:.leading,spacing:20) {
+            VStack(alignment:.leading,spacing:15) {
                 Picker("偏好设置",selection:$prefs.tab) {
                     Text("外观").tag(0)
                     Text("动作与声音").tag(1)
@@ -62,10 +63,10 @@ struct SettingsView: View {
                 }
             }
             .padding(.horizontal,28).padding(.top,36).padding(.bottom,22)
-            .frame(width:366,height:446)
+            .frame(width:410,height:512)
             .background(Color(nsColor:.windowBackgroundColor))
         }
-        .frame(width:636,height:446)
+        .frame(width:708,height:512)
         .tint(teal)
         .onChange(of:prefs.tab) { tab in
             if tab == 2 { prefs.demo = .keyboard; accessible = AXIsProcessTrusted() }
@@ -117,7 +118,7 @@ struct SettingsView: View {
     }
 
     private var portrait: some View {
-        let silver = prefs.options.coat == .ginkgo
+        let silver = prefs.options.coat.longHair
         let mint = [Color(red:0.933,green:0.965,blue:0.928),Color(red:0.79,green:0.885,blue:0.864)]
         return ZStack {
             LinearGradient(colors:silver ? mint : [Color(red:1,green:0.963,blue:0.853),Color(red:0.99,green:0.844,blue:0.675)],
@@ -127,22 +128,41 @@ struct SettingsView: View {
                 nameHeading(prefs.options.coat)
                 Text(prefs.names.subtitle(for:prefs.options.coat).uppercased()).font(.system(size:10,weight:.bold,design:.rounded))
                     .tracking(3.0).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth:246).foregroundStyle(silver ? teal : accent)
-            }.offset(y:-151)
-            PreviewPet(renderer:renderer,options:prefs.options,demo:prefs.demo)
-                .frame(width:267,height:267)
-                .offset(y:3)
-            HStack(spacing:3) {
-                ForEach(prefs.tab == 2 ? Demo.activities : Demo.normal,id:\.rawValue) { item in
-                    Button { prefs.demo=item } label: {
-                        Text(item.name)
-                            .font(.system(size:12,weight:prefs.demo==item ? .bold : .medium))
-                            .foregroundStyle(ink)
-                            .frame(width:prefs.tab == 2 ? 36 : 48,height:28)
-                            .background(Capsule().fill(prefs.demo==item ? Color.white.opacity(0.94) : Color.clear))
-                    }.buttonStyle(.plain)
-                }
-            }.padding(4).background(Capsule().fill(Color.white.opacity(0.41))).offset(y:157)
-        }.frame(width:270,height:446).clipped()
+            }.offset(y:-182)
+            PreviewPet(renderer:renderer,options:prefs.options,demo:prefs.demo,practice:practice)
+                .frame(width:298,height:298)
+                .offset(y:-6)
+            VStack(spacing:9) {
+                HStack(spacing:2) {
+                    ForEach(prefs.tab == 2 ? [Demo.keyboard,.beg,.belly,.puff] : Demo.normal,id:\.rawValue) { item in
+                        Button { prefs.demo=item } label: {
+                            Text(item.name)
+                                .font(.system(size:12,weight:prefs.demo==item ? .bold : .medium))
+                                .foregroundStyle(ink).frame(width:55,height:28)
+                                .background(Capsule().fill(prefs.demo==item ? Color.white.opacity(0.94) : Color.clear))
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(4).background(Capsule().fill(Color.white.opacity(0.41)))
+                HStack(spacing:12) {
+                    Menu {
+                        ForEach(Demo.activities,id:\.rawValue) { item in
+                            Button(item.name) { prefs.demo = item }
+                        }
+                    } label: {
+                        Label("预览 · " + prefs.demo.name,systemImage:"play.circle")
+                    }.menuStyle(.borderlessButton).fixedSize()
+                    if prefs.demo == .keyboard {
+                        PracticeButton(practice:practice)
+                            .frame(width:102,height:24)
+                            .help("只在此按钮获得焦点时试按 A–Z 等键，按 Esc 退出。试按不会开启跨应用跟打。")
+                    } else if let kind = prefs.demo.pastime {
+                        Button("逗一逗") { prefs.perform?(kind) }
+                            .buttonStyle(.bordered).controlSize(.small)
+                            .help("让桌面上的猫咪也做这个动作")
+                    }
+                }.font(.system(size:12,weight:.medium)).foregroundStyle(ink).frame(height:25)
+            }.offset(y:182)
+        }.frame(width:298,height:512).clipped()
     }
     private func header(_ label: String, _ value:String="") -> some View {
         HStack {
@@ -152,76 +172,94 @@ struct SettingsView: View {
         }
     }
     @ViewBuilder private var appearance: some View {
-        VStack(spacing:13) {
+        VStack(spacing:8) {
             header("选择猫咪",prefs.options.coat.description)
-            HStack(spacing:4) {
+            LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:5),spacing:10) {
                 ForEach(Coat.allCases,id:\.rawValue) { item in
                     let chosen = prefs.options.coat==item
                     Button { prefs.options.coatIndex=item.rawValue } label: {
                         VStack(spacing:4) {
                             if let image=CatPortrait.image(item) {
                                 Image(nsImage:image).resizable().interpolation(.high)
-                                    .frame(width:36,height:36).clipShape(Circle())
+                                    .frame(width:39,height:39).clipShape(Circle())
                                     .padding(3).overlay(Circle().stroke(chosen ? teal : .clear,lineWidth:2))
                             }
                             Text(prefs.names[item]).font(.system(size:11.5,weight:chosen ? .semibold : .regular))
                                 .lineLimit(1).minimumScaleFactor(0.85)
-                        }.frame(width:48).contentShape(Rectangle())
+                        }.frame(width:62).contentShape(Rectangle())
                     }.buttonStyle(.plain).help(item.description).accessibilityLabel(prefs.names[item])
                         .accessibilityAddTraits(chosen ? .isSelected : [])
                 }
             }
         }
-        VStack(spacing:8) {
+        HStack {
+            Text("性格").fontWeight(.semibold)
+            Spacer()
+            Picker("性格",selection:$prefs.options.nature) {
+                ForEach(Temperament.allCases,id:\.rawValue) { value in
+                    Text(value.name + (value == prefs.options.coat.traits.nature ? " · 默认" : "")).tag(value)
+                }
+            }.labelsHidden().frame(width:123)
+            Toggle("奶白描边",isOn:$prefs.options.outline).toggleStyle(.switch).controlSize(.small)
+        }
+        VStack(spacing:6) {
             header("大小","\(Int(prefs.options.size)) pt")
             Slider(value:$prefs.options.size,in:56...184,step:2).accessibilityLabel("猫咪大小")
         }
-        Toggle("奶白描边",isOn:$prefs.options.outline).toggleStyle(.switch).controlSize(.small)
-            .frame(maxWidth:.infinity,alignment:.leading)
-        Divider()
         VStack(spacing:10) {
             header("光标样式")
             Picker("光标样式",selection:$prefs.options.cursor) {
                 Label("系统",systemImage:"cursorarrow").tag(0)
-                Label("圆点",systemImage:"smallcircle.filled.circle").tag(1)
+                Label("圆环",systemImage:"circle").tag(1)
                 Label("爪印",systemImage:"pawprint.fill").tag(2)
             }.pickerStyle(.segmented).labelsHidden()
         }
     }
     @ViewBuilder private var companionship: some View {
+        let habits = prefs.options.habits
         VStack(alignment:.leading,spacing:10) {
-            Toggle("让猫咪自己玩",isOn:$prefs.options.habits.independent)
-                .accessibilityLabel("让猫咪自己玩")
-            Text("打盹后偶尔会醒来逛逛、洗脸或过来蹭你。玩耍时不跟着滚轮打滚，爪印菜单可以叫回。")
-                .font(.system(size:12)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            header("陪伴模式")
+            Picker("陪伴模式",selection:$prefs.options.habits.mode) {
+                ForEach(Company.allCases,id:\.rawValue) { mode in
+                    Text(mode.name).tag(mode)
+                }
+            }.pickerStyle(.segmented).labelsHidden()
+            Text(habits.mode.help).font(.system(size:12)).foregroundStyle(.secondary)
+                .fixedSize(horizontal:false,vertical:true)
+            if habits.mode == .follow {
+                Toggle("空闲时自己玩",isOn:$prefs.options.habits.independent)
+            }
             Divider()
-            Toggle("打字时让路",isOn:$prefs.options.habits.typing)
-                .disabled(!prefs.options.habits.independent)
-                .accessibilityLabel("打字时让路")
-            Text("它会让开、打盹或跟打。点爪印菜单里的「下次一起打字」，下一轮就拿出小键盘。")
-                .font(.system(size:12)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            Toggle("气泡显示实际字母",isOn:$prefs.options.habits.letters)
-                .disabled(!prefs.options.habits.independent || !prefs.options.habits.typing)
-                .accessibilityLabel("气泡显示实际字母")
-            Text("在可识别的多行编辑区，猫爪按 QWERTY 布局敲出 A–Z。共享屏幕或输入敏感信息前请关闭。")
-                .font(.system(size:11.5)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            if prefs.options.habits.letters && !accessible {
-                Button("在辅助功能中授权…") {
-                    let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String:true] as CFDictionary
-                    accessible = AXIsProcessTrustedWithOptions(options)
-                }.controlSize(.small)
-            } else if prefs.demo == .puff {
-                Button("试听「老吴」") { previewSounds.play(.yowl,prefs.options.volume) }
-                    .controlSize(.small)
+            Toggle(habits.mode == .quiet ? "打字时让路" : "打字时让路或跟打",isOn:$prefs.options.habits.typing)
+                .disabled(habits.mode == .follow && !habits.independent)
+            Picker("键盘气泡",selection:$prefs.options.habits.bubbles) {
+                ForEach(Bubbles.allCases,id:\.rawValue) { value in
+                    Text(value.name).tag(value)
+                }
+            }.pickerStyle(.segmented).labelsHidden().disabled(!habits.canType)
+            if habits.bubbles == .letters && habits.canType {
+                Text("小键盘展开后，在可识别的多行编辑区显示 A–Z。共享屏幕或输入敏感信息前请关闭。预览使用示例字母。")
+                    .font(.system(size:11.5)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                if accessible {
+                    Text("上次检测 · "+prefs.letterState.rawValue).font(.caption).foregroundStyle(teal)
+                } else {
+                    Button("在辅助功能中授权…") {
+                        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String:true] as CFDictionary
+                        accessible = AXIsProcessTrustedWithOptions(options)
+                    }.controlSize(.small)
+                }
             } else {
-                Text(prefs.options.habits.letters && accessible ? "已授权辅助功能。左侧为示例字母。" : "左侧预览用的是示例字母。")
-                    .font(.caption).foregroundStyle(teal)
+                Text(habits.canType ? "只跟随节奏。爪印菜单里选择「下次一起打字」，下次连续输入时就能看到小键盘。" : "跟打已关闭。")
+                    .font(.system(size:12)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            }
+            if prefs.demo == .puff {
+                Button("试听「老吴」") { previewSounds.play(.yowl,prefs.options.volume) }
             }
         }.toggleStyle(.switch).controlSize(.small)
     }
     @ViewBuilder private var behavior: some View {
         VStack(spacing:9) {
-            header("追赶速度与摆尾幅度","\(Int((prefs.options.energy*100).rounded()))%")
+            header("追赶速度与摆尾幅度","最高 \(Int(prefs.options.topSpeed.rounded())) pt/s")
             Slider(value:$prefs.options.energy,in:0...1,step:0.05).accessibilityLabel("动作活力")
         }
         HStack {

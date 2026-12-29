@@ -48,11 +48,11 @@ private final class Pointer {
         if style != cursor {
             reset()
             guard cursor != 0 else { return }
-            let image = NSImage(size:NSSize(width:32,height:32),flipped:false) { _ in
+            let image = NSImage(size:NSSize(width:48,height:48),flipped:false) { _ in
                 let dark = NSColor(red:0.20, green:0.12, blue:0.16, alpha:1)
                 let orange = NSColor(red:1, green:0.53, blue:0.21, alpha:1)
                 if cursor == 2, let icon = NSImage(systemSymbolName:"pawprint.fill", accessibilityDescription:nil) {
-                    let rect=NSRect(x:4,y:6,width:24,height:24)
+                    let rect=NSRect(x:30,y:30,width:16,height:16)
                     let config = NSImage.SymbolConfiguration(paletteColors:[dark])
                     let edge = NSImage.SymbolConfiguration(paletteColors:[.white])
                     for i in 0..<12 {
@@ -61,18 +61,20 @@ private final class Pointer {
                     }
                     icon.withSymbolConfiguration(config)?.draw(in:rect)
                 }
-                for (r,color) in [(cursor == 2 ? 4.0 : 6.0,NSColor.white),
-                                  (cursor == 2 ? 3.1 : 4.8,dark),
-                                  (cursor == 2 ? 2.3 : 3.1,orange)] {
-                    color.setFill()
-                    NSBezierPath(ovalIn:NSRect(x:16-r,y:16-r,width:r*2,height:r*2)).fill()
+                // Only the thin ring surrounds the exact click point.
+                // Its hollow center keeps a small close glyph legible.
+                let ring=NSBezierPath(ovalIn:NSRect(x:18.5,y:18.5,width:11,height:11))
+                for (width,color) in [(4.0,NSColor.white),(3.0,dark),(1.6,orange)] {
+                    color.setStroke()
+                    ring.lineWidth=width
+                    ring.stroke()
                 }
                 return true
             }
             guard let root = host.contentView?.layer, host.isVisible else { return }
             let icon = CALayer()
             icon.contentsScale = host.backingScaleFactor
-            icon.bounds = CGRect(x:0,y:0,width:32,height:32)
+            icon.bounds = CGRect(origin:.zero,size:image.size)
             var rect = icon.bounds
             guard let cg = image.cgImage(forProposedRect:&rect,context:nil,hints:nil) else { return }
             icon.contents = cg
@@ -113,6 +115,12 @@ final class Desktop: NSObject {
     private let typing = Typing()
     var hasOwnPlans: Bool { motion.independent }
     func recall() { motion.recall() }
+    func play(_ kind: Pastime) {
+        if kind == .perch { hints.invalidate() }
+        motion.play(kind)
+    }
+    var reportTyping: ((LetterState) -> Void)?
+    private var hints = DesktopHints()
     var invited: Bool { motion.invited }
     func invite() { motion.invite(!motion.invited) }
     private var motion = Motion()
@@ -143,6 +151,7 @@ final class Desktop: NSObject {
             self.motion.key(caret:localPoint,glyph:glyph,shifted:shifted)
         }
         typing.clear = { [weak self] in self?.motion.hideLetters() }
+        typing.changed = { [weak self] in self?.reportTyping?($0) }
         typing.endInput = { [weak self] in self?.motion.endInput() }
         let hub=NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
@@ -175,7 +184,12 @@ final class Desktop: NSObject {
         if running { frame() }
     }
     @objc private func spaceDidChange() {
-        if running { panel.orderFrontRegardless(); reconfigure() }
+        if running {
+            panel.orderFrontRegardless()
+            motion.context.window = nil
+            motion.context.editor = nil
+            hints.invalidate()
+        }
     }
 
     func start() {
@@ -266,7 +280,9 @@ final class Desktop: NSObject {
             motion.drag(to:p.vector)
         default: break
         }
-        if options.cursor != 0 && panel.frame.contains(p) { pointer.track(p,options.cursor,in:panel) }
+        if options.cursor != 0 && panel.frame.contains(p) {
+            pointer.track(p,motion.context.pointer == .arrow ? options.cursor : 0,in:panel)
+        }
         if tickRate < 60 {
             // The time since the last sleeping frame predates this gesture.
             // Never skip the first part of an eyelid opening or a paw lift.
@@ -281,6 +297,7 @@ final class Desktop: NSObject {
         previous=now
         var mouse=NSEvent.mouseLocation
         #if MIKAN_QA
+        if let testPointer { mouse=testPointer }
         if simulate, let f=display?.frame {
             let elapsed = now - testStart
             mouse=NSPoint(x:f.midX+280*sin(elapsed*2.1),y:f.midY+112*cos(elapsed*2.96))
@@ -290,7 +307,7 @@ final class Desktop: NSObject {
         #endif
         // Let an outing finish on its original screen. Always return the
         // system pointer if the user's mouse has crossed to another display.
-        if display == nil || (!motion.independent && display?.frame.contains(mouse) != true) {
+        if display == nil || (!motion.independent && !motion.detached && display?.frame.contains(mouse) != true) {
             display = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main
             motion.place(at:mouse.vector, options)
         }
@@ -299,7 +316,9 @@ final class Desktop: NSObject {
         let area=V4(Float(f.minX),Float(f.minY),Float(f.maxX),Float(f.maxY))
         #if !MIKAN_QA
         let habits = options.habits
-        typing.poll(now:now,enabled:habits.independent && habits.typing,letters:habits.letters,showing:motion.wantsKeys)
+        typing.poll(now:now,enabled:habits.canType,letters:habits.bubbles == .letters,showing:motion.wantsKeys)
+        let checkLedge = motion.needsWindow(options)
+        hints.update(&motion.context,now:now,checkWindow:checkLedge,bounds:area,options:options,typing:typing)
         #endif
         motion.step(dt,mouse:mouse.vector,bounds:area,options:options)
         #if MIKAN_QA
@@ -333,7 +352,7 @@ final class Desktop: NSObject {
         #endif
         if !panel.isVisible { panel.orderFrontRegardless() }
         if pet.draw(motion.pose, options: options, span:canvasSpan, frame:rect) { framesSubmitted += 1 }
-        if f.contains(mouse) { pointer.track(mouse,options.cursor,in:panel) }
+        if f.contains(mouse) { pointer.track(mouse,motion.context.pointer == .arrow ? options.cursor : 0,in:panel) }
         else { pointer.reset() }
         if let cue=motion.cue {
             motion.cue=nil
@@ -378,6 +397,17 @@ final class Desktop: NSObject {
         print("window origin changes",repositionCount,"target",tickRate)
     }
     var checkInput = false
+    var testPointer: NSPoint?
+    func hoverTarget() -> (NSPoint,CGRect) {
+        let rect=panel.frame
+        precondition(panel.ignoresMouseEvents && !panel.isKeyWindow && !panel.isOpaque)
+        options.habits.mode = .roam
+        let point=NSPoint(x:rect.midX,y:rect.midY)
+        testPointer=point
+        motion.place(at:point.vector,options)
+        let p=motion.center+V2(0.14,0.29)*options.unit
+        return (NSPoint(x:CGFloat(p.x),y:CGFloat(p.y)),rect)
+    }
     var observed=Set<Int>()
     var responses=Set<Int>()
     var observedFps=Set<Int>()

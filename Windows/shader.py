@@ -20,7 +20,7 @@ def convert(src):
     s, count = re.subn(r"kernel void (\w+)\([^{}]*?\) \{", r"float4 \1(float4 posCS : SV_POSITION) : SV_TARGET {\n    uint2 id = uint2(posCS.xy);", s)
     if count != 4:
         raise ValueError("Check Metal entry points")
-    # The same 361 vectors are bound at b0 for all four programs. Pixel
+    # The same 366 vectors are bound at b0 for all four programs. Pixel
     # centers and top-left texture origins are identical on these two APIs.
     s = re.sub(r",\s*constant CatParams &c", "", s)
     s = re.sub(r",\s*c(?=[,)])", "", s)

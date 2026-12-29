@@ -1,5 +1,37 @@
 import Foundation
 
+// An explicit, focused test in Settings. It never touches Motion, companion
+// timers, app preferences, or the cross-application typing observer.
+final class KeyboardPractice {
+    private(set) var active = false
+    private var pad = TinyKeyboard()
+    private var previous: Float?
+
+    func setActive(_ enabled: Bool) {
+        active = enabled
+        previous = nil
+        pad = TinyKeyboard()
+        if enabled { pad.advance(0,reveal:1) }
+    }
+
+    func press(_ key: UInt8, shifted: Bool) {
+        guard active, key == KeyLayout.space || KeyLayout.key(key) != nil else { return }
+        pad.tap(key,shifted:shifted)
+    }
+
+    func sample(_ now: Float) -> Pose {
+        var pose = Pose()
+        guard active else { return pose }
+        pad.advance(max(0,now-(previous ?? now)),reveal:1)
+        previous = now
+        pose.time = now
+        pose.sit = 1
+        pose.yaw = -0.05
+        pose.activity.keyboard = pad
+        return pose
+    }
+}
+
 // The preview and the movie use synthetic paw beats. They never sample input.
 struct ActivityPreview {
     private var art = ActivityPose()
@@ -7,22 +39,39 @@ struct ActivityPreview {
     private var beat = 0
     private static let taps: [Float] = [0.76,1.04,1.28,1.55,1.80,2.49,2.78,3.02,3.33,3.62,4.02]
 
-    mutating func sample(_ action: Pastime, time: Float) -> Pose {
-        let duration: Float = action == .keyboard ? 6.43 : 5.20
-        let t = time.truncatingRemainder(dividingBy:duration)
+    mutating func sample(_ action: Pastime, time: Float, bubbles: Bubbles = .letters) -> Pose {
+        let duration: Float = action == .keyboard ? 6.43 : action == .perch ? 10.8 : min(7.4,max(3.4,action.duration+0.80))
+        let lead: Float = action == .perch ? 1.06 : 0
+        let elapsed = time.truncatingRemainder(dividingBy:duration+lead)
+        let t = max(0,elapsed-lead)
         if t < last { beat = 0; art = ActivityPose(); last = 0 }
         let weight = window(t,0,0.24,duration-0.79,duration-0.26)
         art.play(action,age:t,dt:t-last,weight:weight,side:1)
         if action == .keyboard && beat < Self.taps.count && t >= Self.taps[beat] {
             let letters: [UInt8] = [13,9,11,1,14,13,5,15,23,KeyLayout.space,KeyLayout.enter]
-            art.keyboard.tap(letters[beat],shifted:beat == 0)
+            art.keyboard.tap(bubbles == .letters ? letters[beat] : 0,shifted:bubbles == .letters && beat == 0,
+                             showBubble:bubbles != .off)
             beat += 1
         }
         last = t
         var pose = Pose()
         pose.time = time
-        pose.sit = action == .nuzzle || action == .puff ? 0 : 1
+        pose.sit = action.standing ? 0 : 1
         pose.yaw = action == .keyboard ? -0.05 : action == .puff ? -1.13 : -0.57
+        if action == .beg || action == .box || action == .pray || action == .hiss { pose.yaw = -0.22 }
+        if action == .belly || action == .chase || action == .yarn { pose.yaw = -1.12 }
+        if action == .perch {
+            pose.sit = art.performance.perch
+            pose.yaw = -lerp(0.32,PlayMotion.rimHeading(t),smooth(0.02,lead,elapsed))
+            pose.walk = window(elapsed,0,0.22,0.82,lead)+window(t,1.53,2.19,4.22,4.87)
+            pose.phase = elapsed*1.61
+        }
+        if action == .edge { pose.yaw = -0.24 }
+        if action == .tail {
+            pose.yaw -= 2*tau*smooth(0.44,3.34,t)
+            pose.walk = art.performance.spin
+            pose.phase = t*2.5
+        }
         pose.activity = art
         return pose
     }

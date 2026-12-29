@@ -15,17 +15,28 @@
 // All coordinates below are device-independent pixels. Only this ordinary
 // top-level window takes focus. The pet and pointer decoration stay passive.
 enum { W=762, H=510, R=350, L=380, RW=350, NAME=1, SIZE_ID, ENERGY, VOLUME, LISTEN, INVITE_ID,
-       CALL, RESET_NAME, TAB=20, CAT=30, SHOW=40, TOGGLE=60, WAIT=140, MARKER=160 };
-static const wchar_t *names[]={L"蜜柑",L"奶茶",L"银灰",L"小黑",L"桃酥",L"银杏"};
-static const wchar_t *english[]={L"M I K A N",L"M I L K   T E A",L"S M O K E",L"M I D N I G H T",L"P E A C H",L"G I N K G O"};
-static const wchar_t *fur[]={L"橘白虎斑",L"奶茶色",L"银灰色",L"黑色",L"蜜桃色",L"长毛银渐层"};
+       CALL, RESET_NAME, MORE, NATURE, TRY_KEYS, TAB=20, CAT=30, SHOW=40, TOGGLE=70, WAIT=140,
+       MARKER=160, COMPANY=170, BUBBLES=180 };
+static const wchar_t *names[]={L"蜜柑",L"奶茶",L"银灰",L"小黑",L"桃酥",L"银杏",L"云朵",L"芝麻糊",L"花卷"};
+static const wchar_t *english[]={L"M I K A N",L"M I L K   T E A",L"S M O K E",L"M I D N I G H T",L"P E A C H",L"G I N K G O",
+    L"C L O U D",L"S E S A M E",L"H A N A M I"};
+static const wchar_t *fur[]={L"橘白虎斑",L"奶茶色",L"银灰色",L"黑色",L"蜜桃色",L"长毛银渐层",L"蓝双色布偶",L"黑白燕尾服",L"三花短尾"};
 static const int waits[]={10,20,45,60,120,300};
 static const wchar_t *key=L"Software\\Mikan\\Desktop";
 static const wchar_t *tabs[]={L"外观",L"动作与声音",L"小心思"};
-static const wchar_t *demos[]={L"追跑",L"拍爪",L"打滚",L"打盹",L"跟打",L"洗脸",L"扑星",L"老吴",L"揣手",L"蹭蹭"};
+static const wchar_t *demos[]={L"追跑",L"拍爪",L"打滚",L"打盹",L"跟打",L"洗脸",L"扑星",L"老吴",L"揣手",L"蹭蹭",
+    L"摸头",L"踩奶",L"翻肚皮",L"求抱抱",L"追扑",L"毛线球",L"纸箱",L"探头",L"窗边",L"甩毛",L"挠耳朵",L"追尾巴",L"吐舌头",L"喷嚏",L"拜托啦",L"哈气"};
+static const wchar_t *characters[]={L"默认",L"黏人",L"调皮",L"胆小",L"慵懒",L"好奇",L"高冷"};
+static const int defaults[]={5,4,6,3,1,4,1,2,5};
+static const int quick[]={4,13,12,7};
+static const wchar_t *companies[]={L"黏人",L"自由",L"安静"};
+static const wchar_t *tips[]={L"跟着指针跑，在附近挑个舒服的位置。",L"自己散步、玩耍和睡觉。靠近才互动。",L"待在角落休息，随时可以叫它过来。"};
+_Static_assert(ARRAYSIZE(demos)==DEMO_COUNT && ARRAYSIZE(names)==CAT_COUNT &&
+    ARRAYSIZE(defaults)==CAT_COUNT && ARRAYSIZE(english)==CAT_COUNT && ARRAYSIZE(fur)==CAT_COUNT,
+    "Windows catalog is out of date");
 static const ARGB ink=0xff302e2b, muted=0xff716e69, white=0xffffffff, track=0xffefefeb;
-static const ARGB accents[]={0xffba561f,0xff995630,0xff416b8c,0xff565175,0xffb94e55,0xff087e73};
-static const ARGB pastels[]={0xffffd4ab,0xffead1b9,0xffc9dbea,0xffd8d5eb,0xffffd1cf,0xffc0e2da};
+static const ARGB accents[]={0xffba561f,0xff995630,0xff416b8c,0xff565175,0xffb94e55,0xff087e73,0xff4160a1,0xff514878,0xff9a451d};
+static const ARGB pastels[]={0xffffd4ab,0xffead1b9,0xffc9dbea,0xffd8d5eb,0xffffd1cf,0xffc0e2da,0xffc1d9f0,0xffd4cfeb,0xffffd6b8};
 static ULONG_PTR gdi;
 static GpImage *strip;
 static IStream *stream;
@@ -37,30 +48,26 @@ static WNDPROC editProc;
 static int tab,mode,hot,focus,drag,editing,lastCoat=-1;
 static float ratio;
 static ULONGLONG start, soundAt;
-static BOOL qa;
+static BOOL qa,practicing;
 static int markerStyle,markerSide;
 static BYTE audio[sizeof(cue6)];
 Preferences prefs={.coat=0,.size=86,.flags=31,.energy=85,.wait=10,.volume=32};
 
 const wchar_t *pet_name(int i) {return prefs.names[i][0] ? prefs.names[i] : names[i];}
-static int clamp(int v,int lo,int hi) {return v<lo ? lo : v>hi ? hi : v;}
+
 
 void settings_load(void) {
     qa = GetEnvironmentVariableW(L"MIKAN_WINDOW_TEST",NULL,0)>0;
     if (qa) return;
-    Preferences stored;
+    Preferences stored={0};
     DWORD bytes=sizeof(stored);
-    if (RegGetValueW(HKEY_CURRENT_USER,key,L"Options1",RRF_RT_REG_BINARY,NULL,&stored,&bytes)
-        != ERROR_SUCCESS || bytes != sizeof(stored)) return;
-    stored.coat=clamp(stored.coat,0,5);
-    stored.size=clamp(stored.size,56,184);
-    stored.energy=clamp(stored.energy,0,100);
-    stored.volume=clamp(stored.volume,0,100);
-    stored.wait=clamp(stored.wait,10,300);
-    stored.marker=clamp(stored.marker,0,2);
-    stored.flags &= 63;
-    for (int i=0;i<6;i++) stored.names[i][25]=0;
-    prefs=stored;
+    LSTATUS result=RegGetValueW(HKEY_CURRENT_USER,key,L"Options2",RRF_RT_REG_BINARY,NULL,&stored,&bytes);
+    if (result==ERROR_FILE_NOT_FOUND) {
+        bytes=LEGACY_BYTES;
+        result=RegGetValueW(HKEY_CURRENT_USER,key,L"Options1",RRF_RT_REG_BINARY,NULL,&stored,&bytes);
+        if (bytes!=LEGACY_BYTES) return;
+    } else if (bytes!=sizeof(stored)) return;
+    if (result==ERROR_SUCCESS) decode_options(&prefs,&stored,bytes);
 }
 
 void settings_save(void) {
@@ -68,7 +75,7 @@ void settings_save(void) {
     HKEY storage;
     if (RegCreateKeyExW(HKEY_CURRENT_USER,key,0,NULL,REG_OPTION_NON_VOLATILE,KEY_SET_VALUE,
                         NULL,&storage,NULL)==ERROR_SUCCESS) {
-        RegSetValueExW(storage,L"Options1",0,REG_BINARY,(const BYTE*)&prefs,sizeof(prefs));
+        RegSetValueExW(storage,L"Options2",0,REG_BINARY,(const BYTE*)&prefs,sizeof(prefs));
         RegCloseKey(storage);
     }
 }
@@ -80,9 +87,9 @@ BOOL settings_has_pointer(POINT point) {
 }
 
 void play_cue(int id) {
-    static const BYTE *clips[]={cue1,cue2,cue3,cue4,cue5,cue6};
-    static const size_t bytes[]={sizeof(cue1),sizeof(cue2),sizeof(cue3),sizeof(cue4),sizeof(cue5),sizeof(cue6)};
-    if (id<=0 || id>6 || GetTickCount64()-soundAt<105 || !prefs.volume) return;
+    static const BYTE *clips[]={cue1,cue2,cue3,cue4,cue5,cue6,cue7,cue8,cue9,cue10};
+    static const size_t bytes[]={sizeof(cue1),sizeof(cue2),sizeof(cue3),sizeof(cue4),sizeof(cue5),sizeof(cue6),sizeof(cue7),sizeof(cue8),sizeof(cue9),sizeof(cue10)};
+    if (id<=0 || id>(int)ARRAYSIZE(clips) || GetTickCount64()-soundAt<105 || !prefs.volume) return;
     soundAt=GetTickCount64();
     int n=(int)bytes[id-1];
     if (n<44 || n>(int)sizeof(audio)) return;
@@ -137,7 +144,7 @@ void marker_update(POINT p,float scale,BOOL visible) {
     if (!marker) marker=CreateWindowExW(WS_EX_LAYERED|WS_EX_TRANSPARENT|WS_EX_TOOLWINDOW|
         WS_EX_NOACTIVATE|WS_EX_TOPMOST,L"STATIC",NULL,WS_POPUP,0,0,1,1,NULL,NULL,GetModuleHandleW(NULL),NULL);
     int n=(int)lroundf(26*scale);
-    int x=p.x-n+2, y=p.y-n+2;
+    int x=p.x-n-(int)lroundf(6*scale), y=p.y-n-(int)lroundf(6*scale);
     if (markerStyle!=prefs.marker || markerSide!=n) {
         BITMAPINFO info={.bmiHeader={.biSize=sizeof(BITMAPINFOHEADER),.biWidth=n,.biHeight=-n,
                          .biPlanes=1,.biBitCount=32,.biCompression=BI_RGB}};
@@ -170,7 +177,7 @@ void marker_update(POINT p,float scale,BOOL visible) {
 }
 
 typedef struct {int id,x,y,w,h;} Control;
-static Control controls[30];
+static Control controls[40];
 static int count;
 static GpGraphics *canvas;
 static ARGB accent;
@@ -212,7 +219,7 @@ static void segmented(const wchar_t **labels,int first,int n,int value,int x,int
 }
 static void toggle(const wchar_t *title,int x,int y,int w,int flag) {
     BOOL on=prefs.flags&flag;
-    BOOL disabled=flag==TYPING && !(prefs.flags&HABITS);
+    BOOL disabled=flag==TYPING && prefs.company==FOLLOW && !(prefs.flags&HABITS);
     label(title,x,y,w-45,32,15,1,0,disabled?0xffaaa9a5:ink);
     box(x+w-42,y+5,42,23,13,disabled?0xffe6e4e0:on?accent:0xffc2c4bf);
     box(x+w-(on?22:39),y+8,17,17,9,white);
@@ -220,11 +227,12 @@ static void toggle(const wchar_t *title,int x,int y,int w,int flag) {
 }
 static void slider(int id,const wchar_t *text,int y,int value) {
     wchar_t v[32];
-    swprintf(v,32,id==SIZE_ID?L"%d pt":L"%d%%",value);
+    if(id==ENERGY) swprintf(v,32,L"最高 %d pt/s",(int)lroundf(topSpeed));
+    else swprintf(v,32,id==SIZE_ID?L"%d pt":L"%d%%",value);
     float t=id==SIZE_ID?(value-56)/128.f:value/100.f;
     int x=L+9+(int)lroundf(t*(RW-18));
     label(text,L,y,260,24,15,1,0,ink);
-    label(v,L+240,y,RW-240,24,14,1,2,accent);
+    label(v,L+209,y,RW-209,24,14,1,2,accent);
     box(L+8,y+41,RW-16,5,3,0xffe6e6e2);
     box(L+8,y+41,x-L-8,5,3,accent);
     box(x-11,y+33,22,22,11,0x22938573);
@@ -244,31 +252,35 @@ static void heading(const wchar_t *l,const wchar_t *r,int y) {
     label(r,L+RW-160,y,160,26,13,0,2,muted);
 }
 static void cats(void) {
-    heading(L"选择猫咪",fur[prefs.coat],93);
-    for(int i=0;i<6;i++) {
-        int x=L+i*59;
+    heading(L"选择猫咪",fur[prefs.coat],81);
+    for(int i=0;i<CAT_COUNT;i++) {
+        int x=L+10+i%5*70, y=111+i/5*72;
         if(i==prefs.coat || hot==CAT+i) {
-            box(x+1,131,51,51,26,i==prefs.coat?accent:0xffdeddd8);
-            box(x+3,133,47,47,24,white);
+            box(x,y,48,48,24,i==prefs.coat?accent:0xffdeddd8);
+            box(x+2,y+2,44,44,22,white);
         }
         if(strip) {
             GpPath *circle;
             GdipCreatePath(FillModeWinding,&circle);
-            GdipAddPathEllipse(circle,x+5,135,43,43);
+            GdipAddPathEllipse(circle,x+4,y+4,40,40);
             GdipSetClipPath(canvas,circle,CombineModeReplace);
-            GdipDrawImageRectRectI(canvas,strip,x+5,135,43,43,i*144,0,144,144,UnitPixel,NULL,NULL,NULL);
+            GdipDrawImageRectRectI(canvas,strip,x+4,y+4,40,40,i*144,0,144,144,UnitPixel,NULL,NULL,NULL);
             GdipResetClip(canvas);
             GdipDeletePath(circle);
         }
-        label(pet_name(i),x-2,185,57,24,13,i==prefs.coat,1,i==prefs.coat?accent:ink);
-        hit(CAT+i,x,129,54,83);
+        label(pet_name(i),x-10,y+47,68,22,13,i==prefs.coat,1,i==prefs.coat?accent:ink);
+        hit(CAT+i,x-8,y,64,68);
     }
-    slider(SIZE_ID,L"猫咪大小",230,prefs.size);
-    toggle(L"奶白描边",L,300,RW,OUTLINE);
-    box(L,350,RW,1,0,track);
-    heading(L"光标装饰",L"保留系统指针",370);
+    int choice=prefs.nature[prefs.coat];
+    wchar_t caption[40];
+    swprintf(caption,40,L"%ls%ls  ▾",characters[choice?choice:defaults[prefs.coat]],choice?L"":L" · 默认");
+    label(L"性格",L,262,42,32,15,1,0,ink);
+    action(NATURE,caption,L+45,260,117,FALSE);
+    toggle(L"奶白描边",L+208,262,RW-208,OUTLINE);
+    slider(SIZE_ID,L"猫咪大小",308,prefs.size);
+    heading(L"光标装饰",L"保留系统指针",378);
     const wchar_t *styles[]={L"系统",L"圆点",L"爪印"};
-    segmented(styles,MARKER,3,prefs.marker,L,405,RW,39,14);
+    segmented(styles,MARKER,3,prefs.marker,L,409,RW,39,14);
 }
 static void behavior(void) {
     slider(ENERGY,L"追赶速度与摆尾幅度",95,prefs.energy);
@@ -284,18 +296,18 @@ static void behavior(void) {
     slider(VOLUME,L"音量",388,prefs.volume);
 }
 static void habits(void) {
-    toggle(L"让猫咪自己玩",L,94,RW,HABITS);
-    label(L"打盹后偶尔会醒来逛逛、洗脸、蹭蹭你。",L,131,RW,23,14,0,0,muted);
-    label(L"玩耍时会忽略滚轮和点击。",L,155,RW,23,14,0,0,muted);
-    box(L,193,RW,1,0,track);
-    toggle(L"打字时让路",L,211,RW,TYPING);
-    label(L"连续输入时，它会让开、打盹或跟着敲键盘。",L,248,RW,23,14,0,0,muted);
-    label(L"只估计节奏，不读取你输入的文字。",L,272,RW,23,14,0,0,muted);
-    action(INVITE_ID,L"下次一起打字",L,318,166,TRUE);
-    action(CALL,L"叫回来",L+178,318,RW-178,FALSE);
-    box(L,381,RW,1,0,track);
-    label(L"左侧字母为示例，平时跟打会冒爱心。",L,402,RW,24,13,0,0,muted);
-    if(mode==7) action(LISTEN,L"试听「老吴」",L,431,134,FALSE);
+    heading(L"陪伴模式",L"",86);
+    segmented(companies,COMPANY,3,prefs.company,L,121,RW,38,14);
+    label(tips[prefs.company],L,166,RW,25,14,0,0,muted);
+    if (prefs.company==FOLLOW) toggle(L"空闲时自己玩",L,199,RW,HABITS);
+    box(L,242,RW,1,0,track);
+    toggle(prefs.company==QUIET?L"打字时让路":L"打字时让路或跟打",L,254,RW,TYPING);
+    const wchar_t *bubbles[]={L"可爱气泡",L"只敲键盘"};
+    segmented(bubbles,BUBBLES,2,prefs.hideBubbles,L,296,RW,38,14);
+    label(L"跨应用只跟随打字节奏，不读取字母。",L,342,RW,24,13,0,0,muted);
+    label(L"在左侧点「试按键」，可以试按字母、空格和回车。",L,366,RW,24,13,0,0,muted);
+    action(INVITE_ID,L"下次一起打字",L,407,166,TRUE);
+    action(CALL,L"叫来陪我",L+178,407,RW-178,FALSE);
 }
 
 static void repaint(HDC target) {
@@ -341,9 +353,21 @@ static void repaint(HDC target) {
             GdipDisposeImage((GpImage*)image);
         }
     }
-    int offset=tab==2?4:0;
-    segmented(demos+offset,SHOW+offset,tab==2?6:4,mode-offset,tab==2?15:38,428,
-              tab==2?320:274,43,14);
+    const wchar_t *choices[4];
+    int selected=-1;
+    for(int j=0;j<4;j++) {
+        int k=tab==2?quick[j]:j;
+        choices[j]=demos[k];
+        if(mode==k) selected=j;
+    }
+    segmented(choices,SHOW,4,selected,29,407,292,40,14);
+    wchar_t caption[48];
+    swprintf(caption,48,L"预览 · %ls  ▾",demos[mode]);
+    int left=mode==7 || mode==4 ? 29 : 88;
+    label(caption,left,456,174,35,14,1,1,accent);
+    hit(MORE,left,456,174,35);
+    if(mode==7) action(LISTEN,L"试听",213,456,83,FALSE);
+    if(mode==4) action(TRY_KEYS,practicing?L"试按中 · Esc":L"试按键",208,456,108,practicing);
     segmented(tabs,TAB,3,tab,L,29,RW,43,15);
     if(tab==0) cats(); else if(tab==1) behavior(); else habits();
     label(L"蜜柑  ·  Windows",L,468,175,25,12,0,0,muted);
@@ -407,17 +431,68 @@ static void slide(int id,int x,int direction) {
     float t=(x-L-9)/(float)(RW-18);
     int *v=id==SIZE_ID?&prefs.size:id==ENERGY?&prefs.energy:&prefs.volume;
     int lo=id==SIZE_ID?56:0, hi=id==SIZE_ID?184:100, step=id==SIZE_ID?2:id==ENERGY?5:1;
-    *v=clamp(direction ? *v+direction*step:lo+(int)lroundf(t*(hi-lo)/step)*step,lo,hi);
+    *v=bounded(direction ? *v+direction*step:lo+(int)lroundf(t*(hi-lo)/step)*step,lo,hi);
     settings_changed();
     settings_refresh();
 }
 
+static int choose(int id,const wchar_t **items,int length,int current) {
+    HMENU menu=CreatePopupMenu();
+    if(!menu) return current;
+    POINT pos={0,0};
+    for(int i=0;i<count;i++) if(controls[i].id==id) {
+        pos.x=(LONG)(controls[i].x*ratio);
+        pos.y=(LONG)((controls[i].y+controls[i].h)*ratio);
+        break;
+    }
+    ClientToScreen(panel,&pos);
+    for(int i=0;i<length;i++) {
+        if(id==MORE && (i==4 || i==10 || i==19)) AppendMenuW(menu,MF_SEPARATOR,0,NULL);
+        AppendMenuW(menu,MF_STRING|(i==current?MF_CHECKED:0),1+i,items[i]);
+    }
+    int picked=TrackPopupMenuEx(menu,TPM_RETURNCMD|TPM_NONOTIFY,pos.x,pos.y,panel,NULL);
+    DestroyMenu(menu);
+    return picked ? picked-1 : current;
+}
+
+static void practice(BOOL enabled) {
+    if(practicing==enabled) return;
+    practicing=enabled;
+    pet_event(PRACTICE,enabled,0,0);
+    start=0;
+    settings_refresh();
+}
+
+// Only WM_KEYDOWN sent to the focused settings panel can reach this
+// function, after explicitly clicking the practice button. No global hook.
+static int practice_key(WPARAM k) {
+    if(k>='A' && k<='Z') return (int)k-'A'+1;
+    if(k>='0' && k<='9') return (int)k;
+    switch(k) {
+    case VK_SPACE: return 27;
+    case VK_RETURN: return 28;
+    case VK_BACK: case VK_DELETE: return 29;
+    case VK_TAB: return 30;
+    case VK_LEFT: return 128;
+    case VK_RIGHT: return 129;
+    case VK_UP: return 130;
+    case VK_DOWN: return 131;
+    default: return 0;
+    }
+}
+
 static void activate(int id) {
+    if(id==TRY_KEYS) { practice(!practicing); return; }
+    practice(FALSE);
     if(id==NAME) { rename_cat(); return; }
     if(id==RESET_NAME) prefs.names[prefs.coat][0]=0;
     if(id>=TAB && id<TAB+3) {tab=id-TAB;mode=tab==2?4:0;start=0;}
-    if(id>=SHOW && id<SHOW+10) {mode=id-SHOW;start=0;}
-    if(id>=CAT && id<CAT+6) prefs.coat=id-CAT;
+    if(id>=SHOW && id<SHOW+4) {mode=tab==2?quick[id-SHOW]:id-SHOW;start=0;}
+    if(id==MORE) {mode=choose(MORE,demos,DEMO_COUNT,mode);start=0;}
+    if(id==NATURE) prefs.nature[prefs.coat]=choose(NATURE,characters,7,prefs.nature[prefs.coat]);
+    if(id>=COMPANY && id<COMPANY+3) prefs.company=id-COMPANY;
+    if(id>=BUBBLES && id<BUBBLES+2) {prefs.hideBubbles=id-BUBBLES;mode=4;start=0;}
+    if(id>=CAT && id<CAT+CAT_COUNT) prefs.coat=id-CAT;
     if(id>=WAIT && id<WAIT+6) prefs.wait=waits[id-WAIT];
     if(id>=MARKER && id<MARKER+3) prefs.marker=id-MARKER;
     if(id>=TOGGLE && id<=TOGGLE+SOUND) {
@@ -427,7 +502,7 @@ static void activate(int id) {
     if(id==LISTEN) play_cue(mode==7?6:5);
     if(id==INVITE_ID || id==CALL) {
         settings_action(id==INVITE_ID);
-        if(id==INVITE_ID) { ShowWindow(panel,SW_MINIMIZE); }
+        ShowWindow(panel,SW_MINIMIZE);
     }
     settings_changed();
     settings_save();
@@ -453,7 +528,7 @@ static void resize_panel(HWND w,RECT *bounds) {
     RECT a=info.rcWork;
     int x=bounds?bounds->left:(a.left+a.right-width)/2;
     int y=bounds?bounds->top:(a.top+a.bottom-height)/2;
-    SetWindowPos(w,NULL,clamp(x,a.left,max(a.left,a.right-width)),clamp(y,a.top,max(a.top,a.bottom-height)),
+    SetWindowPos(w,NULL,bounded(x,a.left,max(a.left,a.right-width)),bounded(y,a.top,max(a.top,a.bottom-height)),
                  width,height,SWP_NOZORDER|SWP_NOACTIVATE);
 }
 
@@ -485,6 +560,7 @@ static LRESULT CALLBACK panel_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             return 0;
         }
         end_edit(TRUE);
+        if(id!=TRY_KEYS) practice(FALSE);
         SetFocus(w);
         focus=0;
         if(is_slider(id)) {drag=id;SetCapture(w);slide(drag,x,0);}
@@ -495,7 +571,18 @@ static LRESULT CALLBACK panel_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_CAPTURECHANGED:
         if(drag) {drag=0; if(GetCapture()==w) ReleaseCapture();settings_save();}
         return 0;
+    case WM_KILLFOCUS:
+        practice(FALSE);
+        return 0;
     case WM_KEYDOWN:
+        if(practicing) {
+            if(wp==VK_ESCAPE) {practice(FALSE);return 0;}
+            if(mode==4 && GetFocus()==w && !(lp&(1L<<30)) && !(GetKeyState(VK_CONTROL)&0x8000)) {
+                int key=practice_key(wp);
+                if(key) pet_event(PRACTICE_TAP,key,(GetKeyState(VK_SHIFT)&0x8000)?1:0,0);
+            }
+            return 0;
+        }
         if(wp==VK_ESCAPE) {DestroyWindow(w);return 0;}
         if(wp==VK_TAB && count) {
             int i=0;
@@ -510,7 +597,7 @@ static LRESULT CALLBACK panel_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         if(focus && (wp==VK_RETURN || wp==VK_SPACE)) {activate(focus);return 0;}
         break;
     case WM_DESTROY:
-        KillTimer(w,1);end_edit(TRUE);panel=NULL;focus=hot=drag=0;return 0;
+        practice(FALSE);KillTimer(w,1);end_edit(TRUE);panel=NULL;focus=hot=drag=0;return 0;
     }
     return DefWindowProcW(w,msg,wp,lp);
 }
@@ -519,7 +606,7 @@ void settings_open(HINSTANCE instance) {
     if(panel) { ShowWindow(panel,SW_RESTORE); SetForegroundWindow(panel); return; }
     if(!graphics()) return;
     app=instance;
-    WNDCLASSW wc={.lpfnWndProc=panel_proc,.hInstance=app,.lpszClassName=L"Mikan.Windows.Settings",
+    WNDCLASSW wc={.lpfnWndProc=panel_proc,.hInstance=app,.lpszClassName=qa?L"Mikan.Windows.Settings.QA":L"Mikan.Windows.Settings",
                   .hIcon=LoadIconW(app,MAKEINTRESOURCEW(1)),.hCursor=LoadCursorW(NULL,IDC_ARROW)};
     RegisterClassW(&wc);
     POINT p;

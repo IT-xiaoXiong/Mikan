@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-enum Cue { case pat, hop, rumble, dazed, wake, yowl }
+enum Cue { case pat, hop, rumble, dazed, wake, yowl, purr, click, toy, hiss }
 
 // The fingertip accelerates into a short plant, then curls back under the shoulder.
 // All ages are measured from button down (or from the end of waking).
@@ -19,6 +19,8 @@ enum PawBeat {
 struct Pose {
     var activity = ActivityPose()
     var opacity: Float = 1
+    var clearance = V4.zero
+    var peekOffset = V2.zero
     var time: Float = 0, energy: Float = 0.85
     var yaw: Float = -0.58, look: Float = 0, turn: Float = 0
     var phase: Float = 0, walk: Float = 0, run: Float = 0
@@ -29,8 +31,11 @@ struct Pose {
     var roll: Float = 0, tuck: Float = 0, dazed: Float = 0, fall: Float = 0
     var stride: Float = 1.95, bend: Float = 0, brake: Float = 0
     var feet: [PawTarget] = []
+    var gallop = SprintContacts()
     var plantWeight: Float = 0, footBob: Float = 0, weightShift: Float = 0
     var backing: Float = 0, attention: Float = 0
+    var flinch: Float = 0, interest: Float = 0, tilt: Float = 0
+    var bedtime: Float = 0, slowBlink: Float = 0, dream: Float = 0
     var backwardStride = V2.zero
     var pawPress: Float { max(PawBeat.press(leftAge) * left, PawBeat.press(rightAge) * right) }
     var pawLift: Float { max(left * (1 - PawBeat.drop(leftAge)), right * (1 - PawBeat.drop(rightAge))) }

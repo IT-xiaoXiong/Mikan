@@ -21,9 +21,10 @@ int pet_start(uint32_t seed) {
     return w2c_pet_pet_init(&core, seed) == sizeof(((PetFrame*)0)->uniforms);
 }
 void pet_stop(void) { wasm2c_pet_free(&core); }
-void pet_config(float size, int coat, int flags, float nap, float energy) {
-    w2c_pet_pet_config(&core, size, coat, flags, nap, energy);
+float pet_config(float size, int coat, int flags, float nap, float energy) {
+    return w2c_pet_pet_config(&core, size, coat, flags, nap, energy);
 }
+int pet_needs_surface(void) { return w2c_pet_pet_needs_surface(&core); }
 void pet_event(int kind, int value, float x, float y) {
     w2c_pet_pet_event(&core, kind, value, x, y);
 }

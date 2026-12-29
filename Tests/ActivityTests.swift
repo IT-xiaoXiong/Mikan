@@ -27,6 +27,8 @@ extension Checks {
         for _ in 0..<60 { solo.key(caret:origin); frame(&solo,point:origin,options:fixed) }
         expect(!solo.independent && solo.pose.opacity == 1,"classic mode keeps following")
 
+        // Tests below intentionally inject letter IDs through the opted-in path.
+        o.habits.bubbles = .letters
         var seen = Set<Pastime>()
         var smallest: Float = 1, maxSpeed: Float = 0
         var hadBoard = false, emitted = false, sawNap = false, reverse = false
@@ -121,7 +123,7 @@ extension Checks {
         // A stationary cat should not start an outing on every idle timer,
         // and gestures cannot take over when she starts one.
         var games = Set<Pastime>()
-        for seed: UInt64 in 0..<32 {
+        for seed: UInt64 in 0..<192 {
             var cat = Companion(seed:seed)
             var actionCount = 0
             var first: Float = 0
@@ -139,7 +141,9 @@ extension Checks {
                 }
             }
         }
-        expect(games == [.nuzzle,.loaf,.hunt,.wander,.wash,.puff],"infrequent independent activities have varied outcomes")
+        expect(games == [.nuzzle,.loaf,.hunt,.wander,.wash,.puff,.knead,.belly,.beg,.chase,.yarn,
+                         .box,.edge,.shake,.scratch,.tail,.blep,.sneeze,.pray],
+               "all autonomous activities without a window are reachable, including rare surprises")
 
         // Run a real idle outing with and without pointer noise. The route
         // and pose must agree until the cat decides to head back.
@@ -223,9 +227,9 @@ extension Checks {
                 board.advance(TinyKeyboard.contact,reveal:1)
                 let hand = column < 5 ? 0 : 1
                 let key = board.targets[hand]
-                let x = ([4.75,4.50,4.0][row] - Float(column)) * 0.185
-                let y = -0.16 + Float(row) * 0.16
-                let center = V2(x/(1+0.16*y), y-1.56)
+                let x = ([5.50,5.25,4.75][row] - Float(column)) * 0.235
+                let y = -0.216 + Float(row) * 0.216
+                let center = V2(x/(1+0.16*y), y-1.605)
                 caps.insert(key)
                 precondition(board.press[hand] == 1 && board.press[1-hand] == 0)
                 precondition(simd_distance(key,V2(x,y)) < 0.0001)
@@ -351,11 +355,11 @@ extension Checks {
             observedBirths += burst.bubbles.count - live.count
         }
         expect(observedBirths > KeyBubble.capacity,"rapid typing cannot displace an unfaded bubble")
-        for action in [Pastime.keyboard,.wash,.puff,.nuzzle,.loaf,.hunt] {
+        for action in Demo.activities.compactMap(\.pastime) {
             var preview = ActivityPreview()
             var last = Rig(preview.sample(action,time:0),coat:o.coat)
             var biggest: Float = 0
-            for i in 1...306 {
+            for i in 1...465 {
                 let p = preview.sample(action,time:Float(i)/60)
                 let r = Rig(p,coat:o.coat)
                 let data = r.uniforms(o,pixels:320)

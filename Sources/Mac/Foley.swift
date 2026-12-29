@@ -28,6 +28,10 @@ final class Foley {
         case .dazed: duration=0.47
         case .wake: duration=0.36
         case .yowl: duration=1.46
+        case .purr: duration=1.42
+        case .click: duration=0.071
+        case .toy: duration=0.125
+        case .hiss: duration=0.64
         }
         let rate = 24000, count=Int(Float(rate)*duration)
         var data=Data()
@@ -56,6 +60,10 @@ final class Foley {
             case .rumble: f=91+18*sin(27*u)
             case .dazed: f=542+86*sin(17*u)-304*u
             case .wake: f=382+236*sin(4.35*u)+11*sin(38*u)
+            case .purr: f=25.8+1.82*sin(7.04*u)
+            case .click: f=670+467*exp(-19*u)
+            case .toy: f=148+196*exp(-7*u)
+            case .hiss: f=0
             }
             phase += tau*f/Float(rate)
             var env = min(1,u*32)*pow(1-u,1.36)
@@ -70,6 +78,20 @@ final class Foley {
                 env = window(v,0,0.14,0.54,0.95) * rasp * 0.78
             }
             if cue == .rumble { sample=(0.6*sin(phase)+noise)*(0.51+0.4*sin(49*u)) }
+            if cue == .purr {
+                let pulse = 0.56+0.44*sin(phase)
+                sample = pulse*(0.25*sin(phase*4)+0.18*sin(phase*6)+0.38*noise)
+                env = window(u,0,0.14,0.82,1)*(0.66+0.26*cos(11.2*u))
+            }
+            if cue == .click {
+                sample = 0.25*noise + 0.09*sin(phase)
+                env = exp(-u*11) + 0.41*exp(-abs(u-0.42)*18)
+            }
+            if cue == .toy { sample = 0.25*sin(phase)+0.17*noise }
+            if cue == .hiss {
+                sample = (Float(seed)/2147483648-1-noise)*0.19 + noise*0.25
+                env = window(u,0,0.14,0.35,1)*(0.82+0.045*sin(23*u))
+            }
             if cue == .wake { sample+=(0.27*sin(3*phase)+0.17*sin(4*phase))*sin(.pi*u) }
             append(Int16(max(-1,min(1,sample*env))*23200))
         }

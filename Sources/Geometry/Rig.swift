@@ -67,8 +67,16 @@ struct Rig {
     init(_ p: Pose, coat: Coat = .apricot) {
         pose = p
         longHair = coat.longHair
-        sprawl = longHair ? p.sprawl : 0
+        sprawl = p.sprawl
         let a = p.activity
+        var act = a.performance
+        if p.bedtime > 0.001 && act.knead < p.bedtime {
+            let cycle = 0.5+0.5*sin(p.time*7.42)
+            act.knead = p.bedtime
+            act.paws = V2(smooth(0.24,0.91,cycle),smooth(0.24,0.91,1-cycle))*p.bedtime
+        }
+        let press = act.paws.y-act.paws.x
+        let rollSide = a.side
         let pad = a.keyboard
         let hands = smooth(0.26,0.93,pad.reveal)
         let strike = pad.press, hover = pad.lift
@@ -84,7 +92,7 @@ struct Rig {
         let reach = max(p.grip, p.stretch)
         let pat = p.pawPress, liftPaw = p.pawLift
         let attentive = p.attention * (1 - nap) * (1 - reach)
-        loaf = max(sit, nap)
+        loaf = max(sit*(1-0.48*act.beg)*(1-0.87*act.belly), nap)
 
         let beat = p.phase * tau
         let bound = run * gait
@@ -102,11 +110,13 @@ struct Rig {
         let lidT = (t + 0.18 * sin(t * 0.84)).truncatingRemainder(dividingBy: 4.55)
         let quick = window(lidT, 2.35, 2.43, 2.46, 2.57)
         let double = window(lidT, 2.71, 2.77, 2.80, 2.89) * smooth(0, 0.42, sin(t * 0.61))
-        blink = max(p.sleep, curl, quick, double, p.stretch * 0.92,
-                    a.wipe, a.rub, a.lick*0.82, a.loaf*(0.26 + 0.15*sin(t*1.41)))
+        blink = max(p.sleep, curl, quick, double, p.stretch * 0.92,p.slowBlink,
+                    a.wipe, a.rub, a.lick*0.82, a.loaf*(0.26 + 0.15*sin(t*1.41)),
+                    act.content,act.sneeze,act.shake*0.95,0.66*act.knead,0.30*p.flinch)
         let flick = t.truncatingRemainder(dividingBy: 6.9)
         earTwitch = sin(flick * 32) * window(flick, 0.85, 0.95, 1.1, 1.36) * 0.13 - run * gait * 0.07
                     + 0.135*a.peek - 0.08*a.wipe + 0.030*tap
+                    + 0.17*act.shiver + 0.15*p.dream - 0.11*act.focused
 
         let sq = min(1.30, max(0.75, p.squash))
         let kxz = 1.0 / sqrt(sq)
@@ -117,13 +127,14 @@ struct Rig {
         // shoulder line sweeps forward, but neither the pelvis nor the feet spin.
         let swat = p.left - p.right
         let wind = swat * liftPaw, drive = swat * pat
-        let twist = 0.42 * wind - 0.49 * drive - loading + 0.061*tap
+        let twist = 0.42 * wind - 0.49 * drive - loading + 0.061*tap + 0.14*press + act.shiver*0.18
         let shoulder = rot(twist, Y) * rot(0.275 * wind - 0.205 * drive - 0.10*tap + loading, Z)
         let wobble = sin(p.time * 14) * p.dazed * (1 - p.fall)
         // On a tumble/fall, flop sideways onto the flank with face toward viewer and chubby paws kicking!
         let tilt = p.fall * 1.48 + wobble * 0.19 - lean * 0.44
         transform = rot(p.yaw - 0.661 * flank, Y) * rot(tilt, Z) * rot(p.roll, X)
         root = V3(0.36*a.side*a.spring, spring + 0.05 * curl + 0.08 * p.fall + 0.25*a.spring, 0)
+             + V3(act.counter,0.80*act.leap-0.13*act.hide,0)
 
         // Keep the waist flexible, with a longer line of action in flight.
         let shift = lerp(gait * sin(beat) * 0.036, 0.079 * p.weightShift, weight) * (1 - run)
@@ -144,6 +155,13 @@ struct Rig {
         hind.y += 0.20*a.puff
         hind.z += 0.12*a.puff
         hind.x -= 0.046 * wind + 0.025 * drive
+        hind = blend(hind,V3(0.02*rollSide,0.625,-0.783),act.rollHip)
+        hind = blend(hind,V3(0,0.80,-0.21),act.beg)
+        hind += V3(0.185*act.wiggle+0.074*act.shake*sin(t*31.5-2.3),
+                   -0.084*act.crouch-0.12*act.land,-0.17*act.launch)
+        hind += V3(0,0.405*act.haunch-0.22*act.coil-0.104*act.rearImpact,
+                   -0.11*act.haunch+0.17*act.coil)
+        hind.x += 0.26*act.spin*rollSide
 
         let frontY = 1.075 + bounce + 0.09 * bound * sin(beat - 0.38) - 0.08 * p.brake
         var fore = V3(shift + 0.05 * sin(bend), frontY, 0.552 + 0.18 * extend)
@@ -163,6 +181,16 @@ struct Rig {
         fore.x += -0.196 * wind + 0.138 * drive
         fore = blend(fore, V3(0, 1.24, 0.18), curl)
         fore = blend(fore, V3(0, 0.96, 0.44), p.fall)
+        fore = blend(fore,V3(0.104*rollSide,0.56+breath,0.675),act.belly)
+        fore = blend(fore,V3(act.counter,1.77 + 0.084*(act.reach.x+act.reach.y),0.047),act.beg)
+        fore += V3(0.078*press + 0.074*act.shiver,0.056*act.pet-0.18*act.knead,0.135*act.knead)
+        fore.y -= 0.39*act.crouch + 0.225*act.land + 0.079*act.sneeze + 0.088*p.flinch
+        fore.z += 0.19*act.crouch + 0.21*act.launch
+        fore.y += 0.14*act.launch - 0.45*act.hide
+        fore.y += 0.06*act.prayer-0.109*act.bow-0.066*act.haunch
+        fore.x -= rollSide*(0.10*act.scratch+0.24*act.spin)
+        fore.x += 0.104*keyLook.x + 0.045*tap
+        fore.z -= 0.21*keyLook.y
 
         let spineDir = simd_normalize(fore - hind)
         let upFrac = smooth(0.05, 0.85, spineDir.y)
@@ -191,8 +219,10 @@ struct Rig {
         targetHead.z += 0.22*a.sniff
         targetHead.y += 0.17*a.peek - 0.164*a.wash - 0.115*a.lick - 0.10*hands
         targetHead.y -= 0.042*dip + 0.41*a.rub
-        targetHead.x += a.side*(0.051*a.lick - 0.10*a.wipe + 0.18*a.rub) + tap * 0.02 + keyLook.x * 0.067
+        targetHead.x += a.side*(0.051*a.lick - 0.10*a.wipe + 0.18*a.rub) + tap * 0.033 + keyLook.x * 0.117
         targetHead.z += 0.14*a.lick + 0.11*hands + 0.15*a.rub
+        let doze = act.perch*act.content
+        targetHead += V3(0.075*rollSide,-0.32 + 0.035*sin(3.2*t),0.28)*doze
         let peek = nap - p.sleep
         targetHead = blend(targetHead, V3(-0.13 * p.tailSide, 0.81 + breath * 0.28 + 0.42 * peek, 1.216), nap)
         targetHead = blend(targetHead, V3(0.04 * p.tailSide, 0.657 + 0.15 * breath, 1.56), sprawl)
@@ -203,6 +233,18 @@ struct Rig {
         targetHead = blend(targetHead, V3(0, 1.32, 0.88), p.fall)
         targetHead.z += 0.135 * pat - 0.09 * attentive - 0.14 * p.hop
         targetHead.y += 0.08 * p.hop - 0.205 * pat + 0.13 * liftPaw - 0.13 * attentive
+        targetHead = blend(targetHead,V3(0.05*rollSide,0.737+breath,1.46),act.belly)
+        targetHead = blend(targetHead,V3(act.counter*0.64,2.55+breath,0.33),act.beg)
+        targetHead += V3(0.25*act.shiver+0.095*press + 0.12*act.pet*sin(4.35*t),
+                         0.203*act.chin - 0.163*act.knead,0.21*act.pet)
+        targetHead.y += 0.17*act.inhale-0.38*act.sneeze-0.444*act.crouch-0.212*act.land
+        targetHead.y -= 0.166*act.bow+0.108*act.haunch
+        targetHead.y -= 0.89*act.hide + 0.18*p.flinch + 0.09*act.scratch
+        targetHead.z += 0.30*act.crouch+0.22*act.launch+0.25*act.sneeze
+        targetHead.x += rollSide*(0.22*act.scratch+0.03*act.itch-0.39*act.spin)
+        targetHead.x += 0.28*act.peek*rollSide
+        targetHead += V3(p.peekOffset.x,p.peekOffset.y,0)
+        targetHead.z += act.hiss*0.212
         head = blend(fore, targetHead, headPull)
         neckCtl = fore + spineDir * 0.22
 
@@ -213,10 +255,14 @@ struct Rig {
         let interest = 0.36*a.wash + 0.19*a.wipe + 0.63*a.peek - 0.31*a.rub - 0.39*a.watch
         let bow = 0.44*a.sniff - 0.15*a.call + 0.093*a.chew + 0.28*a.lick + 0.085*a.wash + 0.168*hands + 0.17*keyLook.y + 0.042*dip - 0.43*a.peek
         let tiltHead = a.side*(0.24*a.wipe - 0.14*a.peek + 0.42*a.rub + 0.18*a.watch)
-        let lookAt = faceYaw + a.side*(interest + 0.82*a.puff + 0.62*a.chew*(1-a.puff)) + 0.11*keyLook.x + 0.018*tap - glance*hands
-        headBasis = rot(lerp(lookAt, 1.02 * p.tailSide, sprawl), Y)
-                  * rot(nod + 0.17 * pat + 0.18 * attentive - sprawl * 0.198 + bow, X)
-                  * rot(cock + 0.105 * attentive + flank * 0.48 + tiltHead, Z)
+        let lookAt = faceYaw + a.side*(interest + 0.82*a.puff + 0.62*a.chew*(1-a.puff)) + 0.17*keyLook.x + 0.025*tap - glance*hands
+        let headTurn = rollSide*(0.89*act.belly-0.74*act.spin+0.54*act.chin+0.66*act.bat-0.32*act.hiss)
+        let chinUp = 0.41*act.chin + 0.39*act.beg + 0.19*act.inhale + 0.20*p.interest
+        let pitch = 0.47*act.sneeze + 0.18*act.knead + 0.15*act.land - 0.31*act.belly - 0.12*act.alert + 0.232*act.bow
+        let headRoll = rollSide*(0.68*act.belly - 0.29*act.scratch + 0.27*act.peek) + 0.33*act.shiver
+        headBasis = rot(lerp(lookAt, 1.02 * p.tailSide, sprawl)+headTurn, Y)
+                  * rot(nod + 0.17 * pat + 0.18 * attentive - sprawl * 0.198 + bow+pitch-chinUp, X)
+                  * rot(cock + 0.105 * attentive + flank * 0.48 + tiltHead+headRoll+0.21*p.tilt, Z)
 
         // Four short chubby legs with 2-bone IK.
         for i in 0..<4 {
@@ -226,7 +272,8 @@ struct Rig {
             let socketOffset = front
                 ? V3(s * 0.33, -0.05, 0.08 + 0.10 * upFrac)
                 : V3(s * (0.35 + 0.08 * loaf), -0.14, -0.04)
-            let socket = attach + (front ? shoulder * socketOffset : socketOffset)
+            let socketRoll = rollSide * (front ? act.belly : act.rollHip) * 2.62
+            let socket = attach + rot(socketRoll,Z) * (front ? shoulder * socketOffset : socketOffset)
             let off: Float = [0, 0.5, 0.74, 0.24][i]
             let fraction = p.phase + off - floor(p.phase + off)
             let stance: Float = 0.59
@@ -254,8 +301,10 @@ struct Rig {
             foot = blend(foot, V3(s * (front ? 0.29 : 0.43), 0.16, front ? 0.626 : -0.05), sit)
             // Invert the actual camera and current body transform. This holds
             // a planted pad still through a turn, even under lean and squash.
-            if weight > 0 && p.feet.count == 4 {
-                let target = p.feet[i]
+            let landing = p.gallop.legs[i]
+            if landing.influence > 0 || (weight > 0 && p.feet.count == 4) {
+                let target = landing.influence > 0
+                    ? PawTarget(offset:landing.offset,lift:0,planted:true) : p.feet[i]
                 let toeDirection = simd_normalize(V3(s * 0.06, 0, 1))
                 let neutral = V3(s * 0.38, 0.17, front ? 0.70 : -0.57)
                 let world = transform * ((neutral - V3(0,0.90,0)) * squashVec) + root + V3(0,0.90,0)
@@ -267,7 +316,7 @@ struct Rig {
                 let error = V3(delta.x, delta.y * camCos + alongRay * camSin + target.lift,
                                -delta.y * camSin + alongRay * camCos)
                 let toe = neutral + (transform.transpose * error) / squashVec
-                foot = blend(foot, toe - toeDirection * 0.05, weight)
+                foot = blend(foot, toe - toeDirection * 0.05, landing.influence > 0 ? landing.influence : weight)
             }
             foot = blend(foot, V3(s * (front ? 0.31 : 0.43), 0.145, front ? 1.40 + 0.058 * s : -0.42), nap)
 
@@ -349,6 +398,23 @@ struct Rig {
 
             foot.x += s * 0.136*a.puff
             foot.y += a.spring * (front ? 0.28 : 0.12)
+            if i == 0 { foot.y += 0.052*p.dream }
+            act.positionLimb(i,side:rollSide,foot:&foot,direction:&footDir)
+            let hold = front ? act.frontPlant : act.beg
+            if hold > 0 {
+                // The forepaws take weight on the upper surface while the
+                // hips are still rising. Lock in screen space until the
+                // rear pads settle, then hand contact back to walking IK.
+                // On hind legs the shoulders and hips sway during a bow,
+                // but both weight-bearing pads must keep their anchors.
+                let pad = rot(p.yaw,Y)*V3(s*0.38,0.17,front ? 0.70 : 0.32)
+                let atRest = project3D(pad)
+                let target = V2(atRest.x,atRest.y)+(front ? act.landingOffset : .zero)
+                let point = unproject(target,depthZ:pad.z)
+                let pivot = V3(0,0.90,0)
+                let toe = pivot + (transform.transpose*(point-pivot-root))/squashVec
+                foot = blend(foot,toe-simd_normalize(footDir)*0.05,hold)
+            }
             let ankle = foot - simd_normalize(footDir) * 0.09
             let extensionScale = 1 + 0.15 * bound + (front ? 0.35 * max(reach, pat) : 0)
             let l1 = (front ? Self.upperLen : Self.thighLen) * extensionScale
@@ -382,6 +448,15 @@ struct Rig {
                 knee = blend(knee,V3(s*0.58,0.72 + 0.48*a.wipe,0.81),a.wash)
             }
             if front { knee = blend(knee,V3(0.31*s,0.36,0.68),a.loaf) }
+            if front && hands > 0 {
+                // Follow a lateral reach with the elbow. The contact itself
+                // remains at the inverse-projected key, even on the far row.
+                knee.x += hands*(0.135*(pad.paw(i).x-s*0.45)+0.067*s*hover[i])
+            }
+            if act.belly > 0 {
+                let joint = front ? V3(s*0.48,0.93,0.70) : V3(s*0.55,0.91,-0.47)
+                knee = blend(knee,joint,front ? act.belly : act.rollHip)
+            }
             let toe = ankle + simd_normalize(footDir) * 0.14
             limbs.append(Limb(socket: socket, bend: knee, ankle: ankle, toe: toe,
                               footDir: simd_normalize(footDir), side: s, front: front))
@@ -391,11 +466,15 @@ struct Rig {
         var point = hind + V3(0, 0.12 - 0.08 * loaf, -0.34 - 0.04 * loaf)
         let low = smooth(0.02, 0.99, sat(sit + nap))
         let side: Float = p.tailSide
+        let profile = coat.traits
+        let short = profile.tailLength < 0.5
         let segCount = 12
         for i in 0...segCount {
             let u = Float(i) / Float(segCount)
             let radius: Float
-            if longHair {
+            if short {
+                radius = 0.184 + 0.118*smooth(0.14,0.74,u) - 0.052*smooth(0.84,1,u)
+            } else if longHair {
                 let plume = 0.236 + 0.106 * smooth(0.03,0.58,u) - 0.123 * smooth(0.75,1,u)
                 radius = plume * (1 - 0.17 * curl)
             } else {
@@ -425,6 +504,13 @@ struct Rig {
             let brush = qbez(hind + V3(0,0.055,-0.31),V3(0.08,2.67,-1.04),
                              V3(0.14,1.89+0.075*sin(t*13),-2.16),u)
             joint = blend(joint,brush,bristle)
+            joint = act.tailJoint(joint,hip:hind,u:u,side:side,time:t)
+            if short {
+                let base = hind+V3(0,0.067,-0.26)
+                let out = V3(side*(0.23+0.40*low),0.45-0.53*low,-0.55)
+                let wag = V3(side*0.18*sin(5*t)+p.turn*0.09,0.08*cos(6*t),0.17)
+                joint = qbez(base,base+out*0.75,base+out+wag,u)
+            }
             let extra = bristle*(0.105 + 0.109*sin(.pi*u) + 0.026*cos(27*u))
             tail.append(V4(joint, radius + extra))
             if i == segCount { break }
