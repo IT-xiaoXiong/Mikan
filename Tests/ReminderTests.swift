@@ -1,0 +1,74 @@
+import Foundation
+
+extension Checks {
+    static func testReminders() throws {
+        var calendar = Calendar(identifier:.gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT:0)!
+        let start = calendar.date(from:DateComponents(year:2026,month:12,day:24,hour:23,minute:59))!
+        func at(_ seconds: Double) -> Date { start.addingTimeInterval(seconds) }
+        var rules = ReminderRule.presets
+        for i in rules.indices { rules[i].enabled = true }
+        rules[1].schedule = .daily(hour:0,minute:0)
+        rules[1].additionalTimes = [7*60]
+        rules[0].activeHours = 8..<18
+        var clock = ReminderScheduler(rules:rules,now:start,calendar:calendar)
+        expect(clock.tick(now:at(59)).isEmpty,"午夜前不提前提醒")
+        let pill = clock.tick(now:at(60))
+        expect(pill.count == 1 && pill[0].sticky && pill[0].retryMinutes == 5,"跨午夜吃药强提醒")
+        expect(clock.tick(now:at(3600)).map(\.action) == [.stretch],"间隔提醒遵守工作时段")
+        expect(clock.tick(now:at(7*3600+60)).map(\.action) == [.pill,.stretch],"每日多个时刻，休眠期间合并间隔")
+        expect(clock.tick(now:at(8*3600+60)).map(\.action) == [.water,.stretch],"工作时段开始")
+        expect(clock.tick(now:at(16*3600+31*60)).map(\.action) == [.water,.weekly,.stretch],"周五 16:30 周报")
+        expect(clock.tick(now:at(18*3600+60)).map(\.action) == [.report,.stretch],"工作日 18:00 日报")
+        let wake = at(14*86400+12*3600)
+        expect(clock.tick(now:wake).count == 5 && clock.tick(now:wake).isEmpty,"长期休眠恢复每条规则只补一次")
+        var queue = MessageQueue()
+        let first = rules[0].message(at:start)
+        queue.enqueue(first,now:start)
+        queue.enqueue(pill[0],now:start)
+        var urgent = rules[2].message(at:start)
+        urgent.urgent = true
+        queue.enqueue(urgent,now:start)
+        expect(queue.active == urgent && queue.pending == [pill[0],first],"紧急、强提醒和普通消息有序插队")
+        queue.dismiss(urgent.id,now:start)
+        let shown = queue.revision
+        queue.tick(now:at(299))
+        expect(queue.revision == shown,"强提醒常驻")
+        queue.tick(now:at(300))
+        expect(queue.revision == shown+1 && queue.pending.count == 1,"五分钟重播，不重复排队")
+        queue.snooze(pill[0].id,now:at(300))
+        expect(queue.active == first,"推迟后恢复原卡")
+        queue.tick(now:at(899))
+        expect(queue.active == nil,"普通卡自动超时")
+        queue.tick(now:at(900))
+        expect(queue.active == pill[0],"推迟十分钟后再提醒")
+        queue.acknowledge(pill[0].id,now:at(910))
+        queue.tick(now:at(1800))
+        expect(queue.active == nil,"确认后停止重试")
+        var presence = AgentPresence(state:.working,ttl:5)
+        presence.advance(5)
+        expect(presence.state == .idle,"协同状态到期")
+        let steps: [ScriptStep] = [.move(side:"pointer"),.pose(kind:"peek",duration:1),
+                                   .prop(kind:"cup",duration:1),.say(text:"喝水",duration:1),.wait(seconds:26)]
+        let script = try ActionScript(steps:steps)
+        let decoded = try JSONDecoder().decode(ActionScript.self,from:JSONEncoder().encode(script))
+        expect(decoded == script,"五种剧本动作与 30 秒上限")
+        for bad in [[],Array(repeating:ScriptStep.wait(seconds:1),count:17),steps+[.wait(seconds:1)],
+                    [.wait(seconds:-1)],[.move(side:"shell")],[.pose(kind:"fly",duration:1)],[.prop(kind:"exec",duration:2)]] {
+            expect((try? ActionScript(steps:bad)) == nil,"拒绝无效剧本")
+        }
+        let illegal = Data(#"{"steps":[{"op":"exec"}]}"#.utf8)
+        expect((try? JSONDecoder().decode(ActionScript.self,from:illegal)) == nil,"拒绝未知指令")
+        var runner = ActionScriptRunner()
+        runner.play(script)
+        runner.advance(3.2)
+        expect(runner.current == steps[3],"丢帧时正确推进剧本")
+        runner.cancel()
+        expect(runner.current == nil,"中断不残留动作")
+        for scheme in ["http","https","orca","vscode","cursor","raycast","file","javascript","data","mikan"] {
+            let url = URL(string:scheme + ":/" + "/session")!
+            expect(CompanionMessage.allowedCallback(url) == !["file","javascript","data","mikan"].contains(scheme),
+                   "回调协议 \(scheme)")
+        }
+    }
+}
