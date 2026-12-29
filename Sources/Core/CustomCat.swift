@@ -126,9 +126,20 @@ extension CustomCatRecipe {
     字段规范（不确定的可省略）
     name 为 1–8 字昵称。pattern 取 tabby 虎斑、solid 纯色、bicolor 奶牛双色、calico 三花、colorpoint 重点色、shaded 渐层之一。
     fur 主毛色、pat1 第一斑纹或毛尖、pat2 第二斑纹、eye 瞳色均为 #RRGGBB。longHair 长毛和 socks 白手套与白下巴均为布尔值。
-    hat 取 none/orange/bow/crown/headphones，neck 取 none/bell/bowtie/scarf。
-    personality 中 appetite 干饭欲、playfulness 爱玩度、laziness 懒度、affection 粘人度、shyness 社恐度均为 0 到 1 的数值，也可填 {"preset":"粘人精"}。
-    可选模板有 \(PersonalityPreset.allCases.map(\.rawValue).joined(separator:"、"))。
+    personality 中 appetite 干饭欲、playfulness 爱玩度、laziness 懒度、affection 粘人度、shyness 社恐度均为 0 到 1 的数值，也可只填 preset 模板名。
+    JSON Schema
+    {"type":"object","additionalProperties":false,
+     "$defs":{"rgb":{"type":"string","pattern":"^#[0-9a-fA-F]{6}$"},"trait":{"type":"number","minimum":0,"maximum":1}},
+     "properties":{
+      "name":{"type":"string","minLength":1,"maxLength":8},
+      "pattern":{"enum":["tabby","solid","bicolor","calico","colorpoint","shaded"]},
+      "fur":{"$ref":"#/$defs/rgb"},"pat1":{"$ref":"#/$defs/rgb"},"pat2":{"$ref":"#/$defs/rgb"},"eye":{"$ref":"#/$defs/rgb"},
+      "longHair":{"type":"boolean"},"socks":{"type":"boolean"},
+      "hat":{"enum":["none","orange","bow","crown","headphones"]},"neck":{"enum":["none","bell","bowtie","scarf"]},
+      "personality":{"type":"object","additionalProperties":false,"properties":{
+       "preset":{"enum":["\(PersonalityPreset.allCases.map(\.rawValue).joined(separator:"\",\""))"]},
+       "appetite":{"$ref":"#/$defs/trait"},"playfulness":{"$ref":"#/$defs/trait"},"laziness":{"$ref":"#/$defs/trait"},
+       "affection":{"$ref":"#/$defs/trait"},"shyness":{"$ref":"#/$defs/trait"}}}}}
     示例
     {"name":"布丁","pattern":"calico","fur":"#FFF4E3","pat1":"#EE923E","pat2":"#453D42","eye":"#A5CE91","longHair":false,"socks":true,"hat":"orange","neck":"bell","personality":{"appetite":0.55,"playfulness":0.65,"laziness":0.4,"affection":0.95,"shyness":0.2}}
     """

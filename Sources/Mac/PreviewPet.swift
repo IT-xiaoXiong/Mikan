@@ -106,7 +106,8 @@ struct PreviewPet: NSViewRepresentable {
     }
     func updateNSView(_ view:PetView, context:Context) {
         let loop=context.coordinator
-        if loop.cycle.demo != demo || loop.cycle.options.coat != options.coat {
+        if loop.cycle.demo != demo || loop.cycle.options.coat != options.coat ||
+            loop.cycle.options.customCatID != options.customCatID {
             loop.cycle = PreviewCycle(options:options,demo:demo)
             loop.begin = CACurrentMediaTime()
         }

@@ -18,7 +18,11 @@ extension Checks {
                cat.pat1.hex == "#0123AB","识别聊天代码块、颜色缩写和中英别名")
         expect(cat.personality.appetite == 1 && cat.personality.playfulness == 0 &&
                cat.personality.shyness == 0.2 && cat.personality.affection == 0.95,"模板上微调，钳制越界值并忽略 NaN")
-        let example = try importCat(CustomCatRecipe.aiPromptTemplate.components(separatedBy:"示例").last!)
+        let prompt = CustomCatRecipe.aiPromptTemplate.components(separatedBy:"示例")
+        let schema = prompt[0].components(separatedBy:"JSON Schema").last!
+        let fields = try JSONSerialization.jsonObject(with:Data(schema.utf8)) as? [String:Any]
+        expect((fields?["properties"] as? [String:Any])?.count == 11,"识图提示词包含 11 个配方字段的 JSON Schema")
+        let example = try importCat(prompt.last!)
         expect(example.name == "布丁" && example.personality == PersonalityPreset.clingy.personality,"识图提示词示例可直接导入")
         var sizes = [Int]()
         for preset in PersonalityPreset.allCases {

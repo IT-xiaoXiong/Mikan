@@ -1,28 +1,36 @@
 import AppKit
 import ScreenCaptureKit
 
-// QA-only, compiled out of the desktop app. Only the test process's two known windows are eligible.
+// QA-only, compiled out of the desktop app. Only the test process's specified windows are eligible.
 @available(macOS 14.4, *)
 func captureOurWindows(_ windows: [Int:String]) {
     Task { @MainActor in
-        do {
-            let content = try await SCShareableContent.currentProcess
-            for w in content.windows {
-                guard let name=windows[Int(w.windowID)], w.owningApplication?.processID == getpid() else { continue }
-                let filter=SCContentFilter(desktopIndependentWindow:w)
-                let configuration=SCStreamConfiguration()
-                configuration.width=Int(w.frame.width*2)
-                configuration.height=Int(w.frame.height*2)
-                configuration.showsCursor=false
-                configuration.ignoreShadowsSingleWindow=true
-                let img=try await SCScreenshotManager.captureImage(contentFilter:filter, configuration:configuration)
-                let rep=NSBitmapImageRep(cgImage:img)
-                let path=URL(fileURLWithPath:".build/\(name).png")
-                try rep.representation(using:.png,properties:[:])?.write(to:path)
-                print("sampled",name,img.width,img.height)
-            }
-        } catch { print("Window check",error) }
+        do { try await captureFrames(windows) }
+        catch { print("Window check",error) }
     }
+}
+
+@available(macOS 14.4, *)
+@MainActor private func captureFrames(_ windows: [Int:String]) async throws {
+    var captured = 0
+    let content = try await SCShareableContent.currentProcess
+    for w in content.windows {
+        guard let name=windows[Int(w.windowID)], w.owningApplication?.processID == getpid() else { continue }
+        let filter=SCContentFilter(desktopIndependentWindow:w)
+        let configuration=SCStreamConfiguration()
+        configuration.width=Int(w.frame.width*2)
+        configuration.height=Int(w.frame.height*2)
+        configuration.showsCursor=false
+        configuration.ignoreShadowsSingleWindow=true
+        let img=try await SCScreenshotManager.captureImage(contentFilter:filter, configuration:configuration)
+        let rep=NSBitmapImageRep(cgImage:img)
+        let path=URL(fileURLWithPath:".build/\(name).png")
+        guard let bytes = rep.representation(using:.png,properties:[:]) else { throw RenderError.buffer }
+        try bytes.write(to:path)
+        captured += 1
+        print("sampled",name,img.width,img.height)
+    }
+    if captured != windows.count { throw RenderError.buffer }
 }
 
 // Feed AppKit's own queue only. Do not post to the session or change the system pointer.
@@ -75,4 +83,90 @@ func verifyEvents(_ pet:Desktop) {
         NSApp.terminate(nil)
     }
     post(0)
+}
+
+// 使用独立临时套件模拟重启，工坊和菜单冒烟只操作当前 QA 进程。
+@MainActor
+func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NSWindow, refresh: () -> Void) async {
+    let store = prefs.customCats
+    let suite = "local.mikan.studio.test.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName:suite)!
+    defer { defaults.removePersistentDomain(forName:suite) }
+    do {
+        var cat = try store.importDraft(from:CustomCatRecipe.aiPromptTemplate.components(separatedBy:"示例").last!)
+        cat = try store.importDraft(from:RecipeShareCode.encode(cat))
+        guard let url = Bundle.main.url(forResource:"Cats",withExtension:"png") else { exit(30) }
+        let colors = try CustomCatStore.extractPalette(from:url)
+        guard colors.fur != colors.stripe else { exit(31) }
+        let isolated = Preferences(renderer:store.renderer,defaults:defaults)
+        try isolated.customCats.save(cat)
+        let relaunched = Preferences(renderer:store.renderer,defaults:defaults)
+        guard relaunched.options.activeCustomCat == cat else { exit(32) }
+        try relaunched.customCats.delete(cat.id)
+        guard relaunched.options.customCatID == nil, relaunched.customCats.cats.isEmpty else { exit(33) }
+        for _ in 0..<CustomCatStore.limit { try relaunched.customCats.save(CustomCatRecipe()) }
+        do { try relaunched.customCats.save(CustomCatRecipe()); exit(34) }
+        catch CustomCatStore.Failure.full {}
+        print("verified local palette",colors.fur.hex,colors.stripe.hex,"import, persistence and limit")
+
+        let drop = CatStudioDraft(CustomCatRecipe())
+        guard drop.drop([NSItemProvider(object:url as NSURL)]) else { exit(47) }
+        let original = prefs.options
+        store.presentStudio(draft:cat)
+        guard let studio = store.studio, let window = studio.window, window.isVisible else { exit(35) }
+        let draft = studio.draft
+        let stages: [(Demo,Int,String,Double)] = [(.play,0,"studio-appearance",1.1),(.nap,1,"studio-personality",2.4),
+                                                 (.topPeek,2,"studio-share",1.2),(.topButterfly,0,"studio-butterfly",2.6)]
+        func preview(_ view: NSView) -> PetView? {
+            if let pet = view as? PetView { return pet }
+            for child in view.subviews {
+                if let pet = preview(child) { return pet }
+            }
+            return nil
+        }
+        for (demo,tab,name,interval) in stages {
+            draft.demo = demo
+            draft.tab = tab
+            if demo == .nap { draft.cat.hat = .bow; draft.cat.neck = .scarf }
+            if demo == .topPeek { draft.cat.hat = .crown; draft.cat.neck = .bowtie }
+            if demo == .topButterfly { draft.cat.hat = .headphones; draft.cat.longHair = true }
+            try await Task.sleep(for:.seconds(interval))
+            guard prefs.options == original, store.cats.isEmpty else { exit(36) }
+            guard let view = preview(window.contentView!), view.presented > 2 else { exit(48) }
+            print("Metal",demo,view.presented)
+            if #available(macOS 14.4, *) { try await captureFrames([window.windowNumber:name]) }
+        }
+        guard drop.cat.fur == colors.fur, drop.cat.pat1 == colors.stripe else { exit(49) }
+        print("verified local file drop")
+        window.close()
+        guard store.studio == nil, prefs.options == original else { exit(37) }
+        var saved = draft.cat
+        saved.hat = .orange
+        try store.save(saved)
+        guard let first = store.portrait(saved), first === store.portrait(saved),
+              first.representations.first?.pixelsWide == 72 else { exit(38) }
+        saved.hat = .crown
+        try store.save(saved)
+        guard first !== store.portrait(saved), store.cats == [saved], pet.options.activeCustomCat == saved else { exit(39) }
+        refresh()
+        guard let official = cats.item(withTag:Coat.ginkgo.rawValue), let action = official.action,
+              NSApp.sendAction(action,to:official.target,from:official), pet.options.customCatID == nil else { exit(40) }
+        refresh()
+        guard let entry = cats.items.last, entry.title == saved.name, entry.image != nil, entry.state == .off,
+              let choose = entry.action, NSApp.sendAction(choose,to:entry.target,from:entry),
+              pet.options.activeCustomCat == saved, pet.passesClicks else { exit(41) }
+        refresh()
+        guard cats.items.last?.state == .on, official.state == .off else { exit(42) }
+        print("verified editing, thumbnail cache, official and custom menu selection")
+        try await Task.sleep(for:.seconds(1.2))
+        if #available(macOS 14.4, *) {
+            try await captureFrames([settings.windowNumber:"studio-library",pet.windowNumber:"studio-desktop"])
+        }
+        try store.delete(draft.cat.id)
+        refresh()
+        guard cats.items.count == Coat.allCases.count, pet.options.customCatID == nil,
+              pet.options.coat == .ginkgo, pet.framesSubmitted > 20 else { exit(45) }
+        print("verified studio previews, cancel and deletion")
+        NSApp.terminate(nil)
+    } catch { print(error); exit(46) }
 }

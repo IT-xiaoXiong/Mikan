@@ -29,11 +29,12 @@ enum CatPortrait {
     }
 }
 
-private let accent=Color(red:0.85, green:0.365, blue:0.108)
-private let ink=Color(red:0.26,green:0.185,blue:0.148)
-private let teal=Color(red:0.055,green:0.515,blue:0.465)
+let accent=Color(red:0.85, green:0.365, blue:0.108)
+let ink=Color(red:0.26,green:0.185,blue:0.148)
+let teal=Color(red:0.055,green:0.515,blue:0.465)
 
 struct SettingsView: View {
+    static let height: CGFloat = 540
     @ObservedObject var prefs: Preferences
     let renderer: Renderer
     private let previewSounds = Foley()
@@ -67,10 +68,10 @@ struct SettingsView: View {
                 }
             }
             .padding(.horizontal,28).padding(.top,36).padding(.bottom,22)
-            .frame(width:366,height:446)
+            .frame(width:366,height:Self.height)
             .background(Color(nsColor:.windowBackgroundColor))
         }
-        .frame(width:636,height:446)
+        .frame(width:636,height:Self.height)
         .tint(teal)
         .onChange(of:prefs.tab) { tab in
             if tab == 2 { prefs.demo = .keyboard; accessible = AXIsProcessTrusted() }
@@ -123,17 +124,24 @@ struct SettingsView: View {
     }
 
     private var portrait: some View {
-        let silver = prefs.options.coat == .ginkgo
+        let silver = prefs.options.isLongHair
         let mint = [Color(red:0.933,green:0.965,blue:0.928),Color(red:0.79,green:0.885,blue:0.864)]
         return ZStack {
             LinearGradient(colors:silver ? mint : [Color(red:1,green:0.963,blue:0.853),Color(red:0.99,green:0.844,blue:0.675)],
                            startPoint:.topLeading,endPoint:.bottomTrailing)
             Circle().fill(Color.white.opacity(0.28)).frame(width:222,height:222).offset(y:1)
             VStack(spacing:2) {
-                nameHeading(prefs.options.coat)
-                Text(prefs.names.subtitle(for:prefs.options.coat).uppercased()).font(.system(size:10,weight:.bold,design:.rounded))
+                if let cat = prefs.options.activeCustomCat {
+                    Button { prefs.customCats.presentStudio(draft:cat) } label: {
+                        HStack(spacing:6) {
+                            Text(cat.name).font(.system(size:26,weight:.heavy,design:.rounded))
+                            Image(systemName:"pencil")
+                        }.foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.7)
+                    }.buttonStyle(.plain).help("编辑自定义猫咪")
+                } else { nameHeading(prefs.options.coat) }
+                Text(prefs.options.activeCustomCat?.pattern.name ?? prefs.names.subtitle(for:prefs.options.coat).uppercased()).font(.system(size:10,weight:.bold,design:.rounded))
                     .tracking(3.0).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth:246).foregroundStyle(silver ? teal : accent)
-            }.offset(y:-151)
+            }.offset(y:-184)
             PreviewPet(renderer:renderer,options:prefs.options,demo:prefs.demo)
                 .id(prefs.demo.topScene != nil)
                 .frame(width:267,height:267)
@@ -148,8 +156,8 @@ struct SettingsView: View {
                             .background(Capsule().fill(prefs.demo==item ? Color.white.opacity(0.94) : Color.clear))
                     }.buttonStyle(.plain)
                 }
-            }.padding(4).background(Capsule().fill(Color.white.opacity(0.41))).offset(y:157)
-        }.frame(width:270,height:446).clipped()
+            }.padding(4).background(Capsule().fill(Color.white.opacity(0.41))).offset(y:182)
+        }.frame(width:270,height:Self.height).clipped()
     }
     private func header(_ label: String, _ value:String="") -> some View {
         HStack {
@@ -160,11 +168,11 @@ struct SettingsView: View {
     }
     @ViewBuilder private var appearance: some View {
         VStack(spacing:13) {
-            header("选择猫咪",prefs.options.coat.description)
+            header("选择猫咪",prefs.options.activeCustomCat?.pattern.name ?? prefs.options.coat.description)
             HStack(spacing:4) {
                 ForEach(Coat.allCases,id:\.rawValue) { item in
-                    let chosen = prefs.options.coat==item
-                    Button { prefs.options.coatIndex=item.rawValue } label: {
+                    let chosen = prefs.options.customCatID == nil && prefs.options.coat == item
+                    Button { prefs.options.select(item) } label: {
                         VStack(spacing:4) {
                             if let image=CatPortrait.image(item) {
                                 Image(nsImage:image).resizable().interpolation(.high)
@@ -179,6 +187,7 @@ struct SettingsView: View {
                 }
             }
         }
+        CustomCatRow(store:prefs.customCats,selection:$prefs.options)
         VStack(spacing:8) {
             header("大小","\(Int(prefs.options.size)) pt")
             Slider(value:$prefs.options.size,in:56...184,step:2).accessibilityLabel("猫咪大小")
@@ -313,5 +322,62 @@ struct SettingsView: View {
                 Image(systemName:"speaker.wave.3.fill")
             }.foregroundStyle(.secondary)
         }
+    }
+}
+
+private struct CustomCatRow: View {
+    @ObservedObject var store: CustomCatStore
+    @Binding var selection: Options
+    @State private var removing: CustomCatRecipe?
+    @State private var error = ""
+
+    var body: some View {
+        VStack(spacing:6) {
+            HStack {
+                Text("我的自定义猫咪").font(.system(size:13,weight:.semibold))
+                Spacer()
+                Button { store.presentStudio(draft:CustomCatRecipe()) } label: {
+                    Label("捏一只新猫",systemImage:"plus")
+                }.controlSize(.small).disabled(store.cats.count >= CustomCatStore.limit)
+            }
+            if store.cats.isEmpty {
+                Text("从花色灵感、猫咪照片或分享码开始。")
+                    .font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
+            } else {
+                ScrollView(.horizontal,showsIndicators:false) {
+                    HStack(spacing:12) {
+                        ForEach(store.cats) { cat in
+                            let chosen = cat.id == selection.customCatID
+                            HStack(spacing:4) {
+                                Button { selection.activeCustomCat = cat } label: {
+                                    HStack(spacing:5) {
+                                        if let image = store.portrait(cat) {
+                                            Image(nsImage:image).resizable().frame(width:32,height:32)
+                                                .padding(2).overlay(Circle().stroke(chosen ? teal : .clear,lineWidth:2))
+                                        }
+                                        Text(cat.name).font(.system(size:12,weight:chosen ? .semibold : .regular))
+                                    }.contentShape(Rectangle())
+                                }.buttonStyle(.plain).accessibilityAddTraits(chosen ? .isSelected : [])
+                                Menu {
+                                    Button("编辑") { store.presentStudio(draft:cat) }
+                                    Button("删除",role:.destructive) { removing = cat }
+                                } label: { Image(systemName:"ellipsis.circle") }
+                                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                                    .help("编辑或删除\(cat.name)")
+                            }
+                        }
+                    }.padding(2)
+                }.frame(height:41)
+            }
+            if !error.isEmpty { Text(error).font(.caption).foregroundStyle(.red) }
+        }
+        .alert("删除「\(removing?.name ?? "")」？",isPresented:Binding(get:{ removing != nil },set:{ if !$0 { removing = nil } }),
+               presenting:removing) { cat in
+            Button("取消",role:.cancel) {}
+            Button("删除",role:.destructive) {
+                do { try store.delete(cat.id) }
+                catch { self.error = error.localizedDescription }
+            }
+        } message: { _ in Text("将从这台 Mac 移除配方。可先在工坊复制分享码留存。") }
     }
 }

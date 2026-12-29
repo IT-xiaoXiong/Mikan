@@ -3,10 +3,14 @@ import Combine
 
 final class Preferences: ObservableObject {
     static let key = "mikan.preferences.v1"
+    let customCats: CustomCatStore
     @Published var options: Options {
         didSet {
-            if persist, let data=try? JSONEncoder().encode(options) {
-                UserDefaults.standard.set(data,forKey:Self.key)
+            if let id = options.customCatID, options.activeCustomCat == nil {
+                options.activeCustomCat = customCats[id]
+            }
+            if let defaults, let data=try? JSONEncoder().encode(options) {
+                defaults.set(data,forKey:Self.key)
             }
             if oldValue != options { changed?(options) }
         }
@@ -15,18 +19,24 @@ final class Preferences: ObservableObject {
     @Published var demo: Demo = .play
     @Published var tab = 0
     var changed: ((Options) -> Void)?
-    private let persist: Bool
-    init(persist: Bool, preview: Coat? = nil) {
-        self.persist=persist
-        names = CatNames(persist: persist)
+    private let defaults: UserDefaults?
+    init(renderer: Renderer, defaults: UserDefaults?, preview: Coat? = nil) {
+        self.defaults = defaults
+        customCats = CustomCatStore(renderer:renderer,defaults:defaults)
+        names = CatNames(defaults:defaults ?? .standard,persist:defaults != nil)
         var initial = Options()
-        if persist, let data=UserDefaults.standard.data(forKey:Self.key),
+        if let data=defaults?.data(forKey:Self.key),
            let saved=try? JSONDecoder().decode(Options.self,from:data) {
             initial = saved
         }
         // An optional launch preview leaves the saved appearance alone until
         // the user explicitly chooses a cat or edits their options.
-        if let preview { initial.coatIndex = preview.rawValue }
+        if let preview { initial.select(preview) }
+        else if let id = initial.customCatID { initial.activeCustomCat = customCats[id] }
         options = initial
+        customCats.changed = { [weak self] id,cat in
+            guard let self, cat != nil || self.options.customCatID == id else { return }
+            self.options.activeCustomCat = cat
+        }
     }
 }

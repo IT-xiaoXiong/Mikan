@@ -69,13 +69,13 @@ The standard build downloads a checksum-pinned copy of [Sparkle](https://sparkle
 
 Mikan appears in the Dock by default. Click its icon or reopen the app to bring up settings. You can hide the icon under **外观**. If the paw is crowded out of the menu bar, reopen the app and use **退出蜜柑** at the bottom of the window to quit.
 
-Look for the **paw in the menu bar**. The interface is currently in Simplified Chinese. Choose **切换猫咪** to switch between six cats, **蜜柑设置** for settings, **暂停陪伴** to pause, **继续陪伴** to resume or **退出蜜柑** to quit.
+Look for the **paw in the menu bar**. The interface is currently in Simplified Chinese. Choose **切换猫咪** to switch between six catalog cats and your saved cats, **蜜柑设置** for settings, **暂停陪伴** to pause, **继续陪伴** to resume or **退出蜜柑** to quit.
 
 Open **蜜柑设置 → 顶部乐园** to choose desktop only, both places (the default), or the menu bar only. With **贴合刘海**, the cat lowers its tail to fill the menu bar. **舒适大号** is around 60 pt. **保持原大小** keeps the desktop size. Both larger modes let paws extend below the bar. When you point at its side of the bar, the cat switches sides. Chase it twice and it hides behind the notch. You can switch to fading in place or turn avoidance off. Disabling all three zones pauses visits.
 
 Open **paw → 顶部乐园** and choose from routines or toys and surprises. The cat walks to a corner for a nap and stretches on waking. A butterfly can land on its nose. It jumps for a hanging fish, hides in a box with its ears sticking out and occasionally puffs up with a yowl.
 
-When the cat peeks around the notch, wiggle the pointer from side to side below it to prompt two playful swipes. With **打字时让路** enabled, the cat nods along to typing and sends up a heart after six or more keystrokes followed by a 1.8-second pause. At the top it samples only key counts, even if letter bubbles are enabled.
+When the cat peeks around the notch, wiggle the pointer from side to side below it to prompt two playful swipes. With **打字时让路** enabled, a catalog cat nods along to typing and sends up a heart after six or more keystrokes followed by a 1.8-second pause. At the top it samples only key counts, even if letter bubbles are enabled.
 
 For patrols alone, leave **自由活动** on and switch off **生活起居** and **追逐玩耍**. On displays without a notch, the cat peeks in from the screen edge. **叫回来** brings the cat back to the desktop and switches menu-bar-only mode back to both places.
 
@@ -91,6 +91,14 @@ Under **外观**, choose a cat, size, outline and cursor. **系统** keeps the s
 Sound and launch at login are off by default. Move the app to Applications before enabling **登录时启动**. To remove it, turn off that option, quit and delete the app.
 
 </details>
+
+## Cat Studio on Mac
+
+Go to **蜜柑设置 → 外观 → 我的自定义猫咪** and click **＋ 捏一只新猫**. Start with five looks, then pick from six patterns, fur and eye colors, long hair, white paws and chin, four hats and three neck accessories. Watch the 3D preview run, nap, peek and chase a butterfly. Choose one of eight personalities and fine-tune appetite, playfulness, laziness, affection and shyness.
+
+- Under **AI 照片与分享**, drop a local photo to sample two coat colors. Mikan keeps the photo on your Mac. For pattern recognition, copy the prompt, send it with your photo to an AI tool of your choice, paste the reply and click **解析导入**.
+- **复制分享码** creates an offline `MIKAN1-` code containing the name, appearance and personality. Paste it in the same box to preview. Importing while editing replaces the current draft.
+- Click **保存并换上这只猫** to save and switch. Store up to 24 cats locally. Click a portrait under Appearance to switch or use the adjacent **…** menu to edit or delete. The menu bar paw also lists saved cats.
 
 ## A mind of their own on Mac
 

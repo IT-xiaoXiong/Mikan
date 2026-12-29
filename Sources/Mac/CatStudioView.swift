@@ -1,0 +1,315 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+// 预览和粘贴导入只修改窗口草稿，保存时才替换当前档案。
+final class CatStudioDraft: ObservableObject {
+    @Published var cat: CustomCatRecipe
+    @Published var demo = Demo.play
+    @Published var tab = 0
+    @Published var message = ""
+    @Published var failed = false
+
+    init(_ cat: CustomCatRecipe) { self.cat = cat }
+
+    func apply(_ incoming: CustomCatRecipe) {
+        var replacement = incoming
+        replacement.id = cat.id
+        cat = replacement
+    }
+
+    func drop(_ providers: [NSItemProvider]) -> Bool {
+        guard let provider = providers.first(where:{ $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }) else { return false }
+        provider.loadItem(forTypeIdentifier:UTType.fileURL.identifier,options:nil) { item,_ in
+            let url = (item as? URL) ?? (item as? Data).flatMap { URL(dataRepresentation:$0,relativeTo:nil) }
+            do {
+                guard let url else { throw CustomCatStore.Failure.image }
+                let palette = try CustomCatStore.extractPalette(from:url)
+                DispatchQueue.main.async {
+                    self.cat.fur = palette.fur
+                    self.cat.pat1 = palette.stripe
+                    self.report("已从本地照片提取主毛色和斑纹 1，可在外观中微调。")
+                }
+            } catch { DispatchQueue.main.async { self.report(error.localizedDescription,failed:true) } }
+        }
+        return true
+    }
+
+    func report(_ text: String, failed: Bool = false) {
+        message = text
+        self.failed = failed
+    }
+}
+
+@MainActor final class CatStudioController: NSWindowController, NSWindowDelegate {
+    let draft: CatStudioDraft
+    let original: CustomCatRecipe
+    private weak var store: CustomCatStore?
+
+    init(store: CustomCatStore, recipe: CustomCatRecipe) {
+        original = recipe
+        draft = CatStudioDraft(recipe)
+        self.store = store
+        let window = NSWindow(contentRect:NSRect(origin:.zero,size:CatStudioView.size),
+                              styleMask:[.titled,.closable,.fullSizeContentView],backing:.buffered,defer:false)
+        super.init(window:window)
+        window.title = "捏猫工坊"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = true
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView:CatStudioView(store:store,draft:draft) { [weak window] in window?.close() })
+        host.sizingOptions = []
+        window.contentView = host
+        window.delegate = self
+        window.center()
+    }
+
+    required init?(coder: NSCoder) { fatalError("工坊窗口由代码创建") }
+
+    func windowWillClose(_ notification: Notification) { store?.studio = nil }
+}
+
+extension CustomCatStore {
+    @MainActor func presentStudio(draft: CustomCatRecipe) {
+        if let current = studio, current.original.id != draft.id {
+            if current.draft.cat != current.original {
+                let confirm = NSAlert()
+                confirm.messageText = "舍弃当前草稿并打开另一只猫？"
+                confirm.addButton(withTitle:"继续编辑")
+                confirm.addButton(withTitle:"舍弃草稿")
+                guard confirm.runModal() == .alertSecondButtonReturn else { return }
+            }
+            current.close()
+        }
+        if studio == nil { studio = CatStudioController(store:self,recipe:draft) }
+        #if MIKAN_QA
+        studio?.window?.orderFrontRegardless()
+        #else
+        NSApp.activate(ignoringOtherApps:true)
+        studio?.showWindow(nil)
+        #endif
+    }
+}
+
+private extension RGBColor {
+    var color: Color { Color(.sRGB,red:Double(r),green:Double(g),blue:Double(b)) }
+}
+
+struct CatStudioView: View {
+    static let size = NSSize(width:808,height:558)
+    private static let inspirations = [
+        CustomCatRecipe(name:"三花"),
+        CustomCatRecipe(name:"奶牛猫",pattern:.bicolor,fur:RGBColor(0xFFF8EB),pat1:RGBColor(0x34333C),eye:RGBColor(0xDFBD56)),
+        CustomCatRecipe(name:"暹罗",pattern:.colorpoint,fur:RGBColor(0xF2DABB),pat1:RGBColor(0x62443D),eye:RGBColor(0x82C7E4),socks:false),
+        CustomCatRecipe(name:"蓝眼布偶",pattern:.colorpoint,fur:RGBColor(0xFFF6EE),pat1:RGBColor(0x958786),eye:RGBColor(0x66B6E5),longHair:true),
+        CustomCatRecipe(name:"金渐层",pattern:.shaded,fur:RGBColor(0xFFF0CF),pat1:RGBColor(0xD0873C),eye:RGBColor(0x7DB89A),longHair:true)
+    ]
+    let store: CustomCatStore
+    @ObservedObject var draft: CatStudioDraft
+    let close: () -> Void
+    @State private var pasted = ""
+    @State private var dropping = false
+
+    private var previewOptions: Options {
+        var o = Options()
+        o.activeCustomCat = draft.cat
+        return o
+    }
+
+    var body: some View {
+        HStack(spacing:0) {
+            preview
+            VStack(alignment:.leading,spacing:18) {
+                Picker("编辑内容",selection:$draft.tab) {
+                    Text("外观").tag(0)
+                    Text("性格").tag(1)
+                    Text("AI 照片与分享").tag(2)
+                }.pickerStyle(.segmented).labelsHidden()
+                if draft.tab == 0 { appearance }
+                else if draft.tab == 1 { personality }
+                else { sharing }
+                Spacer(minLength:0)
+                Text(draft.message).font(.callout).lineLimit(2)
+                    .foregroundStyle(draft.failed ? Color.red : Color.secondary)
+                Divider()
+                HStack {
+                    Spacer()
+                    Button("取消",action:close).keyboardShortcut(.cancelAction)
+                    Button("保存并换上这只猫") {
+                        do { try store.save(draft.cat); close() }
+                        catch { draft.report(error.localizedDescription,failed:true) }
+                    }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+                }
+            }.padding(.horizontal,26).padding(.top,40).padding(.bottom,22)
+        }
+        .frame(width:Self.size.width,height:Self.size.height)
+        .background(Color(nsColor:.windowBackgroundColor)).tint(teal).ignoresSafeArea()
+        .overlay { if dropping { RoundedRectangle(cornerRadius:16).stroke(teal,lineWidth:4).allowsHitTesting(false) } }
+        .onDrop(of:[UTType.fileURL],isTargeted:$dropping,perform:draft.drop)
+    }
+
+    private var preview: some View {
+        VStack(spacing:0) {
+            Label("捏猫工坊",systemImage:"pawprint.fill").font(.system(size:22,weight:.heavy,design:.rounded))
+                .foregroundStyle(ink).padding(.top,43)
+            ZStack {
+                Circle().fill(.white.opacity(0.36)).frame(width:248,height:248)
+                PreviewPet(renderer:store.renderer,options:previewOptions,demo:draft.demo)
+                    .id(draft.demo.topScene != nil).frame(width:314,height:314)
+            }
+            HStack(spacing:3) {
+                ForEach([Demo.play,.nap,.topPeek,.topButterfly],id:\.rawValue) { demo in
+                    Button { draft.demo = demo } label: {
+                        Text(demo.name).font(.system(size:13,weight:draft.demo == demo ? .semibold : .regular))
+                            .frame(width:58,height:28).foregroundStyle(ink)
+                            .background(draft.demo == demo ? .white : .clear,in:Capsule())
+                    }.buttonStyle(.plain)
+                }
+            }.padding(4).background(.white.opacity(0.46),in:Capsule())
+            Spacer()
+            Text("一键灵感").font(.headline).foregroundStyle(ink).padding(.bottom,12)
+            HStack(spacing:3) {
+                ForEach(Self.inspirations) { style in
+                    Button {
+                        var cat = style
+                        cat.name = draft.cat.name
+                        cat.personality = draft.cat.personality
+                        cat.hat = draft.cat.hat
+                        cat.neck = draft.cat.neck
+                        draft.apply(cat)
+                        draft.report("")
+                    } label: {
+                        VStack(spacing:6) {
+                            HStack(spacing:0) {
+                                style.fur.color
+                                style.pat1.color
+                                if style.pattern == .calico { style.pat2.color }
+                                else { style.eye.color }
+                            }.frame(width:36,height:24).clipShape(Capsule())
+                                .overlay(Capsule().stroke(.white,lineWidth:2))
+                            Text(style.name).font(.system(size:12)).foregroundStyle(ink)
+                        }.frame(width:60).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+            }.padding(.bottom,33)
+        }.frame(width:346)
+            .background(LinearGradient(colors:[Color(red:1,green:0.965,blue:0.865),Color(red:1,green:0.85,blue:0.72)],
+                                       startPoint:.topLeading,endPoint:.bottomTrailing))
+    }
+
+    private func swatch(_ label: String, _ rgb: Binding<RGBColor>) -> some View {
+        let selected = Binding<Color>(get:{ rgb.wrappedValue.color },set:{ color in
+            guard let s = NSColor(color).usingColorSpace(.sRGB) else { return }
+            rgb.wrappedValue = RGBColor(r:Float(s.redComponent),g:Float(s.greenComponent),b:Float(s.blueComponent))
+        })
+        return VStack(spacing:6) {
+            Text(label).font(.callout)
+            ColorPicker(label,selection:selected,supportsOpacity:false).labelsHidden()
+            Text(rgb.wrappedValue.hex).font(.system(size:10,design:.monospaced)).foregroundStyle(.secondary)
+        }.frame(maxWidth:.infinity)
+    }
+
+    private var appearance: some View {
+        VStack(alignment:.leading,spacing:17) {
+            HStack(spacing:12) {
+                Text("名字").font(.headline)
+                TextField("1–8 字昵称",text:$draft.cat.name).textFieldStyle(.roundedBorder)
+                Text("\(draft.cat.name.count) / 8").font(.caption).foregroundStyle(.secondary)
+            }
+            VStack(alignment:.leading,spacing:6) {
+                Text("毛色花纹").font(.headline)
+                Picker("花纹",selection:$draft.cat.pattern) {
+                    ForEach(CatPattern.allCases,id:\.self) { Text($0.name).tag($0) }
+                }.pickerStyle(.segmented).labelsHidden()
+            }
+            HStack {
+                swatch("主毛色",$draft.cat.fur)
+                swatch("斑纹 1",$draft.cat.pat1)
+                swatch("斑纹 2",$draft.cat.pat2)
+                swatch("瞳色",$draft.cat.eye)
+            }.padding(.vertical,12).background(.quaternary.opacity(0.5),in:RoundedRectangle(cornerRadius:12))
+            HStack {
+                Toggle("长毛蓬松",isOn:$draft.cat.longHair)
+                Spacer()
+                Toggle("白手套和白下巴",isOn:$draft.cat.socks)
+            }.toggleStyle(.switch).controlSize(.small)
+            Divider()
+            Picker("头饰",selection:$draft.cat.hat) {
+                ForEach(CatHat.allCases,id:\.self) { Text($0.name).tag($0) }
+            }.pickerStyle(.segmented)
+            Picker("颈饰",selection:$draft.cat.neck) {
+                ForEach(CatNeck.allCases,id:\.self) { Text($0.name).tag($0) }
+            }.pickerStyle(.segmented)
+        }
+    }
+
+    private func trait(_ label: String, _ value: Binding<Float>) -> some View {
+        HStack(spacing:12) {
+            Text(label).frame(width:44,alignment:.leading)
+            Slider(value:value,in:0...1,step:0.01).accessibilityLabel(label)
+            Text("\(Int((value.wrappedValue*100).rounded()))%").monospacedDigit().frame(width:44,alignment:.trailing)
+        }
+    }
+
+    private var personality: some View {
+        VStack(alignment:.leading,spacing:16) {
+            Text("一键性格").font(.headline)
+            LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:4),spacing:10) {
+                ForEach(PersonalityPreset.allCases,id:\.rawValue) { preset in
+                    let selected = preset.personality == draft.cat.personality
+                    Button { draft.cat.personality = preset.personality } label: {
+                        Text(preset.rawValue).font(.system(size:12,weight:.medium)).lineLimit(1).minimumScaleFactor(0.8)
+                            .frame(maxWidth:.infinity,minHeight:30).foregroundStyle(selected ? .white : Color.primary)
+                            .background(selected ? teal : Color.secondary.opacity(0.10),in:Capsule())
+                    }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            Divider()
+            trait("干饭欲",$draft.cat.personality.appetite)
+            trait("爱玩度",$draft.cat.personality.playfulness)
+            trait("懒度",$draft.cat.personality.laziness)
+            trait("粘人度",$draft.cat.personality.affection)
+            trait("社恐度",$draft.cat.personality.shyness)
+            Text("保存后，性格会影响桌面互动和顶部乐园的日常活动。").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func copy(_ text: String, message: String) {
+        NSPasteboard.general.clearContents()
+        if NSPasteboard.general.setString(text,forType:.string) { draft.report(message) }
+        else { draft.report("无法写入剪贴板，请重试。",failed:true) }
+    }
+
+    private var sharing: some View {
+        VStack(alignment:.leading,spacing:12) {
+            Button("📷 复制 AI 识图提示词") {
+                copy(CustomCatRecipe.aiPromptTemplate,message:"已复制提示词，可与照片一起发给你选择的 AI。")
+            }
+            Text("1. 复制提示词。  2. 自行将照片和提示词发给 AI。\n3. 粘贴完整回复，解析后在左侧预览。")
+                .font(.callout).foregroundStyle(.secondary).lineSpacing(3)
+            Label("拖入本地猫咪照片取色，照片不会上传",systemImage:"photo.on.rectangle.angled")
+                .frame(maxWidth:.infinity,minHeight:58).foregroundStyle(teal)
+                .background(teal.opacity(0.06),in:RoundedRectangle(cornerRadius:10))
+                .overlay(RoundedRectangle(cornerRadius:10).stroke(teal.opacity(0.55),style:StrokeStyle(lineWidth:1,dash:[5,4])))
+            Text("AI 回复或 MIKAN1- 分享码").font(.headline)
+            TextEditor(text:$pasted).font(.system(size:12,design:.monospaced))
+                .frame(height:102).padding(6).background(Color(nsColor:.textBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius:8))
+                .overlay(RoundedRectangle(cornerRadius:8).stroke(.secondary.opacity(0.25)))
+            HStack {
+                Button("解析导入") {
+                    do {
+                        draft.apply(try store.importDraft(from:pasted))
+                        draft.report("已导入「\(draft.cat.name)」的草稿，保存后才会切换。")
+                    } catch { draft.report(error.localizedDescription,failed:true) }
+                }.disabled(pasted.isEmpty)
+                Spacer()
+                Button("🔗 复制分享码") {
+                    do { copy(try RecipeShareCode.encode(draft.cat),message:"已复制离线分享码，包含名字、外观与性格。") }
+                    catch { draft.report(error.localizedDescription,failed:true) }
+                }
+            }
+        }
+    }
+}

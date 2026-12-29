@@ -33,6 +33,10 @@ flowchart LR
 
 [昵称](../../Sources/Mac/CatNames.swift)按固定的 `Coat.rawValue` 保存在当前账号的 `UserDefaults`，与动作设置和应用包分开。后续版本要保留应用标识、猫咪编号及昵称键，改默认名时不覆盖本地昵称。素材导出只使用目录里的默认名。
 
+[捏猫工坊](../../Sources/Mac/CatStudioView.swift)将草稿交给同一个 Metal 预览器。保存时，[本地猫库](../../Sources/Mac/CustomCatStore.swift)把最多 24 份[配方](../../Sources/Core/CustomCat.swift)写入 `mikan.customCats.v1`，偏好只记录可选的 `customCatID`。启动时按 ID 解析配方，删除当前猫后恢复上次选择的官方猫。五维性格影响生物钟、活动权重和互动阈值，官方猫各维固定为 0.5。
+
+[离线分享码](../../Sources/Core/RecipeShareCode.swift)使用 Foundation 的 NSData zlib 压缩精简 JSON，附加压缩数据的四字节大端 CRC32，再转为无填充 Base64URL。导入生成新档案 ID，编辑时保留目标档案 ID。照片只在 Mac 上降采样取色，AI 识图由用户自行选择外部工具。
+
 ## 移动和落脚
 
 桌面使用全局点坐标，Y 轴向上。`Motion.step` 接收经过的秒数、指针位置和当前屏幕范围。只有放置小猫图层时才转为屏幕局部坐标。跨屏后重新确定运动起点。
@@ -50,7 +54,7 @@ flowchart LR
 
 ## 一帧数据怎样显示出来
 
-[Swift 打包代码](../../Sources/Geometry/RigPacking.swift) 和 [Metal 着色器](../../Resources/Mikan.metal) 约定头部有 58 个 `float4`，后面为 56 个胶囊体和 20 个椭球体预留空间，每个形状占 4 个向量。总计 362 个向量，即 5,792 字节。头部记录实际使用的形状数量。[契约测试](../../Tests/Contracts.swift) 检查字段顺序、大小与容量。末尾的 `notchClip` 表示局部 UV 裁切框。修改布局时还要同步 [Windows 宿主](../../Windows/pet_host.h)和[转译器](../../Windows/shader.py)。
+[Swift 打包代码](../../Sources/Geometry/RigPacking.swift) 和 [Metal 着色器](../../Resources/Mikan.metal) 约定头部有 61 个 `float4`，后面为 56 个胶囊体和 20 个椭球体预留空间，每个形状占 4 个向量。总计 365 个向量，即 5,840 字节。头部记录实际使用的形状数量。[契约测试](../../Tests/Contracts.swift) 检查字段顺序、大小与容量。`notchClip` 仍在索引 57，表示局部 UV 裁切框。其后的 `coatStyle`、`stripe2`、`neckAnchor` 记录花纹和配饰编号、第二斑纹色及自定义标记、胸颈投影和头部滚转角。官方猫这三项全为零，Metal 通过函数常量在编译时移除自定义分支。修改布局时还要同步 [Windows 宿主](../../Windows/pet_host.h)和[转译器](../../Windows/shader.py)。
 
 [PetView](../../Sources/Mac/PetView.swift) 在覆盖当前显示器的透明窗口里，只渲染小猫所在的小图层。它轮换使用三组缓冲区，在暂停或切屏后丢弃过期位置。只有离线导出工具需要等待 GPU 完成一帧。macOS 14 起通过显示链接最高请求 120 Hz，静止时降低频率。macOS 13 使用定时器。实际显示间隔会受到屏幕和系统负载影响。
 

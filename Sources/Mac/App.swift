@@ -54,7 +54,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         let preview: Coat? = CommandLine.arguments.contains("--preview-ginkgo") ? .ginkgo : nil
-        prefs=Preferences(persist:!smoke,preview:preview)
+        prefs=Preferences(renderer:renderer,defaults:smoke ? nil : .standard,preview:preview)
         if !smoke {
             applyDockPolicy(prefs.options.showDockIcon)
             DistributedNotificationCenter.default().addObserver(self,selector:#selector(reopenSettings(_:)),
@@ -73,6 +73,12 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if CommandLine.arguments.contains("--motion-run") { checkMotion(pet) }
         else if CommandLine.arguments.contains("--input-run") { checkInputs(pet) }
         else if CommandLine.arguments.contains("--top-run") { checkPlayground(pet) }
+        else if CommandLine.arguments.contains("--studio-run") {
+            showSettings()
+            Task { @MainActor in
+                await verifyStudio(prefs,pet:pet,cats:cats,settings:settings!) { self.menuWillOpen(self.item.menu!) }
+            }
+        }
         else { checkWindow() }
         #else
         if CommandLine.arguments.contains("--settings") { showSettings() }
@@ -142,15 +148,29 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func chooseCat(_ entry:NSMenuItem) {
-        guard let coat=Coat(rawValue:entry.tag) else { return }
-        prefs.options.coatIndex=coat.rawValue
+        if let id = entry.representedObject as? String, let cat = prefs.customCats[id] {
+            prefs.options.activeCustomCat = cat
+        } else if let coat = Coat(rawValue:entry.tag) {
+            prefs.options.select(coat)
+        }
     }
 
     func menuWillOpen(_ menu:NSMenu) {
+        while cats.numberOfItems > Coat.allCases.count { cats.removeItem(at:cats.numberOfItems-1) }
         for entry in cats.items {
             guard let coat = Coat(rawValue: entry.tag) else { continue }
             entry.title = prefs.names[coat]
-            entry.state = coat == prefs.options.coat ? .on : .off
+            entry.state = prefs.options.customCatID == nil && coat == prefs.options.coat ? .on : .off
+        }
+        if !prefs.customCats.cats.isEmpty { cats.addItem(.separator()) }
+        for cat in prefs.customCats.cats {
+            let entry = cats.addItem(withTitle:cat.name,action:#selector(chooseCat(_:)),keyEquivalent:"")
+            entry.target = self
+            entry.tag = -1
+            entry.representedObject = cat.id
+            entry.state = prefs.options.customCatID == cat.id ? .on : .off
+            entry.image = prefs.customCats.portrait(cat)?.copy() as? NSImage
+            entry.image?.size = NSSize(width:18,height:18)
         }
         let top = prefs.options.top
         playground.items.first?.state = top.scope == .topOnly ? .on : .off
@@ -221,7 +241,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if settings == nil {
             let view=SettingsView(prefs:prefs,renderer:renderer)
             let host=NSHostingView(rootView:view)
-            let window=NSWindow(contentRect:NSRect(x:0,y:0,width:636,height:446),
+            let window=NSWindow(contentRect:NSRect(x:0,y:0,width:636,height:SettingsView.height),
                                 styleMask:[.titled,.closable,.fullSizeContentView],backing:.buffered,defer:false)
             window.title="蜜柑设置"
             window.titleVisibility = .hidden
@@ -230,7 +250,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             window.isReleasedWhenClosed=false
             host.sizingOptions=[]
             window.contentView=host
-            window.setFrame(NSRect(x:0,y:0,width:636,height:446),display:true)
+            window.setFrame(NSRect(x:0,y:0,width:636,height:SettingsView.height),display:true)
             window.center()
             settings=window
         }

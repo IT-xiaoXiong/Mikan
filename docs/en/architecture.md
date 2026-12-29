@@ -33,6 +33,10 @@ These are source groups inside Swift builds. [The shared build script](../../scr
 
 [Nicknames](../../Sources/Mac/CatNames.swift) live in per-user `UserDefaults` keyed by stable `Coat.rawValue`, separate from the animation settings and the application bundle. Preserve the bundle ID, coat IDs and nickname keys across updates. Catalog edits leave local names intact. Media exports use catalog names only.
 
+[Cat Studio](../../Sources/Mac/CatStudioView.swift) renders a draft through the same Metal preview. On save, the [local library](../../Sources/Mac/CustomCatStore.swift) writes up to 24 [recipes](../../Sources/Core/CustomCat.swift) to `mikan.customCats.v1`. Preferences store only an optional `customCatID`. Launch resolves this ID. Deleting the active cat restores the last catalog selection. Five traits affect drives, activity weights and interaction thresholds. Catalog cats use 0.5 for each trait.
+
+[Offline sharing](../../Sources/Core/RecipeShareCode.swift) compresses compact JSON using Foundation NSData zlib, appends a four-byte big-endian CRC32 of the compressed bytes and encodes the result as unpadded Base64URL. An imported draft gets a fresh ID. Editing preserves the target ID. Photo sampling runs locally on Mac. Users choose whether to send a photo to an external AI tool.
+
 ## Movement and contact
 
 The desktop uses global points with positive Y up. `Motion.step` receives elapsed seconds, the pointer and the active display bounds. The desktop changes to screen-local coordinates only when placing the drawable. Crossing to a different display resets the motion origin.
@@ -52,7 +56,7 @@ The cat lowers its tail while walking and running. Fitted mode budgets 3.02 mode
 
 ## Frame layout and presentation
 
-[The Swift packer](../../Sources/Geometry/RigPacking.swift) and [Metal shader](../../Resources/Mikan.metal) agree on a header of 58 `float4` values, room for 56 capsules and 20 ellipsoids, four vectors per shape. The allocation is 362 vectors, or 5,792 bytes. Counts in the header tell the shader how many entries are live. [Contract tests](../../Tests/Contracts.swift) check field order, sizes and capacities. The last header vector, `notchClip`, holds a rectangle in local UV coordinates. Update the [Windows host](../../Windows/pet_host.h) and [translator](../../Windows/shader.py) alongside these three files.
+[The Swift packer](../../Sources/Geometry/RigPacking.swift) and [Metal shader](../../Resources/Mikan.metal) agree on a header of 61 `float4` values, room for 56 capsules and 20 ellipsoids, four vectors per shape. The allocation is 365 vectors, or 5,840 bytes. Counts in the header tell the shader how many entries are live. [Contract tests](../../Tests/Contracts.swift) check field order, sizes and capacities. `notchClip` stays at index 57 and holds the local UV rectangle. The next three vectors are `coatStyle` for pattern and accessory IDs, `stripe2` for the second color and custom flag, and `neckAnchor` for the projected chest and head roll. All three are zero for catalog cats. A Metal function constant removes the custom path when compiling their pipeline. Update the [Windows host](../../Windows/pet_host.h) and [translator](../../Windows/shader.py) alongside these three files.
 
 [PetView](../../Sources/Mac/PetView.swift) renders a small transparent layer inside a panel covering the current display. It rotates through three scratch buffers and discards outdated positions after a pause or display change. Keep waits for completed GPU work in the offline exporter. On macOS 14 and later a display link requests up to 120 Hz, with lower targets at rest. macOS 13 uses a timer. Presentation timing depends on the display and system load.
 
