@@ -54,11 +54,53 @@ final class Typing {
         }
     }
     private var pendingBeat: PendingBeat?
-    private var recoveredAt: TimeInterval = -1
+    // A counter tick and a delayed AppKit callback can describe the same
+    // press. Keep timing and a count only. A real callback takes priority
+    // over an anonymous beat while it is still in transit.
+    struct CallbackWindow {
+        private var last: TimeInterval = -1
+        private var waiting: (deadline: CFTimeInterval, total: UInt32)?
+
+        mutating func accept(_ timestamp: TimeInterval) -> Bool {
+            guard timestamp > last else { return false }
+            last = timestamp
+            waiting = nil
+            return true
+        }
+        mutating func recovered(at time: TimeInterval) {
+            last = max(last,time)
+            waiting = nil
+        }
+        mutating func deferRhythm(at time: CFTimeInterval, total: UInt32) {
+            waiting = (time+0.095,total)
+        }
+        mutating func due(at time: CFTimeInterval, total: UInt32) -> Bool {
+            guard let beat = waiting else { return false }
+            if total != beat.total { waiting = nil; return false }
+            guard time >= beat.deadline else { return false }
+            waiting = nil
+            return time-beat.deadline < 0.06
+        }
+    }
+    private var callbacks = CallbackWindow()
     private var nextSample: CFTimeInterval = 0
     private var nextLocation: CFTimeInterval = 0
     private var nextFocus: CFTimeInterval = 0
-    private var eligible = false
+    // One short-lived animation request on the main thread. Only the target
+    // PID goes to the AX worker. Never retain NSEvent, text or a key history.
+    private enum Purpose {
+        case refresh
+        case strike(UInt8, Bool)
+        case missed(PendingBeat, UInt32)
+    }
+    private let focusQueue = DispatchQueue(label:"local.mikan.editor",qos:.userInitiated)
+    private var editor: AXUIElement?
+    private var pendingCheck: Purpose?
+    private var revision: UInt64 = 0
+    private var keyboardActive = false
+    // One AX lookup may cross an IME update. Reserve time for both role
+    // calls without extending the much shorter held-key sampling window.
+    static let checkLifetime: CFTimeInterval = 0.15
     private var front: pid_t?
     private var caret: V2?
     private var protected = false
@@ -77,15 +119,29 @@ final class Typing {
         return .unsupported
     }
 
-    private func focus(geometryOnly: Bool = false) -> (field: AXUIElement?, reason: LetterState?) {
-        guard !IsSecureEventInputEnabled() else { return (nil,.secure) }
-        guard AXIsProcessTrusted() else { return (nil,.noTrust) }
-        guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid(),
+    private typealias Focus = (field: AXUIElement?, reason: LetterState?)
+
+    private func denied(_ app: NSRunningApplication? = NSWorkspace.shared.frontmostApplication,
+                        geometryOnly: Bool = false) -> LetterState? {
+        guard !IsSecureEventInputEnabled() else { return .secure }
+        guard AXIsProcessTrusted() else { return .noTrust }
+        guard let app, app.processIdentifier != getpid(),
               geometryOnly || app.processIdentifier == front, let id = app.bundleIdentifier?.lowercased(),
               !["terminal","iterm","wezterm","kitty","alacritty","ghostty","warp","1password","keychain",
-                "passwords","bitwarden","keepass","lastpass"].contains(where: id.contains) else { return (nil,.restricted) }
-        let process = AXUIElementCreateApplication(app.processIdentifier)
-        AXUIElementSetMessagingTimeout(process,0.006)
+                "passwords","bitwarden","keepass","lastpass"].contains(where: id.contains) else { return .restricted }
+        return nil
+    }
+
+    private func focus(geometryOnly: Bool = false) -> Focus {
+        let app = NSWorkspace.shared.frontmostApplication
+        if let reason = denied(app,geometryOnly:geometryOnly) { return (nil,reason) }
+        guard let pid = app?.processIdentifier else { return (nil,.noFocus) }
+        return Self.readFocus(pid,geometryOnly:geometryOnly,timeout:0.006)
+    }
+
+    private static func readFocus(_ pid: pid_t, geometryOnly: Bool, timeout: Float) -> Focus {
+        let process = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(process,timeout)
         var focused: CFTypeRef?
         let status = AXUIElementCopyAttributeValue(process,kAXFocusedUIElementAttribute as CFString,&focused)
         if status == .cannotComplete { return (nil,.timeout) }
@@ -93,7 +149,7 @@ final class Typing {
         guard status == .success, let raw = focused,
               CFGetTypeID(raw) == AXUIElementGetTypeID() else { return (nil,.unsupported) }
         let field = raw as! AXUIElement
-        AXUIElementSetMessagingTimeout(field,0.006)
+        AXUIElementSetMessagingTimeout(field,timeout)
         // Query both attributes in one round trip, including during IME composition.
         var attributes: CFArray?
         let keys = [kAXRoleAttribute, kAXSubroleAttribute] as CFArray
@@ -102,7 +158,9 @@ final class Typing {
         guard readStatus == .success, let pair = attributes as? [Any], pair.count == 2 else { return (nil,.unsupported) }
         // Combining the requests can return an error in a single slot.
         // An absent optional subrole is normal. A timed-out one is not.
-        if let reason = Self.roleFailure(pair[1] as CFTypeRef) { return (nil,reason) }
+        if let reason = Self.roleFailure(pair[0] as CFTypeRef) ?? Self.roleFailure(pair[1] as CFTypeRef) {
+            return (nil,reason)
+        }
         if let reason = Self.classify(role:pair[0] as? String,subrole:pair[1] as? String,geometryOnly:geometryOnly) {
             return (nil,reason)
         }
@@ -125,7 +183,6 @@ final class Typing {
         stopLetters()
         caret = nil
         nextLocation = 0
-        eligible = false
         endInput?()
         protect?(enabled)
         state = enabled ? (reason ?? .secure) : .waiting
@@ -166,38 +223,92 @@ final class Typing {
         guard observer != nil else { return }
         // A late duplicate must not consume the next pending beat.
         // NSEvent timestamps and systemUptime both use seconds since boot.
-        guard event.timestamp > recoveredAt else { return }
+        guard callbacks.accept(event.timestamp) else { return }
         count = CGEventSource.counterForEventType(.combinedSessionState,eventType:.keyDown)
         pendingBeat = nil
         guard !event.isARepeat,
               event.modifierFlags.intersection([.command,.option,.control]).isEmpty else { return }
+        guard editor != nil else { return }
+        if event.modifierFlags.contains(.function) && Self.nonLetter(event.keyCode) == nil { return }
+        // Only an animation target survives this callback. The active
+        // editor must be verified again before it reaches either paw.
+        check(.strike(Self.liveKey(code:event.keyCode),event.modifierFlags.contains(.shift)))
+    }
+
+    private func reject(_ reason: LetterState) {
+        stopLetters()
+        caret = nil
+        clear?()
+        protectFocus(reason)
+        state = reason
+    }
+
+    // During composition an editor can be busy with the candidate window
+    // for longer than a frame. Never wait for that IPC on the render thread.
+    private func check(_ purpose: @autoclosure () -> Purpose) {
+        let start = CACurrentMediaTime()
+        nextFocus = start + 0.15
+        if let reason = denied() { reject(reason); return }
+        guard let pid = front else { return }
+        revision &+= 1
+        let ticket = revision
+        pendingCheck = purpose()
+        focusQueue.async { [weak self] in
+            let budget = Self.checkLifetime - (CACurrentMediaTime()-start)
+            let current: Focus = budget > 0 && !IsSecureEventInputEnabled() && AXIsProcessTrusted()
+                ? Self.readFocus(pid,geometryOnly:false,timeout:Float(min(0.090,budget))) : (nil,.timeout)
+            DispatchQueue.main.async { [weak self] in
+                self?.complete(current,ticket:ticket,start:start)
+            }
+        }
+    }
+
+    static func sameEditor(_ old: AXUIElement?, _ current: AXUIElement?) -> Bool {
+        guard let old, let current else { return false }
+        return CFEqual(old,current)
+    }
+
+    private func complete(_ current: Focus, ticket: UInt64, start: CFTimeInterval) {
+        guard ticket == revision, let purpose = pendingCheck else { return }
+        pendingCheck = nil
+        if let reason = denied() { reject(reason); return }
         let now = CACurrentMediaTime()
-        // The periodic probe can start the observer, but cannot authorize a
-        // key. Check the actual focus again for each event before decoding.
-        let current = focus()
-        guard let field = current.field else {
-            protectFocus(current.reason)
-            if let reason = current.reason { state = reason }
-            stopLetters()
-            eligible = false
-            caret = nil
-            clear?()
-            if !protected && !IsSecureEventInputEnabled() { beat?(nil,0,false) }
+        guard let field = current.field, now-start < Self.checkLifetime else {
+            reject(current.reason ?? .timeout)
+            if case .strike = purpose, !protected { beat?(nil,0,false) }
             return
         }
-        if now >= nextLocation {
-            caret = insertionPoint(field)
-            nextLocation = now + 0.44
+        if observer == nil {
+            guard case .refresh = purpose else { return }
+            editor = field
+            observer = NSEvent.addGlobalMonitorForEvents(matching:.keyDown) { [weak self] in self?.event($0) }
+            if observer == nil { editor = nil; state = .unavailable }
+            else if state == .waiting { state = .awaitingKey }
+            return
         }
-        guard !IsSecureEventInputEnabled() else { protectFocus(.secure); return }
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == front else { clear?(); return }
-        // For cross-app typing use the physical ANSI key only. Pinyin can
-        // consume text events or replace them with a composition/candidate.
-        // Never ask for characters, marked text, or the resulting word.
-        let key = Self.liveKey(code:event.keyCode)
-        if event.modifierFlags.contains(.function) && Self.nonLetter(event.keyCode) == nil { return }
-        state = (1...26).contains(key) ? .working : key == 0 ? .rhythm : .otherKey
-        beat?(caret,key,event.modifierFlags.contains(.shift))
+        guard Self.sameEditor(editor,field) else {
+            reject(.noFocus)
+            nextFocus = 0
+            return
+        }
+        switch purpose {
+        case .refresh: return
+        case .strike(let key,let shift):
+            if now >= nextLocation {
+                AXUIElementSetMessagingTimeout(field,0.006)
+                caret = insertionPoint(field)
+                nextLocation = now + 0.44
+            }
+            if let reason = denied() { reject(reason); return }
+            state = (1...26).contains(key) ? .working : key == 0 ? .rhythm : .otherKey
+            beat?(caret,key,shift)
+        case .missed(let pending,let total):
+            guard pending.maySample(at:now,focus:field,
+                                    sameApp:NSWorkspace.shared.frontmostApplication?.processIdentifier == front,
+                                    secure:IsSecureEventInputEnabled()),
+                  total == CGEventSource.counterForEventType(.combinedSessionState,eventType:.keyDown) else { return }
+            recover(total,at:pending.at)
+        }
     }
 
     private static let shortcuts: NSEvent.ModifierFlags = [.command,.option,.control,.function]
@@ -275,8 +386,11 @@ final class Typing {
     private func stopLetters() {
         if let observer { NSEvent.removeMonitor(observer) }
         observer = nil
+        editor = nil
+        revision &+= 1
+        pendingCheck = nil
         pendingBeat = nil
-        recoveredAt = -1
+        callbacks = CallbackWindow()
     }
 
     func stop() {
@@ -284,9 +398,9 @@ final class Typing {
         state = .waiting
         count = nil
         nextSample = 0
+        keyboardActive = false
         nextLocation = 0
         nextFocus = 0
-        eligible = false
         protectFocus(nil)
         front = nil
         caret = nil
@@ -298,7 +412,13 @@ final class Typing {
             if count != nil { stop() }
             return
         }
-        if observer != nil && (!letters || !showing || beatsOnly) { stopLetters() }
+        let active = letters && showing && !beatsOnly
+        if active != keyboardActive {
+            keyboardActive = active
+            nextFocus = 0
+            nextSample = 0
+            if !active { stopLetters(); clear?() }
+        }
         guard now >= nextSample else { return }
         nextSample = now + (letters && showing ? 0.014 : 0.046)
         let total = CGEventSource.counterForEventType(.combinedSessionState,eventType:.keyDown)
@@ -313,7 +433,6 @@ final class Typing {
             caret = nil
             nextLocation = 0
             nextFocus = 0
-            eligible = false
             stopLetters()
             endInput?()
         }
@@ -331,56 +450,45 @@ final class Typing {
             return
         }
         let tapped = previous != nil && previous != total
-        // Detect entry even before the first key. An untrusted process can
-        // still respect Secure Event Input and never asks for new permissions.
-        let due = pendingBeat.map { now-$0.at >= 0.016 } ?? false
-        var verifiedField: AXUIElement?
-        if now >= nextFocus || tapped || due {
-            nextFocus = now + (showing || protected ? 0.15 : 0.38)
+        if active && !protected {
+            if callbacks.due(at:now,total:total), observer != nil {
+                if let reason = denied() { reject(reason); return }
+                state = .rhythm
+                beat?(nil,0,false)
+            }
+            // A counter tick can precede its AppKit callback. Do not ask
+            // the composing editor twice or tear down the monitor mid-key.
+            if tapped && observer != nil {
+                pendingBeat = PendingBeat(at:now,previous:previous,total:total,field:editor,
+                                          flags:NSEvent.modifierFlags)
+            } else if let pending = pendingBeat {
+                if now-pending.at >= 0.016 && pendingCheck == nil {
+                    pendingBeat = nil
+                    check(.missed(pending,total))
+                }
+            } else if pendingCheck == nil && (now >= nextFocus || (tapped && observer == nil)) {
+                check(.refresh)
+            }
+            if tapped && observer == nil && !protected { beat?(nil,0,false) }
+            return
+        }
+        // The default path, including the first beats before a keyboard
+        // appears, uses only the count and optional caret geometry.
+        if now >= nextFocus || tapped {
+            nextFocus = now + (protected ? 0.15 : 0.38)
             let current = focus()
-            verifiedField = current.field
             protectFocus(current.reason)
             if protected { return }
-            eligible = current.field != nil
-            if !eligible {
-                caret = nil
-                if observer != nil { stopLetters() }
-                if letters && showing { clear?() }
-            }
-            if letters && showing, let reason = current.reason { state = reason }
+            if current.field == nil { caret = nil }
             if tapped && now >= nextLocation {
                 nextLocation = now + 0.44
                 caret = current.field.flatMap(insertionPoint)
             }
         }
-        guard !protected else { return }
-        let wantsObserver = letters && showing && eligible && AXIsProcessTrusted()
-        if wantsObserver && observer == nil {
-            observer = NSEvent.addGlobalMonitorForEvents(matching:.keyDown) { [weak self] in self?.event($0) }
-            state = observer == nil ? .unavailable : .awaitingKey
-            return
-        } else if !wantsObserver && observer != nil {
-            stopLetters()
-            clear?()
-        }
-        guard observer != nil else {
-            if tapped { beat?(caret,0,false) }
-            return
-        }
-        if tapped {
-            // Normal NSEvent delivery cancels this on the next run-loop turn.
-            pendingBeat = PendingBeat(at:now,previous:previous,total:total,field:verifiedField,
-                                      flags:NSEvent.modifierFlags)
-            return
-        }
-        guard due, let pending = pendingBeat else { return }
-        pendingBeat = nil
-        guard pending.maySample(at:now,focus:verifiedField,
-                                sameApp:NSWorkspace.shared.frontmostApplication?.processIdentifier == front,
-                                secure:IsSecureEventInputEnabled()) else {
-            clear?()
-            return
-        }
+        if tapped && !protected { beat?(caret,0,false) }
+    }
+
+    private func recover(_ total: UInt32, at time: CFTimeInterval) {
         // No fallback for denied access. Sample at most once per missed
         // beat, never on idle frames. A chord or a released key is ambiguous.
         let flags = NSEvent.modifierFlags
@@ -388,14 +496,13 @@ final class Typing {
               let id = Self.singleHeldLetter(flags:flags,isDown: {
                   CGEventSource.keyState(.combinedSessionState,key:$0)
               }) else {
-            state = .rhythm
-            beat?(nil,0,false)
+            callbacks.deferRhythm(at:time,total:total)
             return
         }
         guard !IsSecureEventInputEnabled(), NSWorkspace.shared.frontmostApplication?.processIdentifier == front,
               total == CGEventSource.counterForEventType(.combinedSessionState,eventType:.keyDown)
               else { clear?(); return }
-        recoveredAt = ProcessInfo.processInfo.systemUptime
+        callbacks.recovered(at:ProcessInfo.processInfo.systemUptime)
         state = .heldLetter
         beat?(caret,id,flags.contains(.shift))
     }

@@ -152,6 +152,8 @@ func verifyEvents(_ pet:Desktop) {
         }
         let editor=AXUIElementCreateApplication(getpid())
         let other=AXUIElementCreateSystemWide()
+        precondition(Typing.sameEditor(editor,editor) && !Typing.sameEditor(editor,other))
+        precondition(!Typing.sameEditor(editor,nil) && !Typing.sameEditor(nil,nil))
         func pending(_ previous: UInt32?,_ total: UInt32,_ field: AXUIElement?,_ flags: NSEvent.ModifierFlags = []) -> Typing.PendingBeat? {
             Typing.PendingBeat(at:12,previous:previous,total:total,field:field,flags:flags)
         }
@@ -166,6 +168,20 @@ func verifyEvents(_ pet:Desktop) {
         precondition(!tick.maySample(at:12.028,focus:other,sameApp:true,secure:false))
         precondition(!tick.maySample(at:12.028,focus:nil,sameApp:true,secure:false))
         print("Missed beat: same editor only, app switch, lost focus, secure, latency and count guards passed")
+        var timing = Typing.CallbackWindow()
+        precondition(timing.accept(4) && !timing.accept(4))
+        timing.deferRhythm(at:5,total:20)
+        precondition(!timing.due(at:5.06,total:20) && timing.accept(5.02))
+        precondition(!timing.due(at:5.1,total:20))
+        timing.deferRhythm(at:6,total:21)
+        precondition(!timing.due(at:6.1,total:22))
+        timing.deferRhythm(at:7,total:23)
+        precondition(timing.due(at:7.11,total:23) && !timing.due(at:7.12,total:23))
+        timing.deferRhythm(at:8,total:24)
+        precondition(!timing.due(at:8.2,total:24))
+        timing.recovered(at:9.05)
+        precondition(!timing.accept(9.02) && timing.accept(9.07))
+        print("Delayed, repeated, superseded and recovered callback timing passed")
         var timeout = AXError.cannotComplete
         precondition(Typing.roleFailure(AXValueCreate(.axError,&timeout)!) == .timeout)
         print("130 IME / Latin events, 26 held keys, ambiguous keys, timeouts and field protection passed")

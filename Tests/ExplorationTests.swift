@@ -330,7 +330,34 @@ extension Checks {
             for _ in 0..<60 { m.step(1/60,mouse:mouse,bounds:bounds,options:o) }
             precondition(m.pose.coverEyes==0 && !m.independent)
         }
-        var board=TinyKeyboard()
+        // Same-paw syllables often land within one contact. Only the
+        // newest outstanding target may follow the current downstroke.
+        for hz in [30,60,120] {
+            let step = 1/Float(hz)
+            var rapid = TinyKeyboard()
+            rapid.advance(1,reveal:1)
+            rapid.tap(13)
+            rapid.advance(0.067,reveal:1)
+            rapid.tap(9)
+            precondition(rapid.targets[1] == KeyLayout.key(13)!.center)
+            var cleared=rapid
+            cleared.anonymize()
+            for _ in 0..<hz/3 {
+                rapid.advance(step,reveal:1)
+                cleared.advance(step,reveal:1)
+            }
+            expect(rapid.bubbles.map(\.glyph) == [13,9] && rapid.bubbles[1].age > 0 &&
+                   cleared.bubbles.allSatisfy { $0.glyph==0 } && cleared.targets == KeyLayout.home,
+                   "same-paw IME pair and cancellation @\(hz)")
+        }
+        var syllable=TinyKeyboard()
+        for id: UInt8 in [13,9,1,15,KeyLayout.space] {
+            syllable.advance(0.16,reveal:1)
+            syllable.tap(id)
+        }
+        expect(syllable.bubbles.map(\.glyph) == [13,9,1,15,0],
+               "the four physical Pinyin letters and a confirmation heart coexist")
+        var board = TinyKeyboard()
         for _ in 0..<KeyBubble.capacity {
             board.advance(0.16,reveal:1)
             board.tap(KeyLayout.space)
