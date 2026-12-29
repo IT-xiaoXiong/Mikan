@@ -531,6 +531,7 @@ func verifyEvents(_ pet:Desktop) {
         timing.recovered(at:9.05)
         precondition(!timing.accept(9.02) && timing.accept(9.07))
         print("Delayed, repeated, superseded and recovered callback timing passed")
+        verifyCompositionChecks(editor)
         var timeout = AXError.cannotComplete
         precondition(Typing.roleFailure(AXValueCreate(.axError,&timeout)!) == .timeout)
         print("130 IME / Latin events, 26 held keys, ambiguous keys, timeouts and field protection passed")
@@ -543,6 +544,58 @@ func verifyEvents(_ pet:Desktop) {
         NSApp.terminate(nil)
     }
     post(0)
+}
+
+// No system input needed. Model overlapping physical-key callbacks, the
+// confirmation space and delayed replies from the previous editing session.
+private func verifyCompositionChecks(_ editor: AXUIElement) {
+    var checks = Typing.FocusChecks()
+    let first = checks.submit(.strike(13,false),at:10)!
+    precondition(checks.submit(.strike(9,true),at:10.047) == nil)
+    precondition(checks.submit(.refresh,at:10.052) == nil)
+    precondition(checks.submit(.strike(KeyLayout.space,false),at:10.061) == nil)
+    guard case .strike(13,false)? = checks.take(first) else { preconditionFailure("in-flight letter was lost") }
+    let second = checks.resume(at:10.081)!
+    precondition(checks.take(first) == nil && checks.busy)
+    precondition(abs(second.expires-10.197) < 0.0001)
+    guard case .strike(9,true)? = checks.take(second) else { preconditionFailure("confirmation displaced a letter") }
+    precondition(!checks.busy && checks.resume(at:10.12) == nil)
+
+    let refresh = checks.submit(.refresh,at:12)!
+    precondition(checks.submit(.strike(1,false),at:12.001) == nil)
+    guard case .refresh? = checks.take(refresh) else { preconditionFailure() }
+    precondition(checks.resume(at:12.16) == nil && !checks.busy)
+    let old = checks.submit(.strike(15,false),at:13)!
+    precondition(checks.submit(.strike(9,false),at:13.05) == nil)
+    checks.cancel()
+    let fresh = checks.submit(.refresh,at:13.06)!
+    precondition(checks.take(old) == nil && checks.busy)
+    guard case .refresh? = checks.take(fresh) else { preconditionFailure() }
+    precondition(checks.resume(at:13.07) == nil && !checks.busy)
+
+    var time: Double = 0, tries = 0
+    let reply = Typing.verifiedFocus(until:0.15,clock:{ time }) { budget in
+        tries += 1
+        if tries == 1 {
+            precondition(abs(budget-0.09) < 0.0001)
+            time += 0.091
+            return (nil,.timeout)
+        }
+        precondition(budget > 0 && budget <= 0.0591)
+        return (editor,nil)
+    }
+    precondition(tries == 2 && Typing.sameEditor(reply.field,editor))
+    for reason: LetterState in [.secure,.password,.noTrust,.restricted,.unsupported,.noFocus,.timeout] {
+        tries = 0
+        let denied = Typing.verifiedFocus(until:0.15,clock:{ 0 }) { _ in
+            tries += 1
+            return (nil,reason)
+        }
+        precondition(tries == (reason == .timeout ? 2 : 1) && denied.field == nil && denied.reason == reason)
+    }
+    let expired = Typing.verifiedFocus(until:0.15,clock:{ 0.16 }) { _ in preconditionFailure() }
+    precondition(expired.field == nil && expired.reason == .timeout)
+    print("IME overlap, confirmation, session change, bounded retry and denied editors passed")
 }
 
 // 使用独立临时套件模拟重启，工坊和菜单冒烟只操作当前 QA 进程。

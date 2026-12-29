@@ -86,17 +86,71 @@ final class Typing {
     private var nextSample: CFTimeInterval = 0
     private var nextLocation: CFTimeInterval = 0
     private var nextFocus: CFTimeInterval = 0
-    // One short-lived animation request on the main thread. Only the target
-    // PID goes to the AX worker. Never retain NSEvent, text or a key history.
-    private enum Purpose {
+    // All animation targets stay on the main thread. The AX worker only
+    // needs the PID, a ticket and the remaining time budget.
+    enum Purpose {
         case refresh
         case strike(UInt8, Bool)
         case missed(PendingBeat, UInt32)
+
+        var letter: Bool {
+            if case .strike(let id,_) = self { return (1...26).contains(id) }
+            return false
+        }
+    }
+
+    // A second tap must not invalidate the result for a tap already being
+    // checked. Keep one next animation, never events, text or a key history.
+    struct FocusChecks {
+        struct Ticket {
+            let id: UInt64
+            let expires: CFTimeInterval
+        }
+        private var serial: UInt64 = 0
+        private var checking: Purpose?
+        private var next: (purpose: Purpose, expires: CFTimeInterval)?
+        var busy: Bool { checking != nil }
+
+        mutating func submit(_ purpose: Purpose, at now: CFTimeInterval) -> Ticket? {
+            let expires = now + Typing.checkLifetime
+            if busy {
+                guard case .strike = purpose else { return nil }
+                // An IME space can arrive before the last letter clears AX.
+                if next?.purpose.letter == true && !purpose.letter { return nil }
+                next = (purpose,expires)
+                return nil
+            }
+            return begin(purpose,expires:expires)
+        }
+
+        private mutating func begin(_ purpose: Purpose, expires: CFTimeInterval) -> Ticket {
+            serial &+= 1
+            checking = purpose
+            return Ticket(id:serial,expires:expires)
+        }
+
+        mutating func take(_ ticket: Ticket) -> Purpose? {
+            guard serial == ticket.id else { return nil }
+            defer { checking = nil }
+            return checking
+        }
+
+        mutating func resume(at now: CFTimeInterval) -> Ticket? {
+            guard !busy, let queued = next else { return nil }
+            next = nil
+            guard now < queued.expires else { return nil }
+            return begin(queued.purpose,expires:queued.expires)
+        }
+
+        mutating func cancel() {
+            serial &+= 1
+            checking = nil
+            next = nil
+        }
     }
     private let focusQueue = DispatchQueue(label:"local.mikan.editor",qos:.userInitiated)
     private var editor: AXUIElement?
-    private var pendingCheck: Purpose?
-    private var revision: UInt64 = 0
+    private var checks = FocusChecks()
     private var keyboardActive = false
     // One AX lookup may cross an IME update. Reserve time for both role
     // calls without extending the much shorter held-key sampling window.
@@ -119,7 +173,7 @@ final class Typing {
         return .unsupported
     }
 
-    private typealias Focus = (field: AXUIElement?, reason: LetterState?)
+    typealias Focus = (field: AXUIElement?, reason: LetterState?)
 
     private func denied(_ app: NSRunningApplication? = NSWorkspace.shared.frontmostApplication,
                         geometryOnly: Bool = false) -> LetterState? {
@@ -139,7 +193,8 @@ final class Typing {
         return Self.readFocus(pid,geometryOnly:geometryOnly,timeout:0.006)
     }
 
-    private static func readFocus(_ pid: pid_t, geometryOnly: Bool, timeout: Float) -> Focus {
+    private static func readFocus(_ pid: pid_t, geometryOnly: Bool, timeout: Float,
+                                  until expires: CFTimeInterval? = nil) -> Focus {
         let process = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(process,timeout)
         var focused: CFTypeRef?
@@ -149,7 +204,9 @@ final class Typing {
         guard status == .success, let raw = focused,
               CFGetTypeID(raw) == AXUIElementGetTypeID() else { return (nil,.unsupported) }
         let field = raw as! AXUIElement
-        AXUIElementSetMessagingTimeout(field,timeout)
+        let remaining = expires.map { Float($0-CACurrentMediaTime()) } ?? timeout
+        guard remaining > 0 else { return (nil,.timeout) }
+        AXUIElementSetMessagingTimeout(field,min(timeout,remaining))
         // Query both attributes in one round trip, including during IME composition.
         var attributes: CFArray?
         let keys = [kAXRoleAttribute, kAXSubroleAttribute] as CFArray
@@ -221,6 +278,7 @@ final class Typing {
 
     private func event(_ event: NSEvent) {
         guard observer != nil else { return }
+        if let reason = denied() { reject(reason); return }
         // A late duplicate must not consume the next pending beat.
         // NSEvent timestamps and systemUptime both use seconds since boot.
         guard callbacks.accept(event.timestamp) else { return }
@@ -245,20 +303,36 @@ final class Typing {
 
     // During composition an editor can be busy with the candidate window
     // for longer than a frame. Never wait for that IPC on the render thread.
-    private func check(_ purpose: @autoclosure () -> Purpose) {
-        let start = CACurrentMediaTime()
-        nextFocus = start + 0.15
+    private func check(_ purpose: Purpose) {
         if let reason = denied() { reject(reason); return }
-        guard let pid = front else { return }
-        revision &+= 1
-        let ticket = revision
-        pendingCheck = purpose()
+        if let ticket = checks.submit(purpose,at:CACurrentMediaTime()) { verify(ticket) }
+    }
+
+    // A composing editor may briefly block its AX queue. Only a transport
+    // timeout is retryable. Both attempts share the original expiry.
+    static func verifiedFocus(until expires: CFTimeInterval,
+                              clock: () -> CFTimeInterval = CACurrentMediaTime,
+                              read: (Float) -> Focus) -> Focus {
+        for attempt in 0...1 {
+            let budget = expires-clock()
+            guard budget > 0 else { break }
+            let result = read(Float(min(0.090,budget)))
+            if result.reason != .timeout || attempt == 1 { return result }
+        }
+        return (nil,.timeout)
+    }
+
+    private func verify(_ ticket: FocusChecks.Ticket) {
+        guard let pid = front else { checks.cancel(); return }
+        nextFocus = CACurrentMediaTime() + 0.15
         focusQueue.async { [weak self] in
-            let budget = Self.checkLifetime - (CACurrentMediaTime()-start)
-            let current: Focus = budget > 0 && !IsSecureEventInputEnabled() && AXIsProcessTrusted()
-                ? Self.readFocus(pid,geometryOnly:false,timeout:Float(min(0.090,budget))) : (nil,.timeout)
+            let current = Self.verifiedFocus(until:ticket.expires) { limit in
+                guard !IsSecureEventInputEnabled() else { return (nil,.secure) }
+                guard AXIsProcessTrusted() else { return (nil,.noTrust) }
+                return Self.readFocus(pid,geometryOnly:false,timeout:limit,until:ticket.expires)
+            }
             DispatchQueue.main.async { [weak self] in
-                self?.complete(current,ticket:ticket,start:start)
+                self?.complete(current,ticket:ticket)
             }
         }
     }
@@ -268,12 +342,15 @@ final class Typing {
         return CFEqual(old,current)
     }
 
-    private func complete(_ current: Focus, ticket: UInt64, start: CFTimeInterval) {
-        guard ticket == revision, let purpose = pendingCheck else { return }
-        pendingCheck = nil
+    private func complete(_ current: Focus, ticket: FocusChecks.Ticket) {
+        guard let purpose = checks.take(ticket) else { return }
+        defer {
+            // A new strike requires a focus check that started after it.
+            if let next = checks.resume(at:CACurrentMediaTime()) { verify(next) }
+        }
         if let reason = denied() { reject(reason); return }
         let now = CACurrentMediaTime()
-        guard let field = current.field, now-start < Self.checkLifetime else {
+        guard let field = current.field, now < ticket.expires else {
             reject(current.reason ?? .timeout)
             if case .strike = purpose, !protected { beat?(nil,0,false) }
             return
@@ -281,6 +358,8 @@ final class Typing {
         if observer == nil {
             guard case .refresh = purpose else { return }
             editor = field
+            // Do not accept a delayed event from a previous field/session.
+            callbacks.recovered(at:ProcessInfo.processInfo.systemUptime)
             observer = NSEvent.addGlobalMonitorForEvents(matching:.keyDown) { [weak self] in self?.event($0) }
             if observer == nil { editor = nil; state = .unavailable }
             else if state == .waiting { state = .awaitingKey }
@@ -300,13 +379,20 @@ final class Typing {
                 nextLocation = now + 0.44
             }
             if let reason = denied() { reject(reason); return }
+            guard CACurrentMediaTime() < ticket.expires else { return }
             state = (1...26).contains(key) ? .working : key == 0 ? .rhythm : .otherKey
             beat?(caret,key,shift)
         case .missed(let pending,let total):
+            // The normal event may have arrived while this AX lookup ran.
+            guard pendingBeat?.at == pending.at else { return }
+            pendingBeat = nil
+            guard total == CGEventSource.counterForEventType(.combinedSessionState,eventType:.keyDown) else { return }
             guard pending.maySample(at:now,focus:field,
                                     sameApp:NSWorkspace.shared.frontmostApplication?.processIdentifier == front,
-                                    secure:IsSecureEventInputEnabled()),
-                  total == CGEventSource.counterForEventType(.combinedSessionState,eventType:.keyDown) else { return }
+                                    secure:IsSecureEventInputEnabled()) else {
+                callbacks.deferRhythm(at:pending.at,total:total)
+                return
+            }
             recover(total,at:pending.at)
         }
     }
@@ -387,8 +473,7 @@ final class Typing {
         if let observer { NSEvent.removeMonitor(observer) }
         observer = nil
         editor = nil
-        revision &+= 1
-        pendingCheck = nil
+        checks.cancel()
         pendingBeat = nil
         callbacks = CallbackWindow()
     }
@@ -462,11 +547,13 @@ final class Typing {
                 pendingBeat = PendingBeat(at:now,previous:previous,total:total,field:editor,
                                           flags:NSEvent.modifierFlags)
             } else if let pending = pendingBeat {
-                if now-pending.at >= 0.016 && pendingCheck == nil {
+                if now-pending.at >= 0.095 {
                     pendingBeat = nil
+                    callbacks.deferRhythm(at:pending.at,total:total)
+                } else if now-pending.at >= 0.016 && !checks.busy {
                     check(.missed(pending,total))
                 }
-            } else if pendingCheck == nil && (now >= nextFocus || (tapped && observer == nil)) {
+            } else if !checks.busy && (now >= nextFocus || (tapped && observer == nil)) {
                 check(.refresh)
             }
             if tapped && observer == nil && !protected { beat?(nil,0,false) }
