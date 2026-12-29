@@ -132,7 +132,7 @@ struct SettingsView: View {
                     .tracking(3.0).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth:246).foregroundStyle(silver ? teal : accent)
             }.offset(y:-151)
             PreviewPet(renderer:renderer,options:prefs.options,demo:prefs.demo)
-                .id(prefs.demo == .topPeek || prefs.demo == .topJump)
+                .id(prefs.demo.topScene != nil)
                 .frame(width:267,height:267)
                 .offset(y:3)
             HStack(spacing:3) {
@@ -141,7 +141,7 @@ struct SettingsView: View {
                         Text(item.name)
                             .font(.system(size:12,weight:prefs.demo==item ? .bold : .medium))
                             .foregroundStyle(ink)
-                            .frame(width:prefs.tab == 2 ? 36 : 48,height:28)
+                            .frame(width:prefs.tab >= 2 ? 36 : 48,height:28)
                             .background(Capsule().fill(prefs.demo==item ? Color.white.opacity(0.94) : Color.clear))
                     }.buttonStyle(.plain)
                 }
@@ -236,7 +236,8 @@ struct SettingsView: View {
             VStack(spacing:4) {
                 header("顶部体型")
                 Picker("顶部体型",selection:$prefs.options.top.sizeMode) {
-                    Text("贴合刘海高度").tag(TopSizeMode.fitNotch)
+                    Text("贴合刘海").tag(TopSizeMode.fitNotch)
+                    Text("舒适大号").tag(TopSizeMode.cozy)
                     Text("保持原大小").tag(TopSizeMode.keepSize)
                 }.pickerStyle(.segmented).labelsHidden()
             }
@@ -262,11 +263,12 @@ struct SettingsView: View {
                 }
                 Divider()
                 HStack {
-                    Toggle("连追躲入刘海",isOn:$prefs.options.top.hideInNotchOnChase)
-                        .disabled(prefs.options.top.avoidance != .dodgeOpposite || !prefs.options.top.notchZone)
-                    Spacer()
                     Toggle("生活起居",isOn:$prefs.options.top.dailyLife)
+                    Spacer()
+                    Toggle("追逐玩耍",isOn:$prefs.options.top.chaseAndToys)
                 }
+                Toggle("连追躲入刘海",isOn:$prefs.options.top.hideInNotchOnChase)
+                    .disabled(prefs.options.top.avoidance != .dodgeOpposite || !prefs.options.top.notchZone)
                 Toggle("全屏隐藏菜单栏时暂停",isOn:$prefs.options.top.hideInFullscreen)
             }
         }.controlSize(.small).toggleStyle(.switch)

@@ -5,6 +5,7 @@ import Foundation
 // 和小猫共享屏幕局部坐标，不跟随小猫画布移动或缩放。
 final class WorldPropLayer: CALayer {
     private var actor: WorldActor?
+    private let cream = CGColor(red:1,green:0.975,blue:0.91,alpha:1)
 
     override init() {
         super.init()
@@ -20,14 +21,23 @@ final class WorldPropLayer: CALayer {
     required init?(coder: NSCoder) { fatalError("Programmatic layer") }
 
     func update(_ sample: WorldActor?, scale: CGFloat) {
-        guard let sample, sample.kind == .bowl, sample.reveal > 0, sample.opacity > 0 else {
+        guard let sample, sample.kind != .none, sample.reveal > 0, sample.opacity > 0 else {
             if !isHidden { isHidden = true; actor = nil }
             return
         }
         actor = sample
         contentsScale = scale
         let unit = CGFloat(sample.scale)
-        bounds = CGRect(x:0,y:0,width:2.1*unit,height:2.86*unit)
+        // 碗和砂盆把锚点留给盆沿，鸟和球绕身体中心翻向和旋转。
+        let size: CGSize
+        switch sample.kind {
+        case .bowl: size = CGSize(width:2.1,height:2.86); anchorPoint = CGPoint(x:0.5,y:0.25)
+        case .litter: size = CGSize(width:4.2,height:2.73); anchorPoint = CGPoint(x:0.5,y:0.21)
+        case .bird: size = CGSize(width:1.95,height:1.65); anchorPoint = CGPoint(x:0.5,y:0.5)
+        case .yarn: size = CGSize(width:2.42,height:1.42); anchorPoint = CGPoint(x:0.5,y:0.5)
+        case .none: return
+        }
+        bounds = CGRect(x:0,y:0,width:size.width*unit,height:size.height*unit)
         position = CGPoint(x:CGFloat(sample.position.x),y:CGFloat(sample.position.y))
         opacity = sample.opacity * sample.reveal
         let pop = CGFloat(0.72 + 0.28*sample.reveal + 0.1*sin(.pi*sample.reveal))
@@ -38,21 +48,23 @@ final class WorldPropLayer: CALayer {
 
     override func draw(in ctx: CGContext) {
         guard let actor else { return }
+        ctx.setLineCap(.round)
+        ctx.setLineJoin(.round)
+        ctx.setStrokeColor(cream)
         switch actor.kind {
         case .bowl: drawBowl(actor,in:ctx)
-        case .none, .litter, .bird, .yarn: break
+        case .litter: drawLitter(actor,in:ctx)
+        case .bird: drawBird(actor,in:ctx)
+        case .yarn: drawYarn(actor,in:ctx)
+        case .none: break
         }
     }
 
     private func drawBowl(_ bowl: WorldActor, in c: CGContext) {
         c.scaleBy(x:bounds.width/100,y:bounds.height/136)
-        c.setLineCap(.round)
-        c.setLineJoin(.round)
-        let cream = CGColor(red:1,green:0.975,blue:0.91,alpha:1)
         let teal = CGColor(red:0.11,green:0.53,blue:0.53,alpha:1)
         let mint = CGColor(red:0.42,green:0.84,blue:0.77,alpha:1)
         let food = CGFloat(bowl.progress)
-        c.setStrokeColor(cream)
         c.setLineWidth(5)
         for i in 0..<3 {
             let t = (CGFloat(bowl.phase)*0.85 + CGFloat(i)/3).truncatingRemainder(dividingBy:1)
@@ -95,6 +107,113 @@ final class WorldPropLayer: CALayer {
         c.fillEllipse(in:CGRect(x:43,y:14,width:14,height:10))
         for x in [39,47,55] {
             c.fillEllipse(in:CGRect(x:x,y:24,width:6,height:6))
+        }
+    }
+
+    private func drawLitter(_ tray: WorldActor, in c: CGContext) {
+        c.scaleBy(x:bounds.width/160,y:bounds.height/126)
+        let blue = CGColor(red:0.32,green:0.56,blue:0.74,alpha:1)
+        let rim = CGColor(red:0.65,green:0.83,blue:0.94,alpha:1)
+        let sand = CGColor(red:0.98,green:0.81,blue:0.56,alpha:1)
+        c.setLineWidth(6)
+        c.addPath(CGPath(roundedRect:CGRect(x:9,y:4,width:142,height:36),cornerWidth:13,cornerHeight:13,transform:nil))
+        c.setFillColor(blue)
+        c.drawPath(using:.fillStroke)
+        c.addPath(CGPath(roundedRect:CGRect(x:5,y:21,width:150,height:23),cornerWidth:11,cornerHeight:11,transform:nil))
+        c.setFillColor(rim)
+        c.drawPath(using:.fillStroke)
+        c.setFillColor(sand)
+        c.fillEllipse(in:CGRect(x:14,y:27,width:132,height:13))
+        c.setFillColor(cream)
+        c.fillEllipse(in:CGRect(x:67,y:9,width:26,height:6))
+        if tray.progress == 0.3 || tray.progress == 0.9 {
+            let side: CGFloat = tray.progress < 0.5 ? -1 : 1
+            for i in 0..<4 {
+                let t = (CGFloat(tray.phase)*2.22 + CGFloat(i)*0.25).truncatingRemainder(dividingBy:1)
+                let x = 80 + side*(22+44*t)
+                let y = 36 + (32+6*CGFloat(i))*4*t*(1-t)
+                c.setFillColor(sand)
+                c.setLineWidth(2)
+                c.addEllipse(in:CGRect(x:x-3,y:y-3,width:7,height:7))
+                c.drawPath(using:.fillStroke)
+            }
+        } else if tray.progress == 0.6 {
+            let y = 76 + 3*sin(CGFloat(tray.phase)*5)
+            c.move(to:CGPoint(x:136,y:y+13))
+            c.addCurve(to:CGPoint(x:136,y:y-9),control1:CGPoint(x:132,y:y+7),control2:CGPoint(x:119,y:y-8))
+            c.addCurve(to:CGPoint(x:136,y:y+13),control1:CGPoint(x:153,y:y-8),control2:CGPoint(x:140,y:y+7))
+            c.setLineWidth(3)
+            c.setFillColor(CGColor(red:0.33,green:0.75,blue:0.94,alpha:1))
+            c.drawPath(using:.fillStroke)
+        }
+    }
+
+    private func drawBird(_ bird: WorldActor, in c: CGContext) {
+        c.scaleBy(x:bounds.width/112,y:bounds.height/96)
+        if bird.facing < 0 { c.translateBy(x:112,y:0); c.scaleBy(x:-1,y:1) }
+        let wing = CGColor(red:0.16,green:0.45,blue:0.70,alpha:1)
+        c.setLineWidth(5)
+        c.move(to:CGPoint(x:42,y:29))
+        c.addLine(to:CGPoint(x:5,y:49))
+        c.addQuadCurve(to:CGPoint(x:34,y:21),control:CGPoint(x:8,y:25))
+        c.setFillColor(wing)
+        c.drawPath(using:.fillStroke)
+        c.move(to:CGPoint(x:81,y:45))
+        c.addLine(to:CGPoint(x:108,y:54))
+        c.addLine(to:CGPoint(x:85,y:63))
+        c.setFillColor(CGColor(red:1,green:0.56,blue:0.16,alpha:1))
+        c.drawPath(using:.fillStroke)
+        c.setFillColor(CGColor(red:0.37,green:0.75,blue:0.95,alpha:1))
+        c.addEllipse(in:CGRect(x:24,y:10,width:69,height:71))
+        c.drawPath(using:.fillStroke)
+        c.setFillColor(cream)
+        c.fillEllipse(in:CGRect(x:39,y:11,width:48,height:34))
+        c.setFillColor(CGColor(gray:0.13,alpha:1))
+        c.fillEllipse(in:CGRect(x:66,y:48,width:16,height:18))
+        c.setFillColor(cream)
+        c.fillEllipse(in:CGRect(x:74,y:57,width:5,height:6))
+        c.translateBy(x:50,y:40)
+        c.rotate(by:-0.5-0.73*sin(CGFloat(bird.phase)*22))
+        c.setFillColor(wing)
+        c.fillEllipse(in:CGRect(x:-39,y:-12,width:44,height:26))
+    }
+
+    private func drawYarn(_ ball: WorldActor, in c: CGContext) {
+        c.scaleBy(x:bounds.width/174,y:bounds.height/102)
+        c.translateBy(x:87,y:0)
+        let coral = CGColor(red:0.94,green:0.34,blue:0.32,alpha:1)
+        let thread = CGMutablePath()
+        let behind: CGFloat = ball.velocity.x < 0 ? 1 : -1
+        thread.move(to:CGPoint(x:0,y:18))
+        thread.addCurve(to:CGPoint(x:behind*80,y:11),control1:CGPoint(x:behind*45,y:-12),
+                        control2:CGPoint(x:behind*56,y:31))
+        c.setLineWidth(12)
+        c.addPath(thread)
+        c.strokePath()
+        c.setLineWidth(6)
+        c.setStrokeColor(coral)
+        c.addPath(thread)
+        c.strokePath()
+        c.translateBy(x:0,y:51)
+        c.rotate(by:-CGFloat(ball.phase))
+        c.setStrokeColor(cream)
+        c.setFillColor(coral)
+        c.addEllipse(in:CGRect(x:-44,y:-44,width:88,height:88))
+        c.drawPath(using:.fillStroke)
+        c.addEllipse(in:CGRect(x:-40,y:-40,width:80,height:80))
+        c.clip()
+        c.setStrokeColor(CGColor(red:1,green:0.7,blue:0.65,alpha:1))
+        c.setLineWidth(4)
+        for y in stride(from:-44,through:34,by:13) {
+            let h = CGFloat(y)
+            c.move(to:CGPoint(x:-42,y:h))
+            c.addQuadCurve(to:CGPoint(x:44,y:h+32),control:CGPoint(x:-4,y:h-15))
+            c.strokePath()
+        }
+        for x: CGFloat in [-25,-12,1] {
+            c.move(to:CGPoint(x:x-13,y:40))
+            c.addQuadCurve(to:CGPoint(x:x+39,y:-42),control:CGPoint(x:x+29,y:18))
+            c.strokePath()
         }
     }
 }

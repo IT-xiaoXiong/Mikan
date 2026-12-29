@@ -3,11 +3,13 @@ import Foundation
 enum Demo: Int, CaseIterable {
     case play, reach, roll, nap, keyboard, grooming, hunt, puff, loaf, nuzzle
     case topPeek, topJump, topEat, topSleep
+    case topLitter, topBird, topYarn
     static let normal: [Demo] = [.play,.reach,.roll,.nap]
     static let activities: [Demo] = [.keyboard,.grooming,.hunt,.puff,.loaf,.nuzzle]
-    static let top: [Demo] = [.topPeek,.topJump,.topEat,.topSleep]
+    static let top: [Demo] = [.topPeek,.topJump,.topEat,.topLitter,.topBird,.topYarn]
     var name: String {
-        ["追跑","拍爪","打滚","打盹","跟打","洗脸","扑星","老吴","揣手","蹭蹭","偷看","跨刘海","干饭","蜷睡"][rawValue]
+        ["追跑","拍爪","打滚","打盹","跟打","洗脸","扑星","老吴","揣手","蹭蹭",
+         "偷看","跨刘海","干饭","蜷睡","如厕","追鸟","毛线球"][rawValue]
     }
     var topScene: TopScenario? {
         switch self {
@@ -15,6 +17,9 @@ enum Demo: Int, CaseIterable {
         case .topJump: return .vaultJump
         case .topEat: return .topEat
         case .topSleep: return .topSleep
+        case .topLitter: return .litter
+        case .topBird: return .bird
+        case .topYarn: return .yarn
         default: return nil
         }
     }
@@ -39,7 +44,7 @@ enum Demo: Int, CaseIterable {
         let t=time.truncatingRemainder(dividingBy: 3.32)
         switch self {
         case .play, .nap, .keyboard, .grooming, .hunt, .puff, .loaf, .nuzzle,
-             .topPeek, .topJump, .topEat, .topSleep: break // Driven by Motion in the live preview.
+             .topPeek, .topJump, .topEat, .topSleep, .topLitter, .topBird, .topYarn: break
         case .reach:
             let both=window(t,1.88,2.02,2.21,2.48)
             p.leftAge = t - 0.15
@@ -73,13 +78,21 @@ struct PreviewCycle {
             let n = Self.notch
             let bar = PerchZones(barMinY:n.y,barMaxY:n.w,barHeight:n.w-n.y,notch:n,
                                  leftZone:V4(0,n.y,n.x,n.w),trayZone:V4(n.z,n.y,312,n.w))
-            let period: Float = demo == .topJump ? 1.6 : demo == .topEat ? 5.7 : 10
+            let period: Float
+            switch demo {
+            case .topJump: period = 1.6
+            case .topEat: period = 5.6
+            case .topLitter: period = 8.35
+            case .topBird: period = 3.75
+            case .topYarn: period = 9
+            default: period = 10
+            }
             let time = t.truncatingRemainder(dividingBy:period)
             var preview = options
             preview.top = TopPlayOptions(scope:.topOnly,avoidance:.none)
             if time < lastSample || !motion.onTop {
                 motion = Motion()
-                let x: Float = demo == .topEat ? 236 : 113
+                let x: Float = demo == .topEat || demo == .topLitter ? 236 : demo == .topPeek ? 113 : 53
                 motion.place(at:V2(x - 1.04*preview.unit,64),preview)
                 motion.triggerTop(scene)
                 lastSample = 0

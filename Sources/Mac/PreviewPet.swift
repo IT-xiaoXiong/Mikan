@@ -15,7 +15,7 @@ struct PreviewPet: NSViewRepresentable {
     }
     func makeCoordinator() -> Loop { Loop() }
     func makeNSView(context: Context) -> PetView {
-        let fixedCamera = demo == .topPeek || demo == .topJump
+        let fixedCamera = demo.topScene != nil
         let pet=PetView(renderer,onDesktop:fixedCamera)
         let loop=context.coordinator
         let notch = CAGradientLayer()
@@ -49,36 +49,48 @@ struct PreviewPet: NSViewRepresentable {
             let t=Float(CACurrentMediaTime()-loop.begin)
             let p=loop.cycle.sample(t)
             if fixedCamera {
-                // 固定虚拟刘海，让跨越位移和藏在边缘的部分都能在预览中看清。
+                // 让道具和猫共用预览相机。追逐时同时容纳两个物件，疯跑时拉远到全宽。
                 let n = PreviewCycle.notch
-                let zoom: CGFloat = loop.cycle.demo == .topPeek ? 3.8 : 1.48
+                let center = loop.cycle.motion.center
+                var actor = loop.cycle.motion.worldActor
+                let zoom: CGFloat, focus: Float
+                switch loop.cycle.demo {
+                case .topPeek: zoom = 3.8; focus = n.x - 9
+                case .topJump: zoom = 1.10; focus = 156
+                case .topBird:
+                    let bird = actor?.position.x ?? center.x
+                    zoom = min(2.65,182/CGFloat(abs(center.x-bird)+36))
+                    focus = (center.x+bird)/2
+                case .topYarn: zoom = 1.95; focus = 86
+                case .topLitter where actor == nil: zoom = 0.77; focus = 156
+                case .topLitter: zoom = 3.65; focus = 285
+                case .topEat: zoom = 3.65; focus = 281
+                default: zoom = 3.65; focus = center.x
+                }
                 let width = CGFloat(n.z-n.x)*zoom, height = CGFloat(n.w-n.y)*zoom
-                let x = loop.cycle.demo == .topPeek ? pet.bounds.midX+34 : pet.bounds.midX-width/2
+                let x = pet.bounds.midX + CGFloat(n.x-focus)*zoom
                 let rect = CGRect(x:x,y:pet.bounds.midY-height/2,width:width,height:height)
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
+                bezel.isHidden = loop.cycle.demo == .topEat || (loop.cycle.demo == .topLitter && actor != nil)
                 bezel.frame = CGRect(x:pet.bounds.midX-120,y:rect.minY-9,width:240,height:height+15)
                 bezel.sublayers?.first?.frame = bezel.bounds.insetBy(dx:6,dy:0).offsetBy(dx:0,dy:-6)
                 notch.frame = rect.offsetBy(dx:-bezel.frame.minX,dy:-bezel.frame.minY)
                 notch.sublayers?.first?.position = CGPoint(x:width/2,y:height*0.68)
                 CATransaction.commit()
-                let center = loop.cycle.motion.center
                 let side = CGFloat((p.renderSize / 3.55 * canvasSpan).rounded()) * zoom
                 let frame = CGRect(x:rect.minX+CGFloat(center.x-n.x)*zoom-side/2,
                                    y:rect.minY+CGFloat(center.y-n.y)*zoom-side/2,width:side,height:side)
-                pet.draw(p,options:loop.cycle.options,frame:frame)
+                if var prop = actor {
+                    prop.position = V2(Float(rect.minX),Float(rect.minY)) + (prop.position-V2(n.x,n.y))*Float(zoom)
+                    prop.scale *= Float(zoom)
+                    actor = prop
+                }
+                pet.draw(p,options:loop.cycle.options,frame:frame,clip:pet.bounds,actor:actor)
                 return
             }
             let span = canvasSpan - (loop.cycle.options.size - Options().size) / 160
-            var actor = loop.cycle.motion.worldActor
-            if var bowl = actor {
-                let factor = Float(pet.bounds.width) / span / bowl.scale
-                let middle = V2(Float(pet.bounds.midX),Float(pet.bounds.midY))
-                bowl.position = middle + (bowl.position-loop.cycle.motion.center)*factor
-                bowl.scale *= factor
-                actor = bowl
-            }
-            pet.draw(p,options:loop.cycle.options,span:span,actor:actor)
+            pet.draw(p,options:loop.cycle.options,span:span)
         }
         RunLoop.main.add(timer, forMode:.common)
         loop.timer=timer

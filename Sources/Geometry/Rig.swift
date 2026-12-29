@@ -104,7 +104,7 @@ struct Rig {
         let lidT = (t + 0.18 * sin(t * 0.84)).truncatingRemainder(dividingBy: 4.55)
         let quick = window(lidT, 2.35, 2.43, 2.46, 2.57)
         let double = window(lidT, 2.71, 2.77, 2.80, 2.89) * smooth(0, 0.42, sin(t * 0.61))
-        blink = max(p.sleep, curl, quick, double, p.stretch * 0.92,
+        blink = max(p.sleep, p.renderSize > 0 ? 0.76*p.drowsy : 0, curl, quick, double, p.stretch * 0.92,
                     a.wipe, a.rub, a.lick*0.82, a.loaf*(0.26 + 0.15*sin(t*1.41)))
         let flick = t.truncatingRemainder(dividingBy: 6.9)
         earTwitch = sin(flick * 32) * window(flick, 0.85, 0.95, 1.1, 1.36) * 0.13 - run * gait * 0.07
@@ -168,8 +168,12 @@ struct Rig {
         fore.x += -0.196 * wind + 0.138 * drive
         fore = blend(fore, V3(0, 1.24, 0.18), curl)
         fore = blend(fore, V3(0, 0.96, 0.44), p.fall)
-        fore.x -= p.peekSide * 0.42
-        if compact { fore.y += 0.21*pat + 0.045*bound }
+        if peeking {
+            // 肩背退回黑块内，给歪向屏幕外侧的脸和长毛胸襟留出纵深。
+            fore.x -= p.peekSide * 0.78
+            fore.z -= 0.24
+        }
+        if compact { fore.y += 0.21*pat + 0.045*bound + 0.07*max(p.left,p.right) }
 
         let spineDir = simd_normalize(fore - hind)
         let upFrac = smooth(0.05, 0.85, spineDir.y)
@@ -197,8 +201,9 @@ struct Rig {
         targetHead.y -= 0.54*a.sniff
         targetHead.z += 0.22*a.sniff
         if peeking {
-            targetHead.x += p.peekSide * (1.25 + 0.035*sin(t*1.6))
-            targetHead.y -= 0.49
+            targetHead.x += p.peekSide * (1.32 + 0.035*sin(t*1.6))
+            targetHead.y -= 0.23
+            targetHead.z += 0.53
         }
         targetHead.y -= p.eating * 0.09
         targetHead.z += p.eating * (0.09 + 0.12 * a.sniff)
@@ -228,8 +233,8 @@ struct Rig {
 
         let nod = -0.10 + bound * 0.11 + 0.05 * pendulum * gait + 0.10 * p.brake + lift * 0.05 + p.grip * 0.12 + p.sleep * 0.059 - p.gather * 0.15 + curl * 0.85 - p.fall * 0.18
         let cock = 0.05 * sin(t * 1.65) + p.turn * 0.14 + 0.15 * wind - 0.143 * drive + wobble * 0.26 + p.sleep * p.tailSide * 0.246 - p.fall * 0.28
-        let glance = longHair ? p.tailSide * (0.174 * sit + 0.05 * nap) : 0
-        let faceYaw = p.look + nap * p.tailSide * 0.076 + 0.41 * twist + glance
+        let glance = longHair && !peeking ? p.tailSide * (0.174 * sit + 0.05 * nap) : 0
+        let faceYaw = (peeking ? p.look*0.56 : p.look) + nap * p.tailSide * 0.076 + 0.41 * twist + glance
         let interest = 0.36*a.wash + 0.19*a.wipe + 0.63*a.peek - 0.31*a.rub - 0.39*a.watch
         let bow = 0.44*a.sniff - 0.15*a.call + 0.093*a.chew + 0.28*a.lick + 0.085*a.wash + 0.168*hands + 0.17*keyLook.y + 0.042*dip - 0.43*a.peek
         let tiltHead = a.side*(0.24*a.wipe - 0.14*a.peek + 0.42*a.rub + 0.18*a.watch)
@@ -331,7 +336,7 @@ struct Rig {
                 foot = blend(foot,V3(s*0.22,0.19,0.30),tuck)
                 if s == p.peekSide {
                     let hook = sat(p.peekTilt / 0.32)
-                    foot = blend(foot,V3(s*0.15,0.72,1.10),hook)
+                    foot = blend(foot,V3(s*0.07,0.72,1.24),hook)
                     footDir = blend(footDir,V3(-s*0.44,0.44,0.78),hook)
                 }
                 if s == a.side {
@@ -468,7 +473,7 @@ struct Rig {
                 joint = blend(joint,tucked,nap)
             }
             let extra = bristle*(0.105 + 0.109*sin(.pi*u) + 0.026*cos(27*u))
-            if compact { joint.y += u*u*(0.24*sit - 0.36*(1-loaf)) }
+            if compact { joint.y += u*u*(0.24*sit - 0.45*(1-loaf)) }
             if compact && curl > 0 {
                 // 抱球翻滚时，把尾巴环在后腿外侧，随躯干一起转动。
                 let wrapped = qbez(hind + V3(0,0,-0.16),V3(side*1.1,0.84,-0.59),V3(side*0.57,1,0.41),u)

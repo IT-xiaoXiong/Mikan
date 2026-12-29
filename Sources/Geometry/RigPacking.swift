@@ -295,6 +295,10 @@ extension Rig {
 
         let pawLP = projectedToe(0)
         let pawRP = projectedToe(1)
+        // 扒边爪保持掌心朝外，复用落爪前的肉垫绘制，不触发落点火花。
+        let hook = pose.peekSide * sat(pose.peekTilt/0.32)
+        let leftAge = hook > 0 ? 0 : pose.leftAge
+        let rightAge = hook < 0 ? 0 : pose.rightAge
         let backP = simd_normalize(projectDir(worldDir(backDir)))
 
         var header: [V4] = [
@@ -307,7 +311,7 @@ extension Rig {
             V4(pal.pupil, pose.look),                                       // 6: pupil
             V4(pal.lid, -pose.attention * 0.67 - pose.pawPress * 0.58 - pose.activity.keyboard.reveal * 0.6 + pose.activity.peek * 0.72),                                                 // 7: lid
             V4(pose.sleep, pose.dazed, pose.fall, pose.tuck),               // 8: fx0
-            V4(pose.left, pose.right, pose.hop, pose.grip),                 // 9: fx1
+            V4(max(pose.left,hook), max(pose.right,-hook), pose.hop, pose.grip), // 9: fx1
             V4(max(pose.happy,pose.activity.rub), max(pose.mouthOpen,pose.activity.lick,pose.activity.call,pose.activity.chew*0.63), pose.stretch, outlineW),         // 10: fx2
             V4(earTips[0].x, earTips[0].y, earTips[1].x, earTips[1].y),     // 11: earTips
             V4(headP, sprawl),                                              // 12: headCenter
@@ -319,7 +323,7 @@ extension Rig {
             V4(headRight, pose.activity.peek),                                               // 18: headRight
             V4(backP, pose.activity.bat),                                                   // 19: backDir
             V4(headP.x, headP.y, pawLP.x, pawLP.y),                         // 20: fxPos0
-            V4(pawRP.x, pawRP.y, pose.leftAge - PawBeat.contact, pose.rightAge - PawBeat.contact)               // 21: fxPos1
+            V4(pawRP.x, pawRP.y, leftAge - PawBeat.contact, rightAge - PawBeat.contact) // 21: fxPos1
         ]
         header.reserveCapacity(Self.uniformCount)
         header += spinePts                                                  // 22..26

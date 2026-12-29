@@ -532,13 +532,14 @@ private extension TopStage {
         }
         actionAge += dt
         let t = actionAge
-        p.yaw = 1.1 - 2.2*smooth(3.54,3.94,t)
+        p.yaw = 0.84 - 1.68*smooth(3.54,3.94,t)
         if t < 1.6 || (t >= 3.7 && t < 5.2) {
             let digging = t < 1.6
             let beat = digging ? t : t-3.7
             direction = digging ? 1 : -1
             worldActor?.progress = digging ? 0.3 : 0.9
-            p.attention = 0.85
+            p.look = -0.38*direction
+            p.attention = 0.45
             pat(beat.truncatingRemainder(dividingBy:0.45),left:Int(beat/0.45)%2 == 0,
                 dt:dt,sound:.scratch,pose:&p,cue:&cue)
         } else if t < 3.7 {
