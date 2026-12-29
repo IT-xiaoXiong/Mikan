@@ -17,6 +17,9 @@ ASSETS = [
      "6989b2d0f61f6b33ec7f711b48089fc9d1a53787ce657e81b0b941d22f59/"
      "ziglang-0.14.1-py3-none-macosx_12_0_arm64.whl",
      "eae7d46746b8e80a4d1a8369b09f7a6aace973ee39207b1b63cfb6bb086e84dc"),
+    ("nsis.zip",
+     "https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip",
+     "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8"),
     ("swift-LICENSE.txt",
      "https://raw.githubusercontent.com/swiftlang/swift/swift-6.4.2-RELEASE/LICENSE.txt",
      "770af8291f708538d8ff885a0bbc4e045cd700531741c4f99528d435c14d7f55"),
@@ -40,9 +43,10 @@ def prepare():
         print("Verified", name)
         if name.endswith(".tar.gz"):
             subprocess.run(["tar", "-xzf", name], check=True, cwd=TOOLS)
-        if name.endswith(".whl"):
+        if name.endswith((".whl", ".zip")):
             subprocess.run(["unzip", "-oq", name], check=True, cwd=TOOLS)
-            (TOOLS / "ziglang/zig").chmod(0o755)
+            if name == "zig.whl":
+                (TOOLS / "ziglang/zig").chmod(0o755)
 
 
 if __name__ == "__main__":

@@ -602,5 +602,7 @@
   "尾长": "Tail",
   "请核对尾长与花纹后保存。": "Check the tail and pattern before saving.",
   "尾长未指定，暂按标准预览。可对照照片再选。": "Tail unconfirmed. Preview uses regular length.",
-  "已按照片中央取色，尾长保持不变。": "Colors sampled. Tail length unchanged."
+  "已按照片中央取色，尾长保持不变。": "Colors sampled. Tail length unchanged.",
+  "发现新版，下载 ARM64 安装包": "Update available. Get ARM64 Setup.",
+  "发现新版，下载 x64 安装包": "Update available. Get x64 Setup."
 }

@@ -705,6 +705,13 @@ int main(int argc, char **argv) {
     CHECK(release_compare("{\"tag_name\":\"v99999999999.0.0\"," HAS_X64 "}","2.0.0",name)==-1);
     CHECK(release_compare("{\"obj\":{\"tag_name\":\"v3.0.0\"}," HAS_X64 "}","2.0.0",name)==-1);
     CHECK(release_compare(" {\"body\":\"\\\"tag_name\\\": \\\"v1.0.0\\\"\"," HAS_X64 ",\"tag_name\": \"v3.0.0\"} ","2.0.0",name)==1);
+    const char *setup="Mikan-Windows-x64-Setup.exe";
+    const char *installed="{\"tag_name\":\"v2.5.1\",\"assets\":[{\"name\":\"Mikan-Windows-x64-Setup.exe\"}]}";
+    CHECK(release_windows(installed,"2.5.0",setup,name)==2);
+    CHECK(release_windows(installed,"2.5.1",setup,name)==0);
+    CHECK(release_windows(installed,"2.5.0","Mikan-Windows-arm64-Setup.exe","Mikan-Windows-arm64.zip")==-1);
+    CHECK(release_windows("{\"tag_name\":\"v2.5.1\"," HAS_X64 "}","2.5.0",setup,name)==1);
+    CHECK(release_windows("{\"tag_name\":\"v2.5.1\",\"body\":\"Mikan-Windows-x64-Setup.exe\"}","2.5.0",setup,name)==-1);
     #undef HAS_X64
     puts("PASS Options1-7, per-cat tails, DND, display rates and release metadata");
     native_fields();

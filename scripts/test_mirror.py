@@ -64,6 +64,32 @@ class MirrorTests(unittest.TestCase):
                 validate()
             files[name] = original
 
+    def test_installers_start_at_250(self):
+        from windows_release import NAMES
+        self.assertEqual(m.windows_files("v2.4.9"), m.WINDOWS)
+        self.assertEqual(m.windows_files("v2.5.0"), NAMES)
+        self.assertEqual(m.windows_files("v3.0.0"), NAMES)
+        files = dict(self.files)
+        for xml in ("gitee.xml", "appcast.xml"):
+            files[xml] = files[xml].replace(b"1.2.3", b"2.5.0")
+        info = dict(self.info, CFBundleShortVersionString="2.5.0")
+
+        def validate():
+            m.validate("v2.5.0", files, files["gitee.xml"], info)
+
+        for name in NAMES:
+            files[name] = name.encode()
+            files["SHA256SUMS"] += f"{sha256(files[name]).hexdigest()}  {name}\n".encode()
+        validate()
+        for name in m.INSTALLERS:
+            original = files.pop(name)
+            with self.subTest(missing=name), self.assertRaises(SystemExit):
+                validate()
+            files[name] = b"replaced"
+            with self.subTest(modified=name), self.assertRaises(SystemExit):
+                validate()
+            files[name] = original
+
     def test_description_is_explicit_and_scoped(self):
         with patch.dict(m.os.environ, GITEE_TOKEN="dummySecret", GITHUB_REF=m.MAIN), \
              patch.object(m, "ref", return_value="main"), patch.object(m, "git", return_value=b""), \

@@ -14,6 +14,7 @@ build.sh test.sh studio.sh scripts/swift.sh scripts/verify.py scripts/package.py
 scripts/mirror.py scripts/test_mirror.py scripts/mikan_mcp.py Tests/test_mikan_mcp.py
 scripts/windows_release.py Windows/Readme.txt Windows/Sounds.swift Windows/PropFrames.swift Windows/PropAtlas.swift Windows/settings.h Windows/settings.c
 Windows/README.md Windows/README.zh-CN.md Windows/bootstrap.py Windows/build.sh Windows/guest.py
+Windows/InstallerArt.swift Windows/Setup.nsi Windows/SetupCheck.cs
 Windows/Compile.cs Windows/WindowCheck.cs Windows/assets.py Windows/shader.py Windows/notices.py
 Windows/VectorMath.swift Windows/MotionBridge.swift Windows/pet_host.h Windows/pet_host.c
 Windows/renderer.h Windows/renderer.c Windows/desktop.c Windows/test.c

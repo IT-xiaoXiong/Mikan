@@ -21,11 +21,15 @@ MAIN = "refs/heads/main"
 FEED = "updates/gitee.xml"
 APP, SOURCE = "Mikan-macOS-arm64.zip", "Mikan-source.zip"
 WINDOWS = ("Mikan-Windows-arm64.zip", "Mikan-Windows-x64.zip")
+INSTALLERS = ("Mikan-Windows-arm64-Setup.exe", "Mikan-Windows-x64-Setup.exe")
 FILES = (APP, SOURCE, "SHA256SUMS", "gitee.xml")
 
 
 def windows_files(tag):
-    return WINDOWS if tuple(map(int, tag.removeprefix("v").split("."))) >= (1, 8, 0) else ()
+    version = tuple(map(int, tag.removeprefix("v").split(".")))
+    if version >= (2, 5, 0):
+        return WINDOWS + INSTALLERS
+    return WINDOWS if version >= (1, 8, 0) else ()
 
 
 NS = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"

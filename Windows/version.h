@@ -118,3 +118,10 @@ static inline int release_compare(const char *json, const char *local, const cha
     if (*p!='"' || *local) return -1;
     return order>0;
 }
+
+// Prefer the matching setup wizard. Older releases have only portable archives.
+// This controls a label. The only clickable targets are the two fixed release pages.
+static inline int release_windows(const char *json, const char *local, const char *setup, const char *portable) {
+    int result=release_compare(json,local,setup);
+    return result<0 ? release_compare(json,local,portable) : result*2;
+}

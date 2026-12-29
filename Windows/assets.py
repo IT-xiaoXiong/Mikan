@@ -30,6 +30,8 @@ version = info["CFBundleShortVersionString"]
 (out / "product.h").write_text(
     f'#define MIKAN_VERSION "{version}"\n#define MIKAN_VERSION_W L"{version}"\n', encoding="ascii")
 build = int(info["CFBundleVersion"])
+(out / "version.nsh").write_text(
+    f'!define MIKAN_VERSION "{version}"\n!define MIKAN_BUILD {build}\n', encoding="ascii")
 
 
 def wide(s):

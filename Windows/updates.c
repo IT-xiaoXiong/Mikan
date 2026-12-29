@@ -14,9 +14,9 @@ static int generation, last=-2;
 static const wchar_t *pages[]={L"https://github.com/IT-xiaoXiong/Mikan/releases",
                                L"https://gitee.com/it-xiaoxiong/Mikan/releases"};
 #if defined(_M_ARM64) || defined(__aarch64__)
-static const char *asset="Mikan-Windows-arm64.zip";
+#define WINDOWS_ARCH "arm64"
 #else
-static const char *asset="Mikan-Windows-x64.zip";
+#define WINDOWS_ARCH "x64"
 #endif
 
 static int query(HINTERNET session, const wchar_t *host, const wchar_t *path) {
@@ -40,7 +40,8 @@ static int query(HINTERNET session, const wchar_t *host, const wchar_t *path) {
                 while (total<limit && WinHttpReadData(request,json+total,limit-total,&received)) {
                     if (!received) {
                         json[total]=0;
-                        if (!memchr(json,0,total)) result=release_compare(json,MIKAN_VERSION,asset);
+                        if (!memchr(json,0,total)) result=release_windows(json,MIKAN_VERSION,
+                            "Mikan-Windows-" WINDOWS_ARCH "-Setup.exe", "Mikan-Windows-" WINDOWS_ARCH ".zip");
                         break;
                     }
                     total+=received;
@@ -99,10 +100,17 @@ BOOL update_result(int result, int ticket) {
     checking=FALSE;
     last=result;
     settings_refresh();
-    return result==1 && (automatic || manualCheck);
+    return result>0 && (automatic || manualCheck);
 }
 const wchar_t *update_status(void) {
     if (checking) return L"正在检查…";
+    if (last==2) {
+#if defined(_M_ARM64) || defined(__aarch64__)
+        return L"发现新版，下载 ARM64 安装包";
+#else
+        return L"发现新版，下载 x64 安装包";
+#endif
+    }
     if (last==1) return L"发现新版，点击下方下载";
     if (last==0) return L"未发现更新";
     if (last==-1) return L"暂时无法检查，请稍后重试";

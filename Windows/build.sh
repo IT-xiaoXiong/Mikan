@@ -12,7 +12,7 @@ esac
 sdk="$b/tools/swift-6.4.2-RELEASE_wasm.artifactbundle/swift-6.4.2-RELEASE_wasm/wasm32-unknown-wasip1"
 wabt="$b/tools/wabt-1.0.42"
 zig="$b/tools/ziglang/zig"
-if [[ ! -x "$zig" || ! -x "$wabt/bin/wasm2c" || ! -d "$sdk" ]]; then
+if [[ ! -x "$zig" || ! -x "$wabt/bin/wasm2c" || ! -d "$sdk" || ! -f "$b/tools/nsis-3.13/Bin/makensis.exe" ]]; then
     echo 'First run python3 Windows/bootstrap.py' >&2
     exit 1
 fi
@@ -52,6 +52,7 @@ swiftc -module-cache-path "$PWD/.build/modules" Sources/Core/{Math,WorldActor}.s
     Sources/Mac/WorldPropLayer.swift Windows/{PropFrames,PropAtlas}.swift -o "$b/items"
 "$b/items" "$b"
 python3 Windows/assets.py
+swift -module-cache-path "$PWD/.build/modules" Windows/InstallerArt.swift "$b"
 
 # Split generated C into translation units to bound peak compiler memory.
 "$wabt/bin/wasm2c" -n pet "$b/core.wasm" --num-outputs=16 -o "$b/pet.c"
@@ -88,7 +89,8 @@ for arch in aarch64 x86_64; do
     "$zig" cc "${common[@]}" Windows/test.c -o "$b/test-$arch.exe"
 done
 
-cp scripts/mikan_mcp.py "$out/"
+cp scripts/mikan_mcp.py Windows/Readme.txt "$out/"
 cp LICENSE "$out/LICENSE.txt"
 python3 Windows/notices.py "$out"
-echo "Built $out/Mikan-ARM64.exe and $out/Mikan-x64.exe"
+python3 Windows/guest.py setup-build "$@"
+echo "Built Windows ARM64 and x64 applications and installers in $out"

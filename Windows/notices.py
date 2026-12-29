@@ -7,6 +7,7 @@ licenses = [
     ("Swift 6.4.2 — Swift project authors", "swift-LICENSE.txt"),
     ("WABT 1.0.42 — Copyright 2018 WebAssembly Community Group participants", "wabt-LICENSE"),
     ("Zig 0.14.1", "ziglang/LICENSE"),
+    ("NSIS 3.13 (setup only)", "nsis-3.13/COPYING"),
     ("MinGW-w64", "ziglang/lib/libc/mingw/COPYING"),
     ("LLVM libc++", "ziglang/lib/libcxx/LICENSE.TXT"),
 ]
