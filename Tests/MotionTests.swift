@@ -528,6 +528,7 @@ import simd
         testTogether()
         testPursuit()
         try testCompany()
+        testPettingApproach()
         testTeasing()
         testExcursions()
         try testGaitAndLessons()

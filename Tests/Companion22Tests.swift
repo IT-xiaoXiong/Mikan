@@ -102,6 +102,57 @@ extension Checks {
         expect(called && chewed,"explicit surprise plays even in quiet mode")
     }
 
+    static func testPettingApproach() {
+        let area=V4(0,0,1512,982), mouse=V2(720,480)
+        for hz in [30,60,120] {
+            let dt=1/Float(hz)
+            for size: Float in [56,86,184] {
+                let options=Options(size:size,coatIndex:size == 86 ? 0 : 5)
+                let u=options.unit
+                func pixel(_ p: V2) -> V2 { V2(p.x.rounded(),p.y.rounded()) }
+                for seed: UInt64 in [1,4,7,11] {
+                    var seated=Motion(companionSeed:seed)
+                    for _ in 0..<4*hz { seated.step(dt,mouse:mouse,bounds:area,options:options) }
+                    let center=seated.center, yaw=seated.yaw
+                    for onHead in [true,false] {
+                        let target=pixel(center+u*(onHead ? V2(seated.pose.foreheadX,0.54) : .zero))
+                        var cat=seated
+                        for i in 1...Int(Float(hz)*1.13) {
+                            let route=pixel(mouse+(target-mouse)*min(1,Float(i)*dt/0.32))
+                            cat.step(dt,mouse:route,bounds:area,options:options)
+                            precondition(abs(wrap(cat.yaw-yaw)) < 0.10 && simd_distance(center,cat.center) < 0.18*u,
+                                         "turned away at \(hz) Hz, \(size) pt, \(seed), head \(onHead), frame \(i)")
+                        }
+                        precondition(cat.pose.interest > 0.44 && cat.pastime == nil)
+                        var leave=cat
+                        // Leave enough runway for the 184 pt cat to still
+                        // be galloping, before it has to brake for the goal.
+                        let away=V2(1340,206)
+                        for _ in 0..<hz/2 { leave.step(dt,mouse:away,bounds:area,options:options) }
+                        precondition(simd_distance(leave.center,center) > u && leave.pose.run > 0.5 &&
+                                         simd_distance(leave.center,away) < simd_distance(center,away),
+                                         "delayed release @\(hz) / \(size) / \(seed)")
+                        if onHead {
+                            var glance: Float=0
+                            for i in 1...2*hz {
+                                let cursor=pixel(target+V2(0.56*u*sin(Float(i)*dt*5.54),0))
+                                cat.step(dt,mouse:cursor,bounds:area,options:options)
+                                if cat.pastime != nil { break }
+                                glance=max(glance,abs(cat.pose.look))
+                            }
+                            precondition(cat.pastime == .caress && glance > 0.042,
+                                         "lost forehead @\(hz) / \(size) / \(seed)")
+                        } else {
+                            for _ in 0..<3*hz { cat.step(dt,mouse:target,bounds:area,options:options) }
+                            precondition(simd_distance(cat.center,target) > 1.7*u && !cat.independent)
+                        }
+                    }
+                }
+                expect(true,"approach, pause, gaze, stroke, release and follow with pixel steps @\(hz) / \(size)")
+            }
+        }
+    }
+
     static func testTeasing() {
         let display=V4(0,0,1512,982), start=V2(720,480)
         let o=Options(), u=o.unit

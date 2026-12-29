@@ -582,8 +582,11 @@ struct Motion {
         }
         let interactive = canRespond && companion?.readyForGesture == true && o.habits.canPlay
             && context.pointer == .arrow && !independent
+        let wasWaiting = attention.pause.waiting
         let request = attention.observe(mouse:mouse,previous:lastMouse ?? mouse,center:center,
-            unit:unit,time:time,dt:dt,enabled:interactive,asleep:pose.sleep > 0.6,forehead:pose.foreheadX)
+            unit:unit,time:time,dt:dt,enabled:interactive,asleep:pose.sleep > 0.6,forehead:pose.foreheadX,
+            canPause:!detached && !entering && crossing == nil && pointerButtons == 0 && time > brushAfter &&
+                pose.sleep < 0.12 && simd_length(velocity) < 1.55*unit,intentional:!settled || moved)
         if let request { play(request) }
         let midStretch = waking
         let chasing = interactive && !detached && crossing == nil && !entering && !attention.watching &&
@@ -624,12 +627,21 @@ struct Motion {
         if stroke.cradled && guide == nil {
             guide = Excursion(goal:center,heading:yaw,rest:idle)
         }
-        let watching = guide == nil && attention.watching && interactive && !waking
+        let watching = guide == nil && (attention.watching || attention.pause.waiting) && interactive && !waking
         if watching {
             if moved && distanceMoved > unit * 0.25 {
                 sense(delta,dt:dtMouse,enabled:o.stumbles)
             }
-            guide = Excursion(goal:center,heading:yaw,rest:idle)
+            // Keep the paws planted. Let the face follow the hand through
+            // the same damped glance as a normal turn.
+            let side = simd_dot(mouse-center,V2(cos(yaw),sin(yaw)))/unit
+            let glance = max(-0.36,min(0.36,side*0.38))
+            yawSpeed *= exp(-38*dt)
+            guide = Excursion(goal:center,heading:yaw,rest:idle,look:glance)
+        } else if wasWaiting && !moved && guide == nil && interactive {
+            // Start the settling arc here, without first snapping back to
+            // the ordinary following offset under the stationary pointer.
+            stillFor = 0.61
         }
         let toPointer = mouse-center
         let distanceFromPointer = simd_length(toPointer)/unit

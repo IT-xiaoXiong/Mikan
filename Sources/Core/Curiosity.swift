@@ -1,6 +1,51 @@
 import Foundation
 import simd
 
+// Give the hand a stationary target before the first stroke has qualified.
+// Work in cat units. A steady pointer cannot renew the invitation and a
+// passing cat cannot start it. A slow head-on push still uses the back steps.
+struct PettingPause {
+    private var anchor: V2?
+    private var velocity = V2.zero
+    private var approachUntil: Float = -1
+    private var holdUntil: Float = -1
+    private var lastContact: Float = -1
+    private(set) var waiting = false
+
+    mutating func update(cursor: V2, step: V2, time: Float, dt: Float,
+                         forehead: Float, allowed: Bool, intentional: Bool) {
+        let gap = simd_length(cursor)
+        guard allowed, gap < 3.25 else { self = PettingPause(); return }
+        // A one-point movement at 120 Hz can look like a sprint on a small
+        // cat. Measure the approach across frames, including the empty ones.
+        velocity += (step/dt-velocity)*damp(21,dt)
+        let from = cursor-step
+        let speed = simd_length(velocity)
+        let inward = simd_dot(-velocity,from) > 0.68 * speed * simd_length(from)
+        let moving = simd_length(step) > 0.002
+        guard intentional || waiting else { return }
+        if inward && speed > (time < approachUntil ? 1.12 : 1.82) && moving {
+            approachUntil = time + 0.105
+        }
+        let head = abs(cursor.x-forehead) < 0.96 && (-0.16...1.38).contains(cursor.y)
+        let body = abs(cursor.x) < 1.08 && (-0.86...0.76).contains(cursor.y)
+        if head || body {
+            if moving { lastContact = time }
+            let stopped = (0.076...0.16).contains(time-lastContact)
+            let stroking = moving && (!inward || time < approachUntil)
+            if (stopped || stroking) && (anchor.map { simd_distance($0,cursor) > 0.10 } ?? true) {
+                anchor = cursor
+                holdUntil = time + 1.12
+            }
+        } else if gap > 1.72 {
+            anchor = nil
+            lastContact = -1
+            holdUntil = -1
+        }
+        waiting = time < holdUntil || time < approachUntil
+    }
+}
+
 // A small gesture vocabulary. Distances are in cat units, times in seconds.
 // Observe against a stationary patch of desktop, otherwise a cat trying to
 // follow the pointer moves the target for every subsequent stroke.
@@ -21,16 +66,20 @@ struct Curiosity {
     private var teaseAt: Float = -100
     private var teaseOrigin = V2.zero
     private(set) var watching = false
+    private(set) var pause = PettingPause()
     private(set) var flinch: Float = 0
     private(set) var attention: Float = 0
 
     mutating func observe(mouse: V2, previous: V2, center: V2, unit: Float, time: Float,
-                          dt: Float, enabled: Bool, asleep: Bool, forehead: Float = 0) -> Pastime? {
+                          dt: Float, enabled: Bool, asleep: Bool, forehead: Float = 0,
+                          canPause: Bool = false, intentional: Bool = true) -> Pastime? {
         let step = (mouse-previous)/unit
         let distance = simd_length(step)
         let speed = distance/dt
         let cursor = (mouse-center)/unit
         let near = simd_length(cursor)
+        pause.update(cursor:cursor,step:step,time:time,dt:dt,forehead:forehead,
+                     allowed:enabled && !asleep && canPause,intentional:intentional)
         watching = false
         if !enabled || time < nextGame {
             focus = nil
@@ -55,7 +104,7 @@ struct Curiosity {
         // Pin the stroke to the forehead where the gesture began.
         let aligned = abs(local.x-headX)<0.90 || abs(local.x)<0.78
         let head = focus != nil && aligned && local.y > -0.18 && local.y < 1.47
-        if head && speed < 7.6 && abs(step.x)>abs(step.y)*0.8 && abs(step.x)>0.001 {
+        if head && (speed < 7.6 || distance < 0.07) && abs(step.x)>abs(step.y)*0.8 && abs(step.x)>0.001 {
             let side: Float = step.x > 0 ? 1 : -1
             if time-sawStroke > 0.43 { turns = 0; length = 0; direction = side }
             if side != direction {
@@ -110,7 +159,7 @@ struct Curiosity {
             teaseAt = -100
             return .chase
         }
-        let interest: Float = watching || time-teaseAt < 0.37 ? 1 : 0
+        let interest: Float = watching || time-teaseAt < 0.37 ? 1 : (pause.waiting ? 0.65 : 0)
         attention += (interest-attention)*damp(10,dt)
         return nil
     }
