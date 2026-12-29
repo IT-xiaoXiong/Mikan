@@ -4,6 +4,7 @@ import Combine
 final class Preferences: ObservableObject {
     static let key = "mikan.preferences.v1"
     let customCats: CustomCatStore
+    let reminders: ReminderCenter
     @Published var options: Options {
         didSet {
             if let id = options.customCatID, options.activeCustomCat == nil {
@@ -53,6 +54,7 @@ final class Preferences: ObservableObject {
     private let defaults: UserDefaults?
     init(renderer: Renderer, defaults: UserDefaults?, preview: Coat? = nil) {
         self.defaults = defaults
+        reminders = ReminderCenter(defaults:defaults)
         customCats = CustomCatStore(renderer:renderer,defaults:defaults)
         names = CatNames(defaults:defaults ?? .standard,persist:defaults != nil)
         var initial = Options()

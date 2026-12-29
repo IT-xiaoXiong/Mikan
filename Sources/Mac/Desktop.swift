@@ -136,6 +136,7 @@ private extension NSScreen {
 
 final class Desktop: NSObject {
     private let panel = Overlay(size:160)
+    let reminders: ReminderCenter
     private let pet: PetView
     private let pointer = Pointer()
     private let typing = Typing()
@@ -172,7 +173,8 @@ final class Desktop: NSObject {
     private(set) var options: Options
     var cursorFallback: Bool { pointer.fallback }
 
-    init(_ renderer: Renderer, options: Options) {
+    init(_ renderer: Renderer, options: Options, reminders: ReminderCenter) {
+        self.reminders = reminders
         self.options = options
         pet = PetView(renderer, onDesktop:true)
         super.init()
@@ -231,6 +233,7 @@ final class Desktop: NSObject {
     func start() {
         guard !running && !asleep && !paused else { return }
         previous = CACurrentMediaTime() - 1.0/60
+        reminders.resume()
         motion = Motion(companionSeed:UInt64.random(in:0...UInt64.max))
         display = nil
         let events: NSEvent.EventTypeMask = [.leftMouseDown,.leftMouseUp,.rightMouseDown,.rightMouseUp,
@@ -247,6 +250,7 @@ final class Desktop: NSObject {
     }
 
     func stop() {
+        reminders.panel.hide()
         typing.stop()
         pointer.reset()
         pet.discardPendingFrames()
@@ -360,7 +364,9 @@ final class Desktop: NSObject {
                          bounds:f.edges,options:options,typing:typing)
         }
         #endif
+        reminders.advance(&motion,now:Date())
         motion.step(dt,mouse:mouse.vector,bounds:f.edges,options:options,perch:perch)
+        reminders.layout(motion,screen:display)
         if reportedTop != motion.onTop {
             reportedTop = motion.onTop
             reportTop?(reportedTop)

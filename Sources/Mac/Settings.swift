@@ -57,11 +57,13 @@ struct SettingsView: View {
                         Text("动作与声音").tag(1)
                         Text("小心思").tag(2)
                         Text("顶部乐园").tag(3)
-                    }.pickerStyle(.segmented).labelsHidden()
+                        Text("提醒与协同").tag(4)
+                    }.pickerStyle(.segmented).labelsHidden().controlSize(.small).padding(.horizontal,-9)
                     if prefs.tab==0 { appearance }
                     else if prefs.tab==1 { behavior }
                     else if prefs.tab==2 { companionship }
-                    else { topPlayground }
+                    else if prefs.tab == 3 { topPlayground }
+                    else { ReminderSettings(center:prefs.reminders) }
                 }
                 Spacer(minLength:0)
                 Divider()

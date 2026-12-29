@@ -62,7 +62,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DistributedNotificationCenter.default().addObserver(self,selector:#selector(reopenSettings(_:)),
                                                                  name:Self.reopen,object:nil,suspensionBehavior:.deliverImmediately)
         }
-        let pet=Desktop(renderer,options:prefs.options)
+        let pet=Desktop(renderer,options:prefs.options,reminders:prefs.reminders)
         desktop=pet
         prefs.changed = { [weak self,weak pet] options in
             self?.applyDockPolicy(options.showDockIcon)
@@ -81,6 +81,11 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         else if CommandLine.arguments.contains("--hover-run") {
             if #available(macOS 14.4, *) { verifyDesktopClearance(pet) }
             else { print("Hover window capture requires macOS 14.4"); exit(19) }
+        }
+        else if CommandLine.arguments.contains("--reminders-run") {
+            prefs.tab = 4
+            showSettings()
+            Task { @MainActor in await verifyReminders(pet,settings:settings!) }
         }
         else if CommandLine.arguments.contains("--top-run") { checkPlayground(pet) }
         else if CommandLine.arguments.contains("--studio-run") {

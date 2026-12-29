@@ -33,6 +33,54 @@ func captureOurWindows(_ windows: [Int:String]) {
     if captured != windows.count { throw RenderError.buffer }
 }
 
+// 只检查本进程的独立气泡、设置和透明猫咪窗口。
+@MainActor
+func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
+    let reminders = pet.reminders
+    let bubble = reminders.panel
+    guard let screen = settings.screen, !bubble.isVisible, !reminders.enabled,
+          reminders.rules.count == 5, pet.passesClicks else { exit(80) }
+    do {
+        pet.testPointer = NSPoint(x:screen.visibleFrame.midX-280,y:screen.visibleFrame.midY-120)
+        let water = reminders.rules[0].message(at:Date())
+        let pill = CompanionMessage(source:"生活提醒",title:"吃药提醒",body:"到了你设定的服药时间。",
+                                    action:.pill,sticky:true,callbackURL:URL(string:"orca://session"),createdAt:Date())
+        reminders.notify(water)
+        reminders.notify(pill)
+        try await Task.sleep(nanoseconds:2_500_000_000)
+        guard bubble.isVisible, !bubble.ignoresMouseEvents, !bubble.canBecomeKey, pet.passesClicks,
+              bubble.styleMask.contains(.nonactivatingPanel), bubble.level.rawValue == NSWindow.Level.statusBar.rawValue+3,
+              screen.visibleFrame.contains(bubble.frame), reminders.queue.active == pill, reminders.queue.pending == [water],
+              settings.frame.size == NSSize(width:708,height:SettingsView.height) else { exit(81) }
+        if #available(macOS 14.4, *) {
+            try await captureFrames([settings.windowNumber:"reminders-settings",bubble.windowNumber:"reminders-bubble",
+                                     pet.windowNumber:"reminders-pill"])
+        }
+        func click(_ x: CGFloat) {
+            for type in [NSEvent.EventType.leftMouseDown,.leftMouseUp] {
+                let event = NSEvent.mouseEvent(with:type,location:NSPoint(x:x,y:24),modifierFlags:[],
+                    timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:bubble.windowNumber,context:nil,
+                    eventNumber:1,clickCount:1,pressure:1)!
+                NSApp.postEvent(event,atStart:false)
+            }
+        }
+        click(126)
+        reminders.placement = .alwaysTopRight
+        try await Task.sleep(nanoseconds:1_600_000_000)
+        guard reminders.queue.active == water, bubble.isVisible, screen.visibleFrame.contains(bubble.frame),
+              abs(bubble.frame.maxX-screen.visibleFrame.maxX+12) < 1,
+              abs(bubble.frame.maxY-screen.visibleFrame.maxY+12) < 1 else { exit(82) }
+        if #available(macOS 14.4, *) {
+            try await captureFrames([bubble.windowNumber:"reminders-pinned",pet.windowNumber:"reminders-cup"])
+        }
+        click(48)
+        try await Task.sleep(nanoseconds:250_000_000)
+        guard !bubble.isVisible, reminders.queue.active == nil, pet.passesClicks else { exit(83) }
+        print("verified reminders, priority, snooze, pinned bubble, acknowledgement and click-through",pet.diagnostics)
+        NSApp.terminate(nil)
+    } catch { print("Reminder QA",error); exit(84) }
+}
+
 // Verify the displayed overlay in screen coordinates. The desktop, other
 // apps and real pointer are excluded. Keep samples in memory only.
 @available(macOS 14.4, *)
