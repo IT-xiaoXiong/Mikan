@@ -49,4 +49,40 @@ extension Checks {
         options.select(.apricot)
         expect(options == Options() && options.resolvedPersonality == CatPersonality(),"切回官方猫清除配方与 ID")
     }
+
+    static func testPersonality() {
+        let eager = CatPersonality(appetite:1,playfulness:1,laziness:1,affection:1,shyness:1)
+        let calm = CatPersonality(appetite:0,playfulness:0,laziness:0,affection:0,shyness:0)
+        var fast = PetDrives(), slow = PetDrives()
+        fast.advance(1,scene:.topRoam,pose:Pose(),personality:eager)
+        slow.advance(1,scene:.topRoam,pose:Pose(),personality:calm)
+        expect(fast.fullness < slow.fullness && fast.energy < slow.energy && fast.playfulness > slow.playfulness,
+               "干饭欲、懒度和爱玩度改变生物钟速率")
+        func interact(_ p: CatPersonality) -> (Bool,Bool) {
+            var input = TopInteraction()
+            for x: Float in [0,25,0,25,0] { input.advance(0.1,teaserX:x,affection:p.affection) }
+            let teased = input.teasing
+            for _ in 0..<4 { input.key() }
+            input.advance(1.9,teaserX:nil,affection:p.affection)
+            return (teased,input.cheerPending)
+        }
+        expect(interact(eager) == (true,true) && interact(calm) == (false,false),"粘人度改变逗猫和停笔送爱心的阈值")
+        let influenced: [TopScenario] = [.topEat,.litter,.topSleep,.topStretch,.bird,.butterfly,.fish,
+                                         .yarn,.topHunt,.notchPeek,.boxHide,.topPuff]
+        expect(influenced.allSatisfy { TopStage.weight($0,personality:eager) > TopStage.weight($0,personality:calm) &&
+               TopStage.weight($0,personality:CatPersonality()) == 1 },"场景权重响应性格，中性权重恒为 1")
+        func nudges(_ p: CatPersonality) -> Int {
+            var options = Options()
+            options.activeCustomCat = CustomCatRecipe(personality:p)
+            var count = 0
+            for seed: UInt64 in 1...240 {
+                var cat = Companion(seed:seed)
+                _ = cat.guide(0.1,now:100,mouse:V2(520,320),center:V2(480,380),yaw:0,bounds:V4(0,0,1512,982),
+                              options:options,idle:10,safe:true,sleeping:false,waking:false)
+                if cat.action == .nuzzle { count += 1 }
+            }
+            return count
+        }
+        expect(nudges(eager) > nudges(calm),"相同随机种子下粘人猫更常主动来蹭光标")
+    }
 }

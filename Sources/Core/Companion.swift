@@ -7,6 +7,17 @@ struct ActivityRandom {
         seed = seed &* 6364136223846793005 &+ 1442695040888963407
         return lerp(a,b,Float(seed >> 40) / 16777216)
     }
+
+    // 保留候选顺序和随机数消耗。中性权重为 1，同一种子仍取原来的下标。
+    mutating func pick<T>(_ choices: [T], weight: (T) -> Float) -> T {
+        let weights = choices.map(weight)
+        var draw = next(0,weights.reduce(0,+))
+        for (choice,w) in zip(choices,weights) {
+            if draw < w { return choice }
+            draw -= w
+        }
+        return choices[choices.count-1]
+    }
 }
 
 enum Pastime: CaseIterable {
@@ -75,9 +86,11 @@ struct Companion {
             random.next(0,1) < 0.5
     }
 
-    private mutating func pick(_ choices: [Pastime], excluding last: Pastime?) -> Pastime {
+    private mutating func pick(_ choices: [Pastime], excluding last: Pastime?, affection: Float = 0.5) -> Pastime {
         let pool = choices.filter { $0 != last }
-        return pool[Int(random.next(0,Float(pool.count)))]
+        return random.pick(pool) { game in
+            game == .nuzzle ? 1 + (affection-0.5)*(affection > 0.5 ? 6 : 1.8) : 1
+        }
     }
 
     mutating func key(at now: Float, caret: V2?, glyph: UInt8 = 0, shifted: Bool = false) {
@@ -244,7 +257,7 @@ struct Companion {
                 choices += energy > 0.5 ? [.wander,.hunt] : [.wash,.loaf]
                 if now > nextPuff { choices.append(.puff) }
                 chosen = sleeping && lastGame != nil && lastGame != .wander
-                    ? .wander : pick(choices,excluding:lastGame)
+                    ? .wander : pick(choices,excluding:lastGame,affection:o.resolvedPersonality.affection)
             }
             if let chosen {
                 begin(chosen,at:now,center:center,mouse:mouse,low:lo,high:hi,unit:u,forTyping:typing,yaw:yaw,seated:idle > 2.6 && !sleeping)

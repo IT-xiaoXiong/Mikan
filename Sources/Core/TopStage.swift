@@ -140,6 +140,8 @@ struct TopStage {
     private var random: ActivityRandom
     private(set) var drives = PetDrives()
     private var interaction = TopInteraction()
+    private var personality = CatPersonality()
+    private var restScale: Float { 0.65 + 0.70*personality.laziness }
     private var arriving = false
     private var waking = false
     private var visitAge: Float = 0
@@ -147,7 +149,8 @@ struct TopStage {
         switch scene {
         case .topRoam: return 18
         case .topWash: return 4.8
-        case .topStretch: return 2.2
+        case .topSleep: return 12*restScale
+        case .topStretch: return 2.2*restScale
         case .fish: return 4.25
         case .boxHide: return 4.15
         case .topPuff: return 4.4
@@ -204,25 +207,40 @@ struct TopStage {
         }
     }
 
+    // 饥饿、疲劳和手动动作仍优先。性格只调整已经允许的场景。
+    static func weight(_ scene: TopScenario, personality p: CatPersonality) -> Float {
+        let trait: Float
+        switch scene {
+        case .topEat, .litter: trait = p.appetite
+        case .topSleep, .topStretch: trait = p.laziness
+        case .bird, .fish, .butterfly, .yarn, .tapIcon, .topHunt: trait = p.playfulness
+        case .notchPeek, .topPuff: trait = p.shyness
+        case .boxHide: trait = (p.shyness+p.playfulness)*0.5
+        default: return 1
+        }
+        return 0.15 + 1.7*trait
+    }
+
     private mutating func choose(_ top: TopPlayOptions) -> TopScenario {
         if scene == .topSleep && top.allows(.topStretch) { return .topStretch }
         if drives.energy < 0.28 && top.allows(.topSleep) { return .topSleep }
         if drives.fullness < 0.35 && top.allows(.topEat) { return .topEat }
         if interaction.typing && top.allows(.notchPeek) { return .notchPeek }
+        let p = personality
         if scene == .topRoam || scene == .notchPeek {
             let surprise: TopScenario = random.next(0,1) < 0.5 ? .boxHide : .topPuff
-            if top.allows(surprise) && random.next(0,1) < 0.12 { return surprise }
+            if top.allows(surprise) && random.next(0,1) < 0.12*Self.weight(surprise,personality:p) { return surprise }
         }
         if scene == .topStretch && waking && top.allows(.topWash) { return .topWash }
         let games = TopScenario.games.filter { top.allows($0) && $0 != scene }
         if drives.playfulness > 0.5 && !games.isEmpty &&
-            (scene == .topStretch || scene == .topWash || random.next(0,1) < 0.45) {
-            return games[Int(random.next(0,Float(games.count)))]
+            (scene == .topStretch || scene == .topWash || random.next(0,1) < 0.45*Self.weight(.topHunt,personality:p)) {
+            return random.pick(games) { Self.weight($0,personality:p) }
         }
         if scene == .topStretch && top.allows(.topWash) { return .topWash }
         let available = TopScenario.activities.filter { top.allows($0) && $0 != scene }
         if available.isEmpty { return scene.flatMap { top.allows($0) ? $0 : nil } ?? .topRoam }
-        return available[Int(random.next(0,Float(available.count)))]
+        return random.pick(available) { Self.weight($0,personality:p) }
     }
 
     private mutating func begin(_ next: TopScenario, in lane: TopCorridor) {
@@ -454,7 +472,7 @@ struct TopStage {
             drives.fullness = 1
             drives.playfulness = sat(drives.playfulness+0.3)
             let roll = random.next(0,1)
-            let next: TopScenario = roll < 0.6 && top.allows(.litter) ? .litter :
+            let next: TopScenario = roll < 0.6 + (personality.appetite-0.5)*0.5 && top.allows(.litter) ? .litter :
                 roll < 0.9 && top.allows(.topWash) ? .topWash : top.allows(.notchPeek) ? .notchPeek : .topRoam
             begin(next,in:lane)
         }
@@ -503,8 +521,9 @@ struct TopStage {
         if !o.habits.typing { interaction.endInput() }
         let canTease = scene == .notchPeek && peekExtend > 0.85 && !peekSwitching &&
                        mouse.y < z.barMinY-22 && abs(mouse.x-center.x) < 280
-        interaction.advance(dt,teaserX:canTease ? mouse.x : nil)
-        if scene != nil { drives.advance(dt,scene:scene,pose:p) }
+        personality = o.resolvedPersonality
+        interaction.advance(dt,teaserX:canTease ? mouse.x : nil,affection:personality.affection)
+        if scene != nil { drives.advance(dt,scene:scene,pose:p,personality:personality) }
         let occupied = arriving || crossing != nil || held || peekSwitching || scene == .notchHide
         if top.scope == .both && visitAge >= 32 && !occupied && !interaction.typing &&
            sceneDuration.isFinite && scene != .topSleep && (scene != .topStretch || age >= sceneDuration) {
@@ -575,12 +594,13 @@ struct TopStage {
             case .topStretch:
                 if age <= dt { cue = .wake }
                 let side: Float = center.x < z.midX ? 1 : -1
-                p.yaw = side * lerp(0.65,1.5,smooth(0,0.48,age))
+                let stretchAge = age/restScale
+                p.yaw = side * lerp(0.65,1.5,smooth(0,0.48,stretchAge))
                 p.tailSide = p.yaw > 0 ? -1 : 1
-                p.sleep = waking ? 1-smooth(0,0.32,age) : 0
+                p.sleep = waking ? 1-smooth(0,0.32,stretchAge) : 0
                 p.sprawl = o.isLongHair ? p.sleep : 0
                 p.squash = 1-0.075*p.sleep
-                p.stretch = window(age,0.15,0.55,1.45,2.05)
+                p.stretch = window(stretchAge,0.15,0.55,1.45,2.05)
                 p.happy = 0.85*p.stretch
             case .topEat: eat(dt,lane:lane,top:top,pose:&p,cue:&cue)
             case .fish: catchFish(dt,lane:lane,pose:&p,cue:&cue)

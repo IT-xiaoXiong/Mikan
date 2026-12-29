@@ -6,13 +6,13 @@ struct PetDrives {
     var fullness: Float = 0.72
     var playfulness: Float = 0.65
 
-    mutating func advance(_ dt: Float, scene: TopScenario?, pose: Pose) {
+    mutating func advance(_ dt: Float, scene: TopScenario?, pose: Pose, personality: CatPersonality) {
         let playing = scene.map { TopScenario.games.contains($0) || $0 == .topHunt } ?? false
         let effort = max(pose.run,pose.hop,playing ? 0.72 : 0)
-        energy = sat(energy + dt*(pose.sleep > 0.8 ? 0.08 : -0.004 - 0.041*effort))
-        fullness = sat(fullness - dt*(0.007 + 0.006*effort))
+        energy = sat(energy + dt*(pose.sleep > 0.8 ? 0.08 : (-0.004 - 0.041*effort)*(0.5+personality.laziness)))
+        fullness = sat(fullness - dt*(0.007 + 0.006*effort)*(0.5+personality.appetite))
         let recovery: Float = pose.sleep > 0.8 ? 0.08 : fullness > 0.65 ? 0.03 : 0.012
-        playfulness = sat(playfulness + dt*(playing ? -0.09 : recovery))
+        playfulness = sat(playfulness + dt*(playing ? -0.09 : recovery*(0.5+personality.playfulness)))
     }
 }
 
@@ -32,7 +32,7 @@ struct TopInteraction {
     var beat: Float { window(sinceKey,0,0.06,0.09,0.24) }
 
     mutating func key() {
-        keyCount = sinceKey < 1.8 ? min(6,keyCount+1) : 1
+        keyCount = sinceKey < 1.8 ? min(9,keyCount+1) : 1
         sinceKey = 0
     }
 
@@ -42,11 +42,11 @@ struct TopInteraction {
         cheerPending = false
     }
 
-    mutating func advance(_ dt: Float, teaserX: Float?) {
+    mutating func advance(_ dt: Float, teaserX: Float?, affection: Float) {
         time += dt
         teaserAge += dt
         sinceKey += dt
-        if keyCount >= 6 && sinceKey >= 1.8 { cheerPending = true }
+        if Float(keyCount) >= (9-6*affection).rounded() && sinceKey >= 1.8 { cheerPending = true }
         if sinceKey >= 1.8 { keyCount = 0 }
         guard let x = teaserX, !teasing else {
             direction = 0
@@ -64,7 +64,7 @@ struct TopInteraction {
             turns.append((time,previous))
             if turns.count >= 3 {
                 let travel = zip(turns,turns.dropFirst()).reduce(Float(0)) { $0 + abs($1.0.x-$1.1.x) }
-                if travel + abs(delta) > 90 { teaserAge = 0 }
+                if travel + abs(delta) > 140-100*affection { teaserAge = 0 }
             }
         }
         direction = delta > 0 ? 1 : -1

@@ -520,6 +520,7 @@ import simd
         try testGinkgo()
         try testContracts()
         try testRecipes()
+        testPersonality()
         try testActivities()
         testToy()
         testCloseCircles()
