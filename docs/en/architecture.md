@@ -35,7 +35,7 @@ These are source groups inside Swift builds. [The shared build script](../../scr
 
 [Cat Studio](../../Sources/Mac/CatStudioView.swift) renders a draft through the same Metal preview. On save, the [local library](../../Sources/Mac/CustomCatStore.swift) writes up to 24 [recipes](../../Sources/Core/CustomCat.swift) to `mikan.customCats.v1`. Preferences store only an optional `customCatID`. Launch resolves this ID. Deleting the active cat restores the last catalog selection. Five traits affect drives, activity weights and interaction thresholds. Catalog cats use 0.5 for each trait.
 
-[Offline sharing](../../Sources/Core/RecipeShareCode.swift) compresses compact JSON using Foundation NSData zlib, appends a four-byte big-endian CRC32 of the compressed bytes and encodes the result as unpadded Base64URL. An imported draft gets a fresh ID. Editing preserves the target ID. Photo sampling runs locally on Mac. Users choose whether to send a photo to an external AI tool.
+[Offline sharing](../../Sources/Core/RecipeShareCode.swift) compresses compact JSON using Foundation NSData zlib, appends a four-byte big-endian CRC32 of the compressed bytes and encodes the result as unpadded Base64URL. An imported draft gets a fresh ID. Editing preserves the target ID. Photos stay in memory on the Mac. On macOS 14 or later Vision isolates the foreground. If unavailable, the app tries the detected cat bounding box and then the center of the frame. [Coat analysis](../../Sources/Core/CatPhotoCoat.swift) uses brightness, color coverage and alternating bands to estimate the pattern, base color, two markings and socks. Users can correct the result or choose an external AI tool.
 
 ## Movement and contact
 

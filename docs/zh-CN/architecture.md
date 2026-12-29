@@ -35,7 +35,7 @@ flowchart LR
 
 [捏猫工坊](../../Sources/Mac/CatStudioView.swift)将草稿交给同一个 Metal 预览器。保存时，[本地猫库](../../Sources/Mac/CustomCatStore.swift)把最多 24 份[配方](../../Sources/Core/CustomCat.swift)写入 `mikan.customCats.v1`，偏好只记录可选的 `customCatID`。启动时按 ID 解析配方，删除当前猫后恢复上次选择的官方猫。五维性格影响生物钟、活动权重和互动阈值，官方猫各维固定为 0.5。
 
-[离线分享码](../../Sources/Core/RecipeShareCode.swift)使用 Foundation 的 NSData zlib 压缩精简 JSON，附加压缩数据的四字节大端 CRC32，再转为无填充 Base64URL。导入生成新档案 ID，编辑时保留目标档案 ID。照片只在 Mac 上降采样取色，AI 识图由用户自行选择外部工具。
+[离线分享码](../../Sources/Core/RecipeShareCode.swift)使用 Foundation 的 NSData zlib 压缩精简 JSON，附加压缩数据的四字节大端 CRC32，再转为无填充 Base64URL。导入生成新档案 ID，编辑时保留目标档案 ID。照片仅在 Mac 内存中处理。macOS 14 起优先用 Vision 提取前景，旧系统或分离失败时尝试猫咪检测框，最后回退到画面中心。[毛色分析](../../Sources/Core/CatPhotoCoat.swift)根据亮度分布、色块占比和明暗条带估计花纹，同时更新主毛色、两种斑纹色及白袜。用户可手动修正或自行选择外部 AI 识图。
 
 ## 移动和落脚
 

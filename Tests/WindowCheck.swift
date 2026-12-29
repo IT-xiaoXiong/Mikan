@@ -125,11 +125,13 @@ func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NS
             else { board.setData(try Data(contentsOf:url),forType:.png) }
             guard host.draggingEntered(drop) == .copy, draft.dropping else { exit(49) }
             guard host.prepareForDragOperation(drop), host.performDragOperation(drop), !draft.dropping else { exit(54) }
-            for _ in 0..<100 {
-                if !draft.message.isEmpty { break }
+            for _ in 0..<250 {
+                if !draft.sampling { break }
                 try await Task.sleep(for:.milliseconds(20))
             }
-            guard draft.cat.fur == colors.fur, draft.cat.pat1 == colors.stripe, !draft.failed else { exit(50) }
+            guard !draft.sampling, !draft.failed, draft.cat.fur == colors.fur, draft.cat.pat1 == colors.stripe,
+                  draft.cat.pat2 == colors.stripe2, draft.cat.pattern == colors.pattern, draft.cat.socks == colors.socks,
+                  draft.cat.personality == cat.personality, draft.cat.hat == cat.hat else { exit(50) }
             draft.apply(cat)
             draft.report("")
         }
@@ -144,6 +146,8 @@ func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NS
             return nil
         }
         for (demo,tab,name,interval) in stages {
+            // 切换到顶部相机时会重建 Metal 图层。被遮挡的图层不会收到显示回调。
+            window.orderFrontRegardless()
             draft.demo = demo
             draft.tab = tab
             if demo == .nap { draft.cat.hat = .bow; draft.cat.neck = .scarf }
@@ -151,7 +155,16 @@ func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NS
             if demo == .topButterfly { draft.cat.hat = .headphones; draft.cat.longHair = true }
             try await Task.sleep(for:.seconds(interval))
             guard prefs.options == original, store.cats.isEmpty else { exit(36) }
-            guard let view = find(PetView.self,in:host), view.presented > 2 else { exit(48) }
+            guard let view = find(PetView.self,in:host) else { exit(48) }
+            if view.presented <= 2 {
+                print("等待预览显示",demo,view.presented,window.occlusionState.contains(.visible),view.bounds)
+                window.orderFrontRegardless()
+                for _ in 0..<40 {
+                    if view.presented > 2 { break }
+                    try await Task.sleep(for:.milliseconds(50))
+                }
+            }
+            guard view.presented > 2 else { exit(48) }
             if tab == 2 {
                 guard let editor = find(NSTextView.self,in:host), editor.isEditable,
                       !editor.isAutomaticQuoteSubstitutionEnabled, !editor.isAutomaticDashSubstitutionEnabled,

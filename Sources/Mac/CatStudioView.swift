@@ -10,25 +10,35 @@ final class CatStudioDraft: ObservableObject {
     @Published var message = ""
     @Published var failed = false
     @Published var dropping = false
+    @Published var sampling = false
+    private var photoRequest = 0
     @Published var reply = ""
 
     init(_ cat: CustomCatRecipe) { self.cat = cat }
 
     func apply(_ incoming: CustomCatRecipe) {
+        photoRequest += 1
+        sampling = false
         var replacement = incoming
         replacement.id = cat.id
         cat = replacement
     }
 
     func sample(_ photo: CustomCatStore.Photo) {
+        // 首次分离主体比普通取色慢，连续换图时只应用最后一张。
+        photoRequest += 1
+        let request = photoRequest
+        sampling = true
+        report("")
         DispatchQueue.global(qos:.userInitiated).async {
             let result = Result { try CustomCatStore.extractPalette(from:photo) }
             DispatchQueue.main.async {
+                guard request == self.photoRequest else { return }
+                self.sampling = false
                 switch result {
-                case .success(let palette):
-                    self.cat.fur = palette.fur
-                    self.cat.pat1 = palette.stripe
-                    self.report("已取色，主毛色 \(palette.fur.hex)，斑纹 1 \(palette.stripe.hex)。")
+                case .success(let coat):
+                    coat.apply(to:&self.cat)
+                    self.report("照片估计为\(coat.pattern.name)，主毛色 \(coat.fur.hex)，可手动微调。")
                 case .failure(let error): self.report(error.localizedDescription,failed:true)
                 }
             }
@@ -138,6 +148,7 @@ struct CatStudioView: View {
                         do { try store.save(draft.cat); close() }
                         catch { draft.report(error.localizedDescription,failed:true) }
                     }.keyboardShortcut(draft.tab == 2 ? nil : .defaultAction).buttonStyle(.borderedProminent)
+                        .disabled(draft.sampling)
                 }
             }.padding(.horizontal,26).padding(.top,40).padding(.bottom,22)
         }
@@ -289,20 +300,32 @@ struct CatStudioView: View {
                 guard let window = store.studio?.window else { return }
                 let panel = NSOpenPanel()
                 panel.allowedContentTypes = [.image]
-                panel.prompt = "取色"
+                panel.prompt = "识别毛色"
                 panel.beginSheetModal(for:window) { response in
                     if response == .OK, let url = panel.url { draft.sample(.file(url)) }
                 }
             } label: {
                 VStack(spacing:4) {
                     Label("拖入图片或点击选择照片",systemImage:"photo.on.rectangle.angled").font(.headline)
-                    Text("仅在本机提取主毛色和斑纹色").font(.caption)
+                    Text(draft.sampling ? "正在本机分析毛色与花纹…" : "本机估计花纹、毛色和白袜，照片不会上传").font(.caption)
                 }
                 .frame(maxWidth:.infinity,minHeight:58).foregroundStyle(teal)
                 .background(teal.opacity(draft.dropping ? 0.16 : 0.06),in:RoundedRectangle(cornerRadius:10))
                 .overlay(RoundedRectangle(cornerRadius:10).stroke(teal.opacity(0.55),style:StrokeStyle(lineWidth:1,dash:[5,4])))
                 .contentShape(Rectangle())
             }.buttonStyle(.plain)
+            HStack(spacing:10) {
+                Text("当前花纹").font(.callout)
+                Picker("当前花纹",selection:$draft.cat.pattern) {
+                    ForEach(CatPattern.allCases,id:\.self) { Text($0.name).tag($0) }
+                }.labelsHidden().frame(width:114)
+                Spacer()
+                let colors = [draft.cat.fur,draft.cat.pat1,draft.cat.pat2]
+                ForEach(colors.indices,id:\.self) { i in
+                    Circle().fill(colors[i].color).frame(width:20,height:20)
+                        .overlay(Circle().stroke(.secondary.opacity(0.35))).help(colors[i].hex)
+                }
+            }
             HStack {
                 Text("AI 回复或 MIKAN1- 分享码").font(.headline)
                 Spacer()
@@ -314,7 +337,7 @@ struct CatStudioView: View {
                 }.controlSize(.small)
             }
             RecipeEditor(text:$draft.reply)
-                .frame(height:112)
+                .frame(height:88)
                 .clipShape(RoundedRectangle(cornerRadius:8))
                 .overlay(RoundedRectangle(cornerRadius:8).stroke(.secondary.opacity(0.3)).allowsHitTesting(false))
             HStack {

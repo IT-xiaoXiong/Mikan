@@ -101,9 +101,7 @@ enum RecipeShareCode {
         func string(_ value: Any?) -> String {
             (value as? String ?? "").trimmingCharacters(in:.whitespacesAndNewlines)
         }
-        func color(_ value: Any?, _ fallback: RGBColor) -> RGBColor {
-            RGBColor(hex:string(value)) ?? fallback
-        }
+        func color(_ value: Any?) -> RGBColor? { RGBColor(hex:string(value)) }
         func flag(_ value: Any?, _ fallback: Bool) -> Bool {
             if let b = value as? Bool { return b }
             switch string(value).lowercased() {
@@ -122,18 +120,38 @@ enum RecipeShareCode {
         guard keys.contains(where:{ object[$0] != nil }) else { return nil }
         var cat = CustomCatRecipe()
         if let name = CustomCatRecipe.validName(string(object["name"])) { cat.name = name }
-        let pattern = string(object["pattern"]).lowercased()
-        let aliases: [String:CatPattern] = ["奶牛":.bicolor,"奶牛猫":.bicolor,"双色":.bicolor,"暹罗":.colorpoint,
-            "暹罗重点色":.colorpoint,"布偶":.colorpoint,"金渐层":.shaded,"银渐层":.shaded,"三花猫":.calico]
-        cat.pattern = aliases[pattern] ?? CatPattern.allCases.first {
+        let pattern = string(object["pattern"]).lowercased().filter { !$0.isWhitespace && $0 != "-" && $0 != "_" }
+        let aliases: [String:CatPattern] = [
+            "奶牛":.bicolor,"奶牛猫":.bicolor,"双色":.bicolor,"黑白":.bicolor,"黑白猫":.bicolor,"tuxedo":.bicolor,
+            "暹罗":.colorpoint,"暹罗重点色":.colorpoint,"布偶":.colorpoint,"siamese":.colorpoint,
+            "金渐层":.shaded,"银渐层":.shaded,"三花猫":.calico,"三色":.calico,"tricolor":.calico,
+            "狸花":.tabby,"狸花猫":.tabby,"橘色虎斑":.tabby,"虎斑猫":.tabby,"单色":.solid,"纯色猫":.solid
+        ]
+        let fur = color(object["fur"] ?? object["baseColor"])
+        let first = color(object["pat1"] ?? object["stripe"])
+        let second = color(object["pat2"] ?? object["stripe2"])
+        let explicit = aliases[pattern] ?? CatPattern.allCases.first {
             $0.name == pattern || String(describing:$0) == pattern
-        } ?? cat.pattern
-        cat.fur = color(object["fur"] ?? object["baseColor"],cat.fur)
-        cat.pat1 = color(object["pat1"] ?? object["stripe"],cat.pat1)
-        cat.pat2 = color(object["pat2"] ?? object["stripe2"],cat.pat2)
-        cat.eye = color(object["eye"] ?? object["eyeColor"],cat.eye)
+        }
+        // 缺少花纹时只使用回复中确实给出的颜色，避免补上一整套橘黑三花。
+        var stripe = first ?? second
+        if let explicit { cat.pattern = explicit }
+        else if let fur {
+            let markings = [first,second].compactMap { $0 }.filter { $0 != fur }
+            stripe = markings.first
+            if markings.isEmpty { cat.pattern = .solid }
+            else { cat.pattern = markings.first == markings.last ? .bicolor : .calico }
+        }
+        if let fur { cat.fur = fur }
+        if let stripe { cat.pat1 = stripe }
+        else if let fur {
+            let shade = fur.vector*0.60
+            cat.pat1 = RGBColor(r:shade.x,g:shade.y,b:shade.z)
+        }
+        if let second { cat.pat2 = second }
+        cat.eye = color(object["eye"] ?? object["eyeColor"]) ?? cat.eye
         cat.longHair = flag(object["longHair"],cat.longHair)
-        cat.socks = flag(object["socks"],cat.socks)
+        cat.socks = flag(object["socks"],cat.pattern == .calico || cat.pattern == .bicolor)
         let hat = string(object["hat"]).lowercased(), neck = string(object["neck"]).lowercased()
         cat.hat = CatHat.allCases.first { $0.name == hat || String(describing:$0) == hat } ?? .none
         cat.neck = CatNeck.allCases.first { $0.name == neck || String(describing:$0) == neck } ?? .none

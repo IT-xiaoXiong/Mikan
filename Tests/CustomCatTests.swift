@@ -42,6 +42,13 @@ extension Checks {
         let partial = try importCat(##"{"fur":"#bad!","personality":"干饭王","name":" "}"##)
         expect(partial.fur == CustomCatRecipe().fur && !partial.name.isEmpty &&
                partial.personality == PersonalityPreset.foodie.personality,"缺字段和无效颜色回退，兼容字符串性格")
+        let plain = try importCat(##"{"fur":"#363943"}"##)
+        let two = try importCat(##"{"fur":"#FEFEF0","pat1":"#323333"}"##)
+        let duplicate = try importCat(##"{"fur":"#fff","pat1":"#ffffff","pat2":"#123"}"##)
+        expect(duplicate.pattern == .bicolor && duplicate.pat1.hex == "#112233","重复底色不占用双色猫的可见斑纹")
+        let point = try importCat(##"{"pattern":"color-point","fur":"#FFEEBC","pat1":"#62443D"}"##)
+        expect(plain.pattern == .solid && !plain.socks && plain.fur.hex == "#363943" && two.pattern == .bicolor &&
+               point.pattern == .colorpoint && !point.socks,"AI 回复缺花纹时按色数起稿，兼容连字符名称")
         let restored = try JSONDecoder().decode(CustomCatRecipe.self,from:JSONEncoder().encode(cat))
         expect(restored == cat,"本机配方保留 ID 及完整外观")
         var options = Options(coatIndex:5)
@@ -52,6 +59,39 @@ extension Checks {
                !String(decoding:data,as:UTF8.self).contains("personality"),"偏好仅保存自定义猫 ID")
         options.select(.apricot)
         expect(options == Options() && options.resolvedPersonality == CatPersonality(),"切回官方猫清除配方与 ID")
+    }
+
+    static func testPhotoCoats() throws {
+        let n = 72, pale = RGBColor(0xF2F1E9).vector, dark = RGBColor(0x262127).vector
+        let orange = RGBColor(0xEE923E).vector, cream = RGBColor(0xE8CBAB).vector
+        func photo(_ pixel: (Int,Int) -> V3?) -> CatPhotoCoat {
+            let pixels = (0..<(n*n)).map { pixel($0%n,$0/n) }
+            return CatPhotoCoat.classify(pixels,side:n)!
+        }
+        let solid = photo { x,_ in x < 6 ? nil : dark }
+        let tuxedo = photo { x,_ in x < 30 ? dark : pale }
+        let calico = photo { x,_ in x < 25 ? orange : x < 50 ? pale : dark }
+        let tabby = photo { x,_ in (x/3)%2 == 0 ? orange : orange*0.48 }
+        let point = photo { x,y in abs(x-36) < 15 && abs(y-24) < 13 ? dark : cream }
+        let shaded = photo { _,y in pale*(0.58 + 0.41*Float(y)/Float(n)) }
+        let photos = [tabby,solid,tuxedo,calico,point,shaded]
+        expect(photos.map(\.pattern) == CatPattern.allCases,"六种颜色分布与条带分别得到对应的花纹")
+        expect(solid.fur.hex == "#262127" && !solid.socks && tuxedo.fur.hex == "#F2F1E9" &&
+               tuxedo.stripe.hex == "#262127" && tuxedo.socks && calico.stripe.hex == "#EE923E" &&
+               calico.stripe2.hex == "#262127","纯色保留底毛，双色与三花分别采集浅底和真实斑块色")
+        var draft = CustomCatRecipe(name:"小卷",longHair:true,hat:.orange,neck:.bell,personality:PersonalityPreset.shy.personality)
+        let original = draft
+        calico.apply(to:&draft)
+        solid.apply(to:&draft)
+        expect(draft.id == original.id && draft.name == original.name && draft.personality == original.personality &&
+               draft.eye == original.eye && draft.hat == .orange && draft.neck == .bell && draft.longHair &&
+               draft.pattern == .solid && !draft.socks && draft.pat2 == solid.stripe2,
+               "连续换图更新全部毛色字段并保留其余草稿")
+        let code = try RecipeShareCode.encode(draft)
+        let copy = try RecipeShareCode.importDraft(from:code)
+        expect(copy.pattern == draft.pattern && copy.fur.hex == draft.fur.hex && copy.pat1.hex == draft.pat1.hex &&
+               copy.pat2.hex == draft.pat2.hex && copy.socks == draft.socks,"照片毛色和花纹可通过 MIKAN1 往返")
+        expect(CatPhotoCoat.classify([nil],side:1) == nil,"全透明照片不生成虚假花色")
     }
 
     static func testPersonality() {

@@ -1,8 +1,9 @@
 import AppKit
 import Combine
 import ImageIO
+import CoreImage
+import Vision
 import Metal
-import simd
 
 final class CustomCatStore: ObservableObject {
     static let key = "mikan.customCats.v1"
@@ -112,12 +113,12 @@ final class CustomCatStore: ObservableObject {
         case file(URL), bytes(Data)
     }
 
-    static func extractPalette(from imageURL: URL) throws -> (fur: RGBColor, stripe: RGBColor) {
+    static func extractPalette(from imageURL: URL) throws -> CatPhotoCoat {
         try extractPalette(from:.file(imageURL))
     }
 
-    // 降采样后按 RGB 色块统计，给画面中心更高权重，避免背景占满两个色位。
-    static func extractPalette(from photo: Photo) throws -> (fur: RGBColor, stripe: RGBColor) {
+    // 只在内存中读取带方向信息的缩略图，文件和拖入的图片使用同一套分析。
+    static func extractPalette(from photo: Photo) throws -> CatPhotoCoat {
         let source: CGImageSource?
         switch photo {
         case .file(let url):
@@ -127,32 +128,53 @@ final class CustomCatStore: ObservableObject {
             source = CGImageSourceCreateWithData(data as CFData,nil)
         }
         let options: [CFString:Any] = [kCGImageSourceCreateThumbnailFromImageAlways:true,
-                                       kCGImageSourceThumbnailMaxPixelSize:96,kCGImageSourceCreateThumbnailWithTransform:true]
-        guard let source,
-              let image = CGImageSourceCreateThumbnailAtIndex(source,0,options as CFDictionary),
-              let context = CGContext(data:nil,width:48,height:48,bitsPerComponent:8,bytesPerRow:192,
+                                       kCGImageSourceThumbnailMaxPixelSize:512,kCGImageSourceCreateThumbnailWithTransform:true]
+        guard let source, let image = CGImageSourceCreateThumbnailAtIndex(source,0,options as CFDictionary)
+        else { throw Failure.image }
+        return try CatPhotoCoat.analyze(image)
+    }
+}
+
+private extension CatPhotoCoat {
+    static func analyze(_ photo: CGImage) throws -> Self {
+        let subject = foreground(photo)
+        let image = subject ?? photo
+        let side = 72
+        guard let context = CGContext(data:nil,width:side,height:side,bitsPerComponent:8,bytesPerRow:side*4,
                                       space:CGColorSpace(name:CGColorSpace.sRGB)!,
                                       bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),
-              let data = context.data else { throw Failure.image }
-        context.draw(image,in:CGRect(x:0,y:0,width:48,height:48))
+              let data = context.data else { throw CustomCatStore.Failure.image }
+        context.interpolationQuality = .high
+        context.draw(image,in:CGRect(x:0,y:0,width:side,height:side))
         let bytes = data.assumingMemoryBound(to:UInt8.self)
-        var bins = [Int:V4]()
-        for i in 0..<(48*48) where bytes[4*i+3] >= 192 {
-            let r = Int(bytes[4*i]), g = Int(bytes[4*i+1]), b = Int(bytes[4*i+2])
-            let key = (r >> 5)*64 + (g >> 5)*8 + (b >> 5)
-            let weight: Float = abs(i%48-24) < 13 && abs(i/48-24) < 13 ? 4 : 1
-            let rgb = V3(Float(r),Float(g),Float(b))/Float(bytes[4*i+3])
-            bins[key,default:.zero] += V4(rgb,1)*weight
+        var pixels = [V3?](repeating:nil,count:side*side)
+        for i in pixels.indices where bytes[4*i+3] >= 224 {
+            let offset = 4*i
+            pixels[i] = V3(Float(bytes[offset]),Float(bytes[offset+1]),Float(bytes[offset+2]))/Float(bytes[offset+3])
         }
-        let colors = bins.keys.sorted { a,b in
-            let x = bins[a]!.w, y = bins[b]!.w
-            return x == y ? a < b : x > y
-        }.map { key -> V3 in
-            let value = bins[key]!
-            return V3(value.x,value.y,value.z)/value.w
+        guard let result = classify(pixels,side:side,centered:subject == nil) else { throw CustomCatStore.Failure.image }
+        return result
+    }
+
+    // Vision 在本机完成主体分离。旧系统或分离失败时先尝试猫咪框，最后使用中心区域。
+    private static func foreground(_ photo: CGImage) -> CGImage? {
+        let handler = VNImageRequestHandler(cgImage:photo)
+        if #available(macOS 14, *) {
+            let mask = VNGenerateForegroundInstanceMaskRequest()
+            if (try? handler.perform([mask])) != nil, let observation = mask.results?.first,
+               !observation.allInstances.isEmpty,
+               let buffer = try? observation.generateMaskedImage(ofInstances:observation.allInstances,from:handler,
+                                                                  croppedToInstancesExtent:true) {
+                let image = CIImage(cvPixelBuffer:buffer)
+                return CIContext().createCGImage(image,from:image.extent)
+            }
         }
-        guard let fur = colors.first else { throw Failure.image }
-        let stripe = colors.first { simd_distance(fur,$0) > 0.24 } ?? fur*0.65
-        return (RGBColor(r:fur.x,g:fur.y,b:fur.z),RGBColor(r:stripe.x,g:stripe.y,b:stripe.z))
+        let request = VNRecognizeAnimalsRequest()
+        guard (try? handler.perform([request])) != nil,
+              let cat = request.results?.first(where:{ $0.labels.first?.identifier == VNAnimalIdentifier.cat.rawValue })
+        else { return nil }
+        let box = cat.boundingBox
+        let rect = CGRect(x:box.minX,y:1-box.maxY,width:box.width,height:box.height)
+        return photo.cropping(to:VNImageRectForNormalizedRect(rect,photo.width,photo.height))
     }
 }

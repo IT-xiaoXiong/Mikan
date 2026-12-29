@@ -123,9 +123,12 @@ struct CustomCatRecipe: Codable, Equatable, Identifiable {
 extension CustomCatRecipe {
     static let aiPromptTemplate = """
     请根据附图中猫咪的毛色、眼睛和配饰，生成蜜柑 3D 猫配方。只输出一个 JSON 对象，不加解释或代码围栏。
-    字段规范（不确定的可省略）
+    先观察猫的额头、双耳、背部、四爪和尾巴。忽略背景、项圈反光和投影，按照片中实际可见的颜色填写，勿照搬末尾的配方。
+    请尽量给出 pattern、fur，每种有花纹的猫还要给 pat1。其他不确定的字段可省略。
     name 为 1–8 字昵称。pattern 取 tabby 虎斑、solid 纯色、bicolor 奶牛双色、calico 三花、colorpoint 重点色、shaded 渐层之一。
     fur 主毛色、pat1 第一斑纹或毛尖、pat2 第二斑纹、eye 瞳色均为 #RRGGBB。longHair 长毛和 socks 白手套与白下巴均为布尔值。
+    反复出现条带选 tabby，大块双色选 bicolor，仅白、橘、深色三块都明显时选 calico。双色和三花的 fur 填浅色底毛，三花的 pat1、pat2 分别填橘色块和深色块。
+    脸、耳、爪、尾末端明显更深选 colorpoint，背部毛尖逐渐变深选 shaded，底毛均匀选 solid。不要把阴影当成第二种斑纹。没有白袜或白下巴时 socks 填 false。
     personality 中 appetite 干饭欲、playfulness 爱玩度、laziness 懒度、affection 粘人度、shyness 社恐度均为 0 到 1 的数值，也可只填 preset 模板名。
     JSON Schema
     {"type":"object","additionalProperties":false,
