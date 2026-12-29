@@ -35,7 +35,8 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 - The third run switches cats and exercises pause and resume. On macOS 14.4+ it also captures its own windows to `.build/`. Inspect `appearance.png` before using it as [the settings screenshot](../media/settings.png).
 - The fourth run (macOS 14.4+) measures the alpha of the QA overlay alone before, during and after a synthetic hover. It leaves the physical pointer and other windows untouched.
 - The fifth run checks fifteen actions in two menu groups, three sizes, click-through, recall and disabled zones. Inspect the six settings previews and the cat layer in `.build/top-*.png` on macOS 14.4+.
-- [Companion checks](../../Tests/Companion22Tests.swift) cover the diagonal speed cap, contact drift, modes, games and key positions. [Window checks](../../Tests/WindowPlayTests.swift) cover both approach directions, the order of paw contacts, 17 random activities on a rim and first-hover clearance.
+- [Companion checks](../../Tests/Companion22Tests.swift) cover the diagonal speed cap, contact drift, modes, games and key positions. [Window checks](../../Tests/WindowPlayTests.swift) cover both approach directions, the order of paw contacts, 17 random activities on a rim and delayed hover clearance.
+- [Exploration tests](../../Tests/ExplorationTests.swift) cover nine speed and stride pairs, gestures, twelve simulated minutes per mode, six props, both yarn outcomes, eye covering and bar visits.
 
 For a desktop change, also try an edge of the screen, a second display when available, switching Spaces and quitting with the custom cursor enabled. Automated display bounds cannot verify a physical screen hand-off.
 
@@ -44,6 +45,7 @@ For a desktop change, also try an edge of the screen, a second display when avai
 | Command | Output |
 | --- | --- |
 | `./studio.sh focus glance keys` | Metal pixel check, hover comparison, four-reaction video and key positions |
+| `./studio.sh gestures finds rebound privacy` | Gesture lessons, six props, a rebound close-up and simulated typing with eye covering |
 | `./studio.sh life practice pursuit` | New cat GIF, typing practice and diagonal sprint |
 | `./studio.sh ledge visits` | Window and editor jumps, six window visits and a still |
 | `./studio.sh cover` | Animated README cover and still fallback |

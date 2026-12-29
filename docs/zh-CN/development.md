@@ -35,7 +35,8 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 - 第三次检查选猫、暂停和继续。macOS 14.4 以上还会把测试进程自己的窗口截图写到 `.build/`。先检查 `appearance.png`，确认内容后再更新[设置截图](../media/settings.png)。
 - 第四次（macOS 14.4 以上）只检查测试浮层本身，比较模拟指针移入前、悬停时和移开后的像素透明度，不移动真实指针或截取其他应用。
 - 第五次逐项检查两组共十五个顶部菜单动作、三档体型、点击穿透、叫回与禁用状态。macOS 14.4 以上可在 `.build/top-*.png` 检查六种预览和桌面猫图层。
-- [陪伴测试](../../Tests/Companion22Tests.swift)覆盖对角线限速、支撑脚漂移、模式、玩具和键位。[窗边测试](../../Tests/WindowPlayTests.swift)验证双向起跳、前后爪落地顺序、17 种随机窗边动作和首次指针避让。
+- [陪伴测试](../../Tests/Companion22Tests.swift)覆盖对角线限速、支撑脚漂移、模式、玩具和键位。[窗边测试](../../Tests/WindowPlayTests.swift)验证双向起跳、前后爪落地顺序、17 种随机窗边动作和停稳后指针避让。
+- [探索测试](../../Tests/ExplorationTests.swift)覆盖九组速度和步幅、手势、三种模式下各十二分钟的模拟、六件道具、毛球反弹后的两种结果、捂眼和上下栏。
 
 桌面相关的改动还需关注屏幕边缘、切换桌面空间和自定义光标下退出的表现。有条件时测试第二块显示器。模拟屏幕边界无法验证真实跨屏切换。
 
@@ -44,6 +45,7 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 | 命令 | 输出 |
 | --- | --- |
 | `./studio.sh focus glance keys` | Metal 逐像素检查、点击前后对照图、四种反应视频和键位对照 |
+| `./studio.sh gestures finds rebound privacy` | 橙点手势、六种道具、惊跳近景和模拟拼音与捂眼 |
 | `./studio.sh life practice pursuit` | 三只新猫动图、跟打和对角线追逐视频 |
 | `./studio.sh ledge visits` | 窗口及输入框起跳、六段窗边动作与预览图 |
 | `./studio.sh cover` | README 动图和静态封面 |

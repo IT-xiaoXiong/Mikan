@@ -46,6 +46,10 @@ func png(_ image: CGImage, _ file: String) throws {
         if CommandLine.arguments.contains("--keys") { try keyStudy(CommandLine.arguments.last!); return }
         if CommandLine.arguments.contains("--focus") { try pointerStudy(CommandLine.arguments.last!); return }
         if CommandLine.arguments.contains("--glance") { try glanceMovie(); return }
+        if CommandLine.arguments.contains("--gestures") { try gestureMovie(); return }
+        if CommandLine.arguments.contains("--rebound") { try reboundMovie(); return }
+        if CommandLine.arguments.contains("--privacy") { try privacyMovie(); return }
+        if CommandLine.arguments.contains("--finds") { try findsMovie(); return }
         if CommandLine.arguments.contains("--pursuit") { try pursuitMovie(); return }
         if CommandLine.arguments.contains("--ledge") { try ledgeMovie(); return }
         if CommandLine.arguments.contains("--visits") { try visitsMovie(CommandLine.arguments.last!); return }

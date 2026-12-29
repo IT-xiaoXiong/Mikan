@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 source scripts/swift.sh
 mkdir -p docs/media Preview
-swiftc "${swift_flags[@]}" -O "${rendering[@]}" Tools/*.swift -o .build/studio
+swiftc "${swift_flags[@]}" -O "${rendering[@]}" Sources/Mac/WorldPropLayer.swift Tools/*.swift -o .build/studio
 
 export_movie() {
     local output=$1 resolution=$2
@@ -33,6 +33,20 @@ case "${1:-poses}" in
         mv ".build/$track.mp4" docs/media/ ;;
     keys) .build/studio --keys "$version"
           cp ".build/keys-$version.png" "Preview/Keys-$version.png" ;;
+    rebound) export_movie rebound 1080x720 --rebound
+             mv .build/rebound.mp4 docs/media/ ;;
+    privacy) export_movie privacy 1080x600 --privacy
+             mv .build/privacy.mp4 docs/media/ ;;
+    gestures|finds)
+        if [[ "$1" = gestures ]]; then resolution=1152x744; else resolution=1320x764; fi
+        export_movie "$1" "$resolution" "--$1"
+        mv ".build/$1.mp4" docs/media/
+        if [[ "$1" = finds ]]; then cp .build/finds-poster.png docs/media/finds.png
+        else
+            ffmpeg -loglevel error -y -i docs/media/gestures.mp4 -filter_complex \
+                "fps=20,scale=864:-2:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
+                -loop 0 docs/media/gestures.gif
+        fi ;;
     pursuit|practice|ledge)
         if [[ "$1" = pursuit ]]; then resolution=1512x982; else resolution=960x540; fi
         export_movie "$1" "$resolution" "--$1"
@@ -53,7 +67,7 @@ case "${1:-poses}" in
         mv .build/Activities.mp4 Preview/ ;;
     bench) .build/studio --benchmark ;;
     poses) .build/studio ;;
-    *) echo "Usage: ./studio.sh {art|cats|film|ginkgo|cover|life|keys|focus|glance|pursuit|practice|ledge|visits|activities|follow|play|steps|bench|poses}" >&2; exit 2 ;;
+    *) echo "Usage: ./studio.sh {art|cats|film|ginkgo|cover|life|keys|focus|glance|gestures|finds|privacy|rebound|pursuit|practice|ledge|visits|activities|follow|play|steps|bench|poses}" >&2; exit 2 ;;
 esac
 }
 

@@ -28,6 +28,7 @@ docs/media/cover.png docs/media/cover.gif docs/media/settings.png docs/media/act
 docs/media/mikan.png docs/media/mikan.mp4 docs/media/ginkgo.png docs/media/ginkgo.mp4
 docs/media/life.gif docs/media/practice.mp4 docs/media/pursuit.mp4 docs/media/ledge.mp4 docs/media/visits.mp4
 docs/media/visits.png docs/media/focus.png docs/media/glance.mp4
+docs/media/gestures.gif docs/media/gestures.mp4 docs/media/finds.mp4 docs/media/finds.png docs/media/privacy.mp4 docs/media/rebound.mp4
 """.split()
 SWIFT_DIRS = ("Sources/Core", "Sources/Geometry", "Sources/Rendering", "Sources/Mac", "Tests", "Tools")
 BINARY = {".gif", ".icns", ".png", ".mp4"}

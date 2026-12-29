@@ -8,7 +8,7 @@ func pointerStudy(_ version: String) throws {
     let bounds=V4(0,0,1512,982), start=V2(686,475)
     var tested=0, covered=0, scenes=0
     func measure(_ pose: Pose, _ options: Options) throws {
-        let spot=pose.clearance, span=canvasSpan/Float(side)
+        let spot=pose.visibleClearance, span=canvasSpan/Float(side)
         var original=pose
         original.clearance = .zero
         original.opacity=1
@@ -45,6 +45,21 @@ func pointerStudy(_ version: String) throws {
             let hot=cat.center+V2(0.12,0.27)*o.unit
             cat.step(1/120,mouse:hot,bounds:bounds,options:o)
             precondition(simd_distance(hot,cat.center+V2(cat.pose.clearance.x,cat.pose.clearance.y)*o.unit)<0.01)
+            // A fast crossing and an ordinary click must not cut a single pixel.
+            func solid(_ pose: Pose) throws {
+                precondition(pose.visibleClearance.w == 0 && pose.opacity == 1)
+                var plain=pose
+                plain.clearance = .zero
+                let before=try renderer.render(plain,o), after=try renderer.render(pose,o)
+                precondition(CFEqual(before.dataProvider!.data!, after.dataProvider!.data!))
+            }
+            try solid(cat.pose)
+            var tap=cat
+            tap.button(0,down:true,at:hot)
+            tap.step(1/120,mouse:hot,bounds:bounds,options:o)
+            try solid(tap.pose)
+            for _ in 0..<36 { cat.step(1/120,mouse:hot,bounds:bounds,options:o) }
+            precondition(cat.pose.clearanceScale == 1)
             try measure(cat.pose,o)
         }
         var preview=ActivityPreview()
@@ -65,10 +80,10 @@ func pointerStudy(_ version: String) throws {
     c.text("M I K A N     /     \(version)",size:17,x:38,y:378,color:0x337366,weight:.bold)
     c.text("鼠标中心    ·    关闭标签页",size:18,x:1060,y:378,color:0x436660,weight:.medium)
     for j in 0..<3 {
-        if j==1 { cat.step(1/120,mouse:hot,bounds:bounds,options:o) }
+        if j==0 { cat.step(1/120,mouse:hot,bounds:bounds,options:o) }
+        if j==1 { for _ in 0..<36 { cat.step(1/120,mouse:hot,bounds:bounds,options:o) } }
         if j==2 { for _ in 0..<151 { cat.step(1/60,mouse:hot,bounds:bounds,options:o) } }
-        var pose=cat.pose
-        if j==0 { pose.clearance = .zero }
+        let pose=cat.pose
         let x=CGFloat(27+j*435), box=CGRect(x:x,y:36,width:408,height:310)
         let p=V2(Float(x)+178,184)
         c.cg.saveGState()
@@ -90,7 +105,7 @@ func pointerStudy(_ version: String) throws {
         }
         c.cat(try renderer.render(pose,o),p+1.55*(cat.center-hot),1.55*o.unit*canvasSpan)
         c.cg.restoreGState()
-        c.text(["遮挡对照","指针刚到 · 还没点击","停稳后"][j],size:19,x:x+204,y:60,
+        c.text(["轻轻划过","停稳 · 露出按钮","挪步让开"][j],size:19,x:x+204,y:60,
                color:0x385E52,weight:.bold,centered:true)
     }
     try png(c.cg.makeImage()!,"Preview/Focus-\(version).png")
@@ -117,15 +132,15 @@ func glanceMovie() throws {
             let t=Float(frame)/60
             c.wash(0xFDF1DD,0xC6E6DE)
             c.text("M I K A N    /    2.2",size:18,x:36,y:839,color:0x35776B,weight:.bold)
-            let caption=frame<51 ? "鼠标移入" : frame<63 ? "按钮已经露出来了" :
-                frame<89 ? "点击一次" : frame<204 ? "给你让个位置" : "再偷偷看一眼"
+            let caption=frame<62 ? "鼠标移入" : frame<82 ? "停稳后露出按钮" :
+                frame<108 ? "点击一次" : frame<204 ? "给你让个位置" : "再偷偷看一眼"
             c.text(caption,size:26,x:632,y:834,color:0x3B3332,weight:.bold,centered:true)
             c.text("模拟按钮    ·    原速",size:17,x:1084,y:838,color:0x536D66,weight:.medium)
             for i in actors.indices {
                 let hot=buttons[i], o=options[i]
                 let point=start+(hot-start)*smooth(0.60,0.87,t)
                 actors[i].context.pointer=simd_distance(point,hot)<12 ? .hand : .arrow
-                if frame==63 || frame==69 { actors[i].button(0,down:frame==63,at:hot) }
+                if frame==82 || frame==88 { actors[i].button(0,down:frame==82,at:hot) }
                 actors[i].step(1/60,mouse:point,bounds:area,options:o)
                 let p=actors[i].pose
                 if p.interest>0.66 && p.opacity>0.95 && p.sit>0.6 {
@@ -142,7 +157,7 @@ func glanceMovie() throws {
                        color:0x406D60,weight:.bold,centered:true)
                 let target=V2(Float(x+301),Float(y+179))
                 let r=CGRect(x:x+273,y:y+151,width:56,height:56)
-                let normal=frame<63
+                let normal=frame<82
                 c.tile(r,radius:16,color:normal ? 0xD97654 : 0x31806D)
                 if normal { c.tile(r.insetBy(dx:4,dy:4),radius:12,color:0xFFF5ED) }
                 else {
@@ -163,13 +178,13 @@ func glanceMovie() throws {
                     c.cg.setLineWidth(CGFloat(width))
                     c.cg.strokeEllipse(in:ring)
                 }
-                let pulse=sat((t-1.05)/0.36)
+                let pulse=sat((t-82/60)/0.36)
                 if pulse>0 && pulse<1 {
                     c.cg.setStrokeColor(c.color(0xF08540,1-CGFloat(pulse)))
                     c.cg.strokeEllipse(in:ring.insetBy(dx:-CGFloat(pulse)*39,dy:-CGFloat(pulse)*39))
                 }
             }
-            if [19,58,94,245].contains(frame) { try png(c.cg.makeImage()!,".build/glance-\(frame).png") }
+            if [19,73,94,245].contains(frame) { try png(c.cg.makeImage()!,".build/glance-\(frame).png") }
             c.emit()
         }
     }
