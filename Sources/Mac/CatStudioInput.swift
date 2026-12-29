@@ -103,72 +103,121 @@ struct RecipeEditor: NSViewRepresentable {
     }
 }
 
-// 滑块和百分比在同一次 AppKit 拖动回调中更新，松手才把结果提交给 SwiftUI 草稿。
+// 所有轨道和滑块在布局时就绪。跟手移动用同一次无动画提交，松手后才更新配方。
 struct TraitSlider: NSViewRepresentable {
     let label: String
     @Binding var value: Float
 
-    final class Control: NSSlider {
+    final class Control: NSView {
         let percent = NSTextField(labelWithString:"")
-        private var value: Binding<Float>?
-        private var thumbWidth: CGFloat?
+        private let rail = CALayer()
+        private let fill = CALayer()
+        private let thumb = CALayer()
+        private var binding: Binding<Float>?
+        private var position: CGFloat = 0
+        private var grabOffset: CGFloat?
+        private let radius: CGFloat = 9
+        private var travel: CGFloat { max(1,bounds.width-2*radius) }
 
-        func sync(_ binding: Binding<Float>) {
-            value = binding
-            guard thumbWidth == nil else { return }
-            if floatValue != binding.wrappedValue { floatValue = binding.wrappedValue }
-            showPercent()
+        override init(frame: NSRect) {
+            super.init(frame:frame)
+            wantsLayer = true
+            rail.backgroundColor = NSColor.systemGray.withAlphaComponent(0.3).cgColor
+            fill.backgroundColor = NSColor(teal).cgColor
+            rail.cornerRadius = 3
+            fill.cornerRadius = 3
+            thumb.backgroundColor = NSColor.white.cgColor
+            thumb.cornerRadius = radius
+            thumb.bounds = CGRect(x:0,y:0,width:2*radius,height:2*radius)
+            thumb.shadowOpacity = 0.24
+            thumb.shadowOffset = CGSize(width:0,height:-1)
+            thumb.shadowRadius = 2
+            for part in [rail,fill,thumb] { layer?.addSublayer(part) }
+            setAccessibilityElement(true)
+            setAccessibilityRole(.slider)
+            setAccessibilityMinValue(0)
+            setAccessibilityMaxValue(1)
         }
 
-        private func track(_ event: NSEvent) {
-            guard let width = thumbWidth else { return }
-            let x = convert(event.locationInWindow,from:nil).x
-            let next = min(1,max(0,(x-width/2)/max(1,bounds.width-width)))
-            guard doubleValue != next else { return }
-            doubleValue = next
-            showPercent()
+        required init?(coder: NSCoder) { fatalError("性格滑块由代码创建") }
+
+        override var intrinsicContentSize: NSSize { NSSize(width:NSView.noIntrinsicMetric,height:22) }
+        override var acceptsFirstResponder: Bool { true }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override var mouseDownCanMoveWindow: Bool { false }
+
+        override func layout() {
+            super.layout()
+            displayValue(position)
+        }
+
+        func sync(_ value: Binding<Float>) {
+            binding = value
+            if grabOffset == nil { displayValue(CGFloat(value.wrappedValue)) }
+        }
+
+        private func displayValue(_ next: CGFloat) {
+            position = min(1,max(0,next))
+            let x = radius+position*travel
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            rail.frame = CGRect(x:0,y:bounds.midY-3,width:bounds.width,height:6)
+            fill.frame = CGRect(x:0,y:bounds.midY-3,width:x,height:6)
+            thumb.position = CGPoint(x:x,y:bounds.midY)
+            let text = "\(Int((position*100).rounded()))%"
+            if percent.stringValue != text { percent.stringValue = text }
+            CATransaction.commit()
         }
 
         override func mouseDown(with event: NSEvent) {
-            window?.makeFirstResponder(self)
-            thumbWidth = (cell as? NSSliderCell)?.knobRect(flipped:isFlipped).width ?? 18
-            track(event)
+            // 按住滑块边缘时保留抓取位置，点击轨道则直接跳到点击处。
+            let x = convert(event.locationInWindow,from:nil).x
+            let offset = x-thumb.position.x
+            grabOffset = abs(offset) <= radius ? offset : 0
+            if grabOffset == 0 { displayValue((x-radius)/travel) }
         }
 
-        override func mouseDragged(with event: NSEvent) { track(event) }
+        override func mouseDragged(with event: NSEvent) {
+            guard let grabOffset else { return }
+            displayValue((convert(event.locationInWindow,from:nil).x-grabOffset-radius)/travel)
+        }
 
         override func mouseUp(with event: NSEvent) {
-            track(event)
-            thumbWidth = nil
-            commit()
+            mouseDragged(with:event)
+            grabOffset = nil
+            commit(position)
+            window?.makeFirstResponder(self)
         }
 
-        private func showPercent() {
-            let text = "\(Int((floatValue*100).rounded()))%"
-            if percent.stringValue != text { percent.stringValue = text }
+        private func commit(_ next: CGFloat) {
+            let rounded = (min(1,max(0,next))*100).rounded()/100
+            displayValue(rounded)
+            if binding?.wrappedValue != Float(rounded) { binding?.wrappedValue = Float(rounded) }
         }
 
-        // 键盘和辅助功能直接触发 action，不经过鼠标跟踪。
-        @objc func changed() {
-            showPercent()
-            commit()
+        override func keyDown(with event: NSEvent) {
+            switch event.keyCode {
+            case 123,125: commit(position-0.01)
+            case 124,126: commit(position+0.01)
+            default: super.keyDown(with:event)
+            }
         }
 
-        private func commit() {
-            let rounded = (floatValue*100).rounded()/100
-            if value?.wrappedValue != rounded { value?.wrappedValue = rounded }
+        override func accessibilityValue() -> Any? { NSNumber(value:Double(position)) }
+        override func setAccessibilityValue(_ value: Any?) {
+            if let n = value as? NSNumber, n.doubleValue.isFinite { commit(CGFloat(n.doubleValue)) }
         }
+        override func accessibilityPerformIncrement() -> Bool { commit(position+0.01); return true }
+        override func accessibilityPerformDecrement() -> Bool { commit(position-0.01); return true }
+        override func drawFocusRingMask() { NSBezierPath(ovalIn:thumb.frame).fill() }
+        override var focusRingMaskBounds: NSRect { thumb.frame }
     }
 
-    func makeCoordinator() -> Control { Control() }
+    func makeCoordinator() -> Control { Control(frame:.zero) }
 
     func makeNSView(context: Context) -> NSStackView {
         let slider = context.coordinator
         slider.setAccessibilityLabel(label)
-        slider.minValue = 0
-        slider.maxValue = 1
-        slider.target = slider
-        slider.action = #selector(Control.changed)
         slider.setContentHuggingPriority(.defaultLow,for:.horizontal)
         let name = NSTextField(labelWithString:label)
         name.widthAnchor.constraint(equalToConstant:44).isActive = true

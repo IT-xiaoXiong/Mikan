@@ -342,14 +342,24 @@ func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NS
     let fields: [WritableKeyPath<CatPersonality,Float>] = [\.appetite,\.playfulness,\.laziness,\.affection,\.shyness]
     guard sliders.count == fields.count else { exit(58) }
     var expected = draft.cat
-    for (slider,field) in zip(sliders,fields) {
+    // 懒度、粘人度分别连续拖两次，再交替切换；第一次移动就应有反馈。
+    for index in [2,2,3,3,2,3,0,1,4] {
+        let slider = sliders[index], field = fields[index]
         func event(_ type: NSEvent.EventType, _ t: CGFloat) -> NSEvent {
             let p = NSPoint(x:slider.bounds.width*t,y:slider.bounds.midY)
             return NSEvent.mouseEvent(with:type,location:slider.convert(p,to:nil),modifierFlags:[],
                                       timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:root.window!.windowNumber,
                                       context:nil,eventNumber:1,clickCount:1,pressure:1)!
         }
-        slider.mouseDown(with:event(.leftMouseDown,0.5))
+        let start = CGFloat(expected.personality[keyPath:field])
+        let previousFocus = root.window?.firstResponder
+        let previousText = slider.percent.stringValue
+        guard slider.acceptsFirstMouse(for:nil), !slider.mouseDownCanMoveWindow else { exit(62) }
+        slider.mouseDown(with:event(.leftMouseDown,start))
+        guard slider.percent.stringValue == previousText else { exit(63) }
+        slider.mouseDragged(with:event(.leftMouseDragged,start > 0.5 ? start-0.05 : start+0.05))
+        guard slider.percent.stringValue != previousText, root.window?.firstResponder === previousFocus,
+              draft.cat == expected else { exit(64) }
         var values = Set<String>()
         for i in 0...100 {
             slider.mouseDragged(with:event(.leftMouseDragged,CGFloat(i)/100))
@@ -357,11 +367,15 @@ func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NS
             guard draft.cat == expected else { exit(59) }
         }
         guard values.count > 80, slider.percent.stringValue == "100%" else { exit(60) }
-        slider.mouseUp(with:event(.leftMouseUp,1))
-        expected.personality[keyPath:field] = 1
+        let end: CGFloat = start > 0.5 ? 0 : 1
+        slider.mouseUp(with:event(.leftMouseUp,end))
+        expected.personality[keyPath:field] = Float(end)
         guard draft.cat == expected else { exit(61) }
     }
-    print("verified editing saved cat, continuous percentages and release on five sliders")
+    let first = sliders[0]
+    guard first.accessibilityPerformIncrement(), draft.cat.personality.appetite == 0.01,
+          first.accessibilityPerformDecrement(), draft.cat == expected else { exit(65) }
+    print("verified first drag, repeated drags, switching, 1% accessibility steps and release on all five sliders")
 }
 
 // 用测试进程内的拖放会话回放文件和图片两种来源。
