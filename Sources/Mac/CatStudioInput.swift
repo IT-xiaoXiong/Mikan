@@ -59,6 +59,18 @@ final class CatStudioHost: NSHostingView<CatStudioView> {
 struct RecipeEditor: NSViewRepresentable {
     @Binding var text: String
 
+    // 从性格页切换时，SwiftUI 可能先创建编辑器再将它装入窗口。
+    final class Editor: NSTextView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.window?.makeFirstResponder(self)
+            }
+        }
+    }
+
     final class Coordinator: NSObject, NSTextViewDelegate {
         let text: Binding<String>
         init(_ text: Binding<String>) { self.text = text }
@@ -70,7 +82,7 @@ struct RecipeEditor: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator($text) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
+        let scroll = Editor.scrollableTextView()
         let editor = scroll.documentView as! NSTextView
         editor.isRichText = false
         editor.isAutomaticQuoteSubstitutionEnabled = false
@@ -82,15 +94,95 @@ struct RecipeEditor: NSViewRepresentable {
         editor.textContainerInset = NSSize(width:4,height:7)
         editor.setAccessibilityLabel("AI 回复或 MIKAN1- 分享码")
         editor.delegate = context.coordinator
-        DispatchQueue.main.async { [weak editor] in
-            guard let editor else { return }
-            editor.window?.makeFirstResponder(editor)
-        }
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let editor = scroll.documentView as! NSTextView
         if !editor.hasMarkedText(), editor.string != text { editor.string = text }
+    }
+}
+
+// 滑块和百分比在同一次 AppKit 拖动回调中更新，松手才把结果提交给 SwiftUI 草稿。
+struct TraitSlider: NSViewRepresentable {
+    let label: String
+    @Binding var value: Float
+
+    final class Control: NSSlider {
+        let percent = NSTextField(labelWithString:"")
+        private var value: Binding<Float>?
+        private var thumbWidth: CGFloat?
+
+        func sync(_ binding: Binding<Float>) {
+            value = binding
+            guard thumbWidth == nil else { return }
+            if floatValue != binding.wrappedValue { floatValue = binding.wrappedValue }
+            showPercent()
+        }
+
+        private func track(_ event: NSEvent) {
+            guard let width = thumbWidth else { return }
+            let x = convert(event.locationInWindow,from:nil).x
+            let next = min(1,max(0,(x-width/2)/max(1,bounds.width-width)))
+            guard doubleValue != next else { return }
+            doubleValue = next
+            showPercent()
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            window?.makeFirstResponder(self)
+            thumbWidth = (cell as? NSSliderCell)?.knobRect(flipped:isFlipped).width ?? 18
+            track(event)
+        }
+
+        override func mouseDragged(with event: NSEvent) { track(event) }
+
+        override func mouseUp(with event: NSEvent) {
+            track(event)
+            thumbWidth = nil
+            commit()
+        }
+
+        private func showPercent() {
+            let text = "\(Int((floatValue*100).rounded()))%"
+            if percent.stringValue != text { percent.stringValue = text }
+        }
+
+        // 键盘和辅助功能直接触发 action，不经过鼠标跟踪。
+        @objc func changed() {
+            showPercent()
+            commit()
+        }
+
+        private func commit() {
+            let rounded = (floatValue*100).rounded()/100
+            if value?.wrappedValue != rounded { value?.wrappedValue = rounded }
+        }
+    }
+
+    func makeCoordinator() -> Control { Control() }
+
+    func makeNSView(context: Context) -> NSStackView {
+        let slider = context.coordinator
+        slider.setAccessibilityLabel(label)
+        slider.minValue = 0
+        slider.maxValue = 1
+        slider.target = slider
+        slider.action = #selector(Control.changed)
+        slider.setContentHuggingPriority(.defaultLow,for:.horizontal)
+        let name = NSTextField(labelWithString:label)
+        name.widthAnchor.constraint(equalToConstant:44).isActive = true
+        slider.percent.widthAnchor.constraint(equalToConstant:44).isActive = true
+        slider.percent.alignment = .right
+        slider.percent.font = .monospacedDigitSystemFont(ofSize:NSFont.systemFontSize,weight:.regular)
+        let stack = NSStackView(views:[name,slider,slider.percent])
+        stack.spacing = 12
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        return stack
+    }
+
+    func updateNSView(_ view: NSStackView, context: Context) {
+        context.coordinator.sync($value)
     }
 }

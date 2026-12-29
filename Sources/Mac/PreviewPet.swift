@@ -7,6 +7,7 @@ struct PreviewPet: NSViewRepresentable {
     var options: Options
     var demo: Demo
     let practice: KeyboardPractice
+    var suspended: () -> Bool = { false }
 
     final class Loop {
         var timer: Timer?
@@ -45,8 +46,10 @@ struct PreviewPet: NSViewRepresentable {
             bezel.addSublayer(notch)
             pet.layer?.insertSublayer(bezel,at:0)
         }
-        let timer=Timer(timeInterval:1.0/60,repeats:true) { [weak loop,weak pet,practice] _ in
+        let timer=Timer(timeInterval:1.0/60,repeats:true) { [weak loop,weak pet,practice,suspended] _ in
             guard let loop, let pet, let window=pet.window, window.isVisible else { return }
+            // 工坊打开时保留设置页最后一帧，避免两个预览同时占用主线程。
+            if !window.isKeyWindow && suspended() { return }
             #if !MIKAN_QA
             guard window.occlusionState.contains(.visible) else { return }
             #endif

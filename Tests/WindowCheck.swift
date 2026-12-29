@@ -215,6 +215,9 @@ func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NS
         let original = prefs.options
         store.presentStudio(draft:cat)
         guard let studio = store.studio, let window = studio.window, window.isVisible else { exit(35) }
+        // 自动回放时保持测试窗口可见，避免系统挂起完全被遮挡的 Metal 图层。
+        window.level = .floating
+        window.ignoresMouseEvents = true
         let draft = studio.draft
         guard let host = window.contentView as? CatStudioHost,
               host.registeredDraggedTypes.contains(.fileURL), host.registeredDraggedTypes.contains(.png) else { exit(47) }
@@ -269,7 +272,7 @@ func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NS
             }
             guard view.presented > 2 else { exit(48) }
             if tab == 2 {
-                guard let editor = find(NSTextView.self,in:host), editor.isEditable,
+                guard let editor = find(RecipeEditor.Editor.self,in:host), editor.isEditable,
                       !editor.isAutomaticQuoteSubstitutionEnabled, !editor.isAutomaticDashSubstitutionEnabled,
                       window.firstResponder === editor else { exit(51) }
                 editor.insertText("替换这段文字",replacementRange:editor.selectedRange())
@@ -311,6 +314,15 @@ func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NS
         if #available(macOS 14.4, *) {
             try await captureFrames([settings.windowNumber:"studio-library",pet.windowNumber:"studio-desktop"])
         }
+        // 带着已保存的猫和设置页重开工坊，检查五条滑块的连续反馈与单次提交。
+        store.presentStudio(draft:saved)
+        guard let edit = store.studio, let editingWindow = edit.window else { exit(55) }
+        edit.draft.tab = 1
+        try await Task.sleep(for:.milliseconds(350))
+        guard let root = editingWindow.contentView else { exit(56) }
+        verifyTraitSliders(in:root,draft:edit.draft)
+        guard store.cats == [saved], pet.options.activeCustomCat == saved else { exit(57) }
+        editingWindow.close()
         try store.delete(draft.cat.id)
         refresh()
         guard cats.items.count == Coat.allCases.count, pet.options.customCatID == nil,
@@ -318,6 +330,38 @@ func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NS
         print("verified studio previews, cancel and deletion")
         NSApp.terminate(nil)
     } catch { print(error); exit(46) }
+}
+
+// 只将合成坐标交给测试窗口中的滑块，避免触碰系统光标或用户偏好。
+@MainActor private func verifyTraitSliders(in root: NSView, draft: CatStudioDraft) {
+    func collect(_ view: NSView) -> [TraitSlider.Control] {
+        if let slider = view as? TraitSlider.Control { return [slider] }
+        return view.subviews.flatMap(collect)
+    }
+    let sliders = collect(root).sorted { $0.convert($0.bounds,to:nil).midY > $1.convert($1.bounds,to:nil).midY }
+    let fields: [WritableKeyPath<CatPersonality,Float>] = [\.appetite,\.playfulness,\.laziness,\.affection,\.shyness]
+    guard sliders.count == fields.count else { exit(58) }
+    var expected = draft.cat
+    for (slider,field) in zip(sliders,fields) {
+        func event(_ type: NSEvent.EventType, _ t: CGFloat) -> NSEvent {
+            let p = NSPoint(x:slider.bounds.width*t,y:slider.bounds.midY)
+            return NSEvent.mouseEvent(with:type,location:slider.convert(p,to:nil),modifierFlags:[],
+                                      timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:root.window!.windowNumber,
+                                      context:nil,eventNumber:1,clickCount:1,pressure:1)!
+        }
+        slider.mouseDown(with:event(.leftMouseDown,0.5))
+        var values = Set<String>()
+        for i in 0...100 {
+            slider.mouseDragged(with:event(.leftMouseDragged,CGFloat(i)/100))
+            values.insert(slider.percent.stringValue)
+            guard draft.cat == expected else { exit(59) }
+        }
+        guard values.count > 80, slider.percent.stringValue == "100%" else { exit(60) }
+        slider.mouseUp(with:event(.leftMouseUp,1))
+        expected.personality[keyPath:field] = 1
+        guard draft.cat == expected else { exit(61) }
+    }
+    print("verified editing saved cat, continuous percentages and release on five sliders")
 }
 
 // 用测试进程内的拖放会话回放文件和图片两种来源。

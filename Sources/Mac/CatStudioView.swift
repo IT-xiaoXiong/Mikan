@@ -349,34 +349,3 @@ struct CatStudioView: View {
         }
     }
 }
-
-// 拖动时只刷新当前行。松手后按 1% 精度写回，避免每个鼠标事件都更新整只猫和预览。
-private struct TraitSlider: View {
-    let label: String
-    @Binding var value: Float
-    @State private var tracking: Float?
-
-    private func commit(_ position: Float) {
-        let rounded = (position*100).rounded()/100
-        if value != rounded { value = rounded }
-    }
-
-    var body: some View {
-        let position = Binding<Float>(get:{ tracking ?? value },set:{ next in
-            if tracking != nil { tracking = next }
-            else { commit(next) } // 键盘及辅助功能可直接改值
-        })
-        HStack(spacing:12) {
-            Text(label).frame(width:44,alignment:.leading)
-            Slider(value:position,in:0...1) { editing in
-                if editing { tracking = value }
-                else if let final = tracking {
-                    commit(final)
-                    tracking = nil
-                }
-            }.accessibilityLabel(label)
-            Text("\(Int(((tracking ?? value)*100).rounded()))%")
-                .monospacedDigit().frame(width:44,alignment:.trailing)
-        }
-    }
-}

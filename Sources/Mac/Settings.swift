@@ -184,7 +184,8 @@ struct SettingsView: View {
                 Text(prefs.options.activeCustomCat?.pattern.name ?? prefs.names.subtitle(for:prefs.options.coat).uppercased()).font(.system(size:10,weight:.bold,design:.rounded))
                     .tracking(3.0).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth:246).foregroundStyle(silver ? teal : accent)
             }.offset(y:-209)
-            PreviewPet(renderer:renderer,options:prefs.options,demo:prefs.demo,practice:practice)
+            PreviewPet(renderer:renderer,options:prefs.options,demo:prefs.demo,practice:practice,
+                       suspended:{ [store=prefs.customCats] in store.studio?.window?.isVisible == true })
                 .id(prefs.replay*2 + (prefs.demo.topScene != nil ? 1 : 0))
                 .frame(width:298,height:298)
                 .offset(y:-6)
