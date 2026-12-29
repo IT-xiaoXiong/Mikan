@@ -12,7 +12,7 @@ FILES = """
 CONTRIBUTING.md CONTRIBUTING.zh-CN.md CHANGELOG.md
 build.sh test.sh studio.sh scripts/swift.sh scripts/verify.py scripts/package.py scripts/sparkle.sh scripts/appcast.py scripts/test_update.py scripts/sync.py
 scripts/mirror.py scripts/test_mirror.py
-scripts/windows_release.py Windows/Readme.txt Windows/Sounds.swift Windows/settings.h Windows/settings.c
+scripts/windows_release.py Windows/Readme.txt Windows/Sounds.swift Windows/PropFrames.swift Windows/PropAtlas.swift Windows/settings.h Windows/settings.c
 Windows/README.md Windows/README.zh-CN.md Windows/bootstrap.py Windows/build.sh Windows/guest.py
 Windows/Compile.cs Windows/WindowCheck.cs Windows/assets.py Windows/shader.py Windows/notices.py
 Windows/VectorMath.swift Windows/MotionBridge.swift Windows/pet_host.h Windows/pet_host.c

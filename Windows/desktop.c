@@ -12,7 +12,7 @@
 
 enum {
     TRAY = WM_APP+1, PAUSE = 101, COME, QUIT, ASK, INK, ROLLS, SHAKE, PLAY, TYPE,
-    MODE = 120, COAT = 200, SIZE_MENU = 300, DEMO = 400, TOY = 500
+    MODE = 120, COAT = 200, SIZE_MENU = 300, DEMO = 400, TOY = 500, SCOPE_MENU = 600, BAR_GAME = 610, HELP_CATS = 640
 };
 static const wchar_t title[] = L"蜜柑 · Mikan for Windows";
 static const wchar_t *windowClass = L"Mikan.Windows.Prototype";
@@ -20,8 +20,15 @@ static const wchar_t *activities[] = {L"敲键盘", L"洗脸", L"揣手", L"蹭�
 static const wchar_t *company[] = {L"黏人", L"自由", L"安静"};
 // Pastime IDs come from the shared simulator, also exercised in test.c.
 static const struct { int kind; const wchar_t *name; } toys[] = {
-    {8,L"炸毛 · 老吴"},{24,L"哈气"},{14,L"毛线球"},{15,L"纸箱"},{13,L"追扑"},{12,L"求抱抱"},
+    {8,L"炸毛 · 老吴"},{24,L"哈气"},{14,L"毛线球"},{15,L"纸箱"},
+    {28,L"玩具鱼"},{25,L"开饭"},{26,L"喝水"},{27,L"猫砂盆"},{13,L"追扑"},{12,L"求抱抱"},
     {23,L"拜托啦"},{11,L"翻肚皮"},{9,L"摸头"},{10,L"踩奶"},{16,L"探头"},{17,L"窗边"},{2,L"散步"}
+};
+static const wchar_t *ranges[]={L"只在桌面",L"两边都去",L"只在任务栏"};
+static const struct { int kind; const wchar_t *name; } shelfGames[] = {
+    {0,L"边角探头"},{2,L"沿任务栏散步"},{1,L"蜷起来睡觉"},{14,L"伸个大懒腰"},{11,L"洗脸理毛"},
+    {5,L"干饭"},{8,L"猫砂盆"},{15,L"追蝴蝶"},{16,L"玩小鱼"},{17,L"躲纸箱"},{9,L"放只小鸟"},
+    {10,L"扔毛线球"},{12,L"扑星星"},{13,L"拍一拍托盘边"},{18,L"炸毛喊老吴"}
 };
 static const int sizes[] = {64, 86, 112, 144};
 static const int vkeys[] = {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON};
@@ -35,7 +42,7 @@ static UINT taskbarCreated;
 static HINSTANCE module;
 static BOOL qa, paused, inMenu, independent, invited, added, pressed[3];
 static int demo, currentRole, rate = 60;
-static double cursorDue, windowDue, frequency, previous, due, demoStart, lastMouse;
+static double shelfDue, cursorDue, windowDue, frequency, previous, due, demoStart, lastMouse;
 static DWORD lastInput;
 static HMONITOR monitor;
 static RECT area;
@@ -86,17 +93,36 @@ static void raw_mouse(HRAWINPUT input) {
         at(WHEEL, (SHORT)data.data.mouse.usButtonData, pointer);
 }
 
-// Only an input timestamp and the focused window's caret rectangle, when
-// available. No keyboard device registration, hooks, text or virtual key reads.
+static BOOL focused_editor(HWND front, RECT *r) {
+    GUITHREADINFO g = {.cbSize=sizeof(g)};
+    if (!GetGUIThreadInfo(0,&g)) return FALSE;
+    LONG_PTR style = edit_style(front,g.hwndFocus);
+    return style && !(style & (ES_PASSWORD|ES_READONLY)) && GetWindowRect(g.hwndFocus,r);
+}
+
+// Sample focus before accepting any anonymous beat, including on entry via
+// Tab. No key, caret or typing rate is sent to the pet in a password box.
 static void typing(double t) {
-    LASTINPUTINFO info = {.cbSize = sizeof(info)};
-    if (!GetLastInputInfo(&info) || lastInput == info.dwTime) return;
+    static double nextFocus;
+    static BOOL covered;
+    LASTINPUTINFO info = {.cbSize=sizeof(info)};
+    if (!GetLastInputInfo(&info)) return;
+    BOOL changed = lastInput != info.dwTime;
     lastInput = info.dwTime;
-    if (!allows_typing(&prefs) ||
-        t-lastMouse < .15 || pressed[0] || pressed[1] || pressed[2]) return;
+    BOOL enabled = allows_typing(&prefs);
+    if (!changed && t<nextFocus && enabled) return;
+    nextFocus=t+.18;
+    GUITHREADINFO g = {.cbSize=sizeof(g)};
+    BOOL focused = enabled && GetGUIThreadInfo(0,&g);
+    BOOL password = focused && (edit_style(GetForegroundWindow(),g.hwndFocus)&ES_PASSWORD);
+    if (covered != password) {
+        covered = password;
+        pet_event(PROTECT_INPUT,covered,0,0);
+    }
+    if (!changed || !enabled || password || t-lastMouse < .15 ||
+        pressed[0] || pressed[1] || pressed[2]) return;
     POINT point = pointer;
-    GUITHREADINFO g = {.cbSize = sizeof(g)};
-    if (GetGUIThreadInfo(0, &g) && g.hwndCaret) {
+    if (focused && g.hwndCaret) {
         POINT caret = {g.rcCaret.left, g.rcCaret.bottom};
         if (ClientToScreen(g.hwndCaret, &caret) && PtInRect(&area, caret)) point = caret;
     }
@@ -115,20 +141,6 @@ static int cursor_role(void) {
     for (unsigned i=0; i<ARRAYSIZE(shapes); i++)
         if (info.hCursor == LoadCursorW(NULL,shapes[i])) return roles[i];
     return 0;
-}
-
-// The only fallback is a visible, focused native edit control. Don't walk
-// accessibility trees or send messages to the application to read content.
-static BOOL focused_editor(HWND front, RECT *r) {
-    GUITHREADINFO g = {.cbSize=sizeof(g)};
-    wchar_t name[64];
-    if (!GetGUIThreadInfo(0,&g) || !g.hwndFocus ||
-        GetAncestor(g.hwndFocus,GA_ROOT)!=front || !IsWindowVisible(g.hwndFocus) ||
-        !GetClassNameW(g.hwndFocus,name,ARRAYSIZE(name))) return FALSE;
-    if (lstrcmpiW(name,L"Edit") && lstrcmpiW(name,L"RichEdit20W") &&
-        lstrcmpiW(name,L"RICHEDIT50W") && lstrcmpiW(name,L"RichEditD2DPT")) return FALSE;
-    LONG_PTR style = GetWindowLongPtrW(g.hwndFocus,GWL_STYLE);
-    return style && !(style & (ES_PASSWORD|ES_READONLY)) && GetWindowRect(g.hwndFocus,r);
 }
 
 static void surface(int field, const RECT *r) {
@@ -173,11 +185,33 @@ static BOOL display(void) {
     scale = dx/96.f;
     area = mi.rcMonitor;
     monitor = next;
-    windowDue = cursorDue = 0;
+    windowDue = cursorDue = shelfDue = 0;
     lastMouse = now();
     release_buttons();
     at(PLACE, 0, pointer);
     return TRUE;
+}
+
+// Read only reserved monitor geometry. No window titles, screenshots or
+// assumption that a second monitor has the primary monitor's taskbar.
+static void shelf(double t) {
+    if(t<shelfDue) return;
+    shelfDue=t+0.55;
+    MONITORINFO info={.cbSize=sizeof(info)};
+    int edge=0, pixels=0;
+    if (GetMonitorInfoW(monitor,&info)) {
+        int bottom=area.bottom-info.rcWork.bottom, top=info.rcWork.top-area.top;
+        if(bottom>=12*scale) {edge=1;pixels=bottom;}
+        else if(top>=12*scale) {edge=2;pixels=top;}
+    }
+    HWND front=GetForegroundWindow();
+    DWORD pid=0;
+    RECT r;
+    if(edge && front && front!=GetShellWindow() && !IsIconic(front) && !IsZoomed(front) &&
+       GetWindowThreadProcessId(front,&pid) && pid!=GetCurrentProcessId() &&
+       GetWindowRect(front,&r) && r.left<=area.left && r.top<=area.top &&
+       r.right>=area.right && r.bottom>=area.bottom) edge=-edge;
+    pet_event(TASKBAR,edge,0,pixels/scale);
 }
 
 static BOOL draw(double t) {
@@ -186,6 +220,7 @@ static BOOL draw(double t) {
     if (p.x != pointer.x || p.y != pointer.y) lastMouse = t;
     pointer = p;
     if (!display()) { rate = 12; return TRUE; }
+    shelf(t);
     if (!demo && !qa) {
         hints(t);
         // Also handles tablets/VM pointers that only expose the current state.
@@ -205,6 +240,7 @@ static BOOL draw(double t) {
     int side = (int)lroundf(roundf(prefs.size*6.4f/3.55f)*scale);
     const PetFrame *f = pet_frame(dt, (p.x-area.left)/scale, (area.bottom-p.y)/scale,
              (area.right-area.left)/scale, (area.bottom-area.top)/scale, side, demo, age);
+    side=(int)f->side;
     int cue = pet_cue();
     if ((prefs.flags & SOUND) && !demo && cue && !settings_has_pointer(pointer)) play_cue(cue);
     independent = f->independent != 0;
@@ -220,7 +256,9 @@ static BOOL draw(double t) {
     int y = area.bottom - (int)lroundf(f->y*scale) - side/2;
     if (!present(window, x, y)) return FALSE;
     marker_update(p, scale, !independent && !demo && !currentRole);
-    if (settings_has_pointer(p)) {
+    BOOL editing = settings_has_pointer(p);
+    item_update(editing ? NULL : f,(POINT){area.left,area.bottom},scale);
+    if (editing) {
         if (IsWindowVisible(window)) ShowWindow(window, SW_HIDE);
     } else if (!IsWindowVisible(window)) ShowWindow(window, SW_SHOWNOACTIVATE);
     return TRUE;
@@ -235,6 +273,7 @@ static void configure(void) {
 
 static void command(UINT id) {
     if (id == SETTINGS) { settings_open(module); return; }
+    if (id == HELP_CATS) { settings_guide(module); return; }
     if (id == QUIT) { DestroyWindow(window); return; }
     if (id == PAUSE) {
         paused = !paused;
@@ -243,13 +282,25 @@ static void command(UINT id) {
         at(END_INPUT, 0, pointer);
         if (paused) {
             ShowWindow(window, SW_HIDE);
+            item_update(NULL,(POINT){0},1);
             marker_update(pointer, scale, FALSE);
             PlaySoundW(NULL, NULL, 0);
         }
         else monitor = NULL;
     }
+    int oldScope=prefs.scope;
+    if (id>=SCOPE_MENU && id<SCOPE_MENU+ARRAYSIZE(ranges)) prefs.scope=id-SCOPE_MENU;
+    if (id>=BAR_GAME && id<BAR_GAME+ARRAYSIZE(shelfGames)) {
+        if (paused) monitor=NULL;
+        paused=FALSE;
+        demo=0;
+        if (prefs.scope==DESKTOP_ONLY) prefs.scope=BOTH;
+        shelfDue=0;
+        at(GO_TO_BAR,shelfGames[id-BAR_GAME].kind,pointer);
+    }
     BOOL trick = id >= TOY && id < TOY+ARRAYSIZE(toys);
     if (id == COME || id == ASK || trick || (id >= DEMO && id < DEMO+ARRAYSIZE(activities))) {
+        if (prefs.scope==BAR_ONLY) prefs.scope=BOTH;
         if (paused) monitor = NULL;
         paused = FALSE;
         demo = 0;
@@ -281,7 +332,7 @@ static void command(UINT id) {
         at(INVITE, 0, pointer);
     }
     configure();
-    if (id == ASK || (id >= INK && id < DEMO)) settings_save();
+    if (prefs.scope!=oldScope || id == ASK || (id >= INK && id < DEMO)) settings_save();
     settings_refresh();
     previous = due = 0;
     lastMouse = now();
@@ -304,9 +355,16 @@ static void menu(void) {
     release_buttons();
     HMENU root = CreatePopupMenu(), palette = CreatePopupMenu(), size = CreatePopupMenu();
     HMENU actions = CreatePopupMenu(), options = CreatePopupMenu();
-    HMENU modes = CreatePopupMenu(), tricks = CreatePopupMenu();
+    HMENU modes = CreatePopupMenu(), tricks = CreatePopupMenu(), bar = CreatePopupMenu();
+    for(UINT i=0;i<ARRAYSIZE(ranges);++i)
+        option(bar,SCOPE_MENU+i,ranges[i],prefs.scope==(int)i);
+    AppendMenuW(bar,MF_SEPARATOR,0,0);
+    for(UINT i=0;i<ARRAYSIZE(shelfGames);++i)
+        option(bar,BAR_GAME+i,shelfGames[i].name,FALSE);
     for (UINT i=0; i<ARRAYSIZE(company); ++i)
         option(modes, MODE+i, company[i], (int)i == prefs.company);
+    option(tricks,HELP_CATS,L"怎么逗猫…",FALSE);
+    AppendMenuW(tricks,MF_SEPARATOR,0,0);
     for (UINT i=0; i<ARRAYSIZE(toys); ++i)
         option(tricks, TOY+i, toys[i].name, FALSE);
     for (UINT i = 0; i < ARRAYSIZE(prefs.names); ++i)
@@ -328,6 +386,7 @@ static void menu(void) {
     AppendMenuW(root, MF_POPUP, (UINT_PTR)modes, L"陪伴模式");
     AppendMenuW(root, MF_STRING, COME, prefs.company==FOLLOW ? L"叫回来" : L"叫来陪我一会儿");
     AppendMenuW(root, MF_POPUP, (UINT_PTR)tricks, L"逗一逗");
+    AppendMenuW(root, MF_POPUP, (UINT_PTR)bar, L"任务栏乐园");
     AppendMenuW(root, MF_STRING, ASK, invited ? L"取消跟打邀请" : L"下次打字时一起敲键盘");
     AppendMenuW(root, MF_SEPARATOR, 0, NULL);
     AppendMenuW(root, MF_POPUP, (UINT_PTR)palette, L"换只猫咪");
@@ -357,6 +416,7 @@ static LRESULT CALLBACK handler(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_NCHITTEST: return HTTRANSPARENT;
     case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+    case WM_SETTINGCHANGE: shelfDue = 0; return 0;
     case WM_DISPLAYCHANGE:
     case WM_DPICHANGED: monitor = NULL; due = 0; return 0;
     case WM_INPUT:

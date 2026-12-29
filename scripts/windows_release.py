@@ -23,7 +23,7 @@ def digest(path):
 def inputs():
     return {name: digest(ROOT/name) for name in verify()
             if name.startswith(("Windows/", "Sources/Core/", "Sources/Geometry/", "Resources/"))
-            or name in ("LICENSE", "Sources/Mac/Foley.swift", "scripts/windows_release.py")}
+            or name in ("LICENSE", "Sources/Mac/Foley.swift", "Sources/Mac/WorldPropLayer.swift", "scripts/windows_release.py")}
 
 
 def check_pe(data, machine):

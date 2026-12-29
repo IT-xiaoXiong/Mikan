@@ -11,26 +11,27 @@
 #include "settings.h"
 #include "renderer.h"
 #include "extras.h"
+#include "items.h"
 
 // All coordinates below are device-independent pixels. Only this ordinary
 // top-level window takes focus. The pet and pointer decoration stay passive.
 enum { W=762, H=510, R=350, L=380, RW=350, NAME=1, SIZE_ID, ENERGY, VOLUME, LISTEN, INVITE_ID,
        CALL, RESET_NAME, MORE, NATURE, TRY_KEYS, TAB=20, CAT=30, SHOW=40, TOGGLE=70, WAIT=140,
-       MARKER=160, COMPANY=170, BUBBLES=180 };
+       MARKER=160, COMPANY=170, BUBBLES=180, SPEED=190, STRIDE=200, SCOPE=210, LESSON=220, GUIDE_OPEN=230, GUIDE_BACK=231 };
 static const wchar_t *names[]={L"蜜柑",L"奶茶",L"银灰",L"小黑",L"桃酥",L"银杏",L"云朵",L"芝麻糊",L"花卷"};
 static const wchar_t *english[]={L"M I K A N",L"M I L K   T E A",L"S M O K E",L"M I D N I G H T",L"P E A C H",L"G I N K G O",
     L"C L O U D",L"S E S A M E",L"H A N A M I"};
 static const wchar_t *fur[]={L"橘白虎斑",L"奶茶色",L"银灰色",L"黑色",L"蜜桃色",L"长毛银渐层",L"蓝双色布偶",L"黑白燕尾服",L"三花短尾"};
 static const int waits[]={10,20,45,60,120,300};
 static const wchar_t *key=L"Software\\Mikan\\Desktop";
-static const wchar_t *tabs[]={L"外观",L"动作与声音",L"小心思"};
+static const wchar_t *tabs[]={L"外观",L"动作与声音",L"小心思",L"任务栏"};
 static const wchar_t *demos[]={L"追跑",L"拍爪",L"打滚",L"打盹",L"跟打",L"洗脸",L"扑星",L"老吴",L"揣手",L"蹭蹭",
-    L"摸头",L"踩奶",L"翻肚皮",L"求抱抱",L"追扑",L"毛线球",L"纸箱",L"探头",L"窗边",L"甩毛",L"挠耳朵",L"追尾巴",L"吐舌头",L"喷嚏",L"拜托啦",L"哈气"};
+    L"摸头",L"踩奶",L"翻肚皮",L"求抱抱",L"追扑",L"毛线球",L"纸箱",L"探头",L"窗边",L"甩毛",L"挠耳朵",L"追尾巴",L"吐舌头",L"喷嚏",L"拜托啦",L"哈气",L"开饭",L"喝水",L"猫砂盆",L"玩具鱼"};
 static const wchar_t *characters[]={L"默认",L"黏人",L"调皮",L"胆小",L"慵懒",L"好奇",L"高冷"};
 static const int defaults[]={5,4,6,3,1,4,1,2,5};
 static const int quick[]={4,13,12,7};
 static const wchar_t *companies[]={L"黏人",L"自由",L"安静"};
-static const wchar_t *tips[]={L"跟着指针跑，在附近挑个舒服的位置。",L"自己散步、玩耍和睡觉。靠近才互动。",L"待在角落休息，随时可以叫它过来。"};
+static const wchar_t *tips[]={L"跟着指针跑，偶尔自己逛逛、吃饭或玩玩具。",L"满屏散步、奔跑和休息，偶尔来找你。",L"大多在角落休息，偶尔换个地方或来找你。"};
 _Static_assert(ARRAYSIZE(demos)==DEMO_COUNT && ARRAYSIZE(names)==CAT_COUNT &&
     ARRAYSIZE(defaults)==CAT_COUNT && ARRAYSIZE(english)==CAT_COUNT && ARRAYSIZE(fur)==CAT_COUNT,
     "Windows catalog is out of date");
@@ -45,13 +46,13 @@ static HWND panel,edit,marker;
 static HFONT editFont;
 static HINSTANCE app;
 static WNDPROC editProc;
-static int tab,mode,hot,focus,drag,editing,lastCoat=-1;
+static int tab,mode,hot,focus,drag,editing,lastCoat=-1,lesson=-1;
 static float ratio;
 static ULONGLONG start, soundAt;
 static BOOL qa,practicing;
 static int markerStyle,markerSide;
 static BYTE audio[sizeof(cue6)];
-Preferences prefs={.coat=0,.size=86,.flags=31,.energy=85,.wait=10,.volume=32};
+Preferences prefs={.coat=0,.size=86,.flags=31,.energy=85,.wait=10,.volume=32,.speed=1,.stride=1,.scope=BOTH};
 
 const wchar_t *pet_name(int i) {return prefs.names[i][0] ? prefs.names[i] : names[i];}
 
@@ -61,12 +62,17 @@ void settings_load(void) {
     if (qa) return;
     Preferences stored={0};
     DWORD bytes=sizeof(stored);
-    LSTATUS result=RegGetValueW(HKEY_CURRENT_USER,key,L"Options2",RRF_RT_REG_BINARY,NULL,&stored,&bytes);
+    LSTATUS result=RegGetValueW(HKEY_CURRENT_USER,key,L"Options3",RRF_RT_REG_BINARY,NULL,&stored,&bytes);
+    if (result==ERROR_FILE_NOT_FOUND) {
+        bytes=OPTIONS2_BYTES;
+        result=RegGetValueW(HKEY_CURRENT_USER,key,L"Options2",RRF_RT_REG_BINARY,NULL,&stored,&bytes);
+        if (result==ERROR_SUCCESS && bytes!=OPTIONS2_BYTES) return;
+    } else if (result==ERROR_SUCCESS && bytes!=sizeof(stored)) return;
     if (result==ERROR_FILE_NOT_FOUND) {
         bytes=LEGACY_BYTES;
         result=RegGetValueW(HKEY_CURRENT_USER,key,L"Options1",RRF_RT_REG_BINARY,NULL,&stored,&bytes);
         if (bytes!=LEGACY_BYTES) return;
-    } else if (bytes!=sizeof(stored)) return;
+    }
     if (result==ERROR_SUCCESS) decode_options(&prefs,&stored,bytes);
 }
 
@@ -75,7 +81,7 @@ void settings_save(void) {
     HKEY storage;
     if (RegCreateKeyExW(HKEY_CURRENT_USER,key,0,NULL,REG_OPTION_NON_VOLATILE,KEY_SET_VALUE,
                         NULL,&storage,NULL)==ERROR_SUCCESS) {
-        RegSetValueExW(storage,L"Options2",0,REG_BINARY,(const BYTE*)&prefs,sizeof(prefs));
+        RegSetValueExW(storage,L"Options3",0,REG_BINARY,(const BYTE*)&prefs,sizeof(prefs));
         RegCloseKey(storage);
     }
 }
@@ -114,6 +120,91 @@ static BOOL graphics(void) {
     if (stream) GdipLoadImageFromStream(stream,&strip);
     return TRUE;
 }
+// The pet and the item are separate click-through windows. Keeping one small
+// cached DIB means a stationary bowl costs no redraws during a long approach.
+static HWND itemWindow;
+static GpImage *atlas;
+static IStream *itemStream;
+static HDC itemDC;
+static HGDIOBJ oldItemBitmap;
+static HBITMAP itemBitmap;
+static BYTE *itemBits;
+static int painted = -1, itemCapacity;
+static RECT previousItem;
+static BYTE previousAlpha;
+
+static BOOL item_draw(GpGraphics *g,int index,int x,int y,int side) {
+    if(index<0 || index>=ITEM_COUNT || side<=0) return FALSE;
+    if(!atlas) {
+        if(!itemStream) itemStream=SHCreateMemStream(itemFrames,sizeof(itemFrames));
+        if(!itemStream || GdipLoadImageFromStream(itemStream,&atlas)!=Ok) return FALSE;
+    }
+    return GdipDrawImageRectRectI(g,atlas,x,y,side,side,index%ITEM_COLUMNS*ITEM_PX,
+            index/ITEM_COLUMNS*ITEM_PX,ITEM_PX,ITEM_PX,UnitPixel,NULL,NULL,NULL)==Ok;
+}
+
+static void discard_item(void) {
+    if(itemBitmap) {
+        SelectObject(itemDC,oldItemBitmap);
+        DeleteObject(itemBitmap);
+        itemBitmap=NULL;
+    }
+    if(itemDC) {DeleteDC(itemDC);itemDC=NULL;}
+    itemCapacity=0;
+    painted=-1;
+}
+
+void item_update(const PetFrame *f,POINT origin,float scale) {
+    if(!f || f->item<0 || f->itemAlpha<0.004f || f->itemSize<=0) {
+        if(itemWindow && IsWindowVisible(itemWindow)) ShowWindow(itemWindow,SW_HIDE);
+        return;
+    }
+    if(!graphics()) return;
+    if(!itemWindow)
+        itemWindow=CreateWindowExW(WS_EX_LAYERED|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_TRANSPARENT|WS_EX_TOPMOST,
+                L"STATIC",qa?L"Mikan.Prop.QA":L"Mikan.Prop",WS_POPUP,0,0,1,1,NULL,NULL,GetModuleHandleW(NULL),NULL);
+    if(!itemWindow) return;
+    int side=bounded((int)lroundf(f->itemSize*scale),4,1024);
+    int index=(int)f->item;
+    BYTE alpha=(BYTE)lroundf(255*f->itemAlpha);
+    POINT dst={origin.x+(int)lroundf(f->itemX*scale)-side/2,origin.y-(int)lroundf(f->itemY*scale)-side/2};
+    if(painted==index && previousItem.right==side && previousItem.left==dst.x && previousItem.top==dst.y &&
+            previousAlpha==alpha && IsWindowVisible(itemWindow)) return;
+    if(side>itemCapacity) {
+        discard_item();
+        int n=(side+63)&~63;
+        BITMAPINFO info={.bmiHeader={.biSize=sizeof(BITMAPINFOHEADER),.biWidth=n,.biHeight=-n,
+                                    .biPlanes=1,.biBitCount=32,.biCompression=BI_RGB}};
+        itemDC=CreateCompatibleDC(NULL);
+        itemBitmap=CreateDIBSection(itemDC,&info,DIB_RGB_COLORS,(void**)&itemBits,NULL,0);
+        if(!itemDC || !itemBitmap) {discard_item();return;}
+        oldItemBitmap=SelectObject(itemDC,itemBitmap);
+        itemCapacity=n;
+    }
+    if(index!=painted || side!=previousItem.right) {
+        GpBitmap *dest;
+        GpGraphics *g;
+        if(GdipCreateBitmapFromScan0(side,side,4*itemCapacity,PixelFormat32bppPARGB,itemBits,&dest)!=Ok) return;
+        BOOL ok=FALSE;
+        if(GdipGetImageGraphicsContext((GpImage*)dest,&g)==Ok) {
+            GdipGraphicsClear(g,0);
+            GdipSetInterpolationMode(g,InterpolationModeHighQualityBilinear);
+            ok=item_draw(g,index,0,0,side);
+            GdipDeleteGraphics(g);
+        }
+        GdipDisposeImage((GpImage*)dest);
+        if(!ok) return;
+    }
+    SIZE size={side,side};
+    POINT src={0};
+    BLENDFUNCTION blend={AC_SRC_OVER,0,alpha,AC_SRC_ALPHA};
+    if(!UpdateLayeredWindow(itemWindow,NULL,&dst,&size,itemDC,&src,0,&blend,ULW_ALPHA)) return;
+    previousItem=(RECT){dst.x,dst.y,side,side};
+    painted=index;
+    previousAlpha=alpha;
+    if(!IsWindowVisible(itemWindow)) ShowWindow(itemWindow,SW_SHOWNOACTIVATE);
+}
+
 static void pill(GpGraphics *g,float x,float y,float w,float h,float radius,ARGB color) {
     if(w<=0 || h<=0) return;
     float d=fminf(radius*2,fminf(w,h));
@@ -283,17 +374,23 @@ static void cats(void) {
     segmented(styles,MARKER,3,prefs.marker,L,409,RW,39,14);
 }
 static void behavior(void) {
-    slider(ENERGY,L"追赶速度与摆尾幅度",95,prefs.energy);
-    label(L"空闲多久后睡觉",L,174,RW,25,15,1,0,ink);
+    const wchar_t *speeds[]={L"原速",L"轻快",L"飞奔"};
+    const wchar_t *strides[]={L"小步",L"舒展",L"大步"};
+    label(L"追赶速度",L,86,94,34,15,1,0,ink);
+    segmented(speeds,SPEED,3,prefs.speed,L+96,86,RW-96,34,14);
+    label(L"步幅",L,126,94,34,15,1,0,ink);
+    segmented(strides,STRIDE,3,prefs.stride,L+96,126,RW-96,34,14);
+    slider(ENERGY,L"动作活力与摆尾",172,prefs.energy);
+    label(L"空闲多久后睡觉",L,238,RW,25,15,1,0,ink);
     const wchar_t *periods[]={L"10 秒",L"20 秒",L"45 秒",L"1 分",L"2 分",L"5 分"};
     int i=0; while(i<5 && waits[i]!=prefs.wait) i++;
-    segmented(periods,WAIT,6,i,L,207,RW,38,13);
-    toggle(L"滚轮打滚",L,263,154,ROLL);
-    toggle(L"晃动摔倒",L+190,263,160,STUMBLE);
-    box(L,317,RW,1,0,track);
-    toggle(L"互动音效",L,337,158,SOUND);
-    action(LISTEN,L"试听",L+262,334,88,FALSE);
-    slider(VOLUME,L"音量",388,prefs.volume);
+    segmented(periods,WAIT,6,i,L,266,RW,34,13);
+    toggle(L"滚轮打滚",L,309,154,ROLL);
+    toggle(L"晃动摔倒",L+190,309,160,STUMBLE);
+    box(L,350,RW,1,0,track);
+    toggle(L"互动音效",L,359,158,SOUND);
+    action(LISTEN,L"试听",L+262,357,88,FALSE);
+    slider(VOLUME,L"音量",403,prefs.volume);
 }
 static void habits(void) {
     heading(L"陪伴模式",L"",86);
@@ -304,10 +401,45 @@ static void habits(void) {
     toggle(prefs.company==QUIET?L"打字时让路":L"打字时让路或跟打",L,254,RW,TYPING);
     const wchar_t *bubbles[]={L"可爱气泡",L"只敲键盘"};
     segmented(bubbles,BUBBLES,2,prefs.hideBubbles,L,296,RW,38,14);
-    label(L"跨应用只跟随打字节奏，不读取字母。",L,342,RW,24,13,0,0,muted);
-    label(L"在左侧点「试按键」，可以试按字母、空格和回车。",L,366,RW,24,13,0,0,muted);
+    label(L"跨应用只跟节奏，识别到密码框时会捂眼。",L,342,RW,24,13,0,0,muted);
+    label(L"在左侧点「试按键」体验字母、空格和回车。",L,366,RW,24,13,0,0,muted);
     action(INVITE_ID,L"下次一起打字",L,407,166,TRUE);
     action(CALL,L"叫来陪我",L+178,407,RW-178,FALSE);
+}
+
+static void taskbar_options(void) {
+    const wchar_t *ranges[]={L"只在桌面",L"两边都去",L"只在任务栏"};
+    heading(L"活动范围",L"",86);
+    segmented(ranges,SCOPE,3,prefs.scope,L,121,RW,38,14);
+    label(L"小猫沿任务栏上沿走动，指针靠近时会让路。",L,172,RW,26,14,0,0,muted);
+    label(L"没有可用的横向任务栏时，回到桌面活动。",L,198,RW,26,14,0,0,muted);
+    box(L,242,RW,1,0,track);
+    heading(L"任务栏乐园",L"",259);
+    label(L"右键托盘爪印，打开「任务栏乐园」。",L,298,RW,26,14,0,0,muted);
+    label(L"可以点名让它探头、追蝴蝶、吃饭或睡个午觉。",L,324,RW,26,14,0,0,muted);
+    action(CALL,L"叫回桌面",L,407,166,TRUE);
+}
+
+static void guide_view(void) {
+    const wchar_t *actions[]={L"摸头",L"求抱抱",L"追扑",L"老吴"};
+    const wchar_t *steps[]={L"在额头上轻轻左右来回两次。",L"移到两只耳朵上方，停约 0.7 秒。",
+        L"在前爪前慢慢横移，再迅速抽走。",L"快速掠过脸前两次，移到旁边停一下。"};
+    label(L"怎么逗猫",L,33,214,38,20,1,0,ink);
+    action(GUIDE_BACK,L"返回设置",L+246,34,104,FALSE);
+    label(L"等猫醒着停稳，用普通箭头跟着橙点试试，不用按键。",L,78,RW,26,13,0,0,muted);
+    for(int i=0;i<4;i++) {
+        int y=118+i*75;
+        BOOL chosen=i==lesson;
+        box(L,y,RW,65,12,chosen?pastels[prefs.coat]:track);
+        label(actions[i],L+16,y+4,RW-76,27,15,1,0,ink);
+        label(steps[i],L+16,y+30,RW-27,26,13,0,0,ink);
+        label(chosen?L"重播":L"播放",L+RW-62,y+5,45,23,12,1,2,accent);
+        hit(LESSON+i,L,y,RW,65);
+    }
+    label(L"选自由模式，或选黏人并打开「空闲时自己玩」。",L,422,RW,27,13,0,0,muted);
+    label(L"玩完让它歇一会儿，也可以点托盘菜单的「逗一逗」。",L,449,RW,27,13,0,0,muted);
+    label(L"橙点代表鼠标",45,403,260,36,14,1,1,ink);
+    action(LESSON+lesson,L"再看一次",115,449,120,FALSE);
 }
 
 static void repaint(HDC target) {
@@ -345,7 +477,8 @@ static void repaint(HDC target) {
     ULONGLONG elapsed=GetTickCount64();
     float age=start ? (elapsed-start)/1000.f : 0;
     if(!start) start=elapsed;
-    const BYTE *data=render_preview(pet_preview(mode,age,side),side);
+    const PetFrame *preview=pet_preview(lesson<0 ? mode : DEMO_COUNT+lesson,age,side);
+    const BYTE *data=render_preview(preview,side);
     if(data) {
         GpBitmap *image;
         if(GdipCreateBitmapFromScan0(side,side,side*4,PixelFormat32bppPARGB,(BYTE*)data,&image)==Ok) {
@@ -353,25 +486,34 @@ static void repaint(HDC target) {
             GdipDisposeImage((GpImage*)image);
         }
     }
-    const wchar_t *choices[4];
-    int selected=-1;
-    for(int j=0;j<4;j++) {
-        int k=tab==2?quick[j]:j;
-        choices[j]=demos[k];
-        if(mode==k) selected=j;
+    if(preview->item>=0 && preview->itemAlpha>0.01f) {
+        int s=(int)lroundf(preview->itemSize*322);
+        item_draw(canvas,(int)preview->item,14+(int)(preview->itemX*322)-s/2,
+                  417-(int)(preview->itemY*322)-s/2,s);
     }
-    segmented(choices,SHOW,4,selected,29,407,292,40,14);
-    wchar_t caption[48];
-    swprintf(caption,48,L"预览 · %ls  ▾",demos[mode]);
-    int left=mode==7 || mode==4 ? 29 : 88;
-    label(caption,left,456,174,35,14,1,1,accent);
-    hit(MORE,left,456,174,35);
-    if(mode==7) action(LISTEN,L"试听",213,456,83,FALSE);
-    if(mode==4) action(TRY_KEYS,practicing?L"试按中 · Esc":L"试按键",208,456,108,practicing);
-    segmented(tabs,TAB,3,tab,L,29,RW,43,15);
-    if(tab==0) cats(); else if(tab==1) behavior(); else habits();
-    label(L"蜜柑  ·  Windows",L,468,175,25,12,0,0,muted);
-    label(L"更改自动保存",L+155,468,195,25,12,0,2,muted);
+    if(lesson>=0) guide_view();
+    else {
+        const wchar_t *choices[4];
+        int selected=-1;
+        for(int j=0;j<4;j++) {
+            int k=tab==2?quick[j]:j;
+            choices[j]=demos[k];
+            if(mode==k) selected=j;
+        }
+        segmented(choices,SHOW,4,selected,29,407,292,40,14);
+        wchar_t caption[48];
+        swprintf(caption,48,L"预览 · %ls  ▾",demos[mode]);
+        int left=mode==7 || mode==4 ? 29 : 88;
+        label(caption,left,456,174,35,14,1,1,accent);
+        hit(MORE,left,456,174,35);
+        if(mode==7) action(LISTEN,L"试听",213,456,83,FALSE);
+        if(mode==4) action(TRY_KEYS,practicing?L"试按中 · Esc":L"试按键",208,456,108,practicing);
+        segmented(tabs,TAB,4,tab,L,29,RW,43,14);
+        if(tab==0) cats(); else if(tab==1) behavior(); else if(tab==2) habits(); else taskbar_options();
+        label(L"怎么逗猫",L,464,105,31,14,1,0,accent);
+        hit(GUIDE_OPEN,L,464,105,31);
+        label(L"更改自动保存",L+155,468,195,25,12,0,2,muted);
+    }
     GdipDeleteGraphics(canvas);
     BitBlt(target,0,0,rect.right,rect.bottom,mem,0,0,SRCCOPY);
 done:
@@ -484,12 +626,22 @@ static int practice_key(WPARAM k) {
 static void activate(int id) {
     if(id==TRY_KEYS) { practice(!practicing); return; }
     practice(FALSE);
+    if(id==GUIDE_OPEN || id==GUIDE_BACK || (id>=LESSON && id<LESSON+4)) {
+        lesson=id==GUIDE_BACK ? -1 : id==GUIDE_OPEN ? 0 : id-LESSON;
+        start=0;
+        focus=0;
+        settings_refresh();
+        return;
+    }
     if(id==NAME) { rename_cat(); return; }
     if(id==RESET_NAME) prefs.names[prefs.coat][0]=0;
-    if(id>=TAB && id<TAB+3) {tab=id-TAB;mode=tab==2?4:0;start=0;}
+    if(id>=SCOPE && id<SCOPE+3) prefs.scope=id-SCOPE;
+    if(id>=TAB && id<TAB+4) {tab=id-TAB;mode=tab==2?4:0;start=0;}
     if(id>=SHOW && id<SHOW+4) {mode=tab==2?quick[id-SHOW]:id-SHOW;start=0;}
     if(id==MORE) {mode=choose(MORE,demos,DEMO_COUNT,mode);start=0;}
     if(id==NATURE) prefs.nature[prefs.coat]=choose(NATURE,characters,7,prefs.nature[prefs.coat]);
+    if(id>=SPEED && id<SPEED+3) {prefs.speed=id-SPEED;mode=0;start=0;}
+    if(id>=STRIDE && id<STRIDE+3) {prefs.stride=id-STRIDE;mode=0;start=0;}
     if(id>=COMPANY && id<COMPANY+3) prefs.company=id-COMPANY;
     if(id>=BUBBLES && id<BUBBLES+2) {prefs.hideBubbles=id-BUBBLES;mode=4;start=0;}
     if(id>=CAT && id<CAT+CAT_COUNT) prefs.coat=id-CAT;
@@ -583,6 +735,7 @@ static LRESULT CALLBACK panel_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             }
             return 0;
         }
+        if(wp==VK_ESCAPE && lesson>=0) {activate(GUIDE_BACK);return 0;}
         if(wp==VK_ESCAPE) {DestroyWindow(w);return 0;}
         if(wp==VK_TAB && count) {
             int i=0;
@@ -597,6 +750,7 @@ static LRESULT CALLBACK panel_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         if(focus && (wp==VK_RETURN || wp==VK_SPACE)) {activate(focus);return 0;}
         break;
     case WM_DESTROY:
+        lesson=-1;
         practice(FALSE);KillTimer(w,1);end_edit(TRUE);panel=NULL;focus=hot=drag=0;return 0;
     }
     return DefWindowProcW(w,msg,wp,lp);
@@ -622,9 +776,18 @@ void settings_open(HINSTANCE instance) {
     SetForegroundWindow(panel);
 }
 
+void settings_guide(HINSTANCE instance) {
+    settings_open(instance);
+    if(panel) activate(GUIDE_OPEN);
+}
+
 void settings_close(void) {
     if(panel) DestroyWindow(panel);
     if(marker) DestroyWindow(marker);
+    if(itemWindow) DestroyWindow(itemWindow);
+    discard_item();
+    if(atlas) GdipDisposeImage(atlas);
+    if(itemStream) IStream_Release(itemStream);
     PlaySoundW(NULL,NULL,0);
     if(strip) GdipDisposeImage(strip);
     if(stream) IStream_Release(stream);

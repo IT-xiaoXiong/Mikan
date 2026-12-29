@@ -63,6 +63,56 @@ public static class MikanWindowCheck {
             img.Save(Path.Combine(folder,name+".png"),ImageFormat.Png);
         }
     }
+    static void CheckPlay(IntPtr cat,uint pid) {
+        PostMessageW(cat,0x111,503,0); // box
+        IntPtr prop=IntPtr.Zero;
+        Wait(delegate {
+            prop=FindWindowW("Static","Mikan.Prop.QA");
+            return prop!=IntPtr.Zero && IsWindowVisible(prop);
+        },"separate desktop box");
+        uint owner;
+        GetWindowThreadProcessId(prop,out owner);
+        Require(owner==pid && (GetWindowLongW(prop,-20)&0x080800a8)==0x080800a8,"prop style and process");
+        Require(GetForegroundWindow()!=prop,"prop took focus");
+        Rect r=new Rect(),a=new Rect();
+        Require(GetWindowRect(prop,out a) && GetWindowRect(cat,out r),"prop bounds");
+        Require(Math.Abs((a.l+a.r)-(r.l+r.r))+Math.Abs((a.b+a.t)-(r.t+r.b))>50,"independent prop anchor");
+        PostMessageW(cat,0x111,101,0);
+        Wait(delegate {return !IsWindowVisible(prop) && !IsWindowVisible(cat);},"pause hides both");
+        PostMessageW(cat,0x111,101,0);
+        Wait(delegate {return IsWindowVisible(cat);},"resume");
+        int before=Width(cat);
+        PostMessageW(cat,0x111,602,0);
+        PostMessageW(cat,0x111,611,0);
+        IntPtr monitor=MonitorFromWindow(cat,2);
+        MonitorBounds info=new MonitorBounds();
+        info.cb=Marshal.SizeOf(typeof(MonitorBounds));
+        Require(GetMonitorInfoW(monitor,ref info),"monitor work area");
+        int bottom=info.monitor.b-info.work.b, top=info.work.t-info.monitor.t;
+        if(Math.Max(bottom,top)>=12*GetDpiForWindow(cat)/96) {
+            Wait(delegate {
+                Rect pos;
+                if(!GetWindowRect(cat,out pos)) return false;
+                int mid=(pos.b+pos.t)/2;
+                return Width(cat)<before && (bottom>0 ? mid<info.work.b && mid>info.work.b-2*bottom :
+                                                         mid>info.monitor.t && mid<info.work.t);
+            },"real taskbar edge");
+            Console.WriteLine("PASS live taskbar work area top {0} bottom {1}",top,bottom);
+        } else {
+            Thread.Sleep(480);
+            Require(Width(cat)==before,"no taskbar fallback");
+            Console.WriteLine("PASS no reserved taskbar, desktop fallback");
+        }
+        PostMessageW(cat,0x111,102,0);
+        Wait(delegate {return Width(cat)==before;},"recall restores desktop size");
+        Console.WriteLine("PASS separate passive prop, pause and recall");
+    }
+    [StructLayout(LayoutKind.Sequential)] struct MonitorBounds {
+        public int cb; public Rect monitor,work; public int flags;
+    }
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr window,uint flags);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfoW(IntPtr monitor,ref MonitorBounds info);
+
     static void CheckPanel(IntPtr pet,uint pid,string output) {
         PostMessageW(pet,0x111,110,0);
         IntPtr w=IntPtr.Zero;
@@ -79,11 +129,12 @@ public static class MikanWindowCheck {
         Click(w,479,211);
         Click(w,650,352);
         Wait(delegate {return Width(pet)>before;},"size slider");
-        Click(w,562,50);
-        Click(w,506,232);
-        Click(w,664,136);
+        Click(w,508,50);
+        Click(w,508,220);
+        Click(w,691,100);
+        Click(w,691,141);
         Capture(w,output,"windows-motion");
-        Click(w,676,50);
+        Click(w,597,50);
         Thread.Sleep(1620);
         Capture(w,output,"windows-habits");
         Click(w,260,474);
@@ -103,10 +154,21 @@ public static class MikanWindowCheck {
         Click(w,680,139);
         Click(w,426,139);
         Click(w,410,309);
+        Click(w,689,50);
+        Capture(w,output,"windows-taskbar");
+        Click(w,420,477);
+        Thread.Sleep(740);
+        Capture(w,output,"windows-guide");
+        Click(w,503,218);
+        Click(w,503,292);
+        Click(w,503,364);
+        PostMessageW(w,0x100,27,1);
+        Thread.Sleep(280);
+        Require(IsWindowVisible(w),"Esc should leave the gesture guide and keep the panel open");
         PostMessageW(w,0x10,0,0);
         Wait(delegate {return !IsWindowVisible(w);},"close settings");
         Wait(delegate { return IsWindowVisible(pet); },"closing settings hid pet");
-        Console.WriteLine("PASS preferences: live resize, three tabs, preview, independent close");
+        Console.WriteLine("PASS preferences: live resize, four tabs, gesture guide, preview, independent close");
     }
     public static void Run(string path) { Run(path,null); }
     public static void Run(string path, string output) {
@@ -153,6 +215,7 @@ public static class MikanWindowCheck {
             Console.WriteLine("PASS {0} overlay, nonactivation, hit test, tray pause/resume, {1}->{2}px, preview",
                               proc.ProcessName,r.Width,bigger);
             CheckPanel(w,pid,output);
+            CheckPlay(w,pid);
             foreach(int cmd in new int[] {121, 501, 502, 500, 122, 102, 120}) {
                 PostMessageW(w,0x111,cmd,0);
                 Thread.Sleep(330);
