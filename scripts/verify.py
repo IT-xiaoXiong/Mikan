@@ -23,6 +23,10 @@ docs/en/development.md docs/zh-CN/development.md
 docs/en/updates.md docs/zh-CN/updates.md
 docs/specs/top-playground/01-domain-feature-design.md
 docs/specs/top-playground/02-technical-dev-guide.md
+docs/specs/custom-cat-studio/01-domain-feature-design.md
+docs/specs/custom-cat-studio/02-technical-dev-guide.md
+docs/specs/reminders-agent-bridge/01-domain-feature-design.md
+docs/specs/reminders-agent-bridge/02-technical-dev-guide.md
 docs/media/windows-settings.png docs/media/windows-habits.png docs/media/windows.gif docs/media/windows.mp4
 docs/media/cover.png docs/media/cover.gif docs/media/settings.png docs/media/activities.png
 docs/media/mikan.png docs/media/mikan.mp4 docs/media/ginkgo.png docs/media/ginkgo.mp4
