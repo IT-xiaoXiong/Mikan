@@ -5,9 +5,9 @@ enum Company: Int, Codable, CaseIterable {
     var name: String { ["黏人","自由","安静"][rawValue] }
     var help: String {
         switch self {
-        case .follow: return "追着指针跑，停下后在附近挑个舒服的位置。"
-        case .roam: return "自己散步、玩耍和睡觉。靠近才互动，远处滚动不打扰。"
-        case .quiet: return "到角落休息，保留打字避让。随时可以叫它过来。"
+        case .follow: return "平时跟着你，偶尔跑去逛逛、吃饭或玩玩具。"
+        case .roam: return "满屏散步、奔跑、玩耍和休息，偶尔过来跟你一会儿。"
+        case .quiet: return "大多在角落休息，偶尔换个地方、找点吃的或来看看你。"
         }
     }
 }
@@ -63,6 +63,18 @@ struct TopPlayOptions: Codable, Equatable {
     var hasZone: Bool { freeRoam || notchZone || trayZone }
 }
 
+enum ChaseSpeed: Int, Codable, CaseIterable {
+    case classic, brisk, swift
+    var name: String { ["原速","轻快","飞奔"][rawValue] }
+    var factor: Float { [1,1.12,1.30][rawValue] }
+}
+
+enum StepSize: Int, Codable, CaseIterable {
+    case compact, open, long
+    var name: String { ["小步","舒展","大步"][rawValue] }
+    var factor: Float { [1,1.24,1.40][rawValue] }
+}
+
 struct Options: Codable, Equatable {
     var size: Float = 86
     var coatIndex = 0
@@ -100,10 +112,23 @@ struct Options: Codable, Equatable {
         get { dockIcon ?? true }
         set { dockIcon = newValue }
     }
+    private(set) var savedSpeed: ChaseSpeed?
+    private(set) var savedStride: StepSize?
+    var chaseSpeed: ChaseSpeed {
+        get { savedSpeed ?? .brisk }
+        set { savedSpeed = newValue }
+    }
+    var stepSize: StepSize {
+        get { savedStride ?? .open }
+        set { savedStride = newValue }
+    }
     var unit: Float { size / 3.55 }
     // Points per second. Crossing a larger desktop never increases this cap.
     var topSpeed: Float {
         let effort = sat(energy)
-        return min(lerp(415,680,effort),unit * lerp(14.5,26.8,effort))
+        let scale = chaseSpeed.factor
+        // Bigger cats already have long bounds. Protect the time it takes
+        // to read their takeoff, even on a small display.
+        return min(lerp(415,680,effort)*scale,unit*lerp(14.5,26.8,effort)*scale)
     }
 }

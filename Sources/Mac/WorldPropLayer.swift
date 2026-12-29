@@ -31,7 +31,7 @@ final class WorldPropLayer: CALayer {
         // 碗和砂盆把锚点留给盆沿，鸟和球绕身体中心翻向和旋转。
         let size: CGSize
         switch sample.kind {
-        case .bowl: size = CGSize(width:2.1,height:2.86); anchorPoint = CGPoint(x:0.5,y:0.25)
+        case .bowl, .water: size = CGSize(width:2.1,height:2.86); anchorPoint = CGPoint(x:0.5,y:0.25)
         case .litter: size = CGSize(width:4.2,height:2.73); anchorPoint = CGPoint(x:0.5,y:0.21)
         case .bird: size = CGSize(width:1.95,height:1.65); anchorPoint = CGPoint(x:0.5,y:0.5)
         case .yarn: size = CGSize(width:2.42,height:1.42); anchorPoint = CGPoint(x:0.5,y:0.5)
@@ -47,8 +47,7 @@ final class WorldPropLayer: CALayer {
         bounds = CGRect(x:0,y:0,width:size.width*unit,height:size.height*unit)
         position = CGPoint(x:CGFloat(sample.position.x),y:CGFloat(sample.position.y))
         opacity = sample.opacity * sample.reveal
-        let pop = sample.kind == .fish ? CGFloat(sample.reveal)
-            : CGFloat(0.72 + 0.28*sample.reveal + 0.1*sin(.pi*sample.reveal))
+        let pop = CGFloat(sample.pop)
         setAffineTransform(CGAffineTransform(scaleX:pop,y:pop))
         isHidden = false
         setNeedsDisplay()
@@ -60,7 +59,7 @@ final class WorldPropLayer: CALayer {
         ctx.setLineJoin(.round)
         ctx.setStrokeColor(cream)
         switch actor.kind {
-        case .bowl: drawBowl(actor,in:ctx)
+        case .bowl, .water: drawBowl(actor,in:ctx)
         case .litter: drawLitter(actor,in:ctx)
         case .bird: drawBird(actor,in:ctx)
         case .yarn: drawYarn(actor,in:ctx)
@@ -194,9 +193,10 @@ final class WorldPropLayer: CALayer {
 
     private func drawBowl(_ bowl: WorldActor, in c: CGContext) {
         c.scaleBy(x:bounds.width/100,y:bounds.height/136)
-        let teal = CGColor(red:0.11,green:0.53,blue:0.53,alpha:1)
-        let mint = CGColor(red:0.42,green:0.84,blue:0.77,alpha:1)
-        let food = CGFloat(bowl.progress)
+        let water = bowl.kind == .water
+        let teal = water ? CGColor(red:0.18,green:0.44,blue:0.72,alpha:1) : CGColor(red:0.11,green:0.53,blue:0.53,alpha:1)
+        let mint = water ? CGColor(red:0.53,green:0.81,blue:1,alpha:1) : CGColor(red:0.42,green:0.84,blue:0.77,alpha:1)
+        let food = water ? 0 : CGFloat(bowl.progress)
         c.setLineWidth(5)
         for i in 0..<3 {
             let t = (CGFloat(bowl.phase)*0.85 + CGFloat(i)/3).truncatingRemainder(dividingBy:1)
@@ -223,7 +223,27 @@ final class WorldPropLayer: CALayer {
         c.strokeEllipse(in:rim)
         c.setFillColor(teal)
         c.fillEllipse(in:rim.insetBy(dx:6,dy:6))
-        if food > 0 {
+        if water {
+            let level = CGFloat(bowl.progress)
+            let surface = CGRect(x:17,y:36,width:66,height:7+10*level)
+            c.setFillColor(CGColor(red:0.41,green:0.88,blue:1,alpha:1))
+            c.fillEllipse(in:surface)
+            c.setLineWidth(2.8)
+            let pulse = CGFloat(bowl.phase.truncatingRemainder(dividingBy:0.32)/0.32)
+            let ripple = level < 1 ? pulse : 0.58
+            c.setAlpha(1-0.65*ripple)
+            c.strokeEllipse(in:surface.insetBy(dx:21-17*ripple,dy:2.7-1.7*ripple))
+            c.setAlpha(1)
+            c.setFillColor(cream)
+            c.fillEllipse(in:CGRect(x:27,y:42,width:10,height:4))
+            if level < 1 && level > 0.37 {
+                for sign: CGFloat in [-1,1] {
+                    let x = 50+sign*(13+14*pulse)
+                    let y = 46+20*4*pulse*(1-pulse)
+                    c.fillEllipse(in:CGRect(x:x,y:y,width:4,height:6))
+                }
+            }
+        } else if food > 0 {
             c.saveGState()
             c.translateBy(x:50,y:43)
             c.scaleBy(x:min(1,food*2.4),y:food)

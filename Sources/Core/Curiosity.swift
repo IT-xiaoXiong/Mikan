@@ -6,6 +6,7 @@ import simd
 // follow the pointer moves the target for every subsequent stroke.
 struct Curiosity {
     private var focus: V2?
+    private var headX: Float = 0
     private var focusAt: Float = -100
     private var sawStroke: Float = -100
     private var direction: Float = 0
@@ -24,7 +25,7 @@ struct Curiosity {
     private(set) var attention: Float = 0
 
     mutating func observe(mouse: V2, previous: V2, center: V2, unit: Float, time: Float,
-                          dt: Float, enabled: Bool, asleep: Bool) -> Pastime? {
+                          dt: Float, enabled: Bool, asleep: Bool, forehead: Float = 0) -> Pastime? {
         let step = (mouse-previous)/unit
         let distance = simd_length(step)
         let speed = distance/dt
@@ -43,13 +44,17 @@ struct Curiosity {
         if distance > 0.01 { lastMove = time }
         if !asleep && near < 1.92 && focus == nil {
             focus = center
+            headX = forehead
             focusAt = time
         }
         let local = (mouse-(focus ?? center))/unit
         if time-focusAt > 3.5 || simd_length(local)>3.0 || asleep {
             focus = nil; direction = 0; turns = 0; length = 0
         }
-        let head = focus != nil && abs(local.x)<1.15 && local.y > -0.18 && local.y < 1.47
+        // The muzzle moves sideways by up to 0.85 units as the cat turns.
+        // Pin the stroke to the forehead where the gesture began.
+        let aligned = abs(local.x-headX)<0.90 || abs(local.x)<0.78
+        let head = focus != nil && aligned && local.y > -0.18 && local.y < 1.47
         if head && speed < 7.6 && abs(step.x)>abs(step.y)*0.8 && abs(step.x)>0.001 {
             let side: Float = step.x > 0 ? 1 : -1
             if time-sawStroke > 0.43 { turns = 0; length = 0; direction = side }
@@ -66,8 +71,8 @@ struct Curiosity {
         }
         // A single approach leaves the original slow backing gait untouched.
         if head && time-sawStroke < 0.28 && (turns > 0 || (length > 0.12 && speed > 1.32)) { watching = true }
-        if !asleep && abs(local.x)<0.95 && local.y > 1.28 && local.y < 2.86 &&
-            (focus != nil || near<2.9) && speed < 2.4 &&
+        if !asleep && aligned && local.y > 1.28 && local.y < 2.86 &&
+            (focus != nil || near<2.9) && speed < 0.52 &&
             (overhead > 0 || time-lastMove < 0.22) {
             overhead += dt
             watching = true
@@ -75,7 +80,7 @@ struct Curiosity {
         } else { overhead = 0 }
         // Two close fly-bys and a pause. Continuous shaking still belongs
         // to the dizzy/fall recognizer, and a long one-way jump is ignored.
-        if !asleep && simd_length(local) < 1.18 && speed > 11.3 && distance < 3.4 && time-brushAt > 0.27 {
+        if !asleep && min(simd_length(local),simd_length(local-V2(headX,0))) < 1.18 && speed > 11.3 && distance < 3.4 && time-brushAt > 0.27 {
             if time-brushAt < 1.45 { surpriseAt = time }
             brushAt = time
         }

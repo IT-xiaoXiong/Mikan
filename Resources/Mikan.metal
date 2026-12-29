@@ -978,7 +978,16 @@ inline float4 effects(float2 uv, constant CatParams &c, float aa, float4 body, f
     // Clear the final premultiplied pixel, including the tail, shadows,
     // keyboard and bubbles. A zero width disables this for previews.
     float visibility = c.keyboard.w;
-    if (c.clearance.w > 0) {
+    if (c.clearance.w < 0) {
+        // A high-contrast demonstration dot. Only the settings rehearsal
+        // supplies a negative value, never a system pointer position.
+        float radius = length(uv-c.clearance.xy);
+        float edge = radius-c.clearance.z;
+        float opacity = -c.clearance.w*mask(edge-0.064,aa);
+        float3 color = mix(float3(0.30,0.19,0.14),float3(1.0,0.99,0.95),mask(edge-0.041,aa));
+        color = mix(color,float3(1.0,0.37,0.075),mask(edge,aa));
+        result = float4(color*opacity,opacity)+result*(1.0-opacity);
+    } else if (c.clearance.w > 0) {
         visibility *= smoothstep(c.clearance.z,c.clearance.w,length(uv-c.clearance.xy));
     }
     if (c.notchClip.z > c.notchClip.x) {

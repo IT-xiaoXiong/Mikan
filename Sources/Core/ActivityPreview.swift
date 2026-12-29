@@ -40,13 +40,16 @@ struct ActivityPreview {
     private static let taps: [Float] = [0.76,1.04,1.28,1.55,1.80,2.49,2.78,3.02,3.33,3.62,4.02]
 
     mutating func sample(_ action: Pastime, time: Float, bubbles: Bubbles = .letters) -> Pose {
-        let duration: Float = action == .keyboard ? 6.43 : action == .perch ? 10.8 : min(7.4,max(3.4,action.duration+0.80))
+        let duration: Float = action == .keyboard ? 6.43 : action == .yarn ? 9.38 : action == .perch ? 10.8 : min(7.4,max(3.4,action.duration+0.80))
         let lead: Float = action == .perch ? 1.06 : 0
         let elapsed = time.truncatingRemainder(dividingBy:duration+lead)
         let t = max(0,elapsed-lead)
         if t < last { beat = 0; art = ActivityPose(); last = 0 }
         let weight = window(t,0,0.24,duration-0.79,duration-0.26)
         art.play(action,age:t,dt:t-last,weight:weight,side:1)
+        if action == .yarn && t >= 4.29 {
+            art.startledByYarn(t-4.29,weight:weight,side:1)
+        }
         if action == .keyboard && beat < Self.taps.count && t >= Self.taps[beat] {
             let letters: [UInt8] = [13,9,11,1,14,13,5,15,23,KeyLayout.space,KeyLayout.enter]
             art.keyboard.tap(bubbles == .letters ? letters[beat] : 0,shifted:bubbles == .letters && beat == 0,

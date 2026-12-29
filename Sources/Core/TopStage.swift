@@ -8,9 +8,27 @@ struct PerchZones: Equatable {
     var leftZone, trayZone: V4
     var ownStatusIcon: V4? = nil
     var menuBarHidden = false
+    // A shelf above the Windows taskbar only protects its own strip. The
+    // entire desktop above it remains available for ordinary pointer use.
+    var taskbar = false
+    func protects(_ mouse: V2) -> Bool {
+        mouse.y >= barMinY-22 && (!taskbar || mouse.y <= barMaxY+12)
+    }
 
     // 用户选择全屏继续活动时，按普通菜单栏高度保留走廊。
     var corridorHeight: Float { barHeight < 1 ? 25 : barHeight }
+
+    // A negative edge keeps the last strip suspended under a fullscreen app.
+    // No reserved horizontal edge means normal desktop play, even if pinned.
+    static func taskbar(width: Float, height: Float, edge: Int, thickness: Float) -> PerchZones? {
+        guard (abs(edge) == 1 || abs(edge) == 2), width >= 280, thickness >= 12,
+              height > thickness+120 else { return nil }
+        let h = min(50,thickness)
+        let floor = abs(edge) == 1 ? thickness : height-h
+        return PerchZones(barMinY:floor,barMaxY:floor+h,barHeight:h,notch:nil,
+                          leftZone:V4(0,floor,width/2,floor+h),trayZone:V4(width/2,floor,width,floor+h),
+                          menuBarHidden:edge < 0,taskbar:true)
+    }
 
     var midX: Float {
         if let notch { return (notch.x + notch.z) / 2 }
@@ -27,20 +45,6 @@ enum TopScenario: Int {
                                             .bird,.yarn,.topWash,.topHunt,.tapIcon,.topStretch,
                                             .butterfly,.fish,.boxHide,.topPuff]
     static let games: [TopScenario] = [.butterfly,.fish,.bird,.yarn,.boxHide,.tapIcon]
-}
-
-enum WorldActorKind { case none, bowl, litter, bird, yarn, heart, butterfly, fish, box }
-
-struct WorldActor {
-    var kind: WorldActorKind
-    var position: V2
-    var velocity = V2.zero
-    var facing: Float = 1
-    var reveal: Float = 0
-    var progress: Float = 1   // 各道具独立使用，例如余粮、吊线长度或纸箱遮挡深度
-    var phase: Float = 0
-    var opacity: Float = 1
-    var scale: Float = 1      // 每个模型单位对应的点数
 }
 
 extension TopPlayOptions {
@@ -97,7 +101,7 @@ private struct TopCorridor {
         case .notchPeek: headroom = size < 66 ? 1.54 : 1.75
         default: headroom = size < 66 ? 1.54 : 2.31
         }
-        y = top.sizeMode == .fitNotch ? zones.barMinY + offset * scale :
+        y = zones.taskbar || top.sizeMode == .fitNotch ? zones.barMinY + offset * scale :
             zones.barMaxY - headroom * scale
     }
 
@@ -143,6 +147,8 @@ struct TopStage {
     private var arriving = false
     private var waking = false
     private var visitAge: Float = 0
+    private var fadePause: Float = 0
+    private var fadeOrigin: V2?
     private var sceneDuration: Float {
         switch scene {
         case .topRoam: return 18
@@ -178,6 +184,22 @@ struct TopStage {
     private(set) var paused = false
     var scenario: TopScenario? { crossing?.kind ?? scene }
     var active: Bool { scene != nil || paused }
+    var requested: Bool { pending != nil }
+
+    func entry(near point: V2, options o: Options, zones: PerchZones) -> (V2,Float) {
+        var sample = self
+        sample.scene = .topRoam
+        sample.arriving = true
+        sample.visitAge = 0
+        let size = sample.effectiveSize(options:o,perch:zones)
+        let lane = TopCorridor(zones,size:size,top:o.top,pose:nil)
+        let margin = max(size*3/3.55,o.unit*3.05)
+        var x = point.x
+        if let notch = zones.notch, x > notch.x-margin && x < notch.z+margin {
+            x = x < zones.midX ? notch.x-margin : notch.z+margin
+        }
+        return (V2(min(lane.right,max(lane.left,x)),lane.y),size)
+    }
 
     init(seed: UInt64 = 1) { random = ActivityRandom(seed:seed) }
 
@@ -298,13 +320,18 @@ struct TopStage {
 
     private mutating func avoid(_ dt: Float, mouse: V2, lane: TopCorridor, top: TopPlayOptions) -> Bool {
         let z = lane.zones
-        let inBand = mouse.y >= z.barMinY - 22
+        let inBand = z.protects(mouse)
         let hold = inBand && top.avoidance == .dodgeOpposite
         let side: Float = mouse.x < z.midX ? -1 : 1
         let near = simd_distance(mouse,center)
         let propNear = worldActor.map { simd_distance(mouse,$0.position) } ?? .infinity
         let fade = top.avoidance == .fade && inBand && min(near,propNear) < 110
-        opacity += ((fade ? 0.18 : 1) - opacity) * damp(16,dt)
+        if !fade || fadeOrigin.map({ simd_distance($0,mouse)>6 }) != false {
+            fadeOrigin = fade ? mouse : nil
+            fadePause = 0
+        }
+        fadePause += fade ? dt : 0
+        opacity += ((fadePause > 0.17 ? 0.18 : 1) - opacity) * damp(13,dt)
         dodgeCooldown = max(0,dodgeCooldown-dt)
         sinceChase += dt
         outside = hold ? 0 : outside + dt
@@ -499,10 +526,10 @@ struct TopStage {
             dodgeCooldown = 0
         }
         visitAge += dt
-        let held = top.avoidance == .dodgeOpposite && mouse.y >= z.barMinY - 22
+        let held = top.avoidance == .dodgeOpposite && z.protects(mouse)
         if !o.habits.typing { interaction.endInput() }
         let canTease = scene == .notchPeek && peekExtend > 0.85 && !peekSwitching &&
-                       mouse.y < z.barMinY-22 && abs(mouse.x-center.x) < 280
+                       !z.protects(mouse) && abs(mouse.x-center.x) < 280
         interaction.advance(dt,teaserX:canTease ? mouse.x : nil)
         if scene != nil { drives.advance(dt,scene:scene,pose:p) }
         let occupied = arriving || crossing != nil || held || peekSwitching || scene == .notchHide
@@ -615,7 +642,8 @@ struct TopStage {
             default: break
             }
         }
-        phase = (phase + dt * p.walk * lerp(2.2,3.1,p.run)).truncatingRemainder(dividingBy:1)
+        p.stepScale = o.stepSize.factor
+        phase = (phase + dt * p.walk * lerp(2.2,3.1,p.run)/sqrt(p.stepScale)).truncatingRemainder(dividingBy:1)
         p.phase = phase
         p.opacity = scene == .notchHide ? 0 : opacity
         if !arriving && !hold && !peekSwitching && crossing == nil && (p.peekSide != 0 || p.sit == 1) {

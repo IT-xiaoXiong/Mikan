@@ -30,9 +30,13 @@ struct PlayMotion {
     var hiss: Float = 0
     var turnOver: Float = 0
     var leap: Float = 0
+    var verticalJump = false
+    var startle: Float = 0
+    var pullPaws = V2.zero
     var launch: Float = 0
     var land: Float = 0
     var alert: Float = 0
+    var external = false
     var ball = V4.zero
     var bat: Float = 0
     var box: Float = 0

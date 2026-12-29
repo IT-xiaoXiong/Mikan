@@ -46,22 +46,30 @@ struct SettingsView: View {
         HStack(spacing:0) {
             portrait
             VStack(alignment:.leading,spacing:prefs.tab == 0 || prefs.tab == 3 ? 11 : 15) {
-                Picker("偏好设置",selection:$prefs.tab) {
-                    Text("外观").tag(0)
-                    Text("动作与声音").tag(1)
-                    Text("小心思").tag(2)
-                    Text("顶部乐园").tag(3)
-                }.pickerStyle(.segmented).labelsHidden()
-                if prefs.tab==0 { appearance }
-                else if prefs.tab==1 { behavior }
-                else if prefs.tab==2 { companionship }
-                else { topPlayground }
+                if let lesson = prefs.demo.lesson {
+                    playGuide(lesson)
+                } else {
+                    Picker("偏好设置",selection:$prefs.tab) {
+                        Text("外观").tag(0)
+                        Text("动作与声音").tag(1)
+                        Text("小心思").tag(2)
+                        Text("顶部乐园").tag(3)
+                    }.pickerStyle(.segmented).labelsHidden()
+                    if prefs.tab==0 { appearance }
+                    else if prefs.tab==1 { behavior }
+                    else if prefs.tab==2 { companionship }
+                    else { topPlayground }
+                }
                 Spacer(minLength:0)
                 Divider()
                 HStack {
                     Image(systemName:"cursorarrow.motionlines").foregroundStyle(.secondary)
-                    Text("鼠标可穿透猫咪，照常点击下方窗口。")
+                    Text("点击可穿透猫咪。")
                         .font(.system(size:11.5)).foregroundStyle(.secondary)
+                    if prefs.demo.lesson == nil {
+                        Button("怎么逗猫") { prefs.teach() }
+                            .buttonStyle(.borderless).controlSize(.small)
+                    }
                     Spacer(minLength:4)
                     Button("退出蜜柑") { NSApp.terminate(nil) }
                         .buttonStyle(.borderless).controlSize(.small)
@@ -84,6 +92,39 @@ struct SettingsView: View {
         .ignoresSafeArea()
     }
 
+    private func playGuide(_ lesson: PlayLesson) -> some View {
+        VStack(alignment:.leading,spacing:12) {
+            HStack {
+                Text("怎么逗猫").font(.system(size:20,weight:.bold))
+                Spacer()
+                Button("返回设置") { prefs.finishLesson() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            Text("等猫醒着停稳，用普通箭头跟着橙点试试，不用按键。")
+                .font(.system(size:12)).foregroundStyle(.secondary)
+            ForEach(PlayLesson.allCases,id:\.rawValue) { item in
+                let selected = item == lesson
+                Button { prefs.teach(item) } label: {
+                    HStack(spacing:12) {
+                        Image(systemName:selected ? "arrow.counterclockwise.circle.fill" : "play.circle")
+                            .font(.system(size:22)).foregroundStyle(selected ? teal : Color.secondary)
+                        VStack(alignment:.leading,spacing:4) {
+                            Text(item.action.name).font(.system(size:13,weight:.semibold))
+                            Text(item.hint).font(.system(size:12)).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength:0)
+                    }
+                    .padding(.horizontal,14).frame(height:61)
+                    .background(RoundedRectangle(cornerRadius:11)
+                        .fill(selected ? teal.opacity(0.12) : Color.secondary.opacity(0.07)))
+                    .contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+            Text("选黏人并打开「空闲时自己玩」，或选自由模式。玩完让它歇一会儿。想直接看动作，点爪印里的「逗一逗」。")
+                .font(.system(size:12)).foregroundStyle(.secondary)
+                .fixedSize(horizontal:false,vertical:true)
+        }
+    }
     private func nameHeading(_ coat: Coat) -> some View {
         HStack(spacing:6) {
             Color.clear.frame(width:22,height:22)
@@ -136,40 +177,54 @@ struct SettingsView: View {
                     .tracking(3.0).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth:246).foregroundStyle(silver ? teal : accent)
             }.offset(y:-182)
             PreviewPet(renderer:renderer,options:prefs.options,demo:prefs.demo,practice:practice)
-                .id(prefs.demo.topScene != nil)
+                .id(prefs.replay*2 + (prefs.demo.topScene != nil ? 1 : 0))
                 .frame(width:298,height:298)
                 .offset(y:-6)
-            VStack(spacing:9) {
-                HStack(spacing:2) {
-                    ForEach(prefs.tab == 3 ? Demo.top : prefs.tab == 2 ? [Demo.keyboard,.beg,.belly,.puff] : Demo.normal,id:\.rawValue) { item in
-                        Button { prefs.demo=item } label: {
-                            Text(item.name)
-                                .font(.system(size:12,weight:prefs.demo==item ? .bold : .medium))
-                                .foregroundStyle(ink).frame(width:prefs.tab == 3 ? 42 : 55,height:28)
-                                .background(Capsule().fill(prefs.demo==item ? Color.white.opacity(0.94) : Color.clear))
-                        }.buttonStyle(.plain)
+            if let lesson = prefs.demo.lesson {
+                VStack(spacing:9) {
+                    HStack(spacing:6) {
+                        Circle().fill(accent).frame(width:9,height:9)
+                        Text("橙点代表鼠标").font(.system(size:12,weight:.medium)).foregroundStyle(ink)
                     }
-                }.padding(4).background(Capsule().fill(Color.white.opacity(0.41)))
-                HStack(spacing:12) {
-                    Menu {
-                        ForEach(prefs.tab == 3 ? Demo.top : Demo.activities,id:\.rawValue) { item in
-                            Button(item.name) { prefs.demo = item }
-                        }
-                    } label: {
-                        Label("预览 · " + prefs.demo.name,systemImage:"play.circle")
-                    }.menuStyle(.borderlessButton).fixedSize()
-                    if prefs.demo == .keyboard {
-                        PracticeButton(practice:practice)
-                            .frame(width:102,height:24)
-                            .help("只在此按钮获得焦点时试按 A–Z 等键，按 Esc 退出。试按不会开启跨应用跟打。")
-                    } else if let kind = prefs.demo.pastime {
-                        Button("逗一逗") { prefs.perform?(kind) }
-                            .buttonStyle(.bordered).controlSize(.small)
-                            .help("让桌面上的猫咪也做这个动作")
-                    }
-                }.font(.system(size:12,weight:.medium)).foregroundStyle(ink).frame(height:25)
-            }.offset(y:182)
+                    Button("再看一次") { prefs.teach(lesson) }.controlSize(.small)
+                }.offset(y:182)
+            } else {
+                previewControls.offset(y:182)
+            }
         }.frame(width:298,height:512).clipped()
+    }
+
+    private var previewControls: some View {
+        VStack(spacing:9) {
+            HStack(spacing:2) {
+                ForEach(prefs.tab == 3 ? Demo.top : prefs.tab == 2 ? [Demo.keyboard,.beg,.belly,.puff] : Demo.normal,id:\.rawValue) { item in
+                    Button { prefs.demo=item } label: {
+                        Text(item.name)
+                            .font(.system(size:12,weight:prefs.demo==item ? .bold : .medium))
+                            .foregroundStyle(ink).frame(width:prefs.tab == 3 ? 42 : 55,height:28)
+                            .background(Capsule().fill(prefs.demo==item ? Color.white.opacity(0.94) : Color.clear))
+                    }.buttonStyle(.plain)
+                }
+            }.padding(4).background(Capsule().fill(Color.white.opacity(0.41)))
+            HStack(spacing:12) {
+                Menu {
+                    ForEach(prefs.tab == 3 ? Demo.top : Demo.activities,id:\.rawValue) { item in
+                        Button(item.name) { prefs.demo = item }
+                    }
+                } label: {
+                    Label("预览 · " + prefs.demo.name,systemImage:"play.circle")
+                }.menuStyle(.borderlessButton).fixedSize()
+                if prefs.demo == .keyboard {
+                    PracticeButton(practice:practice)
+                        .frame(width:102,height:24)
+                        .help("只在此按钮获得焦点时试按 A–Z 等键，按 Esc 退出。试按不会开启跨应用跟打。")
+                } else if let kind = prefs.demo.pastime {
+                    Button("逗一逗") { prefs.perform?(kind) }
+                        .buttonStyle(.bordered).controlSize(.small)
+                        .help("让桌面上的猫咪也做这个动作")
+                }
+            }.font(.system(size:12,weight:.medium)).foregroundStyle(ink).frame(height:25)
+        }
     }
     private func header(_ label: String, _ value:String="") -> some View {
         HStack {
@@ -251,7 +306,7 @@ struct SettingsView: View {
                 }
             }.pickerStyle(.segmented).labelsHidden().disabled(!habits.canType)
             if habits.bubbles == .letters && habits.canType {
-                Text("小键盘展开后，在可识别的多行编辑区显示 A–Z。共享屏幕或输入敏感信息前请关闭。预览使用示例字母。")
+                Text("多行编辑区按实体键显示 A–Z，拼音也可以。空格冒爱心，识别到密码框会捂眼。共享屏幕或输入敏感信息前请关闭。")
                     .font(.system(size:11.5)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 if accessible {
                     Text("上次检测 · "+prefs.letterState.rawValue).font(.caption).foregroundStyle(teal)
@@ -262,7 +317,7 @@ struct SettingsView: View {
                     }.controlSize(.small)
                 }
             } else {
-                Text(habits.canType ? "只跟随节奏。爪印菜单里选择「下次一起打字」，下次连续输入时就能看到小键盘。" : "跟打已关闭。")
+                Text(habits.canType ? "只跟随节奏。识别到密码框时会捂眼。可从爪印菜单选择「下次一起打字」。" : "跟打已关闭。")
                     .font(.system(size:12)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             }
             if prefs.demo == .puff {
@@ -321,8 +376,26 @@ struct SettingsView: View {
         }.controlSize(.small).toggleStyle(.switch)
     }
     @ViewBuilder private var behavior: some View {
-        VStack(spacing:9) {
-            header("追赶速度与摆尾幅度","最高 \(Int(prefs.options.topSpeed.rounded())) pt/s")
+        VStack(spacing:10) {
+            HStack {
+                Text("追赶速度")
+                Spacer()
+                Picker("追赶速度",selection:$prefs.options.chaseSpeed) {
+                    ForEach(ChaseSpeed.allCases,id:\.rawValue) { speed in Text(speed.name).tag(speed) }
+                }.pickerStyle(.segmented).labelsHidden().frame(width:245)
+            }
+            HStack {
+                Text("步幅")
+                Spacer()
+                Picker("步幅",selection:$prefs.options.stepSize) {
+                    ForEach(StepSize.allCases,id:\.rawValue) { stride in Text(stride.name).tag(stride) }
+                }.pickerStyle(.segmented).labelsHidden().frame(width:245)
+            }
+        }
+        .onChange(of:prefs.options.stepSize) { _ in prefs.demo = .play }
+        .onChange(of:prefs.options.chaseSpeed) { _ in prefs.demo = .play }
+        VStack(spacing:6) {
+            header("动作活力与摆尾","最高 \(Int(prefs.options.topSpeed.rounded())) pt/s")
             Slider(value:$prefs.options.energy,in:0...1,step:0.05).accessibilityLabel("动作活力")
         }
         HStack {

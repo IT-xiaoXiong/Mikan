@@ -97,7 +97,14 @@ struct PreviewPet: NSViewRepresentable {
                 pet.draw(p,options:loop.cycle.options,frame:frame,clip:pet.bounds,actor:actor)
                 return
             }
-            pet.draw(p,options:loop.cycle.options,span:loop.cycle.span)
+            var item = loop.cycle.previewItem
+            if var prop = item {
+                let scale = Float(pet.bounds.width)/loop.cycle.span
+                prop.scale *= scale
+                prop.position = V2(Float(pet.bounds.midX),Float(pet.bounds.midY)) + prop.position*scale
+                item = prop
+            }
+            pet.draw(p,options:loop.cycle.options,span:loop.cycle.span,actor:item)
         }
         RunLoop.main.add(timer, forMode:.common)
         loop.timer=timer

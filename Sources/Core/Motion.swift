@@ -7,14 +7,13 @@ struct Motion {
     private(set) var topStage: TopStage
     private(set) var onTop = false
     private(set) var effectiveSize = Options().size
-    var worldActor: WorldActor? { topStage.worldActor }
+    var worldActor: WorldActor? { onTop ? topStage.worldActor : companion?.worldActor }
     private var restPlanner: RestPlanner
     private var homeSpot = RestSpot.classic(-0.67)
     private var mode = Company.follow
     private var nearRadius: Float = 60
     private var attention = Curiosity()
     private var pointerSpace: PointerSpace
-    private var pointerDim: Float = 1
     private var tilt: Float = 0
     private var nextClick: Float = 0
     var context = DesktopContext()
@@ -24,9 +23,24 @@ struct Motion {
         restPlanner = RestPlanner(companionSeed)
         pointerSpace = PointerSpace(companionSeed)
     }
-    var independent: Bool { onTop || companion?.busy == true }
+    private var trip: BarTrip?
+    private var automaticBar = false
+    private var protectedInput = false
+    private var covering: Bool { protectedInput || pose.coverEyes > 0 }
+    var independent: Bool { onTop || trip != nil || covering || companion?.busy == true }
     var detached: Bool { mode != .follow && companion?.visiting != true }
-    mutating func triggerTop(_ scenario: TopScenario) { topStage.trigger(scenario) }
+    mutating func triggerTop(_ scenario: TopScenario) {
+        trip = nil
+        automaticBar = false
+        topStage.trigger(scenario)
+    }
+    private mutating func stopApproach() {
+        if trip?.jumping == false {
+            companion?.deferAfterTopVisit(at:time)
+            trip = nil
+        }
+        automaticBar = false
+    }
     var pastime: Pastime? { companion?.action }
     var ledgeActivity: Pastime? { companion?.ledgeActivity }
     var invited: Bool { companion?.invited == true }
@@ -34,17 +48,36 @@ struct Motion {
         companion?.needsWindow(at:time,automatic:options.habits.canPlay && idle > 3) == true
     }
     mutating func invite(_ value: Bool) { companion?.invite(value) }
-    var wantsKeys: Bool { !onTop && companion?.wantsKeys == true }
+    var wantsKeys: Bool { !onTop && !covering && companion?.wantsKeys == true }
+
+    // The host sends a focus flag, never a password or a keystroke count.
+    mutating func protectInput(_ enabled: Bool) {
+        guard enabled != protectedInput else { return }
+        protectedInput = enabled
+        guard enabled else { return }
+        stopApproach()
+        held = 0
+        pressAt = nil
+        dragging = false
+        pendingPawSound = nil
+        companion?.protectInput()
+        topStage.endInput()
+        pose.activity.keyboard.clearBubbles()
+    }
     mutating func recall() {
+        stopApproach()
         topStage.reset()
         companion?.recall()
     }
     mutating func play(_ action: Pastime) {
+        stopApproach()
         if onTop { topStage.reset() }
         companion?.request(action)
     }
     mutating func key(caret: V2?, glyph: UInt8 = 0, shifted: Bool = false) {
+        guard !protectedInput else { return }
         if onTop { topStage.onKeyBeat(); return }
+        stopApproach()
         companion?.key(at:time,caret:caret,glyph:glyph,shifted:shifted)
     }
     mutating func endInput() { companion?.endInput(); topStage.endInput(); hideLetters() }
@@ -98,6 +131,7 @@ struct Motion {
     private var driveSpeed: Float = 0
     private var pelvisAngle: Float = 0
     private var landingAngle: Float = 0
+    private var stepScale: Float = 1
     private var stride: Float = 1.5
     private var braking: Float = 0
     private var tail = TailDynamics()
@@ -119,13 +153,17 @@ struct Motion {
     // ProMotion-ready adaptive target frame rate (Desktop caps to display max FPS).
     var fps: Int {
         if onTop { return topStage.fps }
+        if protectedInput && pose.coverEyes == 1 { return 24 }
         if independent && companion?.resting != true { return 60 }
         if pose.sleep > 0.999 && idle > 2 { return 12 }
         return idle > 3.2 && simd_length(velocity) < 0.5 && time - fallAt > 3.5 ? 30 : 120
     }
 
     mutating func place(at mouse: V2, _ opts: Options) {
+        trip = nil
+        automaticBar = false
         effectiveSize = opts.size
+        stepScale = opts.stepSize.factor
         companion?.relocate(at:time)
         attention = Curiosity()
         mode = opts.habits.mode
@@ -133,7 +171,6 @@ struct Motion {
         restPlanner.reset()
         pointerSpace.reset()
         tilt=0
-        pointerDim=1
         homeSpot = .classic(-0.67)
         held = 0
         dragging = false
@@ -189,6 +226,7 @@ struct Motion {
 
     mutating func button(_ n: Int, down: Bool, at mouse: V2) {
         guard (0...2).contains(n), down || held & (1 << n) != 0 else { return }
+        if down { pointerSpace.press(at:time) }
         if down && (context.pointer.needsSpace ||
             (detached && (mode == .quiet || simd_distance(center,mouse)>nearRadius))) { return }
         if independent {
@@ -306,10 +344,57 @@ struct Motion {
         let canRespond = held == 0 && !dragging && !waking && time - rollAt > 0.85 &&
                    time - fallAt > 3.25 && time - max(leftAt,rightAt) > 0.58
         let safe = canRespond && speed < 0.38 && !moved && stillFor > 0.2
-        let visit = !onTop && safe && o.habits.canPlay && o.top.scope == .both && o.top.hasZone &&
-                    perch != nil && !(o.top.hideInFullscreen && perch?.menuBarHidden == true) &&
-                    companion?.wantsTopVisit(now:time,idle:idle) == true
+        if !o.habits.canType || o.top.scope == .topOnly { protectInput(false) }
+        let canVisit = o.habits.canPlay && o.top.scope == .both && o.top.hasZone && perch != nil &&
+                       !(o.top.hideInFullscreen && perch?.menuBarHidden == true)
+        if let path = trip, !canVisit || path.bounds != bounds || path.large != o.size ||
+           path.zones.barMinY != perch?.barMinY || path.zones.barMaxY != perch?.barMaxY {
+            trip = nil
+            automaticBar = false
+        }
+        if canVisit, let perch, !covering, !onTop, !topStage.requested, trip == nil,
+           safe || (detached && canRespond && speed < 0.38),
+           companion?.wantsTopVisit(now:time,idle:idle) == true {
+            let (end,size) = topStage.entry(near:center,options:o,zones:perch)
+            trip = BarTrip(entering:true,origin:center,bounds:bounds,zones:perch,options:o,bar:end,size:size)
+            automaticBar = true
+        }
+        let previousSize = effectiveSize
         effectiveSize = o.size
+        var visit = false
+        if var path = trip, path.jumping {
+            let old = center
+            path.jump(dt,time:time,pose:&pose,center:&center,size:&effectiveSize,cue:&cue)
+            velocity = (center-old)/dt
+            lastMouse = mouse
+            intentMouse = mouse
+            yaw = pose.yaw
+            trip = path
+            if !path.finished { return }
+            trip = nil
+            if path.entering && automaticBar {
+                visit = true
+            } else {
+                let here = center, facing = yaw
+                // A recall or keystroke during flight finishes the landing.
+                // Walk from the edge, without snapping to the latest pointer.
+                if path.entering {
+                    trip = BarTrip(entering:false,origin:here,bounds:bounds,zones:path.zones,
+                                   options:o,bar:here,size:effectiveSize)
+                    return
+                }
+                place(at:mouse,o)
+                center = here
+                yaw = facing
+                aim = facing
+                landingAngle = facing
+                pelvisAngle = facing
+                tail = TailDynamics(heading:facing)
+                stillFor = 0
+                idle = 0
+                return
+            }
+        }
         if topStage.step(dt,mouse:mouse,startX:center.x,options:o,perch:perch,visit:visit,pose:&pose,cue:&cue) {
             if !onTop {
                 companion?.relocate(at:time)
@@ -334,6 +419,13 @@ struct Motion {
         if onTop {
             onTop = false
             companion?.deferAfterTopVisit(at:time)
+            if automaticBar && canVisit, let perch {
+                automaticBar = false
+                effectiveSize = previousSize
+                trip = BarTrip(entering:false,origin:center,bounds:bounds,zones:perch,options:o,
+                               bar:center,size:previousSize)
+                return
+            }
             pose = Pose()
             place(at:mouse,o)
             moved = false
@@ -341,14 +433,20 @@ struct Motion {
         let interactive = canRespond && companion?.readyForGesture == true && o.habits.canPlay
             && context.pointer == .arrow && !independent
         let request = attention.observe(mouse:mouse,previous:lastMouse ?? mouse,center:center,
-            unit:unit,time:time,dt:dt,enabled:interactive,asleep:pose.sleep > 0.6)
+            unit:unit,time:time,dt:dt,enabled:interactive,asleep:pose.sleep > 0.6,forehead:pose.foreheadX)
         if let request { play(request) }
         let midStretch = waking
         let wasIndependent = independent
-        var guide = companion?.guide(dt,now:time,mouse:mouse,center:center,yaw:yaw,
+        let shield = covering
+        var guide: Excursion?
+        if trip != nil {
+            guide = trip?.approach(dt,center:center,yaw:yaw,ready:!midStretch && pose.sleep<0.1,options:o)
+        } else {
+            guide = companion?.guide(dt,now:time,mouse:mouse,center:center,yaw:yaw,
                                      bounds:bounds,options:o,idle:idle,safe:safe,
                                      sleeping:pose.sleep > 0.65,waking:midStretch,home:homeSpot,
-                                     context:context,canRespond:canRespond)
+                                     context:context,canRespond:canRespond,covering:shield)
+        }
         let watching = guide == nil && attention.watching && interactive && !waking
         if watching {
             if moved && distanceMoved > unit * 0.25 {
@@ -388,15 +486,12 @@ struct Motion {
                 }
             }
         }
-        let crossing = context.pointer.needsSpace && simd_distance(mouse,center) < 2.65*unit
         // First make room. A glance is visible once the face is away from
         // the protected area and all four feet have finished the turn.
         let canGlance = pose.sit>0.52 && pose.sleep<0.1 && pose.walk<0.28 && distanceFromPointer>2.15
         pointerSpace.observe(dt,time:time,cursor:mouse,center:center,bounds:bounds,unit:unit,
             role:context.pointer,react:canGlance && canRespond && !independent && !detached && o.habits.canPlay)
-        pointerDim += ((crossing ? 0.23 : 1)-pointerDim)*damp(crossing ? 16 : 7,dt)
-        if pointerDim > 0.999 { pointerDim=1 }
-        pose.opacity = min(companion?.opacity ?? 1,pointerDim)
+        pose.opacity = companion?.opacity ?? 1
         pose.flinch = attention.flinch
         let curious = context.pointer == .hand || context.pointer == .forbidden
         let hint: Float = curious && distanceFromPointer < 4.15 && !independent ? 1 : 0
@@ -649,7 +744,7 @@ struct Motion {
         let distance = simd_length(deltaToGoal)
         let response = lerp(10.5, 18.5, o.energy)
         let limit = o.topSpeed
-        let acceleration = unit * 138
+        let acceleration = unit * 138 * o.chaseSpeed.factor
         let runUp = simd_length(velocity) + acceleration*dt
         let brakeLimit = sqrt(2 * acceleration * distance)
         let alignment: Float = pursuing ? 1 - 0.82*smooth(0.62,2.4,abs(angularError)) : 1
@@ -689,9 +784,13 @@ struct Motion {
         run += (gallop - run) * damp(gallop > run ? 14.5 : 7.8, dt)
 
         let pace = max(speed, abs(yawSpeed) * 0.42)
-        // Snappy bouncy gait rates matching the playful sticker feel.
+        // A stride is one complete four-paw cycle. All three consumers
+        // (phase, anchors and swing geometry) use this same stride.
+        stepScale += (o.stepSize.factor-stepScale)*damp(8,dt)
+        let boundDistance = SprintContacts.stride(unit,scale:stepScale)
+        pose.stepScale = stepScale
         let walkingRate = min(1.88, max(1.06, 1.12 + 0.135 * pace))
-        let boundingRate = max(1.95,instant / SprintContacts.stride(unit))
+        let boundingRate = max(1.95,instant / boundDistance)
         // Convert screen velocity to the projected floor. During a reverse
         // step the planted paw travels FORWARD relative to the shoulders.
         let floorVelocity = V2(velocity.x, -velocity.y / floorProjection) / unit
@@ -706,7 +805,7 @@ struct Motion {
         pose.backing = backWeight
         pose.backwardStride = backStride
         stride += (length - stride) * damp(24, dt)
-        let actualStride = simd_distance(center,before) / unit / SprintContacts.stride(unit)
+        let actualStride = simd_distance(center,before) / unit / boundDistance
         let phaseStep = lerp(frequency * dt * smooth(0, 0.8, walk),actualStride,smooth(0.48,0.90,run))
         travel = (travel + phaseStep).truncatingRemainder(dividingBy: 1)
 
@@ -757,12 +856,21 @@ struct Motion {
         let brakeSquash = -0.065 * braking - 0.052 * pose.pawPress + 0.026 * pose.pawLift
         pose.squash = min(1.24, max(0.78, 1.0 + gaitBounce + hopSquash + rollSquash + napSquash + brakeSquash))
 
+        companion?.dress(&pose,cue:&cue)
+        if covering {
+            // Settle first, close the eyes, then raise the two paws in
+            // succession. Releasing focus reverses from the current frame.
+            let ready = companion?.busy != true && pose.sit > 0.53 && abs(yaw) < 0.40 &&
+                        pose.walk < 0.25 && max(pose.stretch,pose.dazed,pose.tuck,pose.hop) < 0.05
+            pose.coverEyes = sat(pose.coverEyes + dt * (protectedInput && ready ? 1.78 : -2.34))
+            pose.slowBlink = max(pose.slowBlink,smooth(0,0.29,pose.coverEyes))
+        }
         feet.advance(dt, center:center, unit:unit, pivot:onPath, pose:&pose)
         if act.leap+act.launch > 0 { pose.plantWeight *= 1-smooth(0.01,0.33,act.leap+act.launch) }
-        pose.gallop.advance(center:center,unit:unit,phase:travel,yaw:yaw,velocity:velocity,
+        pose.gallop.advance(center:center,unit:unit,phase:travel,yaw:yaw,velocity:velocity,stride:boundDistance,
             weight:pose.run*pose.walk*ready*(1-pose.grip)*(1-pose.hop))
         tail.advance(dt, heading: yaw, canter: pose.walk * run, pose: &pose)
         pointerSpace.apply(to:&pose,cursor:mouse,center:center,unit:unit,role:context.pointer,
-                           pressed:held != 0,busy:independent || detached)
+                           pressed:held != 0,busy:independent || detached,teasing:attention.watching || pastime == .caress || pastime == .beg)
     }
 }

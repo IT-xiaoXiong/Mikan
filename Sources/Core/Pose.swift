@@ -28,6 +28,12 @@ struct Pose {
     var boxDepth: Float = 0
     var opacity: Float = 1
     var clearance = V4.zero
+    var clearanceScale: Float = 1
+    // The pointer target is always measured at full size. Only rendering
+    // eases its radius, from no visible hole to the full click area.
+    var visibleClearance: V4 {
+        V4(clearance.x,clearance.y,clearance.z*clearanceScale,clearance.w*clearanceScale)
+    }
     var peekOffset = V2.zero
     var time: Float = 0, energy: Float = 0.85
     var yaw: Float = -0.58, look: Float = 0, turn: Float = 0
@@ -37,14 +43,20 @@ struct Pose {
     var drowsy: Float = 0, gather: Float = 0, sprawl: Float = 0
     var tailRise: Float = 1, tailCurl: Float = 0
     var roll: Float = 0, tuck: Float = 0, dazed: Float = 0, fall: Float = 0
+    var stepScale: Float = 1
     var stride: Float = 1.95, bend: Float = 0, brake: Float = 0
     var feet: [PawTarget] = []
     var gallop = SprintContacts()
     var plantWeight: Float = 0, footBob: Float = 0, weightShift: Float = 0
     var backing: Float = 0, attention: Float = 0
     var flinch: Float = 0, interest: Float = 0, tilt: Float = 0
+    // Progress, not elapsed typing time. The eyes close before the paws rise.
+    var coverEyes: Float = 0
     var bedtime: Float = 0, slowBlink: Float = 0, dream: Float = 0
     var backwardStride = V2.zero
+    // Horizontal projection of the neutral head measured in cat units.
+    // Sitting folds the forequarters back under the chin.
+    var foreheadX: Float { sin(yaw)*lerp(0.85,0.40,sit) }
     var pawPress: Float { max(PawBeat.press(leftAge) * left, PawBeat.press(rightAge) * right) }
     var pawLift: Float { max(left * (1 - PawBeat.drop(leftAge)), right * (1 - PawBeat.drop(rightAge))) }
     var squash: Float = 1.0, happy: Float = 0, mouthOpen: Float = 0

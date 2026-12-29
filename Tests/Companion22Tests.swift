@@ -161,7 +161,7 @@ extension Checks {
         let o=Options(size:84,coatIndex:5), area=V4(0,0,1512,982), pointer=V2(760,520)
         let u=o.unit
         let menu = Set(Demo.activities.compactMap(\.pastime))
-        expect(menu.count == 22 && menu == Set(Pastime.allCases.dropFirst(3)),
+        expect(menu.count == 26 && menu == Set(Pastime.allCases.dropFirst(3)),
                "every performable action has a unique preview")
         for act in Pastime.toys + [.tail,.scratch,.shake,.blep,.sneeze] {
             var cat=Motion(companionSeed:11)
@@ -185,6 +185,10 @@ extension Checks {
                 switch act {
                 case .yarn: seen = seen || (p.ball.w>0.95 && p.bat>0.9)
                 case .box: seen = seen || (p.hide>0.9 && p.box>0.9)
+                case .meal: seen = seen || (cat.worldActor?.kind == .bowl && cat.cue == .munch)
+                case .drink: seen = seen || (cat.worldActor?.kind == .water && p.tongue > 0.91)
+                case .litter: seen = seen || (cat.worldActor?.kind == .litter && cat.cue == .scratch)
+                case .fish: seen = seen || (cat.worldActor?.kind == .fish && p.bat > 0.92)
                 case .edge: seen = seen || (p.peek>0.9 && cat.center.x>area.z-1.1*u)
                 case .perch: seen = seen || (p.perch>0.92 && p.content>0.92 && abs(cat.center.y-740-1.28*u)<1)
                 case .puff: seen = seen || cat.pose.activity.chew>0.8

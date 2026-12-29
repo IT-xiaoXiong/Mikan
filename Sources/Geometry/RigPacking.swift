@@ -241,7 +241,9 @@ extension Rig {
             // The little pads turn with a raised paw and disappear when it
             // takes weight. Keep the existing four vectors in both shaders.
             let padUp = simd_normalize(V3(0.68*fDir.x,0.78,0))
-            let show = smooth(0.48,0.93,turned) * smooth(0.40,0.68,l.toe.y)
+            let rolled = smooth(0.48,0.93,turned) * smooth(0.40,0.68,l.toe.y)
+            let curled = l.side == pose.activity.side ? (l.front ? 0.78*act.pullPaws.x : 0.52*act.pullPaws.y) : 0
+            let show = max(rolled,curled)
             legOuts.append(V4(padUp,show))
             let fRight = simd_normalize(simd_cross(Y, fDir))
             let fUp = simd_normalize(simd_cross(fDir, fRight))
@@ -354,10 +356,10 @@ extension Rig {
         header += repeatElement(V4.zero,count:KeyBubble.capacity - pad.bubbles.count)
         let excitement = max(pose.activity.puff,act.focused,pose.interest,pose.flinch,0.78*pose.walk*pose.run)
         header.append(V4(excitement,act.tongue,act.rollChest,act.beg))
-        header.append(act.ball)
-        header.append(V4(act.box,act.hiss,act.peek,act.perch))
+        header.append(act.external ? .zero : act.ball)
+        header.append(V4(act.external ? 0 : act.box,act.hiss,act.peek,act.perch))
         header.append(V4(Float(profile.pattern.rawValue),profile.ears,act.rollHip,o.habits.bubbles == .hearts ? 1 : 0))
-        header.append(pose.clearance)
+        header.append(pose.visibleClearance)
         // 顶部 UV 以有效体型为单位。补偿宿主将画布边长取整到整点的误差。
         let side = (pose.renderSize > 0 ? pose.renderSize : o.size) / 3.55 * span
         header.append(pose.notchClip * (side / max(1,side.rounded())))    // 62: notchClip

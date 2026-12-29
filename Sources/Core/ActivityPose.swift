@@ -117,8 +117,12 @@ struct TinyKeyboard {
         // or punctuation mark. Anonymous beats and spaces retain the heart.
         guard showBubble, id <= KeyLayout.space else { return }
         drift = (drift + 1.39).truncatingRemainder(dividingBy: 3.65)
-        // Let a burst fan out on each side without evicting an older letter.
-        guard bubbles.count < KeyBubble.capacity else { return }
+        // A burst of IME confirmations or fallback beats must not crowd
+        // the next real letter off screen. Never evict a visible letter.
+        if bubbles.count == KeyBubble.capacity {
+            guard (1...26).contains(id), let slot = bubbles.firstIndex(where: { $0.glyph == 0 }) else { return }
+            bubbles.remove(at:slot)
+        }
         let direction: Float = i == 0 ? 1 : -1
         var lane: Float = -0.20
         if let other = bubbles.last(where: { $0.side == direction }), other.age < 0.34 {
@@ -195,6 +199,32 @@ struct ActivityPose {
         sniff = t < 4.2 ? window(beat,0,0.16,0.26,0.43) : 0
         chew = t < 4.2 ? window(beat,0.33,0.41,0.48,0.61) : 0
         lick = window(t,4.2,4.34,4.46,4.63)
+    }
+
+    // The rebound is unexpected. A very short compression replaces the
+    // wind-up of a hunting jump. Preserve the toy in the settings preview.
+    mutating func startledByYarn(_ age: Float, weight w: Float, side s: Float) {
+        let ball = performance.ball
+        let approach = performance.crouch
+        let watching = performance.alert
+        play(.puff,age:max(0,age-0.21),dt:0,weight:w,side:s)
+        spring = 0
+        let t = sat((age-0.065)/0.478)
+        let arc = w*4*t*(1-t)
+        performance.ball = ball
+        performance.startle = arc
+        performance.leap = arc
+        // Keep the takeoff vertical. The forward launch used for hunting
+        // would swing all four feet apart in the first two frames.
+        performance.verticalJump = true
+        performance.crouch = lerp(approach,w*0.62,smooth(0,0.048,age))*(1-smooth(0.062,0.134,age))
+        // Forepaws lift first and unfold first for a soft landing.
+        performance.pullPaws = V2(window(age,0.052,0.165,0.346,0.505),
+                                  window(age,0.103,0.224,0.394,0.544))*w
+        performance.land = w*window(age,0.477,0.565,0.592,0.785)
+        performance.focused = w*window(age,0,0.038,0.76,1.17)
+        performance.alert = lerp(watching,0.75*performance.focused,smooth(0,0.082,age))
+        puff = max(puff,0.82*w*window(age,0.19,0.39,0.70,1.08))
     }
 
     mutating func play(_ action: Pastime, age t: Float, dt: Float, weight w: Float, side s: Float) {

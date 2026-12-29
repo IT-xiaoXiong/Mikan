@@ -117,6 +117,9 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             row.target=self
             row.tag=mode.rawValue
         }
+        let guide=tricks.addItem(withTitle:"怎么逗猫…",action:#selector(showGuide),keyEquivalent:"")
+        guide.target=self
+        tricks.addItem(.separator())
         for action in Pastime.toys {
             let row=tricks.addItem(withTitle:action.name,action:#selector(play(_:)),keyEquivalent:"")
             row.target=self
@@ -256,6 +259,11 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func reopenSettings(_ note: Notification) { showSettings() }
 
+    @objc private func showGuide() {
+        prefs.teach()
+        showSettings()
+    }
+
     @objc private func showSettings() {
         if settings == nil {
             let view=SettingsView(prefs:prefs,renderer:renderer)
@@ -393,7 +401,9 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline:.now()+1.15) { self.snapshot("appearance") }
         DispatchQueue.main.asyncAfter(deadline:.now()+2.45) {
             print("active",desktop.diagnostics)
-            if CommandLine.arguments.contains("--habits") {
+            if CommandLine.arguments.contains("--guide") {
+                self.showGuide()
+            } else if CommandLine.arguments.contains("--habits") {
                 self.prefs.tab = 2
             } else {
                 self.prefs.tab=1
@@ -405,7 +415,9 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             print("paused",desktop.diagnostics)
             self.togglePause()
         }
-        DispatchQueue.main.asyncAfter(deadline:.now()+3.95) { self.snapshot("behavior") }
+        DispatchQueue.main.asyncAfter(deadline:.now()+3.95) {
+            self.snapshot(self.prefs.demo.lesson == nil ? "behavior" : "gestures")
+        }
         DispatchQueue.main.asyncAfter(deadline:.now()+4.65) {
             if let settings=self.settings {
                 let rect=settings.frame

@@ -5,6 +5,8 @@ extension PlayMotion {
     func positionLimb(_ i: Int, side: Float, foot: inout V3, direction d: inout V3) {
         let s: Float = i.isMultiple(of:2) ? 1 : -1
         let front = i<2
+        // Absorb a vertical landing over the original four paw prints.
+        let reachOnLanding: Float = verticalJump ? 0 : land
         if front {
             // The weight shifts over the lower paw before its partner lifts.
             foot = blend(foot,V3(s*0.34,0.155,0.965),knead)
@@ -19,7 +21,7 @@ extension PlayMotion {
                 foot = blend(foot,V3(s*0.49,1.26+0.22*box,1.03),peek)
             }
             foot = blend(foot,V3(s*0.37,0.32,1.77),launch)
-            foot = blend(foot,V3(s*0.38,0.17,1.31),land)
+            foot = blend(foot,V3(s*0.38,0.17,1.31),reachOnLanding)
             d = blend(d,V3(s*0.14,-0.21,1),launch)
         } else {
             if s == side {
@@ -27,7 +29,7 @@ extension PlayMotion {
                 d = blend(d,V3(-s*0.65,0.76,0.06),scratch)
             }
             foot = blend(foot,V3(s*0.325,0.39,-1.37),launch)
-            foot.z += 0.28*land
+            foot.z += 0.28*reachOnLanding
             foot = blend(foot,V3(s*0.395,0.586,-0.508),gatherLegs)
             d = blend(d,V3(s*0.15,-0.80,0.45),gatherLegs)
         }
