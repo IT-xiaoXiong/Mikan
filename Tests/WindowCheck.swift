@@ -322,6 +322,9 @@ func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NS
         guard let root = editingWindow.contentView else { exit(56) }
         verifyTraitSliders(in:root,draft:edit.draft)
         guard store.cats == [saved], pet.options.activeCustomCat == saved else { exit(57) }
+        if #available(macOS 14.4, *) {
+            try await captureFrames([editingWindow.windowNumber:"studio-slider-release"])
+        }
         editingWindow.close()
         try store.delete(draft.cat.id)
         refresh()
@@ -356,7 +359,7 @@ func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NS
         let previousText = slider.percent.stringValue
         guard slider.acceptsFirstMouse(for:nil), !slider.mouseDownCanMoveWindow else { exit(62) }
         slider.mouseDown(with:event(.leftMouseDown,start))
-        guard slider.percent.stringValue == previousText else { exit(63) }
+        guard slider.percent.stringValue == previousText, !sliders.contains(where:{ $0.showsKeyboardFocus }) else { exit(63) }
         slider.mouseDragged(with:event(.leftMouseDragged,start > 0.5 ? start-0.05 : start+0.05))
         guard slider.percent.stringValue != previousText, root.window?.firstResponder === previousFocus,
               draft.cat == expected else { exit(64) }
@@ -370,12 +373,24 @@ func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NS
         let end: CGFloat = start > 0.5 ? 0 : 1
         slider.mouseUp(with:event(.leftMouseUp,end))
         expected.personality[keyPath:field] = Float(end)
-        guard draft.cat == expected else { exit(61) }
+        guard draft.cat == expected, slider.focusRingType == .none, !slider.showsKeyboardFocus,
+              root.window?.firstResponder === slider else { exit(61) }
+        // 方向键可在鼠标松手后继续微调。下一次点击或换行拖动时应立即清除提示。
+        let key = NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:0,
+                                   windowNumber:root.window!.windowNumber,context:nil,characters:"",
+                                   charactersIgnoringModifiers:"",isARepeat:false,keyCode:end == 0 ? 124 : 123)!
+        slider.keyDown(with:key)
+        expected.personality[keyPath:field] = end == 0 ? 0.01 : 0.99
+        guard slider.showsKeyboardFocus, draft.cat == expected else { exit(66) }
+        slider.mouseDown(with:event(.leftMouseDown,0.5))
+        slider.mouseUp(with:event(.leftMouseUp,0.5))
+        expected.personality[keyPath:field] = 0.5
+        guard draft.cat == expected, !slider.showsKeyboardFocus else { exit(67) }
     }
     let first = sliders[0]
-    guard first.accessibilityPerformIncrement(), draft.cat.personality.appetite == 0.01,
+    guard first.accessibilityPerformIncrement(), draft.cat.personality.appetite == 0.51,
           first.accessibilityPerformDecrement(), draft.cat == expected else { exit(65) }
-    print("verified first drag, repeated drags, switching, 1% accessibility steps and release on all five sliders")
+    print("verified first drag, switching, mouse release without rings, keyboard focus and 1% accessibility steps")
 }
 
 // 用测试进程内的拖放会话回放文件和图片两种来源。

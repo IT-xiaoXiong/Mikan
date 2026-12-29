@@ -118,15 +118,19 @@ struct TraitSlider: NSViewRepresentable {
         private var grabOffset: CGFloat?
         private let radius: CGFloat = 9
         private var travel: CGFloat { max(1,bounds.width-2*radius) }
+        var showsKeyboardFocus: Bool { thumb.borderWidth > 0 }
 
         override init(frame: NSRect) {
             super.init(frame:frame)
             wantsLayer = true
+            // 系统焦点环会缓存滑块的旧位置。键盘提示直接画在随动的滑块上。
+            focusRingType = .none
             rail.backgroundColor = NSColor.systemGray.withAlphaComponent(0.3).cgColor
             fill.backgroundColor = NSColor(teal).cgColor
             rail.cornerRadius = 3
             fill.cornerRadius = 3
             thumb.backgroundColor = NSColor.white.cgColor
+            thumb.borderColor = NSColor.keyboardFocusIndicatorColor.cgColor
             thumb.cornerRadius = radius
             thumb.bounds = CGRect(x:0,y:0,width:2*radius,height:2*radius)
             thumb.shadowOpacity = 0.24
@@ -145,6 +149,25 @@ struct TraitSlider: NSViewRepresentable {
         override var acceptsFirstResponder: Bool { true }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override var mouseDownCanMoveWindow: Bool { false }
+
+        private func showKeyboardFocus(_ visible: Bool) {
+            guard visible != showsKeyboardFocus else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            thumb.borderWidth = visible ? 2 : 0
+            CATransaction.commit()
+        }
+
+        override func becomeFirstResponder() -> Bool {
+            guard super.becomeFirstResponder() else { return false }
+            showKeyboardFocus(window?.keyViewSelectionDirection != .directSelection)
+            return true
+        }
+
+        override func resignFirstResponder() -> Bool {
+            showKeyboardFocus(false)
+            return super.resignFirstResponder()
+        }
 
         override func layout() {
             super.layout()
@@ -170,6 +193,7 @@ struct TraitSlider: NSViewRepresentable {
         }
 
         override func mouseDown(with event: NSEvent) {
+            (window?.firstResponder as? Control)?.showKeyboardFocus(false)
             // 按住滑块边缘时保留抓取位置，点击轨道则直接跳到点击处。
             let x = convert(event.locationInWindow,from:nil).x
             let offset = x-thumb.position.x
@@ -199,8 +223,9 @@ struct TraitSlider: NSViewRepresentable {
             switch event.keyCode {
             case 123,125: commit(position-0.01)
             case 124,126: commit(position+0.01)
-            default: super.keyDown(with:event)
+            default: super.keyDown(with:event); return
             }
+            showKeyboardFocus(true)
         }
 
         override func accessibilityValue() -> Any? { NSNumber(value:Double(position)) }
@@ -209,8 +234,6 @@ struct TraitSlider: NSViewRepresentable {
         }
         override func accessibilityPerformIncrement() -> Bool { commit(position+0.01); return true }
         override func accessibilityPerformDecrement() -> Bool { commit(position-0.01); return true }
-        override func drawFocusRingMask() { NSBezierPath(ovalIn:thumb.frame).fill() }
-        override var focusRingMaskBounds: NSRect { thumb.frame }
     }
 
     func makeCoordinator() -> Control { Control(frame:.zero) }
