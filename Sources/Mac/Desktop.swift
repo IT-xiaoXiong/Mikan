@@ -106,12 +106,43 @@ private extension NSPoint {
     var vector: V2 { V2(Float(x),Float(y)) }
 }
 
+private extension NSRect {
+    var edges: V4 { V4(Float(minX),Float(minY),Float(maxX),Float(maxY)) }
+}
+
+private extension NSScreen {
+    func perchZones(icon: NSRect?) -> PerchZones {
+        let f = frame
+        let menuH = max(0,f.maxY - visibleFrame.maxY)
+        let inset = safeAreaInsets.top
+        let left: NSRect? = auxiliaryTopLeftArea
+        let right: NSRect? = auxiliaryTopRightArea
+        let own = icon.flatMap { f.intersects($0) ? $0.edges : nil }
+        if inset > 0, let left, let right, !left.isEmpty, !right.isEmpty {
+            let notch = V4(Float(left.maxX),Float(left.minY),Float(right.minX),Float(f.maxY))
+            return PerchZones(barMinY:Float(f.maxY-inset),barMaxY:Float(f.maxY),barHeight:Float(inset),
+                              notch:notch,leftZone:left.edges,trayZone:right.edges,
+                              ownStatusIcon:own,menuBarHidden:menuH < 1)
+        }
+        let split = Float(f.minX + 0.65*f.width)
+        let bottom = Float(f.maxY-menuH), top = Float(f.maxY)
+        return PerchZones(barMinY:bottom,barMaxY:top,barHeight:Float(menuH),notch:nil,
+                          leftZone:V4(Float(f.minX),bottom,split,top),trayZone:V4(split,bottom,Float(f.maxX),top),
+                          ownStatusIcon:own,menuBarHidden:menuH < 1)
+    }
+}
+
 final class Desktop: NSObject {
     private let panel = Overlay(size:160)
     private let pet: PetView
     private let pointer = Pointer()
     private let typing = Typing()
     var hasOwnPlans: Bool { motion.independent }
+    var statusIconFrame: (() -> NSRect?)?
+    func triggerTop(_ scenario: TopScenario) {
+        motion.triggerTop(scenario)
+        if running { frame() }
+    }
     func recall() { motion.recall() }
     var invited: Bool { motion.invited }
     func invite() { motion.invite(!motion.invited) }
@@ -171,6 +202,7 @@ final class Desktop: NSObject {
     @objc private func wake() { asleep = false; if !paused { start() } }
     @objc private func reconfigure() {
         pointer.reset()
+        pet.discardPendingFrames()
         display = nil
         if running { frame() }
     }
@@ -290,18 +322,19 @@ final class Desktop: NSObject {
         #endif
         // Let an outing finish on its original screen. Always return the
         // system pointer if the user's mouse has crossed to another display.
-        if display == nil || (!motion.independent && display?.frame.contains(mouse) != true) {
+        if display == nil || ((!motion.independent || motion.onTop) && display?.frame.contains(mouse) != true) {
             display = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main
             motion.place(at:mouse.vector, options)
         }
         guard let display else { pointer.reset(); panel.orderOut(nil); return }
         let f=display.frame
-        let area=V4(Float(f.minX),Float(f.minY),Float(f.maxX),Float(f.maxY))
+        let perch = options.top.scope == .desktopOnly ? nil : display.perchZones(icon:statusIconFrame?())
         #if !MIKAN_QA
         let habits = options.habits
-        typing.poll(now:now,enabled:habits.independent && habits.typing,letters:habits.letters,showing:motion.wantsKeys)
+        typing.poll(now:now,enabled:!motion.onTop && habits.independent && habits.typing,
+                    letters:habits.letters,showing:motion.wantsKeys)
         #endif
-        motion.step(dt,mouse:mouse.vector,bounds:area,options:options)
+        motion.step(dt,mouse:mouse.vector,bounds:f.edges,options:options,perch:perch)
         #if MIKAN_QA
         if checkInput {
             let p=motion.pose
@@ -313,7 +346,7 @@ final class Desktop: NSObject {
         observedFps.insert(motion.fps)
         #endif
         // Use global coordinates for motion and screen-local points for the layer.
-        let side = CGFloat((options.unit * canvasSpan).rounded())
+        let side = CGFloat((motion.effectiveSize / 3.55 * canvasSpan).rounded())
         let rect = CGRect(x:CGFloat(motion.center.x) - f.minX - side/2,
                           y:CGFloat(motion.center.y) - f.minY - side/2,
                           width:side,height:side)
@@ -332,7 +365,14 @@ final class Desktop: NSObject {
         positionCost.append((CACurrentMediaTime() - positionStart) * 1000)
         #endif
         if !panel.isVisible { panel.orderFrontRegardless() }
-        if pet.draw(motion.pose, options: options, span:canvasSpan, frame:rect) { framesSubmitted += 1 }
+        var clip: CGRect?
+        if motion.onTop, options.top.sizeMode == .fitNotch, let perch {
+            let height = CGFloat(perch.barHeight > 0 ? perch.barHeight : 25)
+            clip = CGRect(x:0,y:f.height-height,width:f.width,height:height)
+        }
+        var actor = motion.worldActor
+        actor?.position -= f.origin.vector
+        if pet.draw(motion.pose,options:options,frame:rect,clip:clip,actor:actor) { framesSubmitted += 1 }
         if f.contains(mouse) { pointer.track(mouse,options.cursor,in:panel) }
         else { pointer.reset() }
         if let cue=motion.cue {

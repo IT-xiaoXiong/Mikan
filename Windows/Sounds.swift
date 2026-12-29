@@ -4,7 +4,7 @@ import Foundation
 @main struct ExportSounds {
     static func main() throws {
         let folder = URL(fileURLWithPath: CommandLine.arguments[1])
-        let cues: [Cue] = [.pat, .hop, .rumble, .dazed, .wake, .yowl]
+        let cues: [Cue] = [.pat, .hop, .rumble, .dazed, .wake, .yowl, .munch]
         for (i, cue) in cues.enumerated() {
             try Foley.wave(cue).write(to: folder.appendingPathComponent("cue\(i+1).wav"))
         }

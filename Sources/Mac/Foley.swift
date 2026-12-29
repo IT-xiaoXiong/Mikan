@@ -28,6 +28,7 @@ final class Foley {
         case .dazed: duration=0.47
         case .wake: duration=0.36
         case .yowl: duration=1.46
+        case .munch: duration=0.16
         }
         let rate = 24000, count=Int(Float(rate)*duration)
         var data=Data()
@@ -40,7 +41,7 @@ final class Foley {
         append(UInt32(16)); append(UInt16(1)); append(UInt16(1))
         append(UInt32(rate)); append(UInt32(rate*2)); append(UInt16(2)); append(UInt16(16))
         text("data"); append(UInt32(count*2))
-        var phase: Float=0, noise: Float=0
+        var phase: Float=0, noise: Float=0, crisp: Float=0
         var seed: UInt32=3128
         for i in 0..<count {
             let u=Float(i)/Float(count)
@@ -56,6 +57,12 @@ final class Foley {
             case .rumble: f=91+18*sin(27*u)
             case .dazed: f=542+86*sin(17*u)-304*u
             case .wake: f=382+236*sin(4.35*u)+11*sin(38*u)
+            case .munch:
+                // 两个低通的差值保留中高频，两次短促脉冲模拟咬碎干粮。
+                crisp += 0.78*(Float(seed)/2147483648-1-crisp)
+                let crunch = window(u,0,0.025,0.06,0.42) + 0.68*window(u,0.31,0.35,0.42,1)
+                append(Int16((crisp-noise)*crunch*21000))
+                continue
             }
             phase += tau*f/Float(rate)
             var env = min(1,u*32)*pow(1-u,1.36)

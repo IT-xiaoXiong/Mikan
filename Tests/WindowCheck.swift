@@ -66,10 +66,10 @@ func verifyEvents(_ pet:Desktop) {
         guard positions.allSatisfy({ Typing.nonLetter($0.0) == $0.1 }),
               Typing.nonLetter(0) == nil, Typing.nonLetter(55) == nil else { exit(12) }
         print("Extended keyboard positions passed")
-        for cue:Cue in [.pat,.hop,.dazed,.rumble,.wake,.yowl] {
+        for cue:Cue in [.pat,.hop,.dazed,.rumble,.wake,.yowl,.munch] {
             guard let sound=NSSound(data:Foley.wave(cue)), sound.duration>0.06 else { pet.stop(); exit(5) }
         }
-        print("6 synthesized cues loaded")
+        print("7 synthesized cues loaded")
         NSApp.terminate(nil)
     }
     post(0)

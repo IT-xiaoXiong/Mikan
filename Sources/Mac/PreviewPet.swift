@@ -22,7 +22,15 @@ struct PreviewPet: NSViewRepresentable {
             let t=Float(CACurrentMediaTime()-loop.begin)
             let p=loop.cycle.sample(t)
             let span = canvasSpan - (loop.cycle.options.size - Options().size) / 160
-            pet.draw(p,options:loop.cycle.options,span:span)
+            var actor = loop.cycle.motion.worldActor
+            if var bowl = actor {
+                let factor = Float(pet.bounds.width) / span / bowl.scale
+                let middle = V2(Float(pet.bounds.midX),Float(pet.bounds.midY))
+                bowl.position = middle + (bowl.position-loop.cycle.motion.center)*factor
+                bowl.scale *= factor
+                actor = bowl
+            }
+            pet.draw(p,options:loop.cycle.options,span:span,actor:actor)
         }
         RunLoop.main.add(timer, forMode:.common)
         loop.timer=timer

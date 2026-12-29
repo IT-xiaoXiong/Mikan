@@ -100,6 +100,7 @@ public func petCue() -> Int32 {
     case .dazed: return 4
     case .wake: return 5
     case .yowl: return 6
+    case .munch: return 7
     case nil: return 0
     }
 }

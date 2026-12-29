@@ -4,6 +4,8 @@ import QuartzCore
 
 final class PetView: NSView {
     private let surface = CAMetalLayer()
+    private let viewport = CALayer()
+    private let prop = WorldPropLayer()
     private let onDesktop: Bool
     private let renderer: Renderer
     private let scratches: [RenderScratch]
@@ -40,10 +42,13 @@ final class PetView: NSView {
             let host = CALayer()
             host.isOpaque = false
             host.backgroundColor = CGColor.clear
-            host.addSublayer(surface)
+            host.addSublayer(viewport)
+            viewport.addSublayer(surface)
+            viewport.addSublayer(prop)
             surface.presentsWithTransaction = true
             layer = host
         } else {
+            surface.addSublayer(prop)
             layer = surface
         }
         wantsLayer = true
@@ -56,10 +61,12 @@ final class PetView: NSView {
         // A display change or pause makes earlier screen-local positions stale.
         displayed = submission
         surface.isHidden = true
+        prop.update(nil,scale:1)
     }
 
     @discardableResult
-    func draw(_ pose: Pose, options: Options, span: Float = canvasSpan, frame: CGRect? = nil) -> Bool {
+    func draw(_ pose: Pose, options: Options, span: Float = canvasSpan, frame: CGRect? = nil,
+              clip: CGRect? = nil, actor: WorldActor? = nil) -> Bool {
         guard bounds.width > 0, window != nil, !scratches.isEmpty, pendingFrames < 2,
               slots.wait(timeout: .now()) == .success
         else { return false }
@@ -115,6 +122,14 @@ final class PetView: NSView {
                     self.displayed = sample
                     CATransaction.begin()
                     CATransaction.setDisableActions(true)
+                    // 只限制猫和道具的发光、阴影等边缘，独立光标层仍覆盖整屏。
+                    let region = clip ?? self.bounds
+                    if self.viewport.bounds != region {
+                        self.viewport.bounds = region
+                        self.viewport.position = CGPoint(x:region.midX,y:region.midY)
+                    }
+                    self.viewport.masksToBounds = clip != nil
+                    self.prop.update(actor,scale:scale)
                     if self.surface.frame != frame { self.surface.frame = frame }
                     self.surface.isHidden = false
                     drawable.present()
@@ -123,6 +138,10 @@ final class PetView: NSView {
             }
             cmd.commit()
         } else {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            prop.update(actor,scale:scale)
+            CATransaction.commit()
             cmd.present(drawable)
             cmd.commit()
         }
