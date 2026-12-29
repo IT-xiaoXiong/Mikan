@@ -1,0 +1,290 @@
+#define UNICODE
+#define _UNICODE
+#include <windows.h>
+#include <commdlg.h>
+#include <gdiplus.h>
+#include <shellapi.h>
+#include <math.h>
+#include "panel.h"
+#include "studio.h"
+#include "companion.h"
+#include "recipes.h"
+
+// Only a committed recipe changes the desktop cat. Imports always start a
+// new draft and cannot overwrite the active recipe, even with the same name.
+typedef struct { int count,active; WireCat cats[CAT_LIMIT]; } Catalog;
+static Catalog catalog={.active=-1};
+static BOOL opened,dirty;
+static int page,editing;
+static WireCat draft;
+static const wchar_t *feedback;
+static const wchar_t *store=L"CatCatalog1";
+
+BOOL studio_open(void) {return opened;}
+int studio_count(void) {return catalog.count;}
+int studio_active(void) {return catalog.active;}
+const WireCat *studio_cat(int i) {return (i>=0 && i<catalog.count)?&catalog.cats[i]:NULL;}
+const WireCat *studio_shown(void) {return opened ? &draft : studio_cat(catalog.active);}
+const wchar_t *studio_subtitle(void) {return patterns[studio_shown()->pattern];}
+void studio_menu_name(int i,wchar_t text[128]) {
+    const wchar_t *s=catalog.cats[i].name;
+    int n=0;
+    while(*s) { if(*s==L'&') text[n++]=L'&'; text[n++]=*s++; }
+    text[n]=0;
+}
+static void use_active(void) {
+    const WireCat *active=studio_cat(catalog.active);
+    exchange(CAT_USE,active!=NULL,active,active?sizeof(*active):0);
+}
+void studio_load(void) {
+    Catalog old;
+    if(!load_data(store,&old,sizeof(old)) || old.count<0 || old.count>CAT_LIMIT) return;
+    for(int i=0;i<old.count;++i) {
+        WireCat c=old.cats[i];
+        if(!cat_valid(&c)) continue;
+        if(i==old.active) catalog.active=catalog.count;
+        catalog.cats[catalog.count++]=c;
+    }
+    use_active();
+}
+static BOOL commit_catalog(const Catalog *next) {
+    if(!save_data(store,next,sizeof(*next))) {
+        MessageBoxW(panel,tr(L"无法保存猫咪。请检查用户设置的写入权限。"),L"Mikan",MB_ICONWARNING);
+        return FALSE;
+    }
+    catalog=*next;
+    use_active();
+    return TRUE;
+}
+BOOL studio_select(int i) {
+    if(i==catalog.active) return TRUE;
+    if(i!=-1 && !studio_cat(i)) return FALSE;
+    Catalog next=catalog;
+    next.active=i;
+    return commit_catalog(&next);
+}
+static void preview(BOOL changed,const wchar_t *message) {
+    if(changed) dirty=TRUE;
+    feedback=message;
+    exchange(CAT_DRAFT,1,&draft,sizeof(draft));
+    settings_refresh();
+}
+static void new_cat(void) {
+    editing=-1;
+    cat_change(CAT_PRESET,0,&draft);
+    lstrcpynW(draft.name,tr(L"小团子"),ARRAYSIZE(draft.name));
+    page=0;
+    dirty=FALSE;
+    preview(FALSE,NULL);
+}
+void studio_begin(const WireCat *imported) {
+    if(opened) return;
+    opened=TRUE; page=0; dirty=FALSE;
+    DragAcceptFiles(panel,TRUE);
+    editing=imported?-1:catalog.active;
+    if(imported) {draft=*imported; preview(TRUE,L"已载入新草稿，保存后才会领养。");}
+    else if(editing<0) new_cat();
+    else {draft=catalog.cats[editing]; preview(FALSE,NULL);}
+}
+void studio_end(void) {
+    if(!opened) return;
+    opened=dirty=FALSE;
+    DragAcceptFiles(panel,FALSE);
+    exchange(CAT_DRAFT,0,NULL,0);
+}
+BOOL studio_leave(void) {
+    return !dirty || MessageBoxW(panel,tr(L"放弃尚未保存的修改吗？"),tr(L"捏猫工坊"),
+                                  MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)==IDYES;
+}
+static void commit_draft(BOOL remove) {
+    Catalog next=catalog;
+    if(remove) {
+        if(editing<0 || MessageBoxW(panel,tr(L"从我的猫中删除这只猫吗？"),draft.name,
+            MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES) return;
+        --next.count;
+        memmove(&next.cats[editing],&next.cats[editing+1],(next.count-editing)*sizeof(draft));
+        ZeroMemory(&next.cats[next.count],sizeof(draft));
+        if(next.active==editing) next.active=-1;
+        else if(next.active>editing) next.active--;
+    } else {
+        if(!cat_valid(&draft)) {feedback=L"昵称需要 1–8 个字。"; return;}
+        if(editing<0 && next.count==CAT_LIMIT) {feedback=L"已保存 24 只猫，请先删除一只再领养。";return;}
+        next.active=editing<0?next.count++:editing;
+        next.cats[next.active]=draft;
+    }
+    if(!commit_catalog(&next)) return;
+    studio_end();
+    settings_changed();
+}
+void studio_rename(const wchar_t *name) {
+    WireCat c=draft;
+    lstrcpynW(c.name,name,ARRAYSIZE(c.name));
+    if(!cat_valid(&c)) {feedback=L"昵称需要 1–8 个字。"; return;}
+    draft=c;
+    preview(TRUE,NULL);
+}
+static void color_picker(int i) {
+    static COLORREF colors[16];
+    DWORD rgb=draft.colors[i];
+    CHOOSECOLORW choose={.lStructSize=sizeof(choose),.hwndOwner=panel,.lpCustColors=colors,
+        .rgbResult=RGB((rgb>>16)&255,(rgb>>8)&255,rgb&255),.Flags=CC_RGBINIT|CC_FULLOPEN};
+    if(!ChooseColorW(&choose)) return;
+    rgb=choose.rgbResult;
+    draft.colors[i]=RGB(GetBValue(rgb),GetGValue(rgb),GetRValue(rgb));
+    preview(TRUE,NULL);
+}
+void studio_photo(const wchar_t *path) {
+    if(!opened) return;
+    WirePhoto image={.cat=draft};
+    GpImage *src=NULL;
+    GpBitmap *bmp=NULL;
+    GpGraphics *g=NULL;
+    BOOL ok=FALSE;
+    // Sample locally. Release the file immediately. No photo path or pixel
+    // data is part of the recipe saved to the registry or sent to the clipboard.
+    if(GdipLoadImageFromFile(path,&src)==Ok &&
+       GdipCreateBitmapFromScan0(PHOTO_SIDE,PHOTO_SIDE,PHOTO_SIDE*4,PixelFormat32bppARGB,
+                                  (BYTE*)image.argb,&bmp)==Ok &&
+       GdipGetImageGraphicsContext((GpImage*)bmp,&g)==Ok) {
+        GdipSetInterpolationMode(g,InterpolationModeHighQualityBicubic);
+        ok=GdipDrawImageRectI(g,src,0,0,PHOTO_SIDE,PHOTO_SIDE)==Ok;
+    }
+    if(g) GdipDeleteGraphics(g);
+    if(bmp) GdipDisposeImage((GpImage*)bmp);
+    if(src) GdipDisposeImage(src);
+    if(ok && pet_exchange(CAT_PHOTO,1,0,&image,sizeof(image),&draft,sizeof(draft)))
+        preview(TRUE,L"已按照片中央估色，可以继续微调。");
+    else preview(FALSE,L"无法取色，请选择主体居中的猫咪照片。");
+}
+static void pick_photo(void) {
+    wchar_t file[MAX_PATH]={0};
+    OPENFILENAMEW dialog={.lStructSize=sizeof(dialog),.hwndOwner=panel,
+        .lpstrFile=file,.nMaxFile=ARRAYSIZE(file),.lpstrFilter=L"PNG, JPEG, BMP\0*.png;*.jpg;*.jpeg;*.bmp\0",
+        .Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|OFN_HIDEREADONLY};
+    if(GetOpenFileNameW(&dialog)) studio_photo(file);
+}
+static void paste_cat(void) {
+    wchar_t *text=malloc((WIRE_BYTES+1)*sizeof(wchar_t));
+    char *bytes=malloc(WIRE_BYTES+1);
+    WireCat cat={0};
+    int n=text && bytes && read_user_text(panel,text,WIRE_BYTES+1)?
+        WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,text,-1,bytes,WIRE_BYTES+1,NULL,NULL):0;
+    BOOL ok=n>1 && cat_import(bytes,n-1,&cat) && cat_valid(&cat);
+    free(bytes); free(text);
+    if(!ok) {feedback=L"未识别配方。请复制完整分享码或 JSON。";return;}
+    if(!studio_leave()) return;
+    editing=-1; draft=cat; page=0;
+    preview(TRUE,L"已载入新草稿，保存后才会领养。");
+}
+static void share(BOOL prompt) {
+    wchar_t code[2112];
+    if(!prompt) {
+        char bytes[2112];
+        int n=cat_valid(&draft)?codec_share(&draft,bytes,sizeof(bytes)):0;
+        if(n<=0 || n>=(int)ARRAYSIZE(code)) {feedback=L"请先检查昵称和配方。";return;}
+        for(int i=0;i<n;i++) code[i]=(BYTE)bytes[i];
+        code[n]=0;
+    }
+    feedback=copy_user_text(panel,prompt?aiPrompt:code)?
+        (prompt?L"已复制提示词。照片由你决定是否发送。":L"已复制分享码，可在两端粘贴。"):L"暂时无法访问剪贴板。";
+}
+
+void studio_slide(int id,int x,int direction) {
+    if(!opened || id<STUDIO_TRAITS || id>=STUDIO_TRAITS+5) return;
+    float *v=&draft.traits[id-STUDIO_TRAITS];
+    int pos=direction?(int)lroundf(*v*100)+direction:(int)lroundf((x-L-9)*100.f/(RW-18));
+    *v=bounded(pos,0,100)*.01f;
+    preview(TRUE,NULL);
+}
+void studio_command(int id) {
+    if(id==STUDIO_OPEN || id==STUDIO_PICK) {panel_studio(NULL);return;}
+    if(id==MY_CATS) {
+        const wchar_t *list[CAT_LIMIT];
+        wchar_t names[CAT_LIMIT][128];
+        for(int i=0;i<catalog.count;i++) {studio_menu_name(i,names[i]);list[i]=names[i];}
+        int i=choose(id,list,catalog.count,catalog.active);
+        if(i>=0 && studio_select(i)) settings_changed();
+        return;
+    }
+    if(!opened) return;
+    if(id==STUDIO_CANCEL) {if(studio_leave()) studio_end();return;}
+    if(id==STUDIO_NEW) {if(studio_leave()) new_cat();return;}
+    if(id==STUDIO_REMOVE || id==STUDIO_APPLY) {commit_draft(id==STUDIO_REMOVE);return;}
+    if(id==STUDIO_IMPORT) {paste_cat();return;}
+    if(id==STUDIO_COPY || id==STUDIO_PROMPT) {share(id==STUDIO_PROMPT);return;}
+    if(id==STUDIO_PHOTO) {pick_photo();return;}
+    if(id>=STUDIO_TAB && id<STUDIO_TAB+3) {page=id-STUDIO_TAB;feedback=NULL;return;}
+    if(id>=STUDIO_COLOR && id<STUDIO_COLOR+4) {color_picker(id-STUDIO_COLOR);return;}
+    if(id>=STUDIO_STYLE && id<STUDIO_STYLE+5) {
+        WireCat sample={0};
+        if(!cat_change(CAT_PRESET,id-STUDIO_STYLE,&sample)) return;
+        sample.hat=draft.hat; sample.neck=draft.neck;
+        memcpy(sample.traits,draft.traits,sizeof(draft.traits));
+        memcpy(sample.name,draft.name,sizeof(draft.name));
+        draft=sample;
+    } else if(id>=STUDIO_PATTERN && id<STUDIO_PATTERN+6) draft.pattern=id-STUDIO_PATTERN;
+    else if(id>=STUDIO_HAT && id<STUDIO_HAT+5) draft.hat=id-STUDIO_HAT;
+    else if(id>=STUDIO_NECK && id<STUDIO_NECK+4) draft.neck=id-STUDIO_NECK;
+    else if(id==STUDIO_HAIR) draft.flags^=2;
+    else if(id==STUDIO_SOCKS) draft.flags^=1;
+    else if(id==STUDIO_PRESET) {
+        int i=choose(id,traits,ARRAYSIZE(traits),-1);
+        if(i<0 || !cat_change(CAT_PRESET,10+i,&draft)) return;
+    } else return;
+    preview(TRUE,NULL);
+}
+static void appearance(void) {
+    label(L"灵感",L,101,84,31,14,1,0,ink);
+    segmented(templates,STUDIO_STYLE,5,-1,L+59,100,RW-59,33,12);
+    const wchar_t *tiles[6];
+    for(int i=0;i<6;i++) tiles[i]=(i==2 && !in_english())?L"双色":patterns[i];
+    segmented(tiles,STUDIO_PATTERN,6,draft.pattern,L,144,RW,35,13);
+    const wchar_t *names[]={L"底色",L"花纹",L"点缀",L"眼睛"};
+    for(int i=0;i<4;i++) {
+        int x=L+i*89;
+        box(x,193,82,49,12,track);
+        box(x+7,205,25,25,13,0xff000000|draft.colors[i]);
+        label(names[i],x+33,193,47,49,12,1,1,ink);
+        hit(STUDIO_COLOR+i,x,193,82,49);
+    }
+    action(STUDIO_HAIR,L"长毛",L,256,167,draft.flags&2);
+    action(STUDIO_SOCKS,L"白袜",L+180,256,170,draft.flags&1);
+    label(L"头饰",L,304,66,32,14,1,0,ink);
+    segmented(hats,STUDIO_HAT,5,draft.hat,L+58,304,RW-58,33,13);
+    label(L"颈饰",L,348,66,32,14,1,0,ink);
+    segmented(necks,STUDIO_NECK,4,draft.neck,L+58,348,RW-58,33,13);
+    action(STUDIO_PHOTO,L"从照片取色，或把照片拖到这里",L,392,RW,FALSE);
+}
+static void personality(void) {
+    label(L"性格预设",L,95,120,34,15,1,0,ink);
+    action(STUDIO_PRESET,L"挑选一种性格 ▾",L+135,94,RW-135,FALSE);
+    const wchar_t *axes[]={L"食欲",L"爱玩",L"慵懒",L"黏人",L"胆小"};
+    for(int i=0;i<5;i++) slider(STUDIO_TRAITS+i,axes[i],137+58*i,(int)lroundf(draft.traits[i]*100));
+}
+static void sharing(void) {
+    heading(L"分享这只猫",L"MIKAN1",108);
+    label(L"分享码包含昵称、外观和性格，不含照片。",L,137,RW,26,13,0,0,muted);
+    action(STUDIO_COPY,L"复制分享码",L,175,RW,FALSE);
+    action(STUDIO_IMPORT,L"粘贴分享码或 JSON",L,221,RW,TRUE);
+    box(L,278,RW,1,0,track);
+    heading(L"借助 AI 捏猫",L"",296);
+    label(L"把提示词和照片交给你选择的工具。",L,327,RW,22,13,0,0,muted);
+    label(L"把返回的 JSON 粘贴到上方，先看预览。",L,349,RW,22,13,0,0,muted);
+    action(STUDIO_PROMPT,L"复制 AI 提示词",L,391,RW,FALSE);
+}
+void studio_paint(void) {
+    label(L"捏猫工坊",L,12,145,35,19,1,0,ink);
+    if(editing>=0) {
+        label(L"删除",L+157,13,68,35,13,1,1,0xffad3938);
+        hit(STUDIO_REMOVE,L+157,13,68,35);
+    }
+    action(STUDIO_NEW,L"新建",L+240,12,110,FALSE);
+    const wchar_t *tabs[]={L"外观",L"性格",L"分享"};
+    segmented(tabs,STUDIO_TAB,3,page,L,56,RW,34,14);
+    if(page==0) appearance();
+    else if(page==1) personality();
+    else sharing();
+    label(feedback?feedback:L"点左侧名字改名。保存前只在预览中生效。",L,430,RW,24,12,0,0,feedback?accent:muted);
+    action(STUDIO_CANCEL,L"返回",L,458,117,FALSE);
+    action(STUDIO_APPLY,editing<0?L"保存并领养":L"保存修改",L+129,458,RW-129,TRUE);
+}

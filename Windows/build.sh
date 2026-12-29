@@ -31,11 +31,11 @@ for src in Sources/{Core,Geometry}/*.swift; do
 done
 swiftc -target wasm32-unknown-wasip1 -resource-dir "$lib/swift_static" \
     -sdk "$sdk/WASI.sdk" -module-cache-path "$b/swift-cache" -swift-version 5 \
-    -wmo -Osize -static-stdlib -parse-as-library -module-name PetCore -c \
-    "${sources[@]}" Windows/{MotionBridge,VectorMath,PropFrames}.swift -o "$b/pet.o"
+    -wmo -Osize -static-stdlib -parse-as-library -I Windows/Bridge -module-name PetCore -c \
+    "${sources[@]}" Windows/{MotionBridge,VectorMath,PropFrames,WallClock,Workbench}.swift -o "$b/pet.o"
 # swiftrt registers the generic Swift type metadata used by rig arrays.
 "$zig" wasm-ld --no-entry --export=pet_init --export=pet_config --export=pet_event \
-    --export=pet_wants_keys --export=pet_allowed --export=pet_preview --export=pet_cue --export=pet_frame --export=pet_needs_surface --export-memory --stack-first -z stack-size=1048576 -O2 --strip-all \
+    --export=pet_buffer --export=pet_exchange --export=pet_wants_keys --export=pet_allowed --export=pet_preview --export=pet_cue --export=pet_frame --export=pet_needs_surface --export-memory --stack-first -z stack-size=1048576 -O2 --strip-all \
     -o "$b/core.wasm" "$wasi/crt1-reactor.o" "$lib/swift_static/wasi/wasm32/swiftrt.o" \
     "$b/pet.o" -L"$lib/swift_static/wasi" -lswiftCore -lswiftWASILibc -L"$wasi" \
     -lc -lc++ -lc++abi -lwasi-emulated-mman -lwasi-emulated-signal -lwasi-emulated-process-clocks \
@@ -58,7 +58,7 @@ python3 Windows/assets.py
 opts=(-DWASM_RT_USE_MMAP=0 -DWASM_RT_MEMCHECK_BOUNDS_CHECK=1 -DNDEBUG
       -I"$wabt/include" -I"$runtime" -I"$b" -O2)
 units=("$b"/pet_{0..15}.c "$runtime"/wasm-rt-{impl,mem-impl,exceptions-impl}.c)
-key=$(shasum -a 256 "$b/core.wasm" Windows/{bootstrap.py,build.sh} | shasum -a 256)
+key=$({ shasum -a 256 "$b/core.wasm" Windows/bootstrap.py "${units[@]}" "$b/pet.h"; printf '%s\\n' "${opts[@]}"; } | shasum -a 256)
 for arch in aarch64 x86_64; do
     echo "Building $arch"
     dir="$b/$arch"
@@ -77,16 +77,18 @@ for arch in aarch64 x86_64; do
         )
         echo "$key" > "$dir/cache-key"
     fi
+    "$zig" build-obj Windows/codec.zig -I Windows -lc -OReleaseSafe -target "$arch-windows-gnu" -femit-bin="$dir/codec.obj"
     common=(-target "$arch-windows-gnu" "${opts[@]}" -s -Wall -Wextra -Wno-unused-parameter
-            -Werror -IWindows Windows/pet_host.c Windows/renderer.c "${objects[@]}"
+            -Werror -IWindows Windows/pet_host.c Windows/calendar.c Windows/renderer.c "$dir/codec.obj" "${objects[@]}"
             "$b/Mikan.res" -luser32 -lgdi32 -ld3d11 -lbcrypt)
     name=ARM64
     if [[ "$arch" = x86_64 ]]; then name=x64; fi
-    "$zig" cc "${common[@]}" Windows/desktop.c Windows/settings.c Windows/office.c Windows/updates.c -lwinhttp -lcomdlg32 -lgdiplus -lshlwapi -lwinmm -ladvapi32 -lole32 -Wl,--subsystem,windows -lshell32 -lshcore -ldwmapi \
+    "$zig" cc "${common[@]}" Windows/desktop.c Windows/settings.c Windows/panel.c Windows/studio.c Windows/agenda.c Windows/rule_editor.c Windows/bubble.c Windows/agent.c Windows/discovery.c -lws2_32 -lcrypt32 Windows/office.c Windows/updates.c -lwinhttp -lcomdlg32 -lgdiplus -lshlwapi -lwinmm -ladvapi32 -lole32 -Wl,--subsystem,windows -lshell32 -lshcore -ldwmapi \
         -o "$out/Mikan-$name.exe"
     "$zig" cc "${common[@]}" Windows/test.c -o "$b/test-$arch.exe"
 done
 
+cp scripts/mikan_mcp.py "$out/"
 cp LICENSE "$out/LICENSE.txt"
 python3 Windows/notices.py "$out"
 echo "Built $out/Mikan-ARM64.exe and $out/Mikan-x64.exe"

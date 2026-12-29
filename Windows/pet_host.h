@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "Bridge/wire.h"
 
 enum { OUTLINE = 1, ROLL = 2, STUMBLE = 4, HABITS = 8, TYPING = 16 };
 enum { PLACE, BUTTON_DOWN, BUTTON_UP, DRAG, WHEEL, KEY_BEAT, END_INPUT, INVITE, RECALL,
@@ -20,6 +21,7 @@ typedef struct {
     float crossing, entryU, entryV;
 } PetFrame;
 int pet_start(uint32_t seed);
+int pet_exchange(int op, int value, double utc, const void *in, uint32_t bytes, void *out, uint32_t capacity);
 void pet_stop(void);
 float pet_config(float size, int coat, int flags, float nap, float energy);
 int pet_needs_surface(void);

@@ -2,6 +2,12 @@
 // existing right/up coordinate system. No Windows handles cross this boundary.
 private var motion = Motion()
 private var options = Options()
+private var desk = Workbench()
+
+@_cdecl("pet_exchange")
+public func petExchange(_ op: Int32, _ value: Int32, _ utc: Double) -> Int32 {
+    desk.exchange(Int(op),value,Date(seconds:utc),motion:&motion,options:&options)
+}
 private let itemOffset = 16 + Rig.uniformCount * 4
 private let frame = UnsafeMutablePointer<Float>.allocate(capacity:itemOffset + 11)
 private var shelfHeight: Float = 0
@@ -16,6 +22,7 @@ private var arrival: V2?
 
 @_cdecl("pet_init")
 public func petInit(_ seed: UInt32) -> Int32 {
+    desk = Workbench()
     motion = Motion(companionSeed: UInt64(seed) + 1)
     preview = ActivityPreview()
     destination=nil
@@ -197,7 +204,13 @@ private func copyUniforms(_ packed: [V4]) -> UnsafePointer<Float> {
 
 @_cdecl("pet_preview")
 public func petPreview(_ demo: Int32, _ elapsed: Float, _ pixels: Float) -> UnsafePointer<Float> {
+    var options = options
+    if let draft = desk.draft { options.activeCustomCat = draft }
     let id = Int(demo)
+    if ReminderAction.allCases.indices.contains(id-100) {
+        let (pose, actor) = desk.preview(action:id-100,time:elapsed)
+        return drawStage(pose,actor:actor,span:6.1,pixels:pixels,options:options)
+    }
     let guide = id-Demo.desktop.count
     let index = -id-1
     let top = TopScenario.activities.indices.contains(index) ? TopScenario.activities[index] : nil
@@ -217,6 +230,15 @@ public func petPreview(_ demo: Int32, _ elapsed: Float, _ pixels: Float) -> Unsa
             item.position = (item.position-cycle.motion.center)/unit
             item.scale /= unit
         }
+        actor = item
+    }
+    return drawStage(pose,actor:actor,span:span,pixels:pixels,options:options)
+}
+
+private func drawStage(_ pose: Pose, actor: WorldActor?, span: Float, pixels: Float,
+                       options: Options) -> UnsafePointer<Float> {
+    var actor = actor
+    if var item = actor {
         item.position = V2(repeating:0.5) + item.position/span
         item.scale /= span
         actor = item

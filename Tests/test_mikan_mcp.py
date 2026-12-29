@@ -31,6 +31,8 @@ CALLS = [
 
 def environment(home, config=None):
     env = dict(os.environ, HOME=str(home))
+    if os.name == "nt":
+        env.update(USERPROFILE=str(home), APPDATA=str(home / "AppData/Roaming"))
     for key in ("MIKAN_PORT", "MIKAN_TOKEN", "MIKAN_AUTO_NOTIFY", "MIKAN_SOURCE"):
         env.pop(key, None)
     if config:
@@ -53,7 +55,7 @@ def exchange(home, config=None, script=MCP, auto_notify=True, client=None, sourc
     if source:
         messages[3]["params"]["arguments"] = dict(CALLS[0][1], source="手动来源")
     wire = "".join(json.dumps(dict(m, jsonrpc="2.0")) + "\n" for m in messages)
-    process = subprocess.run([sys.executable, str(script)], input=wire, capture_output=True, text=True,
+    process = subprocess.run([sys.executable, str(script)], input=wire, capture_output=True, text=True, encoding="utf-8",
                              check=True, env=env, timeout=15)
     replies = [json.loads(s) for s in process.stdout.splitlines()]
     assert [m["id"] for m in replies] == list(range(1, 8))
@@ -91,7 +93,7 @@ def installer(root):
 
     def run(*args, valid=True):
         result = subprocess.run([sys.executable, str(script), *args, "--home", str(home)],
-                                env=environment(root), capture_output=True, text=True, timeout=5)
+                                env=environment(root), capture_output=True, text=True, encoding="utf-8", timeout=5)
         assert (result.returncode == 0) == valid, result
         return result.stdout + result.stderr
 
@@ -99,7 +101,8 @@ def installer(root):
         return {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in home.rglob("*") if p.is_file()}
 
     assert run("--setup").count("已跳过") == 5 and not list(home.iterdir())
-    servers = [home / p for p in (".gemini/config/mcp_config.json", "Library/Application Support/Claude/claude_desktop_config.json",
+    claude = "AppData/Roaming/Claude" if os.name == "nt" else "Library/Application Support/Claude"
+    servers = [home / p for p in (".gemini/config/mcp_config.json", claude + "/claude_desktop_config.json",
                                   ".claude.json", ".cursor/mcp.json")]
     hooks = {home / ".codex/hooks.json": "Codex", home / ".claude/settings.json": "Claude"}
     toml = home / ".codex/config.toml"
@@ -132,14 +135,21 @@ def installer(root):
         config = toml.read_text(encoding="utf-8")
         assert config.startswith(base) and config[len(base):].count("[mcp_servers.mikan]") == 1
         assert json.dumps(str(script.resolve()), ensure_ascii=False) in config
-        assert stat.S_IMODE(toml.stat().st_mode) == 0o640
+        if os.name == "nt":
+            assert os.access(toml, os.R_OK | os.W_OK)
+        else:
+            assert stat.S_IMODE(toml.stat().st_mode) == 0o640
         for path, source in hooks.items():
             doc = json.loads(path.read_text(encoding="utf-8"))
             for event, mode in events.items():
                 group = doc["hooks"][event].pop()
                 assert len(group["hooks"]) == 1
-                assert shlex.split(group["hooks"][0]["command"]) == [
-                    sys.executable, str(script.resolve()), "--hook", mode, "--source", source]
+                command = group["hooks"][0]["command"]
+                expected = [sys.executable, str(script.resolve()), "--hook", mode, "--source", source]
+                if os.name == "nt":
+                    assert command == subprocess.list2cmdline(expected)
+                else:
+                    assert shlex.split(command) == expected
             assert doc == previous
 
     assert "重启客户端或新开会话生效" in run("--setup")

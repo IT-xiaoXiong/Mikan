@@ -9,6 +9,7 @@ import select
 import shlex
 import stat
 import sys
+import subprocess
 import tempfile
 import time
 from urllib import request, error
@@ -112,6 +113,29 @@ def forward(name, args, timeout=5):
         return json.loads(response.read())
 
 
+def stdin_ready(remaining):
+    if os.name != "nt":
+        return bool(select.select([sys.stdin], [], [], remaining)[0])
+    # Windows select() accepts sockets, not the anonymous pipe used by hooks.
+    # A host may keep its write end open, so only read bytes already present.
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+    handle = wintypes.HANDLE(msvcrt.get_osfhandle(sys.stdin.fileno()))
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    if kernel.GetFileType(handle) == 1:  # regular file, including redirected input
+        return True
+    available = wintypes.DWORD()
+    deadline = time.monotonic() + remaining
+    while kernel.PeekNamedPipe(handle, None, 0, None, ctypes.byref(available), None):
+        if available.value:
+            return True
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(0.002)
+    return False
+
+
 def approval_text():
     # 某些宿主会一直保持管道打开。限制读取总量和等待时间，不等待 EOF。
     fallback = "有待确认的权限审批，请回到会话查看。"
@@ -121,7 +145,7 @@ def approval_text():
     deadline = time.monotonic() + 0.05
     while len(data) < 65536:
         remaining = deadline - time.monotonic()
-        if remaining <= 0 or not select.select([sys.stdin], [], [], remaining)[0]:
+        if remaining <= 0 or not stdin_ready(remaining):
             break
         chunk = os.read(sys.stdin.fileno(), 65536 - len(data))
         if not chunk:
@@ -172,11 +196,43 @@ CLIENTS = {
 }
 
 
+if os.name == "nt":
+    CLIENTS["Claude Desktop"] = ("AppData/Roaming/Claude", [("AppData/Roaming/Claude/claude_desktop_config.json", "mcp")])
+
+
+def hook_command(words):
+    if os.name != "nt":
+        return shlex.join(words)
+    # Use the Windows argv format. Do not turn shell metacharacters in
+    # untrusted paths into a command line for a client to execute.
+    if any(re.search(r'[%!&|<>^"\r\n]', arg) for arg in words):
+        raise ValueError("安装路径含 Windows 命令行特殊字符，请移动后再配置")
+    return subprocess.list2cmdline(words)
+
+
+def hook_words(command):
+    if os.name != "nt":
+        return shlex.split(command)
+    import ctypes
+    from ctypes import wintypes
+    count = ctypes.c_int()
+    parse = ctypes.windll.shell32.CommandLineToArgvW
+    parse.argtypes = (wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_int))
+    parse.restype = ctypes.POINTER(wintypes.LPWSTR)
+    argv = parse(command, ctypes.byref(count))
+    if not argv:
+        return []
+    try:
+        return argv[:count.value]
+    finally:
+        ctypes.windll.kernel32.LocalFree(ctypes.cast(argv, ctypes.c_void_p))
+
+
 def is_mikan_hook(entry, suffix):
     if not isinstance(entry, dict) or entry.get("type") != "command" or not isinstance(entry.get("command"), str):
         return False
     try:
-        words = shlex.split(entry["command"])
+        words = hook_words(entry["command"])
     except ValueError:
         return False
     return (len(words) == 6 and Path(words[0]).name.lower().startswith("python")
@@ -199,7 +255,7 @@ def update_hooks(hooks, source, remove):
             if keep or not entries:
                 updated.append({**group, "hooks": keep})
         if not remove:
-            command = shlex.join([sys.executable, SCRIPT, *suffix])
+            command = hook_command([sys.executable, SCRIPT, *suffix])
             updated.append({"hooks": [{"type": "command", "command": command}]})
         if updated:
             hooks[event] = updated
@@ -285,15 +341,18 @@ def update_toml(text, remove):
 
 
 def atomic_write(path, data, mode):
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-        temp = Path(stream.name)
-        try:
+    stream = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+    temp = Path(stream.name)
+    try:
+        with stream:
             stream.write(data)
             stream.flush()
-            os.fchmod(stream.fileno(), mode)
-            os.replace(temp, path)
-        finally:
-            temp.unlink(missing_ok=True)
+            if os.name != "nt":
+                os.fchmod(stream.fileno(), mode)
+        # Close the file before replacing the destination on Windows.
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def configure(home, remove, dry_run):
@@ -388,6 +447,11 @@ def rpc(message):
 
 
 if __name__ == "__main__":
+    if os.name == "nt":
+        # MCP clients exchange UTF-8 over anonymous pipes regardless of the code page.
+        for stream in (sys.stdout, sys.stderr):
+            if stream is not None and not stream.isatty():
+                stream.reconfigure(encoding="utf-8", newline="\n")
     if "--hook" in sys.argv[1:]:
         # Hook 只负责提示，任何投递失败都不能干预宿主权限决策或污染其输出。
         try:

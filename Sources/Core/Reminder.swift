@@ -35,8 +35,6 @@ struct AgentPresence: Equatable {
 
 enum BubblePlacement: String, Codable, CaseIterable { case followCat, alwaysTopRight }
 
-// Windows 的 WASI 目标只运行共享演出，不提供本地日历和消息宿主。
-#if !os(WASI)
 enum ReminderSchedule: Codable, Equatable {
     case interval(minutes: Int)
     case daily(hour: Int, minute: Int)
@@ -80,6 +78,9 @@ struct ReminderRule: Codable, Equatable, Identifiable {
     }
 
     func next(after now: Date, calendar: Calendar) -> Date? {
+        #if os(WASI)
+        return calendar.next(self,after:now)
+        #else
         switch schedule {
         case let .interval(minutes):
             guard minutes > 0 else { return nil }
@@ -95,11 +96,12 @@ struct ReminderRule: Codable, Equatable, Identifiable {
                 calendar.nextDate(after:now,matching:DateComponents(hour:hour,minute:minute,weekday:weekday),matchingPolicy:.nextTime)
             }.min()
         }
+        #endif
     }
 }
 
 struct CompanionMessage: Codable, Equatable, Identifiable {
-    enum CardKind { case reminder, approval, notice, announcement }
+    enum CardKind: Int { case reminder, approval, notice, announcement }
 
     var id = UUID().uuidString
     var source: String
@@ -139,6 +141,10 @@ struct ReminderScheduler {
     init(rules: [ReminderRule], now: Date, calendar: Calendar = .autoupdatingCurrent) {
         self.calendar = calendar
         replace(rules,now:now)
+    }
+
+    func removedIDs(after updated: [ReminderRule]) -> [String] {
+        rules.filter { !updated.contains($0) }.map(\.id)
     }
 
     mutating func replace(_ updated: [ReminderRule], now: Date) {
@@ -226,4 +232,3 @@ struct MessageQueue {
         for item in due { enqueue(item.message,now:now) }
     }
 }
-#endif

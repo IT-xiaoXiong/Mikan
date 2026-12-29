@@ -8,6 +8,7 @@
 static w2c_pet core;
 typedef struct w2c_wasi__snapshot__preview1 { w2c_pet *core; } Host;
 static Host host = { &core };
+static struct w2c_mikan { int unused; } wall;
 
 static void *region(uint32_t address, uint32_t n) {
     wasm_rt_memory_t *mem = w2c_pet_memory(&core);
@@ -15,8 +16,20 @@ static void *region(uint32_t address, uint32_t n) {
     return mem->data + address;
 }
 
+_Static_assert(sizeof(WirePhoto)<=WIRE_BYTES && sizeof(WireRule)<=WIRE_BYTES &&
+               sizeof(WireCard)<=WIRE_BYTES && sizeof(WireFields)<=WIRE_BYTES, "Bridge exceeds scratch memory");
+int pet_exchange(int op, int value, double utc, const void *in, uint32_t bytes, void *out, uint32_t capacity) {
+    if(bytes>WIRE_BYTES || capacity>WIRE_BYTES || (bytes && !in) || (capacity && !out)) return 0;
+    u32 address=w2c_pet_pet_buffer(&core);
+    if(bytes) memcpy(region(address,bytes),in,bytes);
+    int result=w2c_pet_pet_exchange(&core,op,value,utc);
+    if(result && capacity && (op!=NOTE_VIEW || value!=result))
+        memcpy(out,region(address,capacity),capacity);
+    return result;
+}
+
 int pet_start(uint32_t seed) {
-    wasm2c_pet_instantiate(&core, &host);
+    wasm2c_pet_instantiate(&core,&wall,&host);
     w2c_pet_0x5Finitialize(&core);
     return w2c_pet_pet_init(&core, seed) == sizeof(((PetFrame*)0)->uniforms);
 }

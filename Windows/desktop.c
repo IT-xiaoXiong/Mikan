@@ -2,6 +2,11 @@
 #define _UNICODE
 #include "renderer.h"
 #include "settings.h"
+#include "studio.h"
+#include "companion.h"
+#include "bubble.h"
+#include "agenda.h"
+#include "agent.h"
 #include "office.h"
 #include "wasm-rt-impl.h"
 #include "wasm-rt-exceptions.h"
@@ -13,7 +18,7 @@
 
 enum {
     TRAY = WM_APP+1, PAUSE = 101, COME, QUIT, ASK, INK, ROLLS, SHAKE, PLAY, TYPE,
-    MODE = 120, COAT = 200, SIZE_MENU = 300, DEMO = 400, TOY = 500, SCOPE_MENU = 600, BAR_GAME = 610, HELP_CATS = 640, LURE_SELECT = 650
+    MODE = 120, COAT = 200, SIZE_MENU = 300, DEMO = 400, TOY = 500, SCOPE_MENU = 600, BAR_GAME = 610, HELP_CATS = 640, LURE_SELECT = 650, CUSTOM_MENU = 700
 };
 static const wchar_t title[] = L"蜜柑 · Mikan for Windows";
 static const wchar_t *windowClass = L"Mikan.Windows.Prototype";
@@ -64,7 +69,7 @@ static void release_buttons(void) {
 }
 
 static void button(int i, BOOL down) {
-    if (pressed[i] == down) return;
+    if (pressed[i] == down || (down && bubble_hit(pointer))) return;
     pressed[i] = down;
     at(down ? BUTTON_DOWN : BUTTON_UP, i, pointer);
     lastMouse = now();
@@ -303,12 +308,11 @@ static BOOL draw(double t) {
         lastMouse = t;
     }
     int side = (int)lroundf(roundf(prefs.size*6.4f/3.55f)*scale);
+    exchange(NOTE_SYNC,agenda_pinned(),NULL,0);
     const PetFrame *f = pet_frame(dt, (p.x-area.left)/scale, (area.bottom-p.y)/scale,
              (area.right-area.left)/scale, (area.bottom-area.top)/scale, side, demo, age);
     side=(int)f->side;
     if (qa) { qaFrames++; qaSide=side; }
-    int cue = pet_cue();
-    if ((prefs.flags & SOUND) && !demo && cue && !settings_has_pointer(pointer)) play_cue(cue);
     onBar = f->scene >= 0;
     independent = f->independent != 0;
     if (destinationMonitor && f->crossing==2) {
@@ -332,6 +336,10 @@ static BOOL draw(double t) {
     if (editing) {
         if (IsWindowVisible(window)) ShowWindow(window, SW_HIDE);
     } else if (!IsWindowVisible(window)) ShowWindow(window, SW_SHOWNOACTIVATE);
+    // All f accesses must finish before calling back into Swift.
+    int cue=pet_cue();
+    if ((prefs.flags & SOUND) && !demo && cue && !editing) play_cue(cue);
+    bubble_layout(monitor,(POINT){x+side/2,y+side/2},side,scale,onBar,pointer);
     return TRUE;
 }
 
@@ -340,7 +348,7 @@ static void configure(void) {
     topSpeed=pet_config(prefs.size,prefs.coat,motion_flags(&prefs),prefs.wait,prefs.energy/100.f);
     pet_event(BAR_OPTIONS,prefs.barOff,prefs.barSize,prefs.barAvoid);
     swprintf(tray.szTip, ARRAYSIZE(tray.szTip), tr(L"%ls%ls · 右键打开菜单"),
-             paused ? tr(L"已暂停 · ") : L"", pet_name(prefs.coat));
+             paused ? tr(L"已暂停 · ") : L"", studio_active()>=0?studio_cat(studio_active())->name:pet_name(prefs.coat));
     if (added) Shell_NotifyIconW(NIM_MODIFY, &tray);
 }
 
@@ -354,11 +362,13 @@ static void refresh_pause(void) {
     at(END_INPUT,0,pointer);
     at(LURE,0,pointer);
     if (paused) {
+        bubble_hide();
         ShowWindow(window,SW_HIDE);
         item_update(NULL,(POINT){0},1);
         marker_update(pointer,scale,FALSE);
         PlaySoundW(NULL,NULL,0);
     } else {
+        exchange(NOTE_RESUME,0,NULL,0);
         previous=due=0;
         monitor=NULL;
     }
@@ -372,6 +382,10 @@ static void command(UINT id) {
     if (id == PAUSE) {
         manualPause=!manualPause;
         refresh_pause();
+        return;
+    }
+    if (id>=CUSTOM_MENU && id<CUSTOM_MENU+(UINT)studio_count()) {
+        if(studio_select(id-CUSTOM_MENU)) {configure();settings_refresh();}
         return;
     }
     if (automaticPause && (id==COME || id==ASK || (id>=DEMO && id<SCOPE_MENU) || id>=BAR_GAME)) return;
@@ -417,7 +431,7 @@ static void command(UINT id) {
         }
     }
     if (id >= MODE && id < MODE+ARRAYSIZE(company)) prefs.company = id-MODE;
-    if (id >= COAT && id < COAT+ARRAYSIZE(prefs.names)) prefs.coat = id-COAT;
+    if (id >= COAT && id < COAT+ARRAYSIZE(prefs.names) && studio_select(-1)) prefs.coat = id-COAT;
     if (id >= SIZE_MENU && id < SIZE_MENU+ARRAYSIZE(sizes)) prefs.size = sizes[id-SIZE_MENU];
     if (id == INK) prefs.flags ^= OUTLINE;
     if (id == ROLLS) prefs.flags ^= ROLL;
@@ -503,7 +517,13 @@ static void menu(void) {
             EnableMenuItem(list,TOY+i,MF_BYCOMMAND|MF_GRAYED);
     }
     for (UINT i = 0; i < ARRAYSIZE(prefs.names); ++i)
-        option(palette, COAT+i, pet_name(i), i == (UINT)prefs.coat);
+        option(palette, COAT+i, pet_name(i), studio_active()<0 && i == (UINT)prefs.coat);
+    if(studio_count()) AppendMenuW(palette,MF_SEPARATOR,0,NULL);
+    for(int i=0;i<studio_count();i++) {
+        wchar_t name[128];
+        studio_menu_name(i,name);
+        AppendMenuW(palette,MF_STRING|(studio_active()==i?MF_CHECKED:0),CUSTOM_MENU+i,name);
+    }
     const wchar_t *names[] = {L"迷你", L"标准", L"大", L"超大"};
     for (UINT i = 0; i < ARRAYSIZE(sizes); ++i)
         option(size, SIZE_MENU+i, names[i], sizes[i] == prefs.size);
@@ -552,6 +572,8 @@ static LRESULT CALLBACK handler(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_APP+7:
         if (qa) return wp==0 ? prefs.size : wp==1 ? qaSide : wp==2 ? qaFrames : wp==3 ? paused : rate;
         break;
+    case WM_COPYDATA:
+    case AGENT_EVENT: return agent_handle(msg,wp,lp,onBar);
     case WM_NCHITTEST: return HTTRANSPARENT;
     case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
     case WM_SETTINGCHANGE: shelfDue = 0; return 0;
@@ -559,6 +581,7 @@ static LRESULT CALLBACK handler(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         if (wp==HIDE_KEY && office_shortcut_ready()) command(PAUSE);
         return 0;
     case WM_TIMER:
+        if (wp==AGENT_CLEANUP) return agent_handle(msg,wp,lp,onBar);
         if (wp==OFFICE_TIMER && !inMenu) {
             automaticPause=office_excluded();
             refresh_pause();
@@ -599,7 +622,7 @@ static LRESULT CALLBACK handler(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(w, msg, wp, lp);
 }
 
-static int run(HINSTANCE instance, BOOL showSettings) {
+static int run(HINSTANCE instance, BOOL showSettings, const wchar_t *url) {
     LARGE_INTEGER f;
     QueryPerformanceFrequency(&f);
     frequency = (double)f.QuadPart;
@@ -622,6 +645,8 @@ static int run(HINSTANCE instance, BOOL showSettings) {
     taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
     module = instance;
     settings_load();
+    studio_load();
+    agenda_load(window);
     office_init(window,qa);
     update_sync(window,qa);
     configure();
@@ -632,12 +657,15 @@ static int run(HINSTANCE instance, BOOL showSettings) {
     HANDLE timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     if (!timer) timer = CreateWaitableTimerW(NULL, FALSE, NULL);
     if (!timer) return 6;
+    agent_start(window);
     if (showSettings) settings_open(instance);
+    if (url) agent_link(url,lstrlenW(url));
     int error = 0;
     for (;;) {
         MSG msg;
         while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) {
             if (msg.message == WM_QUIT) goto finished;
+            if(agenda_dispatch(&msg)) continue;
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
             if (quitting) goto finished;
@@ -668,19 +696,30 @@ finished:
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
     qa = GetEnvironmentVariableW(L"MIKAN_WINDOW_TEST",NULL,0)>0;
     if (qa) windowClass = L"Mikan.Windows.QA";
+    int argc=0;
+    wchar_t **argv=CommandLineToArgvW(GetCommandLineW(),&argc);
+    const wchar_t *url=!qa && argv && argc==3 && !wcscmp(argv[1],L"--url")?argv[2]:NULL;
     HANDLE lock = CreateMutexW(NULL,FALSE,qa ? L"Local\\Mikan.Windows.QA.Single" : L"Local\\Mikan.Windows.Prototype.Single");
     if (!lock) return 1;
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         HWND other = FindWindowW(windowClass, NULL);
-        if (other && !qa) PostMessageW(other, WM_COMMAND, SETTINGS, 0);
+        if(other && url) {
+            COPYDATASTRUCT copy={LINK_MESSAGE,(DWORD)(wcslen(url)*sizeof(*url)),(void*)url};
+            SendMessageTimeoutW(other,WM_COPYDATA,0,(LPARAM)&copy,SMTO_ABORTIFHUNG,2000,NULL);
+        } else if (other && !qa) PostMessageW(other, WM_COMMAND, SETTINGS, 0);
+        if(argv) LocalFree(argv);
         CloseHandle(lock);
         return 0;
     }
     wasm_rt_init();
     wasm_rt_trap_t trap = wasm_rt_impl_try();
     int status = trap ? 10+(int)trap : 9;
-    if (!trap && pet_start(GetTickCount())) status = run(instance, lstrcmpiA(args,"--settings")==0);
+    if (!trap && pet_start(GetTickCount())) status = run(instance, lstrcmpiA(args,"--settings")==0,url);
+    if(argv) LocalFree(argv);
+    agent_stop();
     if (window && IsWindow(window)) DestroyWindow(window);
+    bubble_close();
+    agenda_close();
     settings_close();
     renderer_stop();
     if (!trap) pet_stop();

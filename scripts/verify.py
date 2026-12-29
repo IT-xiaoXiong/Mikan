@@ -17,6 +17,11 @@ Windows/README.md Windows/README.zh-CN.md Windows/bootstrap.py Windows/build.sh 
 Windows/Compile.cs Windows/WindowCheck.cs Windows/assets.py Windows/shader.py Windows/notices.py
 Windows/VectorMath.swift Windows/MotionBridge.swift Windows/pet_host.h Windows/pet_host.c
 Windows/renderer.h Windows/renderer.c Windows/desktop.c Windows/test.c
+Windows/panel.c Windows/panel.h Windows/studio.c Windows/studio.h
+Windows/agenda.h Windows/agenda.c Windows/rule_editor.c Windows/bubble.h Windows/bubble.c
+Windows/Bridge/module.modulemap Windows/Bridge/wire.h Windows/codec.zig Windows/codec.h
+Windows/agent.h Windows/agent.c Windows/discovery.c Windows/local.zig
+Windows/calendar.c Windows/WallClock.swift Windows/Workbench.swift Windows/companion.h
 Windows/office.c Windows/office.h Windows/updates.c Windows/version.h
 Resources/Info.plist Resources/Interface.json Resources/Mikan.icns Resources/Cats.png Resources/Mikan.metal
 docs/en/architecture.md docs/zh-CN/architecture.md

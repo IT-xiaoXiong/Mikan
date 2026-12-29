@@ -92,7 +92,7 @@ struct CustomCatRecipe: Codable, Equatable, Identifiable {
     #if os(macOS)
     var id = UUID().uuidString
     #else
-    var id: String
+    var id: String = ""
     #endif
     var name = "小团子"
     var pattern: CatPattern = .calico
@@ -119,8 +119,16 @@ struct CustomCatRecipe: Codable, Equatable, Identifiable {
     }
 }
 
-#if os(macOS)
 extension CustomCatRecipe {
+    static let inspirations = [
+        CustomCatRecipe(name:"三花"),
+        CustomCatRecipe(name:"奶牛猫",pattern:.bicolor,fur:RGBColor(0xFFF8EB),pat1:RGBColor(0x34333C),eye:RGBColor(0xDFBD56)),
+        CustomCatRecipe(name:"暹罗",pattern:.colorpoint,fur:RGBColor(0xF2DABB),pat1:RGBColor(0x62443D),eye:RGBColor(0x82C7E4),socks:false),
+        CustomCatRecipe(name:"蓝眼布偶",pattern:.colorpoint,fur:RGBColor(0xFFF6EE),pat1:RGBColor(0x958786),eye:RGBColor(0x66B6E5),longHair:true),
+        CustomCatRecipe(name:"金渐层",pattern:.shaded,fur:RGBColor(0xFFF0CF),pat1:RGBColor(0xD0873C),eye:RGBColor(0x7DB89A),longHair:true)
+    ]
+
+    #if os(macOS)
     static let aiPromptTemplate = """
     请根据附图中猫咪的毛色、眼睛和配饰，生成蜜柑 3D 猫配方。只输出一个 JSON 对象，不加解释或代码围栏。
     先观察猫的额头、双耳、背部、四爪和尾巴。忽略背景、项圈反光和投影，按照片中实际可见的颜色填写，勿照搬末尾的配方。
@@ -147,10 +155,19 @@ extension CustomCatRecipe {
     {"name":"布丁","pattern":"calico","fur":"#FFF4E3","pat1":"#EE923E","pat2":"#453D42","eye":"#A5CE91","longHair":false,"socks":true,"hat":"orange","neck":"bell","personality":{"appetite":0.55,"playfulness":0.65,"laziness":0.4,"affection":0.95,"shyness":0.2}}
     """
 
+    #endif
+
     static func validName(_ raw: String) -> String? {
+        #if os(WASI)
+        let name = String(raw.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
+        guard (1...8).contains(name.count), !name.unicodeScalars.contains(where:{
+            $0.properties.generalCategory == .control || $0.properties.generalCategory == .format ||
+                $0.value == 0x2028 || $0.value == 0x2029
+        }) else { return nil }
+        #else
         let name = raw.trimmingCharacters(in:.whitespacesAndNewlines)
         guard (1...8).contains(name.count), name.rangeOfCharacter(from:.controlCharacters.union(.newlines)) == nil else { return nil }
+        #endif
         return name
     }
 }
-#endif

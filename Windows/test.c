@@ -2,6 +2,7 @@
 #include "renderer.h"
 #include "settings.h"
 #include "office.h"
+#include "companion.h"
 #include "version.h"
 #include "wasm-rt-impl.h"
 #include "wasm-rt-exceptions.h"
@@ -410,6 +411,107 @@ static void paint(const PetFrame *p, FILE *out) {
     if (out) CHECK(fwrite(data, SIDE*SIDE*4, 1, out) == 1);
 }
 
+static void recipes(void) {
+    const char *code="MIKAN1-i1Z60bURiJR0lLRL9TPNCzy1g0IMnQuSzYIcywOdHMttbZV0og30TE11DPQsgdgIxDAHM2JjATLd_Es";
+    WireCat cat={0},back;
+    CHECK(cat_import(code,strlen(code),&cat));
+    CHECK(!wcscmp(cat.name,L"花花") && cat.colors[0]==0xfaefe2 && cat.pattern==3 && cat.hat==4 && cat.neck==1 && cat.flags==3);
+    char own[2049];
+    CHECK(codec_share(&cat,own,sizeof(own))>0);
+    CHECK(cat_import(own,strlen(own),&back) && !memcmp(&cat,&back,sizeof(cat)));
+    printf("QA generated %s\n",own);
+    own[11]=own[11]=='X'?'Y':'X';
+    CHECK(!cat_import(own,strlen(own),&back));
+    const char *json="here {not-json} {\"recipe\":{\"name\":\"Daisy\",\"fur\":\"#fca\",\"pattern\":\"shaded\",\"hat\":\"orange\",\"personality\":{\"appetite\":0.95}}}";
+    CHECK(cat_import(json,strlen(json),&back));
+    CHECK(back.pattern==5 && back.colors[0]==0xffccaa && back.hat==1 && back.traits[0]>.94f);
+    WirePhoto photo={.cat=cat};
+    for(unsigned i=0;i<ARRAYSIZE(photo.argb);i++) photo.argb[i]=0xffcc3333;
+    CHECK(pet_exchange(CAT_PHOTO,1,0,&photo,sizeof(photo),&back,sizeof(back)));
+    CHECK(back.pattern==1 && back.colors[0]==0xcc3333 && back.hat==4 && back.neck==1 && back.flags==2);
+    pet_config(86,3,31,10,.85f);
+    for(int i=0;i<8;i++) {
+        CHECK(cat_change(CAT_PRESET,10+i,&back));
+        CHECK(back.traits[1]>0 && back.traits[2]>0);
+    }
+    for(int i=0;i<6;i++) {
+        cat.pattern=i;
+        CHECK(exchange(CAT_DRAFT,1,&cat,sizeof(cat)));
+        const PetFrame *p=pet_preview(0,0,SIDE);
+        CHECK(p->uniforms[63*4]==i && p->uniforms[63*4+2]==4 && p->uniforms[64*4+3]==1);
+        paint(p,NULL);
+        CHECK(tick(0,0)->uniforms[64*4+3]==0);
+    }
+    CHECK(exchange(CAT_DRAFT,0,NULL,0));
+    CHECK(exchange(CAT_USE,1,&cat,sizeof(cat)));
+    CHECK(tick(0,0)->uniforms[64*4+3]==1 && pet_preview(0,0,SIDE)->uniforms[63*4]==5);
+    CHECK(exchange(CAT_USE,0,NULL,0));
+    CHECK(tick(0,0)->uniforms[64*4+3]==0);
+    puts("PASS shared studio presets, draft isolation, 6 D3D styles, photo palette and MIKAN1");
+}
+static const PetFrame *card_frame(void) {
+    const PetFrame *f=pet_frame(1.f/60,x,y,1440,900,SIDE,0,0);
+    CHECK(f->uniforms[0]==f->side && f->side>=32 && f->side<=SIDE && f->uniforms[6]==FIELD);
+    return f;
+}
+static int view_card(double t,WireCard *out) {
+    pet_exchange(NOTE_SYNC,0,t,NULL,0,NULL,0);
+    card_frame();
+    return pet_exchange(NOTE_VIEW,0,t,NULL,0,out,sizeof(*out));
+}
+static void reminders(void) {
+    CHECK(pet_start(17));
+    pet_config(86,4,31|(BOTH<<SCOPE_SHIFT),10,.85f);
+    event(PLACE,0);
+    const double t=1780963200;
+    WireRule r;
+    WireCard card;
+    for(int i=0;i<5;i++) CHECK(rule_default(i,&r) && !r.enabled);
+    CHECK(rule_default(0,&r) && r.interval==50);
+    r.enabled=1; r.interval=1;
+    CHECK(exchange(RULES_START,0,NULL,0) && exchange(RULES_ADD,0,&r,sizeof(r)));
+    for(int i=1;i<=3;i++) {
+        WireRule a;
+        CHECK(rule_default(i,&a));
+        a.enabled=1;
+        CHECK(exchange(RULES_ADD,0,&a,sizeof(a)));
+    }
+    CHECK(pet_exchange(RULES_APPLY,0,t,NULL,0,NULL,0));
+    CHECK(!view_card(t+59,&card));
+    int v=view_card(t+60,&card);
+    CHECK(v && card.kind==0 && card.note.snooze==1 && !wcscmp(card.note.id,L"local-1"));
+    CHECK(pet_exchange(NOTE_RESPOND,-v,t+60,NULL,0,NULL,0));
+    CHECK(!view_card(t+119,&card) && view_card(t+120,&card)>v && card.pending==0);
+    WireNote input;
+    const char *approval="{\"state\":\"waitingApproval\",\"source\":\"Codex\"}";
+    CHECK(parse_note(approval,strlen(approval),NOTE_STATE,&input,t+121));
+    CHECK(view_card(t+121,&card) && card.kind==1 && card.pending==1 && card.note.sticky);
+    CHECK(!pet_exchange(NOTE_RESPOND,v,t+121,NULL,0,NULL,0));
+    CHECK(view_card(t+183,&card) && card.kind==1);
+    const char *idle="{\"state\":\"idle\",\"source\":\"Codex\"}";
+    CHECK(parse_note(idle,strlen(idle),NOTE_STATE,&input,t+184));
+    CHECK(view_card(t+184,&card) && card.kind==0);
+    CHECK(exchange(RULES_START,0,NULL,0) && exchange(RULES_APPLY,0,NULL,0));
+    CHECK(!view_card(t+185,&card));
+    const char *bad="{\"title\":\"blocked\",\"callback\":\"file:\\/\\/\\/C:/test.txt\"}";
+    CHECK(!parse_note(bad,strlen(bad),NOTE_PUSH,&input,t+186));
+    WireScript script;
+    const char *good="{\"steps\":[{\"op\":\"say\",\"text\":\"Hello\",\"duration\":1}]}";
+    CHECK(script_read(good,strlen(good),&script));
+    const char *longScript="{\"steps\":[{\"op\":\"wait\",\"seconds\":31}]}";
+    CHECK(!script_read(longScript,strlen(longScript),&script));
+    pet_event(TASKBAR,1,0,48); event(GO_TO_BAR,1);
+    for (int i=0;i<90;i++) card_frame();
+    CHECK(card_frame()->scene==1);
+    CHECK(rule_default(0,&r));
+    CHECK(pet_exchange(RULE_DEMO,0,t+187,&r,sizeof(r),NULL,0));
+    for(int i=0;i<50;i++) CHECK(!view_card(t+187+i/60.,&card));
+    for(int i=0;i<30;i++) view_card(t+188+i/60.,&card);
+    CHECK(view_card(t+189,&card) && card.kind==0 && tick(0,0)->scene<0);
+    pet_stop();
+    puts("PASS reminders: calendar, snooze, protected callbacks, approvals, stale clicks, scripts and landing before speech");
+}
+
 static void shelf_and_items(void) {
     CHECK(pet_start(13));
     pet_config(84,5,31|(BOTH<<SCOPE_SHIFT),10,.85f);
@@ -565,6 +667,7 @@ int main(int argc, char **argv) {
     puts("PASS Options1-6, DND, display rates and release metadata");
     native_fields();
     typing_modes();
+    reminders();
     screen_crossing();
     shelf_and_items();
     pursuit();
@@ -576,6 +679,7 @@ int main(int argc, char **argv) {
     HRESULT hr = renderer_start();
     printf("D3D11 %s HRESULT %08lx\n", using_warp() ? "WARP" : "hardware", hr);
     CHECK(SUCCEEDED(hr));
+    recipes();
     hotspot();
     guide_and_click();
     FILE *sheet = NULL;

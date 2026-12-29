@@ -1,7 +1,7 @@
 import Foundation
 
-#if os(macOS)
 enum RecipeShareCode {
+    #if os(macOS)
     enum Failure: LocalizedError {
         case damaged, missing, name
         var errorDescription: String? {
@@ -96,10 +96,17 @@ enum RecipeShareCode {
         throw Failure.missing
     }
 
-    private static func parse(_ object: [String:Any]) -> CustomCatRecipe? {
+    #endif
+
+    static func parse(_ object: [String:Any]) -> CustomCatRecipe? {
         let traits = object["personality"] as? [String:Any] ?? object
         func string(_ value: Any?) -> String {
-            (value as? String ?? "").trimmingCharacters(in:.whitespacesAndNewlines)
+            let raw = value as? String ?? ""
+            #if os(WASI)
+            return String(raw.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
+            #else
+            return raw.trimmingCharacters(in:.whitespacesAndNewlines)
+            #endif
         }
         func color(_ value: Any?) -> RGBColor? { RGBColor(hex:string(value)) }
         func flag(_ value: Any?, _ fallback: Bool) -> Bool {
@@ -111,7 +118,11 @@ enum RecipeShareCode {
             }
         }
         func number(_ key: String, _ fallback: Float) -> Float {
+            #if os(WASI)
+            let n = Float(string(traits[key]))
+            #else
             let n = (traits[key] as? NSNumber)?.floatValue ?? Float(string(traits[key]))
+            #endif
             guard let n, n.isFinite else { return fallback }
             return n
         }
@@ -162,4 +173,3 @@ enum RecipeShareCode {
         return cat
     }
 }
-#endif

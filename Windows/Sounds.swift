@@ -39,6 +39,19 @@ import Foundation
         }
         preview += "};\n"
         try preview.write(to:folder.appendingPathComponent("demos.h"),atomically:true,encoding:.utf8)
+        func list(_ name: String, _ choices: [String]) throws -> String {
+            let values = try choices.map(literal).joined(separator:",")
+            return "static const wchar_t *\(name)[]={\(values)};\n"
+        }
+        var studio = "static const wchar_t *aiPrompt=\(try literal(CustomCatRecipe.aiPromptTemplate));\n"
+        studio += try list("patterns",CatPattern.allCases.map(\.name))
+        studio += try list("hats",CatHat.allCases.map(\.name))
+        studio += try list("necks",CatNeck.allCases.map(\.name))
+        studio += try list("traits",PersonalityPreset.allCases.map(\.rawValue))
+        studio += try list("templates",CustomCatRecipe.inspirations.map(\.name))
+        try studio.write(to:folder.appendingPathComponent("recipes.h"),atomically:true,encoding:.utf8)
+        try list("performances",ReminderAction.allCases.map(\.name))
+            .write(to:folder.appendingPathComponent("performances.h"),atomically:true,encoding:.utf8)
         for cue in Cue.allCases {
             try Foley.wave(cue).write(to: folder.appendingPathComponent("cue\(cue.rawValue).wav"))
         }

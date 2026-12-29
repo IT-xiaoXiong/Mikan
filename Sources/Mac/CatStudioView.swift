@@ -108,13 +108,7 @@ private extension RGBColor {
 
 struct CatStudioView: View {
     static let size = NSSize(width:808,height:558)
-    private static let inspirations = [
-        CustomCatRecipe(name:"三花"),
-        CustomCatRecipe(name:"奶牛猫",pattern:.bicolor,fur:RGBColor(0xFFF8EB),pat1:RGBColor(0x34333C),eye:RGBColor(0xDFBD56)),
-        CustomCatRecipe(name:"暹罗",pattern:.colorpoint,fur:RGBColor(0xF2DABB),pat1:RGBColor(0x62443D),eye:RGBColor(0x82C7E4),socks:false),
-        CustomCatRecipe(name:"蓝眼布偶",pattern:.colorpoint,fur:RGBColor(0xFFF6EE),pat1:RGBColor(0x958786),eye:RGBColor(0x66B6E5),longHair:true),
-        CustomCatRecipe(name:"金渐层",pattern:.shaded,fur:RGBColor(0xFFF0CF),pat1:RGBColor(0xD0873C),eye:RGBColor(0x7DB89A),longHair:true)
-    ]
+    private static let inspirations = CustomCatRecipe.inspirations
     @State private var practice = KeyboardPractice()
     let store: CustomCatStore
     @ObservedObject var draft: CatStudioDraft
