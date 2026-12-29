@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-// Only short-lived rendering state. Zero is a heart, 1...26 are A...Z.
+// Only short-lived rendering state. Zero is a decorative bubble, 1...26 are A...Z.
 struct KeyBubble {
     var age: Float
     let side: Float
@@ -50,6 +50,7 @@ struct TinyKeyboard {
     private var retreat = V2.zero
     private(set) var gaze = V2.zero
     private var side = 1
+    private var beat = 0
     private var drift: Float = 0
     static let contact: Float = 0.104
 
@@ -65,6 +66,13 @@ struct TinyKeyboard {
         return V2(depth(ages.x), depth(ages.y))
     }
 
+    // Keys spring back faster than the warm reflection fades, so the
+    // contact is still readable as the wrist comes back up.
+    var light: V2 {
+        func glow(_ t: Float) -> Float { window(t,0.084,Self.contact,0.196,0.338) }
+        return V2(glow(ages.x),glow(ages.y))
+    }
+
     // A second strike can interrupt the return arc. Start at the actual
     // location of the paw, even when the next key is on the same side.
     func paw(_ i: Int) -> V2 {
@@ -77,9 +85,11 @@ struct TinyKeyboard {
         // should show a lift before the downstroke.
         let drop = approach * (0.32 + 0.68 * approach)
         let reach = start[i] + (hit - start[i]) * V2(approach,drop)
-        let release = smooth(0.14,0.34,t)
+        let release = smooth(0.158,0.34,t)
         let up = lift[i]
-        return reach + (home - reach)*release + V2((i == 0 ? 1 : -1)*0.042*up,0.28*up)
+        let travel = min(1,abs(hit.x-start[i].x))
+        let swing = (i == 0 ? 1 : -1)*(0.063+0.075*travel)
+        return reach + (home - reach)*release + V2(swing*up,(0.31+0.067*travel)*up)
     }
 
     private mutating func strike(_ i: Int, at center: V2, keyed: Bool = true) {
@@ -90,23 +100,29 @@ struct TinyKeyboard {
         ages[i] = 0
     }
 
-    mutating func tap(_ id: UInt8 = 0, shifted: Bool = false) {
+    mutating func tap(_ id: UInt8 = 0, shifted: Bool = false, showBubble: Bool = true) {
         let key = KeyLayout.key(id)
         let i = key?.paw ?? (1-side)
         guard reveal > 0.84, ages[i] >= 0.12 else { return }
         side = i
-        strike(i,at:id == KeyLayout.space ? KeyLayout.bar : key?.center ?? KeyLayout.home[i],
-               keyed:key != nil || id == KeyLayout.space)
+        let keyed = key != nil || id == KeyLayout.space
+        let landing = id == KeyLayout.space ? KeyLayout.bar : key?.center ?? KeyLayout.anonymousTarget(i,beat:beat)
+        if !keyed { beat &+= 1 }
+        strike(i,at:landing,keyed:keyed)
         if shifted, key != nil, ages[1-i] >= 0.12,
            let shift = KeyLayout.key(i == 0 ? KeyLayout.rightShift : KeyLayout.leftShift) {
             strike(1-i,at:shift.center)
         }
         // Non-letter keys depress and light up, without exposing a digit
         // or punctuation mark. Anonymous beats and spaces retain the heart.
-        guard id <= KeyLayout.space else { return }
+        guard showBubble, id <= KeyLayout.space else { return }
         drift = (drift + 1.39).truncatingRemainder(dividingBy: 3.65)
-        // Let a burst fan out on each side without evicting an older letter.
-        guard bubbles.count < KeyBubble.capacity else { return }
+        // A burst of IME confirmations or fallback beats must not crowd
+        // the next real letter off screen. Never evict a visible letter.
+        if bubbles.count == KeyBubble.capacity {
+            guard (1...26).contains(id), let slot = bubbles.firstIndex(where: { $0.glyph == 0 }) else { return }
+            bubbles.remove(at:slot)
+        }
         let direction: Float = i == 0 ? 1 : -1
         var lane: Float = -0.20
         if let other = bubbles.last(where: { $0.side == direction }), other.age < 0.34 {
@@ -138,6 +154,11 @@ struct TinyKeyboard {
         if reveal < 0.001 { bubbles.removeAll(keepingCapacity:true) }
     }
 
+    mutating func clearBubbles() {
+        anonymize()
+        bubbles.removeAll(keepingCapacity:true)
+    }
+
     mutating func anonymize() {
         for i in bubbles.indices { bubbles[i].clearLetter() }
         // Strip the exact key and highlight immediately. Retract from the
@@ -155,6 +176,7 @@ struct TinyKeyboard {
 // Weights for the wrists, neck, eyelids and spine. These run on the simulation
 // clock so the desktop, settings previews and offline renderer share timing.
 struct ActivityPose {
+    var performance = PlayMotion()
     var keyboard = TinyKeyboard()
     var wash: Float = 0
     var lick: Float = 0
@@ -179,7 +201,34 @@ struct ActivityPose {
         lick = window(t,4.2,4.34,4.46,4.63)
     }
 
+    // The rebound is unexpected. A very short compression replaces the
+    // wind-up of a hunting jump. Preserve the toy in the settings preview.
+    mutating func startledByYarn(_ age: Float, weight w: Float, side s: Float) {
+        let ball = performance.ball
+        let approach = performance.crouch
+        let watching = performance.alert
+        play(.puff,age:max(0,age-0.21),dt:0,weight:w,side:s)
+        spring = 0
+        let t = sat((age-0.065)/0.478)
+        let arc = w*4*t*(1-t)
+        performance.ball = ball
+        performance.startle = arc
+        performance.leap = arc
+        // Keep the takeoff vertical. The forward launch used for hunting
+        // would swing all four feet apart in the first two frames.
+        performance.verticalJump = true
+        performance.crouch = lerp(approach,w*0.62,smooth(0,0.048,age))*(1-smooth(0.062,0.134,age))
+        // Forepaws lift first and unfold first for a soft landing.
+        performance.pullPaws = V2(window(age,0.052,0.165,0.346,0.505),
+                                  window(age,0.103,0.224,0.394,0.544))*w
+        performance.land = w*window(age,0.477,0.565,0.592,0.785)
+        performance.focused = w*window(age,0,0.038,0.76,1.17)
+        performance.alert = lerp(watching,0.75*performance.focused,smooth(0,0.082,age))
+        puff = max(puff,0.82*w*window(age,0.19,0.39,0.70,1.08))
+    }
+
     mutating func play(_ action: Pastime, age t: Float, dt: Float, weight w: Float, side s: Float) {
+        performance = PlayMotion(action,t,w,s)
         side = s
         let grooming = action == .wash ? w : 0
         wash = grooming * window(t,0.12,0.66,3.66,4.20)
@@ -194,7 +243,7 @@ struct ActivityPose {
         // The back rises before the bottlebrush tail. Two uneven calls
         // give way to a small silent jaw chatter as the fur settles.
         let startled: Float = action == .puff ? w : 0
-        puff = startled * window(t,0.13,0.53,2.12,3.94)
+        puff = startled * window(t,0.13,0.53,2.12,3.94) + 0.39*performance.hiss
         spring = startled * window(t,0.33,0.51,0.57,0.81)
         call = startled * (window(t,0.86,1.01,1.32,1.62) + 0.89*window(t,1.70,1.84,2.01,2.31))
         calling = startled > 0.5 && t >= 0.86 && t < 2.31

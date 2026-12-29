@@ -11,8 +11,8 @@
 1. **分层导入红线**（由 [verify.py](../../../scripts/verify.py) 强制检查）：
    - `Sources/Core/`、`Sources/Geometry/` 仅允许 `import Foundation` 和 `import simd`。
    - `Sources/Rendering/` 仅允许 `import Foundation`、`import simd`、`import Metal`。
-2. **362 向量着色器契约保持冻结**：
-   - v3 **不改动 `CatParams` 结构体与 362 向量布局**，所有新场景与新道具均通过 `Pose`、`ActivityPose` 与 `WorldPropLayer` 独立图层实现。
+2. **与 2.2 共用的着色器数据**
+   - 合入 2.2 后，`CatParams` 的 63 个头部向量同时容纳桌面动作、指针避让和刘海裁切，整个缓冲区共 367 个向量。顶部道具使用 `WorldPropLayer` 独立图层。
 3. **旧版 `Options` JSON 兼容**：
    - 新增程序坞图标开关必须在 [Options.swift](../../../Sources/Core/Options.swift) 中使用**可选存储属性**（避免破坏 [Contracts.swift](../../../Tests/Contracts.swift) 的 v1 JSON 解码等值断言）：
      ```swift
@@ -23,7 +23,7 @@
      }
      ```
 4. **Windows 编译与测试兼容**：
-   - 若 v3 复用现有 9 个 `Cue`（`.pat`, `.hop`, `.rumble`, `.dazed`, `.wake`, `.yowl`, `.munch`, `.scratch`, `.chirp`），无需改动 Windows 音效表；若新增 `Cue` 须同步更新 `Windows/MotionBridge.swift`、`Windows/Sounds.swift`、`Windows/assets.py`、`Windows/settings.c`。**建议 v3 直接复用现有 9 个 `Cue`（如小鱼干啃食复用 `.munch`、伸懒腰复用 `.wake`、炸毛复用 `.yowl`、跳箱子复用 `.hop`、拍蝴蝶复用 `.pat`）以保持音效表简洁零膨胀。**
+   - 双端共用 13 个 `Cue`。顶部沿用原有的前九个编号，桌面呼噜、键盘、玩具和哈气使用 10 到 13。新增音效时同时检查 `Windows/Sounds.swift`、`Windows/assets.py` 与 `Windows/settings.c`。
 
 ---
 

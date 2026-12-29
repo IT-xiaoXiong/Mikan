@@ -5,12 +5,23 @@ enum Demo: Int, CaseIterable {
     case topPeek, topJump, topEat, topSleep
     case topLitter, topBird, topYarn
     case topButterfly, topFish, topBox
+    case caress, knead, belly, beg, chase, yarn, box, edge, perch, shake, scratch, tail, blep, sneeze
+    case pray, hiss, meal, drink, litter, fish
+    case guideStroke, guideOverhead, guideLure, guideSurprise
+    static let guides: [Demo] = [.guideStroke,.guideOverhead,.guideLure,.guideSurprise]
+    var lesson: PlayLesson? { PlayLesson(rawValue:rawValue-Demo.guideStroke.rawValue) }
     static let normal: [Demo] = [.play,.reach,.roll,.nap]
-    static let activities: [Demo] = [.keyboard,.grooming,.hunt,.puff,.loaf,.nuzzle]
+    static let activities = allCases.filter { $0.pastime != nil }
+    // Append activities after the original 26 Windows menu IDs.
+    static let desktop = normal + activities
     static let top: [Demo] = [.topPeek,.topEat,.topLitter,.topButterfly,.topFish,.topBox]
     var name: String {
-        ["追跑","拍爪","打滚","打盹","跟打","洗脸","扑星","老吴","揣手","蹭蹭",
-         "偷看","跨刘海","干饭","蜷睡","如厕","追鸟","毛线球","蝴蝶","小鱼干","纸箱"][rawValue]
+        if let lesson { return lesson.action.name }
+        if let action = pastime { return action.name }
+        if topScene != nil {
+            return ["偷看","跨刘海","干饭","蜷睡","如厕","追鸟","毛线球","蝴蝶","小鱼干","纸箱"][rawValue-Demo.topPeek.rawValue]
+        }
+        return ["追跑","拍爪","打滚","打盹"][rawValue]
     }
     var topScene: TopScenario? {
         switch self {
@@ -28,6 +39,7 @@ enum Demo: Int, CaseIterable {
         }
     }
     var pastime: Pastime? {
+        if lesson != nil { return nil }
         switch self {
         case .keyboard: return .keyboard
         case .grooming: return .wash
@@ -35,7 +47,7 @@ enum Demo: Int, CaseIterable {
         case .puff: return .puff
         case .loaf: return .loaf
         case .nuzzle: return .nuzzle
-        default: return nil
+        default: return rawValue >= Demo.caress.rawValue ? Pastime(rawValue:Pastime.caress.rawValue+rawValue-Demo.caress.rawValue) : nil
         }
     }
 
@@ -47,9 +59,6 @@ enum Demo: Int, CaseIterable {
         p.look = 0.105+0.134*sin(time*2.22)
         let t=time.truncatingRemainder(dividingBy: 3.32)
         switch self {
-        case .play, .nap, .keyboard, .grooming, .hunt, .puff, .loaf, .nuzzle,
-             .topPeek, .topJump, .topEat, .topSleep, .topLitter, .topBird, .topYarn,
-             .topButterfly, .topFish, .topBox: break
         case .reach:
             let both=window(t,1.88,2.02,2.21,2.48)
             p.leftAge = t - 0.15
@@ -64,6 +73,7 @@ enum Demo: Int, CaseIterable {
             p.tuck=window(u,0,0.22,0.76,1)
             p.roll=tau*smooth(0.095,0.93,u)
             p.yaw=0.88
+        default: break
         }
         return p
     }
@@ -76,8 +86,14 @@ struct PreviewCycle {
     var demo=Demo.play
     var motion=Motion()
     var activity=ActivityPreview()
+    var player=LessonPlayer()
+    private(set) var previewItem: WorldActor?
     var lastSample:Float=0
+    var span: Float {
+        max(demo == .yarn ? 6.18 : 0,canvasSpan - (options.size - Options().size)/160)
+    }
     mutating func sample(_ t:Float) -> Pose {
+        if let lesson = demo.lesson { return player.sample(lesson,time:t,options:options) }
         if let scene = demo.topScene {
             // 预览使用独立的虚拟菜单栏，不受真实光标和区域开关影响。
             let n = Self.notch
@@ -117,7 +133,26 @@ struct PreviewCycle {
             lastSample = time
             return motion.pose
         }
-        if let selected = demo.pastime { return activity.sample(selected,time:t) }
+        if let selected = demo.pastime {
+            var pose = activity.sample(selected,time:t,bubbles:options.habits.bubbles)
+            if [.meal,.drink,.fish,.litter].contains(selected) {
+                // Screen units are local to the settings camera.
+                let time = t.truncatingRemainder(dividingBy:selected.duration+0.8)
+                let weight = window(time,0,0.24,selected.duration,selected.duration+0.34)
+                var item = DesktopFind(selected,at:.zero,screen:V4(-6,-4,6,4),low:V2(-3,-2),high:V2(3,2),
+                                       unit:1,surprise:false)
+                item.update(time,playAge:time,weight:weight,fade:weight,mouse:V2(10,10))
+                var guide = Excursion(goal:.zero,heading:item.yaw)
+                _ = item.perform(0,center:.zero,guide:&guide)
+                pose.yaw = guide.heading
+                pose.look = guide.look
+                pose.sit = smooth(1.75,2.88,guide.rest)
+                item.style(&pose.activity,center:.zero,dt:0)
+                item.pose(&pose)
+                previewItem = item.actor
+            }
+            return pose
+        }
         if demo == .nap {
             // Show the actual desktop sequence on a shorter idle timer.
             var preview = options

@@ -67,8 +67,8 @@ with (out / "Mikan.res").open("wb") as dst:
     dst.write(resource(16, 1, version_record()))
 
 with (out / "extras.h").open("w", encoding="ascii") as dst:
-    items = {"faces": out.parents[1] / "Resources/Cats.png"}
-    items.update({f"cue{i}": out / f"cue{i}.wav" for i in range(1, 10)})
+    items = {"faces": out.parents[1] / "Resources/Cats.png", "itemFrames": out / "items.png"}
+    items.update({f"cue{i}": out / f"cue{i}.wav" for i in range(1, 14)})
     for name, path in items.items():
         data = path.read_bytes()
         dst.write(f"static const unsigned char {name}[] = {{\n")

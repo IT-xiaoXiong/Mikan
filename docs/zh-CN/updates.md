@@ -32,7 +32,7 @@ gh secret set GITEE_TOKEN --env gitee-sync --repo IT-xiaoXiong/Mikan
 3. 参照下方命令，先检查两个远端。将标签和主分支推到 GitHub，等检查通过，再发布 GitHub 稳定版并附上这七个文件。用本次版本替换示例值。
 
 ```sh
-tag=v1.8.0
+tag=v$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
 git tag -a "$tag" -m "Mikan $tag"
 python3 scripts/sync.py --tag "$tag"
 git push --atomic origin main "refs/tags/$tag"

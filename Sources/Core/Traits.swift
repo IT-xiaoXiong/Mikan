@@ -1,0 +1,49 @@
+import Foundation
+import simd
+
+// Catalog defaults describe the drawn characters. A per-cat preference can
+// change their habits without changing their coat or locking out any trick.
+enum Temperament: Int, Codable, CaseIterable {
+    case close, playful, shy, sleepy, curious, reserved
+    var name: String { ["黏人","调皮","胆小","慵懒","好奇","高冷"][rawValue] }
+    var favorites: [Pastime] {
+        switch self {
+        case .close: return [.nuzzle,.caress,.knead,.beg,.pray]
+        case .playful: return [.chase,.tail,.yarn,.hunt]
+        case .shy: return [.puff,.box,.edge,.wash]
+        case .sleepy: return [.loaf,.belly,.knead,.blep]
+        case .curious: return [.edge,.wander,.yarn,.beg]
+        case .reserved: return [.wash,.loaf,.scratch,.shake]
+        }
+    }
+}
+
+enum Marking: Int {
+    case tabby, cream, blue, ink, peach, silver, ragdoll, tuxedo, calico
+}
+
+struct CatTraits {
+    let pattern: Marking
+    let nature: Temperament
+    var mane: Float = 0
+    var skull = V3(0.864,0.688,0.732)
+    var ears: Float = 1
+    var tailLength: Float = 1
+    var width: Float = 1
+}
+
+extension Coat {
+    var traits: CatTraits {
+        switch self {
+        case .apricot: return CatTraits(pattern:.tabby,nature:.curious)
+        case .milkTea: return CatTraits(pattern:.cream,nature:.sleepy,ears:0.93,width:1.045)
+        case .smoke: return CatTraits(pattern:.blue,nature:.reserved,skull:V3(0.91,0.714,0.741),ears:0.86,width:1.06)
+        case .midnight: return CatTraits(pattern:.ink,nature:.shy,ears:1.07,width:0.95)
+        case .rose: return CatTraits(pattern:.peach,nature:.close,ears:0.975)
+        case .ginkgo: return CatTraits(pattern:.silver,nature:.sleepy,mane:1,skull:V3(0.853,0.713,0.763))
+        case .cloud: return CatTraits(pattern:.ragdoll,nature:.close,mane:0.87,skull:V3(0.84,0.697,0.746),ears:1.085,width:0.96)
+        case .sesame: return CatTraits(pattern:.tuxedo,nature:.playful,skull:V3(0.825,0.693,0.713),ears:1.08,width:0.935)
+        case .roll: return CatTraits(pattern:.calico,nature:.curious,ears:1.04,tailLength:0.32)
+        }
+    }
+}

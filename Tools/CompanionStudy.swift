@@ -47,6 +47,7 @@ extension StudioMain {
         var options = Options()
         options.coatIndex = Coat.ginkgo.rawValue
         options.size = 147
+        options.habits.bubbles = .letters
         let area = V4(0,0,896,704)
         let start = V2(318,212)
         var motion = Motion(companionSeed:10)

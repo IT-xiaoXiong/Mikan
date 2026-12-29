@@ -339,7 +339,7 @@ import simd
             let data=Rig(p,coat:cat).uniforms(opts,pixels:312)
             let counts=data[1]
             expect(data.count==Rig.uniformCount && counts.x<=Float(Rig.capsuleCapacity) &&
-                   (cat == .ginkgo ? (counts.x>50 && counts.y==20 && data[41].w>0) :
+                   (cat.longHair ? (counts.x>50 && counts.y==20 && data[41].w>0) :
                                        (counts.x==39 && counts.y==19 && data[41].w==0)),
                    "Metal buffer size and active geometry \(cat.name)")
         }
@@ -520,6 +520,20 @@ import simd
         try testGinkgo()
         try testContracts()
         try testActivities()
+        testPursuit()
+        try testCompany()
+        testTeasing()
+        testExcursions()
+        try testGaitAndLessons()
+        testFinds()
+        testModeMix()
+        testPrivateFocus()
+        testAutomaticBarTrips()
+        testSurfaces()
+        testLanding()
+        testRimPlay()
+        testHover()
+        testBubbleModes()
         testToy()
         testCloseCircles()
         testPaws()

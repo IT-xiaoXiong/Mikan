@@ -29,9 +29,9 @@ extension Checks {
         updated.top.sizeMode = .cozy
         let cozy = try JSONDecoder().decode(Options.self,from:JSONEncoder().encode(updated))
         expect(cozy == updated && !cozy.top.chaseAndToys,"大号体型与追逐开关持久化")
-        let cues: [Cue] = [.pat,.hop,.rumble,.dazed,.wake,.yowl,.munch,.scratch,.chirp]
-        expect(Cue.allCases == cues && cues.map(\.rawValue) == Array(1...9),
-               "Swift 桥接和 WAV 导出保持九个音效编号")
+        let cues: [Cue] = [.pat,.hop,.rumble,.dazed,.wake,.yowl,.munch,.scratch,.chirp,.purr,.click,.toy,.hiss]
+        expect(Cue.allCases == cues && cues.map(\.rawValue) == Array(1...13),
+               "Swift 桥接和 WAV 导出保持十三个音效编号")
         expect(Demo.topSleep.rawValue == 13 && Demo.top.map(\.topScene) ==
                [.notchPeek,.topEat,.litter,.butterfly,.fish,.boxHide],"保留蜷睡预览编号并按顺序展示六种精选场景")
         let original: [Coat] = [.apricot, .milkTea, .smoke, .midnight, .rose, .ginkgo]
@@ -91,26 +91,27 @@ extension Checks {
             "fx0", "fx1", "fx2", "earTips", "headCenter", "headInv0", "headInv1",
             "headInv2", "headFwd", "headUp", "headRight", "backDir", "fxPos0",
             "fxPos1", "spine[5]", "legOut[4]", "shadow[8]", "sAlpha[2]", "tailInfo",
-            "earBase[2]", "mouthInfo", "keyboard", "grid", "rows[4]", "strikes", "bubbles[5]", "notchClip"
+            "earBase[2]", "mouthInfo", "keyboard", "grid", "rows[4]", "strikes", "bubbles[5]",
+            "mood","ball","props","traits","clearance","notchClip"
         ]
         let shapes = "Cap2Dcaps[\(Rig.capsuleCapacity)];Ellip2Dellips[\(Rig.ellipsoidCapacity)];"
         expect(matches("Cap2D", ["ab","rz","meta","box"]) &&
                matches("Ellip2D", ["c","q","w","box"]) &&
                matches("CatParams", header, shapes), "Metal field order and array capacities")
-        expect(Rig.primitiveStride == 4 && Rig.headerCount == 58 && Rig.uniformCount == 362 &&
-               Rig.uniformBytes == (58 + 4 * (Rig.capsuleCapacity + Rig.ellipsoidCapacity)) * 16,
+        expect(Rig.primitiveStride == 4 && Rig.headerCount == 63 && Rig.uniformCount == 367 &&
+               Rig.uniformBytes == (63 + 4 * (Rig.capsuleCapacity + Rig.ellipsoidCapacity)) * 16,
                "Swift buffer matches Metal float4 stride")
         var peek = Pose()
         peek.renderSize = 31
         peek.notchClip = V4(-1,-2,3,2)
-        let clip = Rig(peek).pack(options,pixels:112)[57]
+        let clip = Rig(peek).pack(options,pixels:112)[62]
         let side = peek.renderSize / 3.55 * canvasSpan
         expect(clip == peek.notchClip * (side / side.rounded()), "裁切框使用顶部画布实际比例")
         for cat in cats {
             var o = options
             o.coatIndex = cat.rawValue
             let data = Rig(Pose(), coat:cat).pack(o, pixels:316, fieldRes:160)
-            expect(data.count == Rig.uniformCount && data[0].x == 316 && data[57] == .zero &&
+            expect(data.count == Rig.uniformCount && data[0].x == 316 && data[62] == .zero &&
                    data[1].z == 160 && data[1].w == Float(cat.rawValue) &&
                    data[1].x <= Float(Rig.capsuleCapacity) && data[1].y <= Float(Rig.ellipsoidCapacity),
                    "buffer header and shape limits for \(cat.englishName)")

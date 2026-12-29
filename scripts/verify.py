@@ -12,7 +12,7 @@ FILES = """
 CONTRIBUTING.md CONTRIBUTING.zh-CN.md CHANGELOG.md
 build.sh test.sh studio.sh scripts/swift.sh scripts/verify.py scripts/package.py scripts/sparkle.sh scripts/appcast.py scripts/test_update.py scripts/sync.py
 scripts/mirror.py scripts/test_mirror.py
-scripts/windows_release.py Windows/Readme.txt Windows/Sounds.swift Windows/settings.h Windows/settings.c
+scripts/windows_release.py Windows/Readme.txt Windows/Sounds.swift Windows/PropFrames.swift Windows/PropAtlas.swift Windows/settings.h Windows/settings.c
 Windows/README.md Windows/README.zh-CN.md Windows/bootstrap.py Windows/build.sh Windows/guest.py
 Windows/Compile.cs Windows/WindowCheck.cs Windows/assets.py Windows/shader.py Windows/notices.py
 Windows/VectorMath.swift Windows/MotionBridge.swift Windows/pet_host.h Windows/pet_host.c
@@ -26,6 +26,9 @@ docs/specs/top-playground/02-technical-dev-guide.md
 docs/media/windows-settings.png docs/media/windows-habits.png docs/media/windows.gif docs/media/windows.mp4
 docs/media/cover.png docs/media/cover.gif docs/media/settings.png docs/media/activities.png
 docs/media/mikan.png docs/media/mikan.mp4 docs/media/ginkgo.png docs/media/ginkgo.mp4
+docs/media/life.gif docs/media/practice.mp4 docs/media/pursuit.mp4 docs/media/ledge.mp4 docs/media/visits.mp4
+docs/media/visits.png docs/media/focus.png docs/media/glance.mp4
+docs/media/gestures.gif docs/media/gestures.mp4 docs/media/finds.mp4 docs/media/finds.png docs/media/privacy.mp4 docs/media/rebound.mp4
 """.split()
 SWIFT_DIRS = ("Sources/Core", "Sources/Geometry", "Sources/Rendering", "Sources/Mac", "Tests", "Tools")
 BINARY = {".gif", ".icns", ".png", ".mp4"}

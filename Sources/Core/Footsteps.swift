@@ -1,6 +1,51 @@
 import Foundation
 import simd
 
+// Each pair lands in a different part of the bound. Keep these contacts
+// separate from the diagonal walk so the flight phases stay completely free.
+struct SprintContacts {
+    // Do not let the largest pet spend half a second on one bound.
+    static func stride(_ unit: Float, scale: Float) -> Float {
+        min(5*scale,(152 + 54*(scale-1))/unit)
+    }
+    struct Landing {
+        var anchor: V2?
+        var offset = V2.zero
+        var influence: Float = 0
+    }
+    private(set) var legs = [Landing](repeating:Landing(),count:4)
+    private var active = false
+
+    mutating func advance(center: V2, unit: Float, phase: Float, yaw: Float, velocity: V2, stride: Float, weight: Float) {
+        let strength = smooth(0.48,0.86,weight)
+        guard strength > 0 else {
+            if active { self = SprintContacts() }
+            return
+        }
+        active = true
+        let direction = velocity/max(0.1,simd_length(velocity))
+        let c = cos(yaw), s = sin(yaw)
+        for i in 0...3 {
+            let sign: Float = i.isMultiple(of:2) ? 1 : -1
+            let front = i<2
+            let mid: Float = front ? 0.58 : 0.177
+            let t = phase+sign*0.045-mid
+            let blend = 1-smooth(0.112,0.182,abs(t))
+            guard blend > 0 else { legs[i] = Landing(); continue }
+            let x = sign * 0.38
+            let z: Float = front ? 0.74 : -0.56
+            let neutral = V2(x*c+z*s,-0.9365-(z*c-x*s)*floorProjection)
+            if legs[i].anchor == nil {
+                legs[i].anchor = center + (neutral-direction*(stride*t))*unit
+            }
+            let offset = ((legs[i].anchor ?? center)-center)/unit
+            // A hard reversal releases this paw instead of stretching a leg.
+            legs[i].influence = strength * blend * (1-smooth(0.85,1.21,simd_distance(offset,neutral)))
+            legs[i].offset = offset
+        }
+    }
+}
+
 // Orthographic ground plane used by the IK solver. During stance the target is
 // an absolute point on the desktop. Only a swinging foot gets a new target.
 struct PawTarget {
@@ -96,12 +141,15 @@ struct Footsteps {
         }
         let inStep = progress < 1
         if inStep {
-            let rate = min(9.2, max(2.65, 2.25 + speed * 0.90))
+            // The lead and the time between contacts grow together. Keep
+            // reverse steps and tight turns short to avoid crossing ankles.
+            let reach = pivot || reversing ? 1 : 1 + 0.54*(pose.stepScale-1)*smooth(0.45,2,speed)
+            let rate = min(9.2, max(2.65, 2.25 + speed * 0.90))/reach
             strideRate += (rate - strideRate) * damp(32,dt)
             cycleDistance += travel + angle * 0.27
             // Limit the distance between changes of support, even if frame
             // intervals fluctuate or the cursor suddenly changes direction.
-            progress = min(1, max(progress + strideRate * dt, cycleDistance / 0.745))
+            progress = min(1, max(progress + strideRate * dt, cycleDistance / (0.745*reach)))
             let arc = sin(.pi * progress)
             let sign: Float = diagonal == 0 ? -1 : 1
             pose.weightShift = sign * arc * amplitude

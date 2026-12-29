@@ -2,16 +2,23 @@
 #include <stdint.h>
 
 enum { OUTLINE = 1, ROLL = 2, STUMBLE = 4, HABITS = 8, TYPING = 16 };
-enum { PLACE, BUTTON_DOWN, BUTTON_UP, DRAG, WHEEL, KEY_BEAT, END_INPUT, INVITE, RECALL };
-enum { FIELD = 160, VECTORS = 362 };
+enum { PLACE, BUTTON_DOWN, BUTTON_UP, DRAG, WHEEL, KEY_BEAT, END_INPUT, INVITE, RECALL,
+       TRICK, CURSOR_ROLE, LEDGE_START, LEDGE_END, PRACTICE, PRACTICE_TAP, TASKBAR, GO_TO_BAR, PROTECT_INPUT };
+enum { FOLLOW, ROAM, QUIET };
+enum { CAT_COUNT = 9, DEMO_COUNT = 30 };
+enum { MODE_SHIFT = 6, HIDE_BUBBLES = 256, NATURE_SHIFT = 9, SPEED_SHIFT = 12, STRIDE_SHIFT = 14, SCOPE_SHIFT = 16 };
+enum { DESKTOP_ONLY, BOTH, BAR_ONLY };
+enum { FIELD = 160, VECTORS = 367 };
 typedef struct {
     float x, y, fps, independent, walk, run, sleep, stretch;
     float left, right, hop, grip, tuck, dazed, keyboard, invited;
     float uniforms[VECTORS * 4];
+    float item, itemX, itemY, itemSize, itemAlpha, side, scene, pastime;
 } PetFrame;
 int pet_start(uint32_t seed);
 void pet_stop(void);
-void pet_config(float size, int coat, int flags, float nap, float energy);
+float pet_config(float size, int coat, int flags, float nap, float energy);
+int pet_needs_surface(void);
 const PetFrame *pet_preview(int demo, float elapsed, int pixels);
 int pet_cue(void);
 void pet_event(int kind, int value, float x, float y);

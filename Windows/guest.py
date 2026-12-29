@@ -25,12 +25,11 @@ def run(command):
         """
     elif command == "windows":
         code += r"""
-          if (Get-Process -Name 'Mikan-ARM64','Mikan-x64' -ErrorAction SilentlyContinue) {
-              throw 'Close the running prototype before the window tests.'
-          }
+          # WindowCheck verifies the specific QA classes and process IDs before posting any events.
           Add-Type -ReferencedAssemblies 'System.Drawing' -Path ($p+'\Windows\WindowCheck.cs')
           foreach($arch in @('ARM64','x64')) {
-              [MikanWindowCheck]::Run(($d+'\Mikan-'+$arch+'.exe'))
+              $outputDir = if ($arch -eq 'ARM64') { $b } else { $null }
+              [MikanWindowCheck]::Run(($d+'\Mikan-'+$arch+'.exe'),$outputDir)
           }
         """
     vm = os.environ.get("MIKAN_VM", "Windows 11")
