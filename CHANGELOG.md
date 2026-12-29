@@ -8,6 +8,9 @@
 - Front paws catch the window edge before the hind feet land. Cats can walk, wash, roll over, nap or bow on a ledge. Typing clears supported edit fields.
 - During a belly roll the shoulders settle first, the front paws curl in and the hind feet kick in turn. The tail curls around the feet on the desktop and hangs behind the hips on a ledge.
 - All nine coats share 30 desktop previews, three chase speeds and three stride lengths. Follow, Roam and Quiet mix pointer visits, exploration and naps at different rates.
+- Quiet cats pick new resting spots along the bottom edge. They take longer naps and linger in a loaf. A quick peek lasts longer if you play along.
+- Watch the cat wash after food or water, shake both back paws after a tray visit and run two or three laps before returning for a rub. Yarn in open space gets a few extra swats.
+- Mac verifies the active editor in the background so Pinyin composition can take longer without interrupting the animation.
 - Discover a box, toy fish, yarn, food, water or a litter tray. Returning yarn can prompt a catch or a jump straight up, then a yowl and a little jaw chatter.
 - Thanks to [wangxuanran66](https://github.com/IT-xiaoXiong/Mikan/pull/1) for the macOS menu bar playground. Windows uses the horizontal taskbar edge. Automatic trips include the approach, jump and return.
 - Both settings windows support focused keyboard practice. In supported macOS editors, opt-in letters follow physical A–Z positions during Pinyin input. Windows follows timing across apps. The desktop cat covers its eyes for recognized password fields.
@@ -15,6 +18,9 @@
 - 小猫转身翘臀起跳，前爪扒稳、后脚落地后沿窗边走动。可在窗沿洗脸、翻身、睡觉或双爪拜托。重新打字时让出输入框。
 - 翻肚皮时先侧躺，再收起前爪、交替蹬腿，歇一会儿才撑起身子。睡着翻身时，尾巴在桌面上绕着后脚弯，在窗沿上从后胯自然垂下。
 - 九只猫共享 30 种桌面动作预览。追赶速度和步幅各有三档。黏人、自由和安静模式会以不同频率跟随、探索和打盹。
+- 安静模式会在屏幕底边换窝，打盹和揣手休息更久。躲猫猫时没人回应就早点去玩别的。
+- 吃饭喝水后舔爪洗脸，走出砂盆后两脚轮流抖砂，再跑两三个来回找指针蹭蹭。毛线球在开阔处可以连续追拍。
+- Mac 在后台核实编辑区，给拼音输入法留出响应时间，减少跟打时只冒图案的情况。
 - 屏幕各处会出现纸箱、玩具鱼、毛线球、食碗、水碗和猫砂盆。球弹回来时，小猫有时接住，有时原地蹦起，落地后喊「老吴」、嚼两下缓缓神。
 - 感谢 [wangxuanran66](https://github.com/IT-xiaoXiong/Mikan/pull/1) 带来的 macOS 菜单栏乐园。Windows 对应横向任务栏边缘。自主出游时会走近、起跳，再跳回桌面。
 - 双端设置可试按键。Mac 可选择在已识别的多行编辑区跟随拼音的 A–Z 实体键位。Windows 跨应用只跟随节奏。识别到密码框时，桌面猫会捂眼。

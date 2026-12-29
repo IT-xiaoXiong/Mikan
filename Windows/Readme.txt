@@ -10,6 +10,7 @@ Intel 和 AMD 电脑请使用 x64。程序免安装，当前版本没有数字�
 
 向小猫缓慢靠近，再突然跑远。左键和右键分别拍爪，中键双爪，滚轮打滚。
 右键「陪伴模式」选择黏人、自由或安静。「逗一逗」里可以让小猫跳上窗沿或站起来拜一拜。
+安静时偏爱底边两侧，偶尔换个位置睡。吃喝后会舔爪洗脸，离开砂盆会抖抖后脚，再跑几圈来蹭你。
 快速划过与普通点击时小猫保持可见，停在目标上时它会让出指针尖。窗口始终可以点穿。
 「逗一逗 → 怎么逗猫」跟着橙点学手势。也可以点毛线球、玩具鱼、纸箱、开饭、喝水或猫砂盆。
 「动作与声音」分别调整速度和步幅。「任务栏」选择活动区域，右键「任务栏乐园」点动作。
@@ -24,6 +25,8 @@ Click the notification icon to pause or resume. Right-click and choose 蜜柑设
 settings, or 退出蜜柑 to quit. Opening the program a second time also opens settings.
 The interface is in Simplified Chinese. Use 陪伴模式 for Follow, Roam or Quiet.
 Use 逗一逗 → 怎么逗猫 to learn gestures or pick a toy from 逗一逗. Clicks pass through.
+In Quiet, the cat changes resting spots along the bottom edge. After a snack it washes its face.
+After using the tray it shakes each back paw, runs a few laps and comes over for a rub.
 Adjust chase speed and stride in 动作与声音. Choose an area in 任务栏 and a scene in 任务栏乐园.
 Cross-app typing uses timing only and pauses for recognized native password fields. Try individual keys in the focused 试按键 control.
 Press Esc to end practice.

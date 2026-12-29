@@ -44,7 +44,7 @@ Cloud, a blue bicolor Ragdoll, hides in a box. Sesame, the tuxedo cat, reaches u
 | --- | --- |
 | 黏人 · Follow | Mostly follows you, with occasional outings. Tiny corrections leave the cat seated. |
 | 自由 · Roam | Walks, sprints and naps all over the display. The cat sometimes follows you briefly. Scrolling leaves play uninterrupted. |
-| 安静 · Quiet | Usually rests in a corner. Occasional walks, snacks and visits are still possible, along with optional typing avoidance. |
+| 安静 · Quiet | Picks a spot along the bottom edge, usually near either side. Occasionally changes beds, finds a snack or comes over. Typing avoidance is still available. |
 
 Switch from the menu or **蜜柑设置 → 小心思**. In Roam or Quiet, choose **叫来陪我一会儿** for a brief visit. In Follow you can disable independent play with **空闲时自己玩**.
 
@@ -62,7 +62,11 @@ Open **逗一逗 → 怎么逗猫** in the paw menu or use the button at the bot
 
 [![A box, toy fish, yarn, food bowl, water and litter tray](docs/media/finds.png)](docs/media/finds.mp4)
 
-The cat walks or runs to each new object to hide in a box, bat a fish, eat, drink or dig. Yarn bounces off the display edge. The cat may catch it or [spring straight up, land and yowl in surprise](docs/media/rebound.mp4). Discoveries are most frequent in Roam and rare in Quiet. Choose **逗一逗** for an immediate game or explore the 30 desktop previews in Settings.
+Discoveries are most frequent in Roam and rare in Quiet. Choose **逗一逗** for an immediate game or explore the 30 desktop previews in Settings.
+
+- With room to chase the **yarn**, the cat bats it two or three times. On the rebound the cat may catch it or [spring straight up, land and yowl in surprise](docs/media/rebound.mp4).
+- Look for two ears above the **box** before the cat peeks out. After food or water, the cat sits down, licks a paw and washes its face.
+- At the **litter tray**, the cat digs, squats, covers up, walks out and shakes each back paw. The tray stays until the cat takes off for two or three round trips, then comes over for a rub at the pointer. In bar-only mode the cat runs along the bar.
 
 ### Passing, hovering and clicking
 
@@ -70,13 +74,13 @@ The cat walks or runs to each new object to hide in a box, bat a fish, eat, drin
 
 [Watch all four reactions at normal speed](docs/media/glance.mp4)
 
-A quick pass, stroke, normal click or drag leaves the cat opaque. Hold the pointer still over the cat for about a quarter of a second to uncover the target. The cat may step aside, tilt its head, peek, blink or sniff. Lingering text and precision cursors still get extra space. Clicks always pass through. An ordinary click will never trigger a hiss.
+A quick pass, stroke, normal click or drag leaves the cat opaque. Hold the pointer still over the cat for about half a second to uncover the target. The cat may step aside, tilt its head, peek, blink or sniff. Lingering text and precision cursors still get extra space. Clicks always pass through. An ordinary click will never trigger a hiss.
 
 ### Find a windowsill
 
 [![Six cats on window edges rolling over in their sleep, washing, bowing, calling out, showing their bellies and hissing](docs/media/visits.png)](docs/media/visits.mp4)
 
-Choose **逗一逗 → 窗边**. The cat faces the top of the foreground window, lowers its shoulders, raises its hips and jumps. Front paws catch the rim, hind feet land, then the cat turns and takes a few steps. Let it pick an activity or ask for a two-paw bow (**拜托啦**) or a belly roll (**翻肚皮**). Moving or closing the window sends it back down.
+An idle cat may pick a foreground window with space above it. Opening a window alone won’t trigger a visit. To try it now, choose **逗一逗 → 窗边**. The cat faces the top of the foreground window, lowers its shoulders, raises its hips and jumps. Front paws catch the rim, hind feet land, then the cat turns and takes a few steps. Let it pick an activity or ask for a two-paw bow (**拜托啦**) or a belly roll (**翻肚皮**). Moving or closing the window sends it back down.
 
 When there is no room above a window and typing assistance is enabled, a focused edit field can serve as a perch after a pause. This requires existing Accessibility access on Mac. Windows recognizes a subset of standard text controls. Typing sends the cat off the field. Without a suitable surface, a manual request becomes a peek from the side of the screen. Mikan uses system geometry. It never scans screenshots for words or lines.
 
@@ -139,7 +143,7 @@ Open **蜜柑设置 → 顶部乐园** to choose desktop only, both places (the 
 
 Open **paw → 顶部乐园** and choose from routines or toys and surprises. The cat walks to a corner for a nap and stretches on waking. A butterfly can land on its nose. It jumps for a hanging fish, hides in a box with its ears sticking out and occasionally puffs up with a yowl.
 
-When the cat peeks around the notch, wiggle the pointer from side to side below it to prompt two playful swipes. With **打字时让路** enabled, the cat nods along to typing and sends up a heart after six or more keystrokes followed by a 1.8-second pause. At the top it samples only key counts, even if letter bubbles are enabled.
+When the cat peeks around the notch, wiggle the pointer from side to side below it to prompt two playful swipes. The cat usually moves on after about seven seconds and stays longer if you play along. With **打字时让路** enabled, the cat nods along to typing and sends up a heart after six or more keystrokes followed by a 1.8-second pause. At the top it samples only key counts, even if letter bubbles are enabled.
 
 For patrols alone, leave **自由活动** on and switch off **生活起居** and **追逐玩耍**. On displays without a notch, the cat peeks in from the screen edge. **叫回来** brings the cat back to the desktop and switches menu-bar-only mode back to both places.
 
@@ -166,7 +170,7 @@ Sound and launch at login are off by default. Move the app to Applications befor
 
 [Watch a simulated Pinyin and eye-covering example](docs/media/privacy.mp4)
 
-Settings receives practice keys directly. For live typing, check **小心思 → 上次检测**. If one event is missing, Mikan can check once for a single letter still held down. This requires existing permission, the same verified multiline editor, a visible cat keyboard and no secure input. Released keys, ambiguous input and focus changes cannot supply a letter.
+Settings receives practice keys directly. For live typing, check **小心思 → 上次检测**. Mikan gives a busy Pinyin editor a moment to respond in the background. If the check times out or focus is uncertain, it falls back to symbols. If one event is missing, Mikan can check once for a single letter still held down. This requires existing permission, the same verified multiline editor, a visible cat keyboard and no secure input. Released keys, ambiguous input and focus changes cannot supply a letter.
 
 Recognized password fields and Secure Event Input suspend typing and clear the bubbles. The desktop cat closes its eyes and raises both paws. Custom controls may omit the password flag. Actual letters are visible on screen. Switch to symbols or paws before entering sensitive information or sharing your screen. Switching apps clears any letters. An ad hoc signature change may require granting access again.
 
