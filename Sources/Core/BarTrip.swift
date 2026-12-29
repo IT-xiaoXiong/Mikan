@@ -31,6 +31,7 @@ struct BarTrip {
         if !entering { age=0 }
     }
     var afterLitter = false
+    var forMessage = false
     var jumping: Bool { age >= 0 }
     var finished: Bool { age >= 1.72 }
 

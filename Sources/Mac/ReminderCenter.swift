@@ -11,6 +11,7 @@ final class ReminderCenter: ObservableObject {
     private(set) var queue = MessageQueue()
     private var nextTick = Date.distantPast
     private var revision = 0
+    private var displayed = 0
     private var presence = AgentPresence()
     private var presenceEnd = Date.distantPast
     private var presenceChanged = false
@@ -95,6 +96,7 @@ final class ReminderCenter: ObservableObject {
                 presenceChanged = true
             }
         }
+        motion.followingMessage = queue.active.map { ($0.placement ?? placement) == .followCat } ?? false
         if presenceChanged {
             var current = presence
             current.ttl = Float(presenceEnd.timeIntervalSince(now))
@@ -117,6 +119,11 @@ final class ReminderCenter: ObservableObject {
     }
 
     func layout(_ motion: Motion, screen: NSScreen) {
+        if motion.landingForMessage { panel.hide(); return }
+        if displayed != queue.revision {
+            displayed = queue.revision
+            queue.markVisible(now:Date())
+        }
         if let text = motion.delivery.speech {
             if speech?.body != text {
                 speech = CompanionMessage(source:"蜜柑",title:"小猫传话",body:text,createdAt:Date())
@@ -125,6 +132,7 @@ final class ReminderCenter: ObservableObject {
         guard var card = queue.active ?? speech else { panel.hide(); return }
         if let speech { card.body = speech.body }
         let pinned = (card.placement ?? placement) == .alwaysTopRight
-        panel.display(card,count:queue.pending.count,at:motion.bubbleAnchor,pinned:pinned,onTop:motion.onTop,screen:screen)
+        panel.display(card,count:queue.pending.count,at:motion.bubbleAnchor,below:motion.center.y-0.58*motion.effectiveSize,
+                      pinned:pinned,onTop:motion.onTop,screen:screen)
     }
 }

@@ -185,19 +185,20 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
               bubble.styleMask.contains(.nonactivatingPanel), bubble.level.rawValue == NSWindow.Level.statusBar.rawValue+3,
               screen.visibleFrame.contains(bubble.frame), reminders.queue.active == pill, reminders.queue.pending == [water],
               settings.frame.size == NSSize(width:708,height:SettingsView.height) else { exit(81) }
-        guard pill.effectiveSnoozeMinutes == 5 else { exit(93) }
+        guard bubble.hasTail, pill.effectiveSnoozeMinutes == 5 else { exit(93) }
         if #available(macOS 14.4, *) {
             try await captureFrames([settings.windowNumber:"reminders-settings",bubble.windowNumber:"reminders-bubble",
                                      pet.windowNumber:"reminders-pill"])
         }
         func click(_ x: CGFloat, _ y: CGFloat = 24, in window: NSWindow = bubble) {
-            clickWindow(window,x:x,y:y)
+            let offset: CGFloat = window === bubble && y == 24 && bubble.tailAtBottom ? 12 : 0
+            clickWindow(window,x:x,y:y+offset)
         }
         let pillClick = Date()
         click(126)
         reminders.placement = .alwaysTopRight
         try await Task.sleep(nanoseconds:1_600_000_000)
-        guard reminders.queue.active == water, bubble.isVisible, screen.visibleFrame.contains(bubble.frame),
+        guard reminders.queue.active == water, bubble.isVisible, !bubble.hasTail, screen.visibleFrame.contains(bubble.frame),
               abs(bubble.frame.maxX-screen.visibleFrame.maxX+12) < 1,
               abs(bubble.frame.maxY-screen.visibleFrame.maxY+12) < 1 else { exit(82) }
         guard water.effectiveSnoozeMinutes == 1 else { exit(94) }
@@ -258,7 +259,7 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         reminders.notify(CompanionMessage(source:"Codex",title:"测试完成",body:"所有检查均已通过。",createdAt:Date(),script:script))
         try await Task.sleep(nanoseconds:1_800_000_000)
         let upper = min(screen.visibleFrame.maxY,screen.frame.maxY-screen.safeAreaInsets.top)-12
-        guard pet.topScene == .topRoam, screen.visibleFrame.contains(bubble.frame),
+        guard pet.topScene == .topRoam, bubble.hasTail, !bubble.tailAtBottom, screen.visibleFrame.contains(bubble.frame),
               abs(bubble.frame.midX-left) < 1, abs(bubble.frame.maxY-upper) < 1 else {
             print("顶部跟随失败",bubble.frame,left,upper); exit(100)
         }

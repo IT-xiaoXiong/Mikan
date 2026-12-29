@@ -192,6 +192,11 @@ struct MessageQueue {
         revision += 1
     }
 
+    // Arrival time is independent of the sender's explicit expiry.
+    mutating func markVisible(now: Date) {
+        if active != nil { shownAt = now }
+    }
+
     mutating func acknowledge(_ id: String, now: Date) { dismiss(id,now:now) }
 
     mutating func dismiss(_ id: String, now: Date) {

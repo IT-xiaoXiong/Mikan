@@ -12,6 +12,12 @@ extension Checks {
         expect(queue.active == notice,"播报显示满十五秒前保留")
         queue.tick(now:now.addingTimeInterval(15))
         expect(queue.active == nil,"播报十五秒后自动消失")
+        queue.enqueue(notice,now:now)
+        queue.markVisible(now:now.addingTimeInterval(1))
+        queue.tick(now:now.addingTimeInterval(15))
+        expect(queue.active == notice,"跳下来的时间不减少十五秒阅读时间")
+        queue.tick(now:now.addingTimeInterval(16))
+        expect(queue.active == nil,"从开口时刻计时")
         expect(ReminderRule.presets.allSatisfy { $0.message(at:now).cardKind == .reminder },
                "只有本地提醒保留完成和推迟，不受强提醒开关影响")
         notice.sticky = true
@@ -56,6 +62,39 @@ extension Checks {
         let bounds = V4(0,0,1512,982), mouse = V2(720,420)
         let bar = PerchZones(barMinY:950,barMaxY:982,barHeight:32,notch:V4(660,950,852,982),
                              leftZone:V4(0,950,660,982),trayZone:V4(852,950,1512,982))
+        for shelf in [bar,PerchZones.taskbar(width:1512,height:982,edge:1,thickness:48)!] {
+            for scope in [ActivityScope.both,.topOnly] {
+                for follows in [false,true] {
+                    var o = Options()
+                    o.top.scope = scope
+                    o.habits.independent = false // manual visits can still return
+                    var cat = Motion(companionSeed:23)
+                    func frame() { cat.step(1/60,mouse:mouse,bounds:bounds,options:o,perch:shelf) }
+                    frame()
+                    cat.triggerTop(.topSleep)
+                    for _ in 0..<160 { frame() }
+                    expect(cat.onTop,"提醒前在顶部或任务栏")
+                    let origin = cat.center
+                    cat.followingMessage = follows
+                    cat.announce(.water)
+                    var inFlight=0, cup=false, peak: Float=0
+                    let jumps = follows && scope == .both
+                    for i in 0..<220 {
+                        let before=cat.center
+                        frame()
+                        if cat.landingForMessage {
+                            inFlight += 1
+                            peak = max(peak,cat.pose.activity.performance.leap)
+                            precondition(cat.worldActor == nil && simd_distance(cat.center,before)<24 && !cat.onTop)
+                            if i == 18 { cat.announce(.pill) } // priority changes do not restart a jump
+                        } else if cat.worldActor?.kind == (jumps ? .pill : .cup) { cup = true }
+                    }
+                    expect(cup && cat.onTop != jumps,"限制在顶部和固定右上角不强制离开")
+                    expect(jumps ? (55...65).contains(inFlight) && peak>0.4 && abs(origin.y-cat.center.y)>70 : inFlight==0,
+                           "跟随气泡只跳一次，落地后演出当前消息")
+                }
+            }
+        }
         for top in [false,true] {
             var o = Options()
             o.top.scope = top ? .topOnly : .desktopOnly

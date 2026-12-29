@@ -110,6 +110,10 @@ struct Motion {
     }
 
     private var trip: BarTrip?
+    // Only a visible, cat-relative message may bring a visitor down.
+    // Presence alone, pinned cards and a user-pinned shelf stay put.
+    var followingMessage = false
+    var landingForMessage: Bool { followingMessage && trip?.jumping == true }
     private var automaticBar = false
     private var protectedInput = false
     private var covering: Bool { protectedInput || pose.coverEyes > 0 }
@@ -465,10 +469,22 @@ struct Motion {
         if !o.habits.canType || o.top.scope == .topOnly { protectInput(false) }
         let canVisit = crossing == nil && chaseBreak == nil && o.habits.canPlay && o.top.scope == .both && o.top.hasZone && perch != nil &&
                        !(o.top.hideInFullscreen && perch?.menuBarHidden == true)
-        if let path = trip, !canVisit || path.bounds != bounds || path.large != o.size ||
+        let mayDescend = o.top.scope == .both && perch != nil &&
+                         !(o.top.hideInFullscreen && perch?.menuBarHidden == true)
+        if let path = trip, !(path.forMessage ? mayDescend : canVisit) || path.bounds != bounds || path.large != o.size ||
            path.zones.barMinY != perch?.barMinY || path.zones.barMaxY != perch?.barMaxY {
             trip = nil
             automaticBar = false
+        }
+        if followingMessage && onTop && mayDescend && !covering, let perch {
+            let fromSize = effectiveSize
+            topStage.reset()
+            onTop = false
+            automaticBar = false
+            companion?.deferAfterTopVisit(at:time)
+            trip = BarTrip(entering:false,origin:center,bounds:bounds,zones:perch,
+                           options:o,bar:center,size:fromSize)
+            trip?.forMessage = true
         }
         if !delivery.active && delivery.age > 0 {
             delivery = Delivery()
@@ -481,7 +497,7 @@ struct Motion {
             announce()
         }
         if delivery.active { delivery.prepare(dt) }
-        if !delivery.active, canVisit, let perch, !covering, !onTop, !topStage.requested, trip == nil,
+        if !delivery.active, !followingMessage, canVisit, let perch, !covering, !onTop, !topStage.requested, trip == nil,
            safe || (detached && canRespond && speed < 0.38),
            companion?.wantsTopVisit(now:time,idle:idle) == true {
             let (end,size) = topStage.entry(near:center,options:o,zones:perch)
@@ -519,6 +535,11 @@ struct Motion {
                 landingAngle = facing
                 pelvisAngle = facing
                 tail = TailDynamics(heading:facing)
+                if path.forMessage && followingMessage && delivery.side == "pointer" {
+                    // Speak at the first safe landing. The normal guide will
+                    // move aside if either the cursor or the caret is too close.
+                    delivery.destination = here
+                }
                 if path.afterLitter && !covering {
                     companion?.runAfterLanding(mode:mode)
                 }
