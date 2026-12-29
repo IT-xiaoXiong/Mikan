@@ -136,6 +136,7 @@ extension Rig {
         var ellips = [V4]()
         ellips.reserveCapacity(ellipLimit)
         Self.appendEllip2D(&ellips, headW, hx, hy, hz, skull, 6)
+        let scratchingUp = pose.wheelPaw.direction == .up ? pose.wheelPaw.slope : 0
         var earTips = [V2]()
         var earBases = [V4]()
         let earN = 7
@@ -144,7 +145,7 @@ extension Rig {
                 + 0.08 * pose.run * pose.walk - 0.06 * pose.attention + 0.10 * pose.pawPress + 0.106 * fluff
                 + 0.51 * pose.flinch + 0.23*act.pet + (s == pose.activity.side ? 0.41*act.scratch : 0)
                 + s*pose.activity.side*0.15*act.rollChest + act.sulk*(0.63+s*0.095)
-                + act.regret*(0.58-0.086*s) - 0.09*act.prowl
+                + act.regret*(0.58-0.086*s) - 0.09*act.prowl + 0.232*scratchingUp
                 + (s == pose.touchedEar.x ? 0.24*pose.touchedEar.y : 0)
             let leanFwd = 0.025 + 0.17*act.prowl - 0.21*act.regret - 0.30*act.sulk - 0.38*pose.activity.puff - 0.34 * pose.run * pose.walk + 0.16 * pose.attention
             // 贴刘海的一只耳朵向头顶收，避免歪头时耳根被切掉。
@@ -221,14 +222,15 @@ extension Rig {
         for (idx, l) in limbs.enumerated() {
             let partID = Float(idx + 1)
             let attach = l.front ? chest : hip
-            let start = l.socket + (attach - l.socket) * 0.22
+            let start = Limb.start(l.socket,on:attach)
             let ctrl = l.bend * 1.65 - (start + l.ankle) * 0.325
             let lifted = !l.front && l.side != pose.tailSide ? sprawl : 0
             let turned = l.front ? act.rollChest : act.rollHip
             let r0 = (l.front ? 0.278 : lerp(0.318, 0.445, loaf)) + fluff * 0.043 - 0.115 * lifted - 0.028*turned
             let r1 = (l.front ? 0.229 : lerp(0.265, 0.36, loaf)) + fluff * 0.028 - 0.201 * lifted - 0.047*turned
             let typing = l.front ? pose.activity.keyboard.reveal : 0
-            let r2: Float = 0.193 - 0.043 * lifted - 0.042*typing
+            let stretch: Float = l.front ? pose.wheelPaw.slope : 0
+            let r2: Float = 0.193 - 0.043 * lifted - 0.042*typing - 0.016*stretch
             var prevP = worldPt(start)
             var prevLR = r0
             var prevU: Float = 0
@@ -248,14 +250,14 @@ extension Rig {
             let rolled = smooth(0.48,0.93,turned) * smooth(0.40,0.68,l.toe.y)
             let curled = l.side == pose.activity.side ? (l.front ? 0.78*act.pullPaws.x : 0.52*act.pullPaws.y) : 0
             let paw = pose.wheelPaw.amount(idx)
-            let beans = paw * pose.wheelPaw.lift * smooth(0.15,0.70,fDir.y)
+            let beans = paw * pose.wheelPaw.lift * smooth(0.15,0.70,fDir.y) * (1-pose.wheelPaw.slope)
             let show = max(rolled,curled,beans)
             legOuts.append(V4(padUp,show))
             let fRight = simd_normalize(simd_cross(Y, fDir))
             let fUp = simd_normalize(simd_cross(fDir, fRight))
             let press = idx == 0 ? pose.pawPress * pose.left : idx == 1 ? pose.pawPress * pose.right : 0
             let flat = max(press,0.62*paw*pose.wheelPaw.plant)
-            let radii = V3(0.215 + 0.022 * fluff + 0.049 * flat - 0.044*typing,
+            let radii = V3(0.215 + 0.022 * fluff + 0.049 * flat - 0.044*typing + 0.038*stretch,
                            0.185 - 0.028 * flat, 0.275 + 0.060 * flat - 0.027*typing)
             Self.appendEllip2D(&ellips, worldPt(l.toe), fRight, fUp, fDir, radii, partID)
         }
@@ -282,7 +284,7 @@ extension Rig {
         ellips += repeatElement(V4.zero, count: ellipLimit - ellips.count)
 
         // Ground shadow blobs (up to 8 flattened floor ellipses).
-        let shadowAlpha = (1.0 - 0.52 * pose.hop) * 0.16 * (1-0.72*act.leap) * (1-act.perch)
+        let shadowAlpha = (1-0.94*pose.wheelPaw.slope) * (1.0 - 0.52 * pose.hop) * 0.16 * (1-0.72*act.leap) * (1-act.perch)
         var shadows = [V4]()
         var sAlphas = [Float](repeating: 0, count: 8)
         let bodyCenterW = worldPt((hip + chest) * 0.5)

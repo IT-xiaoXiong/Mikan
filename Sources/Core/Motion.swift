@@ -385,13 +385,13 @@ struct Motion {
         if let p = pressAt, simd_distance(mouse, p) > 3 { dragging = true; arouse() }
     }
 
-    mutating func scroll(_ delta: Float, enabled: Bool) {
+    mutating func scroll(_ delta: Float, horizontal dx: Float = 0, enabled: Bool) {
         guard enabled, !context.pointer.needsSpace, !detached, pointerButtons == 0, held == 0, !dragging,
               time - fallAt > 3, time >= (companion?.ignoreWheelUntil ?? 0),
-              delta.isFinite, abs(delta) > 0.01 else { return }
+              delta.isFinite, dx.isFinite, max(abs(delta),abs(dx)) > 0.01 else { return }
         if independent { companion?.pointerRequest(at:time); return }
         arouse()
-        wheel.receive(delta,now:time)
+        wheel.receive(delta,horizontal:dx,now:time)
     }
 
     // Measure reversals rather than absolute cursor speed so a one-way fling never trips her.
@@ -815,7 +815,11 @@ struct Motion {
         let t = time - fallAt
         let down = window(t, 0.35, 0.84, 2.10, 2.84)
         let dazed = window(t, 0, 0.25, 2.28, 3.05)
-        if wheel.advance(at:time,waiting:waking) { cue = .rumble }
+        let chaseFirst = pursuing || (stillFor < 0.11 && driveSpeed > 5.5)
+        if chaseFirst { wheel.yieldToPursuit(at:time) }
+        let wheelWaiting = waking || chaseFirst
+        let wheelFacing = wheelWaiting ? nil : wheel.heading(at:time)
+        if wheel.advance(at:time,waiting:wheelWaiting,yaw:yaw) { cue = .rumble }
         let rollT = sat((time - wheel.rollAt) / 0.64)
         let tuck = window(rollT, 0, 0.20, 0.78, 1)
         let leftAge = time - leftAt
@@ -906,9 +910,12 @@ struct Motion {
             let unwind = smooth(0.305 * fromBelow,1,u)
             aim = landingAngle + sweep * unwind - (pathSweep > 0 ? 0.82 : -0.82) * out
         }
-        let angularError = wrap(aim - yaw)
+        let angularError = wrap((wheelFacing ?? aim) - yaw)
+        let settlingPaws = wheelFacing == nil && guide == nil && !moved && wheel.returning(time)
         let rateLimit: Float
-        if guide?.racing == true { rateLimit = 8.2 }
+        if wheelFacing != nil { rateLimit = 9.6 }
+        else if settlingPaws { rateLimit = 7.2 }
+        else if guide?.racing == true { rateLimit = 8.2 }
         else if pastime == .tail { rateLimit = 7.2 }
         else { rateLimit = guide != nil ? 4.35 : onPath ? 7.1 : 13 }
         let targetRate = max(-rateLimit, min(rateLimit, angularError * 17))
@@ -961,6 +968,7 @@ struct Motion {
             goal = simd_clamp(stop + arc * unit, low, high)
         }
         if let guide { goal = simd_clamp(guide.goal, low, high) }
+        else if wheelFacing != nil { goal = center }
         if entering || crossing != nil {
             if simd_clamp(center,low,high) == center { entering=false }
             low=V2(min(low.x,center.x),min(low.y,center.y))
@@ -1073,8 +1081,11 @@ struct Motion {
         pose.tuck = tuck
         pose.roll = rollT < 1 ? wheel.rollSign * tau * smooth(0.085, 0.92, rollT) : 0
         let freePaws = 1 - max(pose.grip,pose.hop,pose.left,pose.right,pose.sleep,pose.stretch)
-        let planted = 1 - smooth(0.16,0.72,pose.walk)
+        let planted = 1 - smooth(0.24,1.12,speed)
         pose.wheelPaw = wheel.paws(at:time,available:ready*freePaws*planted)
+        // Set down the last turning foot during anticipation, before the other lifts.
+        let pivotWeight = 1-smooth(0,0.60,pose.wheelPaw.focus)
+        pose.walk *= pivotWeight
         pose.dazed = dazed
         pose.fall = down
         pose.leftAge = leftAt == hopAt ? leftAge - (0.45 - PawBeat.contact) : leftAge
@@ -1105,8 +1116,11 @@ struct Motion {
             pose.coverEyes = sat(pose.coverEyes + dt * (protectedInput && ready ? 1.78 : -2.34))
             pose.slowBlink = max(pose.slowBlink,smooth(0,0.29,pose.coverEyes))
         }
-        feet.advance(dt, center:center, unit:unit, pivot:onPath, pose:&pose)
-        pose.plantWeight *= 1-act.brace
+        feet.advance(dt, center:center, unit:unit, pivot:onPath || wheelFacing != nil,
+                     settling:settlingPaws, pose:&pose)
+        pose.plantWeight *= (1-act.brace)*pivotWeight
+        pose.footBob *= pivotWeight
+        pose.weightShift *= pivotWeight
         if act.leap+act.launch > 0 { pose.plantWeight *= 1-smooth(0.01,0.33,act.leap+act.launch) }
         pose.gallop.advance(center:center,unit:unit,phase:travel,yaw:yaw,velocity:velocity,stride:boundDistance,
             weight:pose.run*pose.walk*ready*(1-pose.grip)*(1-pose.hop))

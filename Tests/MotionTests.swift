@@ -423,7 +423,7 @@ import simd
         for n in 0..<1000 {
             let t=Float(n)*1.1
             play.receive(-1,now:t)
-            if play.advance(at:t,waiting:false) { rolls += 1 }
+            if play.advance(at:t,waiting:false,yaw:0) { rolls += 1 }
             else { precondition(play.paws(at:t+0.18,available:1).weight>0.95) }
         }
         expect((240...320).contains(rolls),"fresh gestures include rolls and favour raking")
@@ -439,7 +439,7 @@ import simd
             var wasRolling=false
             for i in -hz..<(3*hz) {
                 if i>=0 && i<2*hz {
-                    cat.scroll(-120,enabled:true)
+                    cat.scroll(0,horizontal:-120,enabled:true)
                     roller.scroll(-0.125,enabled:true)
                 }
                 cat.step(dt,mouse:mouse,bounds:b,options:o)
@@ -456,7 +456,7 @@ import simd
                     let limbs=Rig(p).limbs, active=hand.side>0 ? 0 : 1
                     let tip=limbs[active].toe
                     let support=limbs[1-active].toe
-                    precondition(support.y<0.24 && support.y>0.1)
+                    precondition(support.y<0.24 && support.y>0.1,"unplanted support paw at \(hz) Hz, step \(i), height \(support.y)")
                     lift=max(lift,tip.y)
                     if hand.plant>0.94 {
                         drop=max(drop,abs(tip.y-0.165))
@@ -470,19 +470,141 @@ import simd
                    lift>0.7 && sweep>1.94 && drop<0.05,
                    "alternate paws, keep gaze low, lift wrist and plant pad @\(hz)")
         }
+        for hz in [30,60,120] {
+            var pet=Motion(companionSeed:4)
+            var up=Set<Int>(), down=Set<Int>()
+            var longest:Float=0, turn:Float=0, last:Float=0
+            let dt=1/Float(hz)
+            // One continuous gesture, with small off-axis trackpad samples.
+            for i in -hz..<(6*hz) {
+                if i>=0 && i<5*hz && i%(hz/30)==0 {
+                    pet.scroll(i<2*hz ? 12 : -12,horizontal:i%7==1 ? 14 : 2,enabled:true)
+                }
+                pet.step(dt,mouse:mouse,bounds:b,options:o)
+                let p=pet.pose, paw=p.wheelPaw
+                if i>=0 { turn += abs(wrap(p.yaw-last)) }
+                last=p.yaw
+                precondition(p.tuck==0 && !paw.direction.horizontal)
+                if paw.slope<0.98 || paw.reach<0.92 || paw.weight<0.95 { continue }
+                let a=paw.side>0 ? 0 : 1
+                let rig=Rig(p,options:o)
+                let head=project3D(rig.worldPt(rig.head)), tip=rig.projectedTailTip()
+                let toe=rig.projectedToe(a), support=rig.projectedToe(1-a)
+                let span=(toe.y-support.y)*paw.direction.sign
+                longest=max(longest,span)
+                // Scratch in front of the nose, with two distinct tracks.
+                precondition(toe.x*support.x<0 && abs(toe.x+support.x)<0.18 && span>0.65)
+                precondition((0.28...0.54).contains(abs(toe.x)) && (0.28...0.54).contains(abs(support.x)))
+                precondition((support.y-head.y)*paw.direction.sign>0.76)
+                switch paw.direction {
+                case .up:
+                    precondition(cos(p.yaw) < -0.96 && toe.y>head.y+0.94 && head.y>tip.y+2.4)
+                    up.insert(a)
+                case .down:
+                    precondition(cos(p.yaw) > 0.96 && toe.y<head.y-1.25 && tip.y>head.y+2.3)
+                    down.insert(a)
+                default: preconditionFailure("off-axis wobble changed the gesture")
+                }
+            }
+            expect(up.count==2 && down.count==2 && longest>0.99 && pet.pose.wheelPaw.focus==0 && turn<2.9*Float.pi,
+                   "climb away, turn once, reach straight ahead beyond the ears or chin @\(hz)")
+        }
+        // A turn back from the slope must finish on both front paws. Sample
+        // between the final step and the normal sitting transition.
+        for hz in [30,60,120] {
+            let dt=1/Float(hz), end=hz*26/10
+            var settled=true
+            for axis in [WheelDirection.up, .down, .left, .right] {
+                var pet=Motion(companionSeed:4)
+                var strokes=0, side:Float=0
+                var rear=[V2](), minHip:Float=0, maxHip:Float=0
+                for i in -hz..<(end+hz*8/5) {
+                    if i>=0 && i<end && i%(hz/30)==0 {
+                        pet.scroll(axis.horizontal ? 0 : 12*axis.sign,
+                                   horizontal:axis.horizontal ? 12*axis.sign : 0,enabled:true)
+                    }
+                    pet.step(dt,mouse:mouse,bounds:b,options:o)
+                    let p=pet.pose, w=p.wheelPaw
+                    if w.weight>0.78 && w.side != side {
+                        precondition(w.direction==axis)
+                        strokes+=1
+                        side=w.side
+                    }
+                    if !axis.horizontal && w.slope>0.999 && abs(sin(p.yaw))<0.008 {
+                        let rig=Rig(p,options:o)
+                        if rear.isEmpty { rear=[rig.projectedToe(2),rig.projectedToe(3)] }
+                        minHip=min(minHip,rig.hip.x)
+                        maxHip=max(maxHip,rig.hip.x)
+                        for k in 0...1 {
+                            precondition(simd_distance(rig.projectedToe(k+2),rear[k])<0.03)
+                            let limb=rig.limbs[k]
+                            let root=Limb.start(limb.socket,on:rig.chest)
+                            let line=project3D(rig.worldPt(limb.ankle))-project3D(rig.worldPt(root))
+                            precondition(abs(line.x)<0.16*abs(line.y))
+                            precondition(simd_distance(limb.bend,(root+limb.ankle)*0.5)<0.075)
+                        }
+                    }
+                    if i>=end+hz*4/3 {
+                        settled = settled && w.focus==0 && p.feet.count==4 &&
+                            p.feet.prefix(2).allSatisfy { $0.lift<0.1 }
+                    }
+                }
+                precondition((5...9).contains(strokes))
+                if !axis.horizontal {
+                    expect(maxHip-minHip>0.21,"straight forelegs, fixed hind paws and hip sway \(axis) @\(hz)")
+                }
+            }
+            expect(settled,"finish the return pivot on both paws in all four directions @\(hz)")
+        }
+        // Hold the same body pose and wave time. The little double flick
+        // should affect the tip only and scale with the chosen tail length.
+        func tailFlick(_ elapsed: Float, short: Bool) -> [V4] {
+            let paw=WheelPaw(direction:.up,focus:1,phase:0.6,elapsed:elapsed)
+            var points=[V4](repeating:.zero,count:13)
+            paw.trail(&points,from:.zero,short:short,long:false,time:7)
+            return points
+        }
+        let still=tailFlick(0.47,short:false)
+        let flick=tailFlick(0.74,short:false), returnFlick=tailFlick(0.95,short:false)
+        let tiny=tailFlick(0.74,short:true)[12].x-tailFlick(0.95,short:true)[12].x
+        expect(flick.prefix(6)==returnFlick.prefix(6) && flick[12].x>still[12].x && returnFlick[12].x<still[12].x &&
+               tiny>0.06 && tiny<(flick[12].x-returnFlick[12].x)*0.5,
+               "a light double flick reaches only the tip and respects bobtails")
+        for continuing in [false,true] {
+            var runner=Motion(companionSeed:4)
+            var pointing:Float=1, peak:Float=0, runningFrames=0
+            for i in -100..<210 {
+                let pt=V2(i<10 ? 360 : 1290,430)
+                if i>=0 && i<(continuing ? 147 : 20) && i%2==0 {
+                    runner.scroll(6,enabled:true)
+                }
+                runner.step(1/60,mouse:pt,bounds:b,options:o)
+                if i>36 && simd_distance(pt,runner.center)>7*o.unit {
+                    pointing=min(pointing,sin(runner.pose.yaw))
+                    runningFrames += 1
+                    precondition(runner.pose.wheelPaw.focus==0)
+                }
+                if i>65 { peak=max(peak,runner.pose.wheelPaw.weight) }
+            }
+            expect(runningFrames>5 && pointing>0.9 && (continuing ? peak>0.95 : peak==0),
+                   continuing ? "face the chase before resuming active scroll" : "no stale stroke after a long chase")
+        }
         var w=WheelPlay(seed:4)
-        w.receive(-1,now:0)
-        _=w.advance(at:0,waiting:false)
-        w.receive(1,now:0.12)
-        let pull=w.paws(at:0.18,available:1)
-        let back=w.paws(at:0.27,available:1)
-        _=w.advance(at:0.4,waiting:false)
-        let start=w.paws(at:0.54,available:1)
-        let push=w.paws(at:0.645,available:1)
+        w.receive(0,horizontal:-1,now:0)
+        _=w.advance(at:0,waiting:false,yaw:-1.35)
+        w.receive(0,horizontal:1,now:0.26)
+        let pull=w.paws(at:0.264,available:1)
+        let back=w.paws(at:0.37,available:1)
+        _=w.advance(at:0.51,waiting:false,yaw:1.35)
+        expect(w.heading(at:0.51) == WheelDirection.left.heading && w.paws(at:0.51,available:1).weight==0,
+               "finish the previous stroke before turning")
+        _=w.advance(at:0.72,waiting:false,yaw:1.35)
+        let start=w.paws(at:0.948,available:1)
+        let push=w.paws(at:1.083,available:1)
         expect(pull.side == -push.side && pull.reach-back.reach>0.5 && push.reach-start.reach>0.36,
                "reversing switches direction only on the next paw")
-        w.cancel(at:0.65)
-        expect(w.paws(at:0.77,available:1).weight==0,"click takes over without a queued stroke")
+        w.cancel(at:1.09)
+        expect(w.paws(at:1.24,available:1).weight==0,"click takes over without a queued stroke")
         var pet=Motion(companionSeed:4)
         pet.place(at:mouse,o)
         pet.button(0,down:true,at:mouse)

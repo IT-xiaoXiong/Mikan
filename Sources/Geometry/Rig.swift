@@ -20,6 +20,10 @@ struct Limb {
     var footDir: V3
     var side: Float
     var front: Bool
+
+    static func start(_ socket: V3, on torso: V3) -> V3 {
+        blend(socket,torso,0.22)
+    }
 }
 
 // 3D-posed cute chunky feline rig projected analytically into 2D capsule + ellipsoid primitives
@@ -145,11 +149,11 @@ struct Rig {
         let wobble = sin(p.time * 14) * p.dazed * (1 - p.fall)
         // On a tumble/fall, flop sideways onto the flank with face toward viewer and chubby paws kicking!
         let tilt = p.fall * 1.48 + wobble * 0.19 - lean * 0.44
-        transform = rot(p.yaw - 0.661 * flank - 0.17*rollSide*act.belly, Y) * rot(tilt, Z) * rot(p.roll, X)
+        transform = rot(p.yaw - 0.661 * flank - 0.17*rollSide*act.belly, Y) * rot(tilt, Z) * rot(p.roll + rake.incline, X)
         let rollLift = (0.27 * (1-cos(p.roll)) + 0.25*sin(p.roll)) * curl
         let floorLift: Float = compact ? 0.05 + 0.30 * nap + rollLift : 0
         let reachUp = act.catchBird*(0.36-0.12*smooth(0,0.54,-cos(p.yaw)))
-        root = V3(0.36*a.side*a.spring, floorLift + spring + 0.05 * curl + 0.08 * p.fall + 0.25*a.spring, 0)
+        root = V3(0.36*a.side*a.spring, (0.255-0.142*rake.direction.sign)*rake.slope + floorLift + spring + 0.05 * curl + 0.08 * p.fall + 0.25*a.spring, 0)
              + V3(act.counter,(0.80+reachUp)*act.leap+0.71*act.startle-0.13*act.hide,-0.055*act.startle)
 
         // Keep the waist flexible, with a longer line of action in flight.
@@ -202,6 +206,10 @@ struct Rig {
         let sway = act.hipShift
         hind += V3(0.18*sway,0.10*abs(sway)+0.04*act.flick,0.08*abs(sway))
 
+        if rake.slope > 0 {
+            let shift = rake.hipShift()
+            hind = blend(hind,V3(shift,0.956+0.23*abs(shift),-0.728+0.051*rake.weight*rake.reach),rake.slope)
+        }
         let frontY = 1.075 - 0.69*shortLegs + bounce + 0.09 * bound * sin(beat - 0.38) - 0.08 * p.brake
         var fore = V3(shift + 0.05 * sin(bend), frontY, 0.552 + 0.18 * extend)
         fore = blend(fore, V3(0, 1.256, 0.20), sit)
@@ -255,6 +263,7 @@ struct Rig {
             fore.y += longHair ? 0.30*a.rub+0.10*act.crouch : 0.10*a.rub
         }
 
+        fore = blend(fore,V3(-0.023*rake.sway,0.97+breath,0.653+0.147*rake.weight*rake.reach),rake.slope)
         let spineDir = simd_normalize(fore - hind)
         let upFrac = smooth(0.05, 0.85, spineDir.y)
         // Dorsal markings turn with the rib cage as the belly is exposed.
@@ -340,6 +349,9 @@ struct Rig {
         }
         let shy = smooth(0.05,0.88,p.coverEyes)
         targetHead += V3(0,-0.145,0.055)*shy
+        let high = rake.direction == .up
+        let wheelHead = V3(-0.062*rake.sway,1.463 + breath, (high ? 0.482 : 1.156) + 0.065*rake.reach*rake.weight)
+        targetHead = blend(targetHead,wheelHead,rake.slope)
         head = blend(fore, targetHead, headPull)
         neckCtl = fore + spineDir * 0.22
 
@@ -358,7 +370,8 @@ struct Rig {
         let chinUp = 0.41*act.chin + 0.39*act.beg + 0.19*act.inhale + 0.20*p.interest
         let pitch = 0.47*act.sneeze + 0.18*act.knead + 0.15*act.land - 0.31*act.belly - 0.12*act.alert + 0.232*act.bow
         let headRoll = rollSide*(0.41*act.belly+0.61*act.rollChest+0.15*act.rock - 0.29*act.scratch + 0.27*act.peek) + 0.33*act.shiver
-        let aim = 0.15*act.prowl - 0.33*act.catchBird + 0.23*rake.focus+0.049*rake.plant*rake.weight
+        let rakePitch: Float = high ? 0.695 : -0.51
+        let aim = 0.15*act.prowl - 0.33*act.catchBird + 0.23*rake.focus+0.049*rake.plant*rake.weight + (rakePitch-0.23)*rake.slope
         headBasis = rot(lerp(lookAt, 1.02 * p.tailSide, sprawl)+0.078*rake.sway+headTurn-0.144*act.prowl*sin(p.yaw), Y)
                   * rot(nod + 0.17 * pat + 0.18 * attentive - sprawl * 0.198 + bow+pitch-chinUp+0.24*shy+aim, X)
                   * rot(cock + 0.105 * attentive + flank * 0.48 + tiltHead+headRoll+0.21*p.tilt - p.peekSide*p.peekTilt, Z)
@@ -369,7 +382,7 @@ struct Rig {
             let s: Float = i % 2 == 0 ? 1 : -1
             let attach = front ? fore : hind
             let socketOffset = front
-                ? V3(s * 0.33, -0.05, 0.08 + 0.10 * upFrac)
+                ? V3(s * (0.33 + 0.19*rake.slope), -0.05, 0.08 + 0.10 * upFrac)
                 : V3(s * (0.35 + 0.08 * loaf), -0.14, -0.04)
             let socketRoll = rollSide*(front ? shoulderRoll : hipRoll) - flank*(front ? 0.54 : 0.76)
             let limbBasis = rot(socketRoll, Z)
@@ -449,7 +462,7 @@ struct Rig {
                 let pad = blend(V3(s * 0.22, 0.91, 0.36), V3(s * 0.06, -0.06, 1), drop)
                 footDir = blend(footDir, pad, swipe)
                 footDir = blend(footDir, V3(s * 0.45, 0.52, 0.72), p.hop)
-                if rake.weight > 0 && rake.side == s {
+                if rake.direction.horizontal && rake.weight > 0 && rake.side == s {
                     let padY = 0.90 + (0.165 - 0.90)/sq
                     let target = V3(s*(0.445+0.28*rake.lift-0.098*rake.plant),
                                     padY+0.67*rake.lift+0.285*rake.curl,0.716+1.37*rake.reach+0.126*rake.lift)
@@ -578,6 +591,7 @@ struct Rig {
                 let floor = 0.90 + (0.41*forward*kxz - 0.91 - floorLift)/sq
                 foot.y = max(foot.y,floor)
             }
+            if rake.slope > 0 { rake.climbingFoot(i,socket:socket,foot:&foot,wrist:&footDir) }
             let ankle = foot - simd_normalize(footDir) * 0.09
             let extensionScale = 1 - 0.69*shortLegs + (0.15+0.32*strideGain) * bound + (front ? 0.35 * max(reach, pat) : 0)
             let l1 = (front ? Self.upperLen : Self.thighLen) * extensionScale
@@ -631,6 +645,13 @@ struct Rig {
                 knee.x += hands*(0.135*(pad.paw(i).x-s*0.45)+0.067*s*hover[i])
             }
             let toe = ankle + simd_normalize(footDir) * 0.14
+            if front && rake.slope > 0 {
+                // Align the elbow to the rendered shoulder, which begins
+                // inside the chest. A small flex remains as the wrist lifts.
+                let shoulderStart = Limb.start(socket,on:attach)
+                let flex = V3(0.02*s, -0.028-0.035*rake.lift*rake.amount(i), 0)
+                knee = blend(knee,(shoulderStart+ankle)*0.5+flex,rake.slope)
+            }
             var limb = Limb(socket: socket, bend: knee, ankle: ankle, toe: toe,
                             footDir: simd_normalize(footDir), side: s, front: front)
             if act.belly > 0 {
@@ -811,5 +832,6 @@ struct Rig {
         if tailStyle == .long {
             extendTail(rail:max(act.perch,p.tailRest.y),compact:compact,wrap:max(curl,a.loaf))
         }
+        if rake.slope > 0 { rake.trail(&tail,from:hip,short:short,long:tailStyle == .long,time:t) }
     }
 }

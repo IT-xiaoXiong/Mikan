@@ -91,7 +91,8 @@ static void raw_mouse(HRAWINPUT input) {
         if (flags & (buttons[i] << 1)) button(i, FALSE);
     }
     if (flags & (RI_MOUSE_WHEEL | RI_MOUSE_HWHEEL))
-        at(WHEEL, (SHORT)data.data.mouse.usButtonData, pointer);
+        at((flags & RI_MOUSE_HWHEEL) ? HORIZONTAL_WHEEL : WHEEL,
+           (SHORT)data.data.mouse.usButtonData, pointer);
 }
 
 static BOOL focused_editor(HWND front, RECT *r) {

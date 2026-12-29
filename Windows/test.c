@@ -295,29 +295,48 @@ static void ledges(void) {
     }
 }
 
-// Observe the front pads and their actual ground shadows in the GPU packet.
-// The portable Swift core chooses a rake for seed 4, a roll for seed 43.
+// Check both scroll axes in the final GPU packet. The portable core chooses
+// a rake for seed 4 and a roll for seed 43 in the per-coat scenario below.
 static void wheel_scenario(void) {
-    CHECK(pet_start(3));
-    pet_config(86, 5, OUTLINE|ROLL, 10, .85f);
-    event(PLACE, 0);
-    int last=0, lifts=0;
-    for (int frame=-60;frame<180;frame++) {
-        if (frame>=0 && frame<120 && frame%3==0) event(WHEEL,frame<60?-120:120);
-        const PetFrame *p=tick(0,0);
-        CHECK(p->tuck==0);
-        const float *u=p->uniforms;
-        int side=(u[27*4+3]>.38f)-(u[28*4+3]>.38f);
-        if (side) {
-            float left=u[39*4+3], right=u[40*4];
-            CHECK(side>0 ? left<.06f && right>.12f : right<.06f && left>.12f);
-            if (last!=side) { last=side; lifts++; }
+    for (int axis=0;axis<4;axis++) {
+        CHECK(pet_start(3));
+        pet_config(86, 5, OUTLINE|ROLL, 10, .85f);
+        event(PLACE, 0);
+        int last=0, lifts=0, sign=axis%2 ? -1 : 1;
+        int horizontal=axis>=2;
+        for (int frame=-60;frame<252;frame++) {
+            if (frame>=0 && frame<156 && frame%3==0)
+                event(horizontal?HORIZONTAL_WHEEL:WHEEL,sign*120);
+            const PetFrame *p=tick(0,0);
+            CHECK(p->tuck==0);
+            const float *u=p->uniforms;
+            int side=0;
+            if (horizontal) {
+                side=(u[27*4+3]>.38f)-(u[28*4+3]>.38f);
+                if (side) {
+                    float left=u[39*4+3], right=u[40*4];
+                    CHECK(side>0 ? left<.06f && right>.12f : right<.06f && left>.12f);
+                    CHECK(u[16*4]*sign>.74f);
+                }
+            } else if (frame>=32 && frame<156 && u[39*4]<.026f) {
+                // The head and tail must point opposite ways. Compare actual
+                // fingertip positions rather than assuming screen left/right.
+                CHECK(sign*(u[12*4+1]-u[41*4+1])>1.9f);
+                CHECK(u[16*4+2]*sign<-.67f);
+                float x1=u[20*4+2], x2=u[21*4];
+                CHECK(x1*x2<0 && fabsf(x1+x2)<.19f);
+                CHECK(fabsf(x1)>.28f && fabsf(x1)<.54f && fabsf(x2)>.28f && fabsf(x2)<.54f);
+                float delta=sign*(u[20*4+3]-u[21*4+1]);
+                side=(delta>.71f)-(delta<-.71f);
+            }
+            if (side && last!=side) { last=side; lifts++; }
+            if (frame>235) CHECK(!side && u[39*4+3]>.12f && u[40*4]>.12f);
         }
-        if (frame>154) CHECK(!side && u[39*4+3]>.12f && u[40*4]>.12f);
+        CHECK(lifts>=5 && lifts<=9);
+        printf("PASS wheel %s %+d, alternating paws and release (%d strokes)\n",
+               horizontal?"horizontal":"vertical",sign,lifts);
+        pet_stop();
     }
-    CHECK(lifts>=6 && lifts<=8);
-    printf("PASS alternating wheel paws, contact shadows and release (%d strokes)\n",lifts);
-    pet_stop();
 }
 
 static void scenario(int coat) {

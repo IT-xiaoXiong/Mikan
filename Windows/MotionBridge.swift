@@ -120,6 +120,7 @@ public func petEvent(_ kind: Int32, _ value: Int32, _ x: Float, _ y: Float) {
             notchZone:value & 2 == 0, trayZone:value & 4 == 0, dailyLife:value & 8 == 0,
             chaseAndToys:value & 16 == 0, hideInFullscreen:value & 64 == 0)
     case 23: motion.hideLetters()
+    case 24: motion.scroll(0,horizontal:Float(value),enabled:options.rolls)
     default: break
     }
 }

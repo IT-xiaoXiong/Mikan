@@ -475,7 +475,7 @@ func verifyEvents(_ pet:Desktop) {
     // Measure spacing from the preceding post. A slow application launch
     // must not put multiple independent clicks on the very same frame.
     @MainActor func post(_ i:Int) {
-        DispatchQueue.main.asyncAfter(deadline:.now() + (i == 0 ? 0.95 : 0.71)) {
+        DispatchQueue.main.asyncAfter(deadline:.now() + (i == 0 ? 0.95 : i > 3 ? 1.24 : 0.71)) {
             print("posting",i,"after frames",pet.framesSubmitted)
             let pair: [(CGEventType,CGEventType,CGMouseButton)] = [
                 (.leftMouseDown,.leftMouseUp,.left),(.rightMouseDown,.rightMouseUp,.right),
@@ -488,16 +488,21 @@ func verifyEvents(_ pet:Desktop) {
                     NSApp.postEvent(NSEvent(cgEvent:e)!,atStart:false)
                 }
             } else {
-                let wheel=CGEvent(scrollWheelEvent2Source:nil,units:.pixel,wheelCount:1,wheel1:39,wheel2:0,wheel3:0)!
+                let samples:[(Int32,Int32)] = [(39,0),(-39,0),(0,39),(0,-39),(39,0)]
+                let (dy,dx)=samples[i-3]
+                let wheel=CGEvent(scrollWheelEvent2Source:nil,units:.pixel,wheelCount:2,
+                                  wheel1:dy,wheel2:dx,wheel3:0)!
                 NSApp.postEvent(NSEvent(cgEvent:wheel)!,atStart:false)
             }
-            if i < 3 { post(i + 1) }
+            if i < 7 { post(i + 1) }
             else { DispatchQueue.main.asyncAfter(deadline:.now()+1.07) { checkResults() } }
         }
     }
     @MainActor func checkResults() {
         print("AppKit inputs",pet.observed.sorted(),"pose responses",pet.responses.sorted())
-        guard pet.observed==[0,1,2,3] && pet.responses==pet.observed else { pet.stop(); exit(4) }
+        print("Wheel sequence",pet.wheelSequence)
+        guard pet.observed == Set(0...6), pet.responses == Set(0...7),
+              pet.wheelSequence == [3,4,5,6,7] else { pet.stop(); exit(4) }
         for byte in UInt8.min...UInt8.max {
             let glyph = Typing.letter(byte)
             let latin = (65...90).contains(byte) || (97...122).contains(byte)

@@ -542,7 +542,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @MainActor private func checkInputs(_ pet: Desktop) {
-        pet.checkInput=true
+        pet.beginInputCheck()
         prefs.options.sleepDelay=10
         verifyEvents(pet)
     }

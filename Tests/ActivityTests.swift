@@ -632,8 +632,13 @@ extension Checks {
             frame(&pet,point:origin,options:o,count:330)
             precondition(!pet.independent && pet.pose.tuck == 0 && pet.pose.wheelPaw.weight == 0 && pet.pose.left == 0)
             pet.scroll(16,enabled:true)
-            frame(&pet,point:origin,options:o,count:17)
-            precondition((pet.pose.tuck > 0.8) != (pet.pose.wheelPaw.weight > 0.8))
+            var rolled=false, reached=false
+            for _ in 0..<60 {
+                frame(&pet,point:origin,options:o)
+                rolled = rolled || pet.pose.tuck>0.8
+                reached = reached || (pet.pose.wheelPaw.weight>0.8 && pet.pose.wheelPaw.direction == .up)
+            }
+            precondition(rolled != reached)
         }
         expect(seen == [.aside,.nap,.keyboard,.wander], "four distinct stable typing choices")
         expect(hadBoard && emitted && sawNap && reverse && smallest < 0.25 && maxSpeed < 4.1,

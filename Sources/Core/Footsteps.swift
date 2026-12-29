@@ -91,7 +91,7 @@ struct Footsteps {
         }
     }
 
-    mutating func advance(_ dt: Float, center: V2, unit: Float, pivot: Bool, pose: inout Pose) {
+    mutating func advance(_ dt: Float, center: V2, unit: Float, pivot: Bool, settling: Bool, pose: inout Pose) {
         let yaw = pose.yaw
         let s = sin(yaw), c = cos(yaw)
         let travel = simd_distance(center,previousCenter) / unit
@@ -160,7 +160,10 @@ struct Footsteps {
             // The lead and the time between contacts grow together. Keep
             // reverse steps and tight turns short to avoid crossing ankles.
             let reach = pivot || reversing ? 1 : 1 + 0.54*(pose.stepScale-1)*smooth(0.45,2,speed)
-            let rate = min(9.2, max(2.65 + 4.3*pose.activity.performance.prowl, 2.25 + speed * 0.90))/reach
+            // After a wheel stroke the body pivots back in place. Tuck the
+            // trailing foot under it before the shoulders come to rest.
+            let cadence: Float = settling ? 6.2 : 2.65 + 4.3*pose.activity.performance.prowl
+            let rate = min(9.2, max(cadence, 2.25 + speed * 0.90))/reach
             strideRate += (rate - strideRate) * damp(32,dt)
             cycleDistance += travel + angle * 0.27
             // Limit the distance between changes of support, even if frame

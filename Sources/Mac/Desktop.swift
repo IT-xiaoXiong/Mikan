@@ -247,6 +247,11 @@ final class Desktop: NSObject {
         let events: NSEvent.EventTypeMask = [.leftMouseDown,.leftMouseUp,.rightMouseDown,.rightMouseUp,
             .otherMouseDown,.otherMouseUp,.scrollWheel,.leftMouseDragged,.rightMouseDragged,.otherMouseDragged,.mouseMoved]
         if let global = NSEvent.addGlobalMonitorForEvents(matching:events,handler:{ [weak self] e in
+            #if MIKAN_QA
+            // The AppKit input fixture owns its event stream. A real wheel
+            // gesture must not consume the fixture's next random choice.
+            if self?.checkInput == true { return }
+            #endif
             self?.handle(e)
         }) { handlers.append(global) }
         if let local = NSEvent.addLocalMonitorForEvents(matching:events,handler:{ [weak self] e in
@@ -306,19 +311,19 @@ final class Desktop: NSObject {
     private func handle(_ event: NSEvent) {
         guard running else { return }
         #if MIKAN_QA
-        // Recorded pointer paths and live mouse buttons/scrolls are
-        // mutually exclusive. The input test still exercises both monitors.
-        if simulate || testPointer != nil { return }
-        #endif
-        let p=NSEvent.mouseLocation
-        #if MIKAN_QA
+        if simulate || (testPointer != nil && !checkInput) { return }
+        let p=testPointer ?? NSEvent.mouseLocation
         if checkInput {
             switch event.type {
             case .leftMouseDown,.rightMouseDown,.otherMouseDown: observed.insert(event.buttonNumber)
-            case .scrollWheel: observed.insert(3)
+            case .scrollWheel:
+                if event.scrollingDeltaY != 0 { observed.insert(event.scrollingDeltaY > 0 ? 3 : 4) }
+                if event.scrollingDeltaX != 0 { observed.insert(event.scrollingDeltaX > 0 ? 5 : 6) }
             default: break
             }
         }
+        #else
+        let p=NSEvent.mouseLocation
         #endif
         switch event.type {
         case .leftMouseDown,.rightMouseDown,.otherMouseDown:
@@ -327,8 +332,10 @@ final class Desktop: NSObject {
             motion.button(event.buttonNumber,down:false,at:p.vector)
         case .scrollWheel:
             if event.momentumPhase.isEmpty {
-                let dx=event.scrollingDeltaX,dy=event.scrollingDeltaY
-                motion.scroll(Float(abs(dy)>=abs(dx) ? dy : dx), enabled:options.rolls)
+                // AppKit reports a leftward scroll as positive X. The shared
+                // motion model uses positive X to the right, like RAWINPUT.
+                motion.scroll(Float(event.scrollingDeltaY),horizontal:-Float(event.scrollingDeltaX),
+                              enabled:options.rolls)
             }
         case .leftMouseDragged,.rightMouseDragged,.otherMouseDragged:
             motion.drag(to:p.vector)
@@ -451,7 +458,15 @@ final class Desktop: NSObject {
             if p.left>0.5 && p.right==0 { responses.insert(0) }
             if p.right>0.5 && p.left==0 { responses.insert(1) }
             if p.hop>0.45 { responses.insert(2) }
-            if p.tuck>0.6 || p.wheelPaw.weight>0.6 { responses.insert(3) }
+            if p.tuck>0.6 { recordWheel(7) }
+            if p.wheelPaw.weight>0.6 {
+                switch p.wheelPaw.direction {
+                case .up: recordWheel(3)
+                case .down: recordWheel(4)
+                case .left: recordWheel(5)
+                case .right: recordWheel(6)
+                }
+            }
         }
         if simulate && checkPatience {
             if let part=motion.breakPart, patienceSteps.last != part {
@@ -552,7 +567,19 @@ final class Desktop: NSObject {
         profile("main work",renderCost)
         print("window origin changes",repositionCount,"target",tickRate)
     }
-    var checkInput = false
+    private var checkInput = false
+    private(set) var wheelSequence=[Int]()
+    private func recordWheel(_ code:Int) {
+        responses.insert(code)
+        if wheelSequence.last != code { wheelSequence.append(code) }
+    }
+    func beginInputCheck() {
+        // The first four gestures rake, the fifth rolls.
+        motion = Motion(companionSeed:13)
+        if let f=NSScreen.main?.frame { testPointer=NSPoint(x:f.midX,y:f.midY) }
+        display=nil
+        checkInput = true
+    }
     var testPointer: NSPoint?
     func hoverTarget() -> (NSPoint,CGRect) {
         let rect=panel.frame
