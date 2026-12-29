@@ -81,7 +81,7 @@ extension Checks {
                 idle:4,safe:true,sleeping:false,waking:false,context:surface)
             if let kind=companion.ledgeActivity, picks[kind]==nil { picks[kind]=seed }
         }
-        expect(Set(picks.keys)==Set(WindowVisit.games) && picks.count==17,
+        expect(Set(picks.keys)==Set(WindowVisit.games) && picks.count==20,
                "every stationary game can be picked on the rim")
         testRolls(napSeed:picks[.nap]!,bellySeed:picks[.belly]!)
         func visitor(_ kind: Pastime) -> Motion {
@@ -136,6 +136,9 @@ extension Checks {
                 case .scratch: acting=p.itch>0.8
                 case .blep: acting=p.tongue>0.9
                 case .sneeze: acting=p.sneeze>0.8
+                case .yawn: acting=p.yawnGap>0.88
+                case .birdWatch: acting=cat.worldActor?.kind == .bird && a.chew>0.8
+                case .flutter: acting=cat.worldActor?.kind == .butterfly && p.sneeze>0.8
                 default: preconditionFailure("moving games must dismount first")
                 }
                 if acting && !seen {

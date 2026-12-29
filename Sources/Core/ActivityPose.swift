@@ -265,6 +265,9 @@ struct ActivityPose {
         calling = startled > 0.5 && t >= 0.86 && t < 2.31
         chew = startled * (window(t,2.41,2.51,2.56,2.64) + window(t,2.68,2.77,2.82,2.91)
                          + 0.80*window(t,3.04,3.12,3.16,3.27) + 0.58*window(t,3.32,3.43,3.45,3.56))
+        if Wildlife.supports(action) {
+            Wildlife(kind:action,age:t,weight:w,side:-s).animate(&self)
+        }
         let reveal = action == .keyboard ? w * smooth(0.06,0.63,t) : 0
         keyboard.advance(dt, reveal:reveal)
     }

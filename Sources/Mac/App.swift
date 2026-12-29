@@ -13,7 +13,10 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let modes = NSMenu(title:"陪伴模式")
     private let tricks = NSMenu(title:"逗一逗")
     private let playground = NSMenu(title:"顶部乐园")
-    private var paused = false
+    private let deskGuard = DeskGuard()
+    private var originalTitles = [ObjectIdentifier:String]()
+    private var pause = PauseState()
+    private var paused: Bool { pause.hidden }
     @MainActor private lazy var updates = Updates()
     private var settings: NSWindow?
     private var desktop: Desktop?
@@ -72,12 +75,31 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         prefs.perform = { [weak self] in self?.perform($0) }
         makeMenu()
         pet.statusIconFrame = { [weak self] in self?.item.button?.window?.frame }
-        pet.start()
+        if !smoke {
+            deskGuard.toggle = { [weak self] in self?.togglePause() }
+            deskGuard.visibility = { [weak self] hidden in self?.setAutomaticPause(hidden) }
+        }
+        prefs.deskChanged = { [weak self] rules in self?.applyDeskRules(rules) }
+        applyDeskRules(prefs.desk)
         #if MIKAN_QA
-        if CommandLine.arguments.contains("--motion-run") { checkMotion(pet) }
+        pet.checkPatience = CommandLine.arguments.contains("--sulk-run")
+        let motionTest = pet.checkPatience || CommandLine.arguments.contains("--motion-run")
+        if motionTest, let f = NSScreen.main?.frame {
+            // Warm up on the same screen, without a real hover or click
+            // changing the starting pose before the synthetic pursuit.
+            pet.testPointer = NSPoint(x:f.midX,y:f.midY)
+        }
+        if pet.checkPatience { prefs.options.nature = .curious }
+        #endif
+        if !paused { pet.start() }
+        #if MIKAN_QA
+        if motionTest { checkMotion(pet) }
         else if CommandLine.arguments.contains("--input-run") { checkInputs(pet) }
         else if CommandLine.arguments.contains("--hover-run") {
-            if #available(macOS 14.4, *) { verifyDesktopClearance(pet) }
+            let style: HoverStyle = CommandLine.arguments.contains("--outline") ? .outline :
+                CommandLine.arguments.contains("--eraser") ? .eraser : .solid
+            prefs.options.hoverStyle = style
+            if #available(macOS 14.4, *) { verifyDesktopClearance(pet,style:style) }
             else { print("Hover window capture requires macOS 14.4"); exit(19) }
         }
         else if CommandLine.arguments.contains("--top-run") { checkPlayground(pet) }
@@ -119,11 +141,30 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let guide=tricks.addItem(withTitle:"怎么逗猫…",action:#selector(showGuide),keyEquivalent:"")
         guide.target=self
+        let toys = NSMenu(title:"陪它玩")
+        for kind in Lure.allCases {
+            let command = toys.addItem(withTitle:kind.name,action:#selector(chooseLure(_:)),keyEquivalent:"")
+            command.tag = kind.rawValue
+            command.target = self
+        }
+        toys.addItem(.separator())
+        toys.addItem(withTitle:"收起玩具",action:#selector(chooseLure(_:)),keyEquivalent:"").target = self
+        let together = tricks.addItem(withTitle:"陪它玩",action:nil,keyEquivalent:"")
+        together.submenu = toys
         tricks.addItem(.separator())
-        for action in Pastime.toys {
-            let row=tricks.addItem(withTitle:action.name,action:#selector(play(_:)),keyEquivalent:"")
-            row.target=self
-            row.tag=action.rawValue
+        for group in Pastime.menu {
+            let list: NSMenu
+            if group.title.isEmpty { list = tricks }
+            else {
+                if tricks.items.last?.action == #selector(play(_:)) { tricks.addItem(.separator()) }
+                list = NSMenu(title:group.title)
+                tricks.addItem(withTitle:group.title,action:nil,keyEquivalent:"").submenu = list
+            }
+            for action in group.entries {
+                let row=list.addItem(withTitle:action.name,action:#selector(play(_:)),keyEquivalent:"")
+                row.target=self
+                row.tag=action.rawValue
+            }
         }
         for (submenu,icon) in [(modes,"heart"),(tricks,"tennisball")] {
             let entry=NSMenuItem(title:submenu.title,action:nil,keyEquivalent:"")
@@ -137,13 +178,13 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         playground.autoenablesItems = false
         let pin = playground.addItem(withTitle:"仅留在顶部",action:#selector(toggleTop),keyEquivalent:"")
         pin.target = self
+        playground.addItem(.separator())
         func group(_ name: String, _ scenes: [(String,TopScenario)]) {
-            playground.addItem(.separator())
-            let label = playground.addItem(withTitle:name,action:nil,keyEquivalent:"")
-            label.isEnabled = false
-            label.attributedTitle = NSAttributedString(string:name,attributes:[.font:NSFont.boldSystemFont(ofSize:11)])
+            let submenu = NSMenu(title:name)
+            submenu.autoenablesItems = false
+            playground.addItem(withTitle:name,action:nil,keyEquivalent:"").submenu = submenu
             for (title,scene) in scenes {
-                let entry = playground.addItem(withTitle:title,action:#selector(visitTop(_:)),keyEquivalent:"")
+                let entry = submenu.addItem(withTitle:title,action:#selector(visitTop(_:)),keyEquivalent:"")
                 entry.tag = scene.rawValue
                 entry.target = self
             }
@@ -168,6 +209,11 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu=menu
     }
 
+    @objc private func chooseLure(_ entry: NSMenuItem) {
+        let kind = Lure(rawValue:entry.tag)
+        if kind != nil && prefs.options.top.scope == .topOnly { prefs.options.top.scope = .both }
+        desktop?.lure(kind)
+    }
     @objc private func changeMode(_ entry:NSMenuItem) {
         if let mode = Company(rawValue:entry.tag) { prefs.options.habits.mode = mode }
     }
@@ -183,10 +229,14 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         prefs.options.coatIndex=coat.rawValue
     }
 
+    private var topCommands: [NSMenuItem] {
+        playground.items.compactMap { $0.submenu }.flatMap { $0.items }
+    }
+
     func menuWillOpen(_ menu:NSMenu) {
         for entry in cats.items {
             guard let coat = Coat(rawValue: entry.tag) else { continue }
-            entry.title = prefs.names[coat]
+            entry.title = prefs.names.display(coat,english:Interface.english)
             entry.state = coat == prefs.options.coat ? .on : .off
         }
         for entry in modes.items {
@@ -195,7 +245,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tricks.supermenu?.items.first(where:{ $0.submenu === tricks })?.isHidden = paused
         let top = prefs.options.top
         playground.items.first?.state = top.scope == .topOnly ? .on : .off
-        for entry in playground.items where entry.action == #selector(visitTop(_:)) {
+        for entry in topCommands where entry.action == #selector(visitTop(_:)) {
             if let scene = TopScenario(rawValue:entry.tag) {
                 entry.isEnabled = !paused && top.scope != .desktopOnly && top.allows(scene)
             }
@@ -203,11 +253,11 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         typingItem.isHidden = paused || top.scope == .topOnly || !prefs.options.habits.canType
         typingItem.state = desktop?.invited == true ? .on : .off
         recallItem.isHidden = paused || (desktop?.hasOwnPlans != true && prefs.options.habits.mode == .follow)
-        recallItem.title = prefs.options.habits.mode == .follow ? "叫回来" : "叫来陪我一会儿"
+        recallItem.title = prefs.options.habits.mode == .follow ? tr("叫回来") : tr("叫来陪我一会儿")
         let status = SMAppService.mainApp.status
         loginItem.state = status == .enabled ? .on : (status == .requiresApproval ? .mixed : .off)
-        loginItem.title = status == .requiresApproval ? "登录启动等待系统批准…" : "登录时启动"
-        item.button?.toolTip=desktop?.cursorFallback == true ? "系统保留了原指针，已叠加光标标记" : "蜜柑 · Mikan"
+        loginItem.title = status == .requiresApproval ? tr("登录启动等待系统批准…") : tr("登录时启动")
+        item.button?.toolTip=desktop?.cursorFallback == true ? tr("系统保留了原指针，已叠加光标标记") : tr("蜜柑 · Mikan")
     }
 
     @objc private func invite() { desktop?.invite() }
@@ -222,8 +272,8 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         } catch {
             let alert=NSAlert(error:error)
-            alert.messageText="登录项未更改"
-            alert.informativeText=error.localizedDescription + "\n请将蜜柑放入「应用程序」文件夹后重新打开，再试一次。"
+            alert.messageText=tr("登录项未更改")
+            alert.informativeText=error.localizedDescription + "\n"+tr("请将蜜柑放入「应用程序」文件夹后重新打开，再试一次。")
             alert.runModal()
         }
     }
@@ -242,12 +292,58 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if prefs.options.top.scope == .topOnly { prefs.options.top.scope = .both }
     }
 
+    private func translateMenu(_ menu: NSMenu) {
+        guard menu !== cats else { return }
+        for entry in menu.items where !entry.isSeparatorItem {
+            let key=ObjectIdentifier(entry)
+            if originalTitles[key] == nil { originalTitles[key]=entry.title }
+            if let source=originalTitles[key] {
+                if source.hasPrefix("蜜柑  ") {
+                    entry.title=tr("蜜柑  ")+source.dropFirst(4)
+                } else {
+                    entry.title=tr(source)
+                }
+                if entry.attributedTitle != nil {
+                    entry.attributedTitle=NSAttributedString(string:entry.title,attributes:[.font:NSFont.boldSystemFont(ofSize:11)])
+                }
+            }
+            if let child=entry.submenu { translateMenu(child) }
+        }
+    }
+
+    @MainActor private func applyDeskRules(_ rules: DeskRules) {
+        let english=rules.language.usesEnglish
+        if originalTitles.isEmpty || Interface.english != english {
+            Interface.english=english
+            settings?.title=tr("蜜柑设置")
+            if let menu=item.menu {
+                translateMenu(menu)
+                updates.refreshStatus()
+                menuWillOpen(menu)
+            }
+            updatePause(paused)
+        }
+        if !smoke { prefs.shortcutUnavailable = !deskGuard.configure(rules) }
+    }
+
+    private func setAutomaticPause(_ hidden: Bool) {
+        guard pause.automatic != hidden else { return }
+        let previous = paused
+        pause.automatic = hidden
+        updatePause(previous)
+    }
+
     @objc private func togglePause() {
-        paused.toggle()
-        desktop?.setPaused(paused)
-        pauseItem.title=paused ? "继续陪伴" : "暂停陪伴"
-        pauseItem.image=NSImage(systemSymbolName:paused ? "play.fill" : "pause.fill",accessibilityDescription:nil)
-        item.button?.image=NSImage(systemSymbolName:paused ? "pause.circle" : "pawprint.fill",accessibilityDescription:"蜜柑")
+        let previous = paused
+        pause.manual.toggle()
+        updatePause(previous)
+    }
+
+    private func updatePause(_ previous: Bool) {
+        if previous != paused { desktop?.setPaused(paused) }
+        pauseItem.title = pause.manual ? tr("继续陪伴") : pause.automatic ? tr("免打扰中 · 保持暂停") : tr("暂停陪伴")
+        pauseItem.image=NSImage(systemSymbolName:pause.manual ? "play.fill" : "pause.fill",accessibilityDescription:nil)
+        item.button?.image=NSImage(systemSymbolName:paused ? "pause.circle" : "pawprint.fill",accessibilityDescription:tr("蜜柑"))
     }
 
     private func applyDockPolicy(_ show: Bool) {
@@ -270,7 +366,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let host=NSHostingView(rootView:view)
             let window=NSWindow(contentRect:NSRect(x:0,y:0,width:708,height:512),
                                 styleMask:[.titled,.closable,.fullSizeContentView],backing:.buffered,defer:false)
-            window.title="蜜柑设置"
+            window.title=tr("蜜柑设置")
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent=true
             window.isMovableByWindowBackground=true
@@ -295,15 +391,18 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func quit() { NSApp.terminate(nil) }
     func applicationWillTerminate(_ notification: Notification) {
         DistributedNotificationCenter.default().removeObserver(self,name:Self.reopen,object:nil)
+        deskGuard.stop()
         desktop?.stop()
         if let item { NSStatusBar.system.removeStatusItem(item) }
     }
 
     #if MIKAN_QA
     private func checkPlayground(_ pet: Desktop) {
-        let entries = playground.items.filter { $0.action == #selector(visitTop(_:)) }
+        let entries = topCommands.filter { $0.action == #selector(visitTop(_:)) }
+        let actions = tricks.items.flatMap { $0.submenu?.items ?? [$0] }.filter { $0.action == #selector(play(_:)) }
         guard let menu = item.menu, let pin = playground.items.first, let toggle = pin.action,
-              playground.items.count == 20, entries.count == 15, NSApp.activationPolicy() == .accessory, NSApp.sendAction(toggle,to:pin.target,from:pin) else { exit(13) }
+              playground.items.count == 4, entries.count == 15, actions.map({ $0.tag }) == Pastime.toys.map({ $0.rawValue }),
+              NSApp.activationPolicy() == .accessory, NSApp.sendAction(toggle,to:pin.target,from:pin) else { exit(13) }
         menuWillOpen(menu)
         guard pin.state == .on, pet.options.top.scope == .topOnly, pet.passesClicks else { exit(14) }
         showSettings()
@@ -375,7 +474,15 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             print(String(format:"window test %.2f s",now-previous),pet.statistics())
             previous=now
             count+=1
-            if count==6 { timer.invalidate(); pet.reportPacing(); NSApp.terminate(nil) }
+            if pet.checkPatience ? (count>=27 || pet.patiencePassed) : count==6 {
+                timer.invalidate()
+                pet.reportPacing()
+                if pet.checkPatience {
+                    guard pet.patiencePassed else { print("Incomplete chase break"); exit(34) }
+                    print("Verified full chase break and resumed pursuit in the click-through panel")
+                }
+                NSApp.terminate(nil)
+            }
         }.tolerance=0.001
     }
     // Explicit local smoke run. Does not post system events, change preferences or register login items.
@@ -397,17 +504,34 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard silver.title==names[.ginkgo] else { exit(9) }
         print("verified cat picker",cats.items.map(\.title))
         prefs.options=saved
+        if CommandLine.arguments.contains("--english") {
+            prefs.desk.language = .english
+            guard silver.title=="Ginkgo", item.menu?.items.first?.title=="Mikan settings…" else { exit(33) }
+        }
+        if CommandLine.arguments.contains("--bow") { prefs.options.decoration = .bow }
         showSettings()
         DispatchQueue.main.asyncAfter(deadline:.now()+1.15) { self.snapshot("appearance") }
         DispatchQueue.main.asyncAfter(deadline:.now()+2.45) {
             print("active",desktop.diagnostics)
             if CommandLine.arguments.contains("--guide") {
                 self.showGuide()
+                if CommandLine.arguments.contains("--sulk") { self.prefs.teach(.patience) }
+            } else if CommandLine.arguments.contains("--top-settings") {
+                self.prefs.tab = 3
+            } else if CommandLine.arguments.contains("--office") {
+                self.prefs.tab = 4
             } else if CommandLine.arguments.contains("--habits") {
                 self.prefs.tab = 2
             } else {
                 self.prefs.tab=1
+                if CommandLine.arguments.contains("--outline") { self.prefs.options.hoverStyle = .outline }
+                if CommandLine.arguments.contains("--eraser") { self.prefs.options.hoverStyle = .eraser }
                 self.prefs.demo = .nap
+                if CommandLine.arguments.contains("--bird") {
+                    // The tab's onChange resets the activity first, just as
+                    // when the user selects an item after opening Motion.
+                    DispatchQueue.main.asyncAfter(deadline:.now()+0.15) { self.prefs.demo = .birdHunt }
+                }
             }
             if self.prefs.options.coat != .ginkgo { self.prefs.options.coatIndex = 2 }
             self.prefs.options.size = 128
@@ -415,7 +539,9 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             print("paused",desktop.diagnostics)
             self.togglePause()
         }
-        DispatchQueue.main.asyncAfter(deadline:.now()+3.95) {
+        let captureDelay = CommandLine.arguments.contains("--sulk") ? 4.91 : 3.95
+        DispatchQueue.main.asyncAfter(deadline:.now()+captureDelay) {
+            if CommandLine.arguments.contains("--bird") && self.prefs.demo != .birdHunt { exit(34) }
             self.snapshot(self.prefs.demo.lesson == nil ? "behavior" : "gestures")
         }
         DispatchQueue.main.asyncAfter(deadline:.now()+4.65) {

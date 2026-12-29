@@ -6,33 +6,41 @@ Unzip the appropriate [release](https://github.com/IT-xiaoXiong/Mikan/releases/l
 
 ## Try it
 
-These instructions cover the 2.2 source. Earlier downloads may have fewer features.
+These instructions cover the 2.5 development source. Earlier downloads may have fewer features.
 
-- Choose Follow, Roam or Quiet from **陪伴模式**. Follow includes occasional play breaks. In Roam the cat explores the current display, runs, rests and occasionally visits your pointer. Quiet mostly stays in a corner. You can call the cat over in any mode.
-- In **逗一逗**, try **窗边** (window), **拜托啦** (bow), **毛线球** (yarn) or **哈气** (hiss). With room above a window, the cat faces it, jumps up and chooses an activity. Some Edit and RichEdit controls can also provide a ledge when typing assistance is on and input has paused. A request with no suitable surface becomes a peek from the side. See the [synthetic window demo](../docs/media/ledge.mp4).
-- Quick passes and regular clicks keep the cat visible. A short hover at a target opens a small gap around the pointer tip. Clicks pass through the overlay at all times.
-- Open **逗一逗 → 怎么逗猫** and follow the orange dot to practice four [pointer gestures](../docs/media/gestures.mp4) without holding a button.
-- Independent play brings [a box, a fish toy, yarn, food, water and a litter tray](../docs/media/finds.mp4) to different places. Roam offers the most encounters and Quiet the fewest. Try **毛线球** manually to watch a catch or a [startled jump](../docs/media/rebound.mp4) after the ball bounces.
-- **任务栏** lets you choose the desktop, the taskbar, or both. Use **任务栏乐园** in the tray menu to pick an activity. On a bottom taskbar the cat walks above the buttons. Without reserved horizontal space, for example on a vertical or auto-hidden taskbar, play returns to the desktop.
+- Choose Close, Roam or Quiet from **Companion mode**. Close includes occasional play breaks. In Roam the cat explores the current display, runs, rests and occasionally visits your pointer. Quiet favors both ends of the bottom edge. You can call the cat over in any mode.
+- In **Play**, try **Window** (window), **Please!** (bow), **Yarn** (yarn) or **Hiss** (hiss). With room above a window, the cat faces it, jumps up and chooses an activity. Some Edit and RichEdit controls can also provide a ledge when typing assistance is on and input has paused. A request with no suitable surface becomes a peek from the side. See the [synthetic window demo](../docs/media/ledge.mp4).
+- **Motion → Hover** defaults to **Step aside**. Choose **Cutout** or **Outline** and a delay of 0.25, 0.45 or 0.80 seconds to see through the cat. Quick passes, strokes, clicks, dragging and walking under a parked pointer keep the cat solid. Clicks always pass through.
+- A bird sometimes lands on the desktop. Watch the cat dash, freeze low, dash again, wiggle its haunches and pounce. The bird escapes and the cat inspects its empty paws. To try it now, choose **Play → Play & explore → Stalk a bird**.
+- Open **Play → Play guide** and follow the orange dot for eight lessons. Start with the four [pointer gestures](../docs/media/gestures.mp4), then try a belly rub, a sleepy stroke or returning a yarn ball. Keep the cat chasing for 5–8 seconds without letting it catch up and it may huff, walk off and come back after a short break. No clicks needed.
+- Try **Play → Play together** for the laser, feather or fish. Clicking, typing or holding still for about nine seconds puts it away.
+- Independent play brings [a box, a fish toy, yarn, food, water and a litter tray](../docs/media/finds.mp4) to different places. Roam offers the most encounters and Quiet the fewest. Try **Yarn** manually to watch a catch or a [startled jump](../docs/media/rebound.mp4) after the ball bounces.
+- **Taskbar** lets you choose the desktop, the taskbar, or both. Use **Taskbar** in the tray menu to pick an activity. On a bottom taskbar the cat walks above the buttons. Without reserved horizontal space, for example on a vertical or auto-hidden taskbar, play returns to the desktop.
 - Approach slowly, move quickly, then stop. Watch the kitten back up, chase, turn, sit, nap and stretch awake.
 - Left and right buttons swat with the corresponding paw. Middle clicks use both paws. Drag to grip, scroll to roll, shake to stumble. A kitten on an outing ignores the wheel.
-- Left-click the cat icon in the notification area to pause or resume. Right-click for the Chinese menu. Check the hidden tray icons if necessary.
-- Choose **换只猫咪 → 银杏** for the silver longhair, **动作预览 → 敲键盘** for a scripted typing animation, **下次打字时一起敲键盘** to invite the kitten to type along, or **退出蜜柑** to quit.
-- Live typing uses input timestamps, mouse activity and the system caret when available. It falls back to the pointer. It never reads typed characters or records input. With typing enabled, recognized native Windows password controls pause typing and make the desktop cat cover its eyes. Browser and custom fields may be undetectable. Touchpads, input methods and remote desktops can affect this estimate. The **互动** submenu disables typing assistance.
+- Left-click the cat icon in the notification area to pause or resume. Right-click for the menu. Check the hidden tray icons if necessary.
+- Choose **Switch cat → Ginkgo** for the silver longhair, **Preview → Type** for a scripted typing animation, **Type with me next time** to invite the kitten to type along, or **Quit Mikan** to quit.
+- Live typing uses input timestamps, mouse activity and the system caret when available. It falls back to the pointer. It never reads typed characters or records input. With typing enabled, recognized native Windows password controls pause typing and make the desktop cat cover its eyes. Browser and custom fields may be undetectable. Touchpads, input methods and remote desktops can affect this estimate. The **Interaction** submenu disables typing assistance.
 
 ## Settings
 
 ![Ginkgo in the appearance panel](../docs/media/windows-settings.png)
 
-Right-click the tray icon and select **蜜柑设置**, or open the program again. The left panel previews 30 desktop animations. Under the typing preview, click **试按键** and try Q, A, Z, P, Space and Return. Esc or moving focus ends this local test. Across applications you can choose rhythm symbols or just paw movements. **外观** offers nine cats, nicknames, temperament per cat, size, outline and pointer decorations. **动作与声音** controls chase speed, stride length, energy, sleep delay, rolling, stumbling and sound. The default pairing is **轻快** (brisk) and **舒展** (open stride). **小心思** controls independent activities, typing and recall. Enter saves a nickname and Esc cancels. Sound is off by default.
+Right-click the tray icon and select **Mikan settings**, or open the program again. The left panel previews 34 desktop animations. Under the typing preview, click **Try keys** and try Q, A, Z, P, Space and Return. Esc or moving focus ends this local test. Across applications you can choose rhythm symbols or just paw movements. **Look** offers thirteen cats, two accessories, nicknames, temperament per cat, size, outline and pointer decorations. **Motion** controls chase speed, stride length, energy, sleep delay, rolling, stumbling and sound. The default pairing is **Brisk** (brisk) and **Easy** (open stride). **Habits** controls independent activities, typing and recall. Enter saves a nickname and Esc cancels. Sound is off by default.
 
-The app keeps preferences under `HKCU\Software\Mikan\Desktop`. Upgrades read `Options1` and `Options2`. New settings use `Options3`. Quit before extracting a newer build. The Windows ZIP is separate from the Mac app.
+The app keeps preferences under `HKCU\Software\Mikan\Desktop`. Upgrades read `Options1` through `Options4`. New settings use `Options5`. Quit before extracting a newer build. The Windows ZIP is separate from the Mac app.
+
+### Focus and updates
+
+Choose the system language, Simplified Chinese or English under **Focus**. Fullscreen hiding, an app list, the `Ctrl + Alt + M` pause shortcut and startup at login are opt-in. If you move the executable, turn login launch off first and re-enable it from its new location.
+
+Update reminders are also opt-in. A check runs on enabling, at launch and every 24 hours while open. It asks GitHub for the latest release and falls back to Gitee if the reply is unavailable or unusable. Mikan checks the version tag and exact archive name for this architecture. Choose a release page to download the ZIP, quit and extract it manually. The app never runs a downloaded installer.
 
 ## Scope
 
-The app uses a click-through Win32 layered window and Direct3D 11. It shares [motion](../Sources/Core/Motion.swift), [foot placement](../Sources/Core/Footsteps.swift), [tail dynamics](../Sources/Core/TailDynamics.swift), [activities](../Sources/Core/Companion.swift) and the [rig](../Sources/Geometry/Rig.swift). The active cap is 60 fps on hardware and 30 with software rendering. Rest and sleep use the shared adaptive timing.
+The app uses a click-through Win32 layered window and Direct3D 11. It shares [motion](../Sources/Core/Motion.swift), [foot placement](../Sources/Core/Footsteps.swift), [tail dynamics](../Sources/Core/TailDynamics.swift), [activities](../Sources/Core/Companion.swift) and the [rig](../Sources/Geometry/Rig.swift). The active rate follows the display up to 120 fps on hardware and 30 with software rendering. Rest and sleep use the shared adaptive timing.
 
-The system cursor stays visible. This preview omits cross-app letter capture, login launch and automatic updates. ARM64 and emulated x64 have been exercised in a Windows 11 Arm VM. Native Intel/AMD PCs, other GPUs and mixed-DPI monitors still need testing.
+The system cursor stays visible. Only the focused practice box responds to letters. ARM64 and emulated x64 have been exercised in a Windows 11 Arm VM. Native Intel/AMD PCs, other GPUs and mixed-DPI monitors still need testing.
 
 ## Build on Apple Silicon
 
@@ -44,6 +52,8 @@ python3 Windows/bootstrap.py
 python3 Windows/guest.py test
 python3 Windows/guest.py windows
 ```
+
+For an isolated build use `./Windows/build.sh --qa`, then `python3 Windows/guest.py test` and `python3 Windows/guest.py windows --qa`. QA output goes to `.build/windows/qa/`.
 
 Bootstrap verifies pinned Swift Wasm SDK, WABT and Zig downloads with SHA-256 and extracts them under `.build/windows/tools`. Override the default `Windows 11` VM with `MIKAN_VM`. Set `MIKAN_WINDOWS_ROOT` to the guest's project path when it cannot be derived from `\\Mac\Home`.
 

@@ -13,23 +13,92 @@ struct Motion {
     private var mode = Company.follow
     private var nearRadius: Float = 60
     private var attention = Curiosity()
+    private var stroke = SleepStroke()
+    private var patience = ChasePatience()
+    private var breakRandom: ActivityRandom
+    private var chaseBreak: ChaseBreak?
+    var breakPart: ChaseBreak.Part? { chaseBreak?.part }
+    private mutating func leaveBreak() {
+        patience.reset()
+        chaseBreak?.end()
+    }
+    private var pointerButtons = 0
+    private var brushAfter: Float = 0
     private var pointerSpace: PointerSpace
     private var tilt: Float = 0
     private var nextClick: Float = 0
+    private var chatterAfter: Float = 0
     var context = DesktopContext()
     init(companionSeed: UInt64? = nil) {
         companion = companionSeed.map { Companion(seed:$0) }
+        breakRandom = ActivityRandom(seed:(companionSeed ?? 1) ^ 0xB9D4427)
         topStage = TopStage(seed:companionSeed ?? 1)
         restPlanner = RestPlanner(companionSeed)
         pointerSpace = PointerSpace(companionSeed)
     }
+    private(set) var crossing: DisplayCrossing?
+    private var entering = false
+
+    mutating func route(from source: V4, to destination: V4?, toward mouse: V2, options: Options,
+                        walkable: V4? = nil) {
+        guard let destination, !independent, !detached, !topStage.requested,
+              options.top.scope != .topOnly else {
+            if crossing != nil { entering=true }
+            crossing=nil
+            return
+        }
+        if let crossing, crossing.source == source && crossing.destination == destination &&
+            crossing.unit == options.unit && crossing.walkable == (walkable ?? source) { return }
+        crossing = DisplayCrossing(source:source,destination:destination,center:center,
+                                   mouse:mouse,unit:options.unit,walkable:walkable)
+        if crossing != nil {
+            attention = Curiosity()
+            stroke = SleepStroke()
+            pointerSpace.reset()
+            arouse()
+        }
+    }
+
+    // Only a change of coordinate space. Do not reset yaw, foot phase, speed,
+    // tail inertia or the landing anchors as place(at:) would on launch.
+    mutating func enterDisplay(at point: V2, mouse: V2) {
+        let delta = point-center
+        center = point
+        feet.translate(delta)
+        pose.gallop.translate(delta)
+        crossing = nil
+        entering = true
+        intentMouse = mouse
+        lastMouse = mouse
+        if let pressAt { self.pressAt = pressAt+delta }
+        departure = nil
+        turnOrigin = nil
+        pointerSpace.reset()
+        stillFor = 0
+        changes.removeAll(keepingCapacity:true)
+        shakePath = 0
+        lastDirection = .zero
+        context = DesktopContext()
+    }
+
     private var trip: BarTrip?
     private var automaticBar = false
     private var protectedInput = false
     private var covering: Bool { protectedInput || pose.coverEyes > 0 }
-    var independent: Bool { onTop || trip != nil || covering || companion?.busy == true }
+    var currentLure: Lure? { companion?.currentLure }
+    var independent: Bool { onTop || trip != nil || covering || companion?.busy == true || currentLure != nil || chaseBreak != nil }
+    mutating func lure(_ kind: Lure?) {
+        guard !covering else { return }
+        stopApproach()
+        if kind != nil { leaveBreak() }
+        if onTop && kind != nil { topStage.reset() }
+        companion?.lure(kind)
+    }
     var detached: Bool { mode != .follow && companion?.visiting != true }
     mutating func triggerTop(_ scenario: TopScenario) {
+        chaseBreak = nil
+        patience.reset()
+        companion?.lure(nil)
         trip = nil
         automaticBar = false
         topStage.trigger(scenario)
@@ -42,6 +111,7 @@ struct Motion {
         }
         automaticBar = false
     }
+    var rallyCount: Int { companion?.rallyCount ?? 0 }
     var pastime: Pastime? { companion?.action }
     var ledgeActivity: Pastime? { companion?.ledgeActivity }
     var invited: Bool { companion?.invited == true }
@@ -56,6 +126,7 @@ struct Motion {
         guard enabled != protectedInput else { return }
         protectedInput = enabled
         guard enabled else { return }
+        leaveBreak()
         stopApproach()
         held = 0
         pressAt = nil
@@ -66,17 +137,20 @@ struct Motion {
         pose.activity.keyboard.clearBubbles()
     }
     mutating func recall() {
+        leaveBreak()
         stopApproach()
         topStage.reset()
         companion?.recall()
     }
     mutating func play(_ action: Pastime) {
+        leaveBreak()
         stopApproach()
         if onTop { topStage.reset() }
         companion?.request(action)
     }
     mutating func key(caret: V2?, glyph: UInt8 = 0, shifted: Bool = false) {
         guard !protectedInput else { return }
+        leaveBreak()
         if onTop { topStage.onKeyBeat(); return }
         stopApproach()
         companion?.key(at:time,caret:caret,glyph:glyph,shifted:shifted)
@@ -155,18 +229,24 @@ struct Motion {
     var fps: Int {
         if onTop { return topStage.fps }
         if protectedInput && pose.coverEyes == 1 { return 24 }
-        if independent && companion?.resting != true { return 60 }
+        if independent && companion?.resting != true || stroke.responding(time) { return 60 }
         if pose.sleep > 0.999 && idle > 2 { return 12 }
         return idle > 3.2 && simd_length(velocity) < 0.5 && time - fallAt > 3.5 ? 30 : 120
     }
 
     mutating func place(at mouse: V2, _ opts: Options) {
+        crossing=nil
+        patience.reset()
+        chaseBreak = nil
+        entering=false
         trip = nil
         automaticBar = false
         effectiveSize = opts.size
-        stepScale = opts.stepSize.factor
+        stepScale = opts.strideFactor
         companion?.relocate(at:time)
         attention = Curiosity()
+        stroke = SleepStroke()
+        pointerButtons = 0
         mode = opts.habits.mode
         nearRadius = 2.48 * opts.unit
         restPlanner.reset()
@@ -226,8 +306,13 @@ struct Motion {
     }
 
     mutating func button(_ n: Int, down: Bool, at mouse: V2) {
-        guard (0...2).contains(n), down || held & (1 << n) != 0 else { return }
-        if down { pointerSpace.press(at:time) }
+        guard (0...2).contains(n) else { return }
+        // Keep a separate passive mask even during an independent outing.
+        // A drag in another app must not play with a toy under the pointer.
+        if down { pointerButtons |= 1 << n } else { pointerButtons &= ~(1 << n) }
+        brushAfter = time+0.18
+        guard down || held & (1 << n) != 0 else { return }
+        if down { pointerSpace.press(at:time); companion?.lure(nil) }
         if down && (context.pointer.needsSpace ||
             (detached && (mode == .quiet || simd_distance(center,mouse)>nearRadius))) { return }
         if independent {
@@ -346,7 +431,7 @@ struct Motion {
                    time - fallAt > 3.25 && time - max(leftAt,rightAt) > 0.58
         let safe = canRespond && speed < 0.38 && !moved && stillFor > 0.2
         if !o.habits.canType || o.top.scope == .topOnly { protectInput(false) }
-        let canVisit = o.habits.canPlay && o.top.scope == .both && o.top.hasZone && perch != nil &&
+        let canVisit = crossing == nil && chaseBreak == nil && o.habits.canPlay && o.top.scope == .both && o.top.hasZone && perch != nil &&
                        !(o.top.hideInFullscreen && perch?.menuBarHidden == true)
         if let path = trip, !canVisit || path.bounds != bounds || path.large != o.size ||
            path.zones.barMinY != perch?.barMinY || path.zones.barMaxY != perch?.barMaxY {
@@ -437,22 +522,55 @@ struct Motion {
             place(at:mouse,o)
             moved = false
         }
+        let brush = Brush(mouse,from:lastMouse ?? mouse,center:center,unit:unit,dt:dt,
+                          enabled:canRespond && pointerButtons == 0 && time>brushAfter &&
+                          !covering && context.pointer == .arrow && trip == nil &&
+                          companion?.acceptsBrush(at:time) == true)
+        let soothed = stroke.update(brush,asleep:pose.sleep > 0.82 && !waking,time:time)
+        if soothed {
+            companion?.petWhileAsleep()
+            cue = .purr
+        }
         let interactive = canRespond && companion?.readyForGesture == true && o.habits.canPlay
             && context.pointer == .arrow && !independent
         let request = attention.observe(mouse:mouse,previous:lastMouse ?? mouse,center:center,
             unit:unit,time:time,dt:dt,enabled:interactive,asleep:pose.sleep > 0.6,forehead:pose.foreheadX)
         if let request { play(request) }
         let midStretch = waking
+        let chasing = interactive && !detached && crossing == nil && !entering && !attention.watching &&
+            !stroke.cradled && pointerButtons == 0 && !invited && !topStage.requested &&
+            pose.sleep < 0.05 && companion?.acceptsBrush(at:time) == true
+        if patience.observe(dt,now:time,allowed:chasing,
+                            pointerMove:simd_distance(lastMouse ?? mouse,mouse),
+                            gap:simd_distance(center,mouse),speed:simd_length(velocity),options:o) {
+            chaseBreak = ChaseBreak(center:center,velocity:velocity,yaw:yaw,pointer:mouse,
+                                    bounds:bounds,options:o,random:&breakRandom)
+            attention = Curiosity()
+        }
         let wasIndependent = independent
         let shield = covering
         var guide: Excursion?
-        if trip != nil {
+        var breakArt: ActivityPose?
+        if var trip = chaseBreak {
+            guide = trip.advance(dt,center:center,yaw:yaw,bounds:bounds,options:o)
+            if trip.sigh { cue = .huff }
+            breakArt = trip.art
+            if trip.done {
+                chaseBreak = nil
+                companion?.afterChaseBreak(at:time)
+            } else { chaseBreak = trip }
+        } else if let crossing, !covering {
+            guide = crossing.approach(center:center,yaw:yaw,limit:o.topSpeed)
+        } else if trip != nil {
             guide = trip?.approach(dt,center:center,yaw:yaw,ready:!midStretch && pose.sleep<0.1,options:o)
         } else {
             guide = companion?.guide(dt,now:time,mouse:mouse,center:center,yaw:yaw,
                                      bounds:bounds,options:o,idle:idle,safe:safe,
                                      sleeping:pose.sleep > 0.65,waking:midStretch,home:homeSpot,
-                                     context:context,canRespond:canRespond,covering:shield)
+                                     context:context,canRespond:canRespond,covering:shield,brush:brush)
+        }
+        if stroke.cradled && guide == nil {
+            guide = Excursion(goal:center,heading:yaw,rest:idle)
         }
         let watching = guide == nil && attention.watching && interactive && !waking
         if watching {
@@ -477,9 +595,16 @@ struct Motion {
             let wasCalling = pose.activity.calling
             let previous = pose.activity.performance
             let pressed = pose.activity.keyboard.press
-            pose.activity = companion?.art ?? ActivityPose()
+            pose.activity = breakArt ?? companion?.art ?? ActivityPose()
             let performance = pose.activity.performance
             if !wasCalling && pose.activity.calling { cue = .yowl }
+            if previous.sneeze<0.55 && performance.sneeze>=0.55 { cue = .sneeze }
+            if previous.shake<0.44 && performance.shake>=0.44 { cue = .rustle }
+            if previous.yawnGap<0.46 && performance.yawnGap>=0.46 { cue = .yawn }
+            if pose.activity.chew > 0.24 && worldActor?.kind == .bird && time>chatterAfter {
+                cue = .chatter
+                chatterAfter = time+3
+            }
             if previous.hiss<0.30 && performance.hiss>=0.30 { cue = .hiss }
             if previous.pet < 0.52 && performance.pet >= 0.52 ||
                 previous.knead < 0.49 && performance.knead >= 0.49 && performance.pet == 0 { cue = .purr }
@@ -496,8 +621,11 @@ struct Motion {
         // First make room. A glance is visible once the face is away from
         // the protected area and all four feet have finished the turn.
         let canGlance = pose.sit>0.52 && pose.sleep<0.1 && pose.walk<0.28 && distanceFromPointer>2.15
+        let playing = attention.watching || stroke.cradled || pose.activity.performance.embrace > 0 ||
+            pastime == .caress || pastime == .beg || pastime == .nuzzle || companion?.greeting == true
         pointerSpace.observe(dt,time:time,cursor:mouse,center:center,bounds:bounds,unit:unit,
-            role:context.pointer,react:canGlance && canRespond && !independent && !detached && o.habits.canPlay)
+            role:context.pointer,react:canGlance && canRespond && !independent && !detached && o.habits.canPlay,
+            style:o.hoverStyle,delay:o.hoverDelay,interacting:pointerButtons != 0 || held != 0 || playing || covering)
         pose.opacity = companion?.opacity ?? 1
         pose.flinch = attention.flinch
         let curious = context.pointer == .hand || context.pointer == .forbidden
@@ -564,7 +692,16 @@ struct Motion {
             // heading until it actually leaves, even with noisy trackpad samples.
             let slow = driveSpeed < (retreating ? 5.6 : 4.45) && distanceMoved < unit * 0.39
             let touching = separation < (retreating ? 1.86 : 1.42)
-            if !slow || dragging || separation > 3.25 || (!touching && alignment > 0.34) {
+            // A last quick correction onto a nearby button shouldn't
+            // spin a seated cat around and put its face over the target.
+            let beginningToYield = settled || (retreating && retreatAge < 0.19)
+            let targeting = beginningToYield && pose.sit>0.52 && !dragging && pointerButtons == 0 &&
+                context.pointer != .arrow && context.pointer != .drag && touching && distanceMoved<5*unit
+            if targeting {
+                retreating = true
+                aim = yaw
+                yawSpeed *= 0.15
+            } else if !slow || dragging || separation > 3.25 || (!touching && alignment > 0.34) {
                 retreating = false
             } else if (alignment < -0.16 || (touching && alignment < 0.16)) && !retreating {
                 retreating = true
@@ -729,6 +866,12 @@ struct Motion {
         let top = min(2.83 * unit, (bounds.w - bounds.y) * 0.45)
         var high = V2(bounds.z - margin.x, bounds.w - top)
         if guide?.atEdge == true { low.x = bounds.x; high.x = bounds.z }
+        if let crossing {
+            // Keep the transverse margins. Open only the chosen exit.
+            let axis = crossing.direction.x == 0 ? 1 : 0
+            if crossing.direction[axis]>0 { high[axis]=crossing.edge[axis]+5.4*unit }
+            else { low[axis]=crossing.edge[axis]-5.4*unit }
+        }
         let facing = yaw - bend * 0.22
         let backView = smooth(-0.38, 1.14, -cos(facing))
         let lateral = 1.66 + 0.46 * smooth(-0.49, 0.33, -cos(facing)) - pose.grip * 0.28
@@ -749,6 +892,11 @@ struct Motion {
             goal = simd_clamp(stop + arc * unit, low, high)
         }
         if let guide { goal = simd_clamp(guide.goal, low, high) }
+        if entering || crossing != nil {
+            if simd_clamp(center,low,high) == center { entering=false }
+            low=V2(min(low.x,center.x),min(low.y,center.y))
+            high=V2(max(high.x,center.x),max(high.y,center.y))
+        }
         let before = center
         let deltaToGoal = goal - center
         let distance = simd_length(deltaToGoal)
@@ -761,6 +909,7 @@ struct Motion {
         var step = min(runUp*dt,brakeLimit*dt,limit*alignment*dt,distance*damp(response,dt))
         if let guide {
             step = min(distance, unit * guide.pace * dt)
+            if crossing != nil { step=min(step,runUp*dt) }
         } else if onPath {
             let curveLimit: Float = carryIntoTurn ? 12.8 : pathDuration > 0.85 ? 5.65 : 7.98
             step = min(distance,unit * dt * curveLimit)
@@ -790,13 +939,17 @@ struct Motion {
         let coast: Float = pivot >= 1 && instant < 0.14 ? 21 : 13
         walk += (locomotion - walk) * damp(locomotion > walk ? 19 : coast, dt)
         let chase = max(driveSpeed * 1.24 + 1.8, max(0, distance / unit - 1.34) * 9)
-        let gallop = onPath ? 0 : smooth(4.15, 8.9, min(speed, chase)) * (1 - pivot) * (1 - backWeight)
+        // A hunting dash stays low and keeps changing support, even at
+        // the speed where ordinary running would have a flight phase.
+        let bounding = 1-pose.activity.performance.dart
+        let gallop = onPath ? 0 : smooth(4.15, 8.9, min(speed, chase)) * (1 - pivot) * (1 - backWeight) * bounding
         run += (gallop - run) * damp(gallop > run ? 14.5 : 7.8, dt)
 
         let pace = max(speed, abs(yawSpeed) * 0.42)
         // A stride is one complete four-paw cycle. All three consumers
         // (phase, anchors and swing geometry) use this same stride.
-        stepScale += (o.stepSize.factor-stepScale)*damp(8,dt)
+        let stalk = pose.activity.performance.prowl
+        stepScale += (o.strideFactor*(1-0.24*stalk)-stepScale)*damp(8,dt)
         let boundDistance = SprintContacts.stride(unit,scale:stepScale)
         pose.stepScale = stepScale
         let walkingRate = min(1.88, max(1.06, 1.12 + 0.135 * pace))
@@ -867,10 +1020,12 @@ struct Motion {
         pose.squash = min(1.24, max(0.78, 1.0 + gaitBounce + hopSquash + rollSquash + napSquash + brakeSquash))
 
         companion?.dress(&pose,cue:&cue)
+        pose.touchedEar = .zero
+        stroke.apply(&pose)
         if covering {
             // Settle first, close the eyes, then raise the two paws in
             // succession. Releasing focus reverses from the current frame.
-            let ready = companion?.busy != true && pose.sit > 0.53 && abs(yaw) < 0.40 &&
+            let ready = chaseBreak == nil && currentLure == nil && companion?.busy != true && pose.sit > 0.53 && abs(yaw) < 0.40 &&
                         pose.walk < 0.25 && max(pose.stretch,pose.dazed,pose.tuck,pose.hop) < 0.05
             pose.coverEyes = sat(pose.coverEyes + dt * (protectedInput && ready ? 1.78 : -2.34))
             pose.slowBlink = max(pose.slowBlink,smooth(0,0.29,pose.coverEyes))
@@ -882,7 +1037,6 @@ struct Motion {
             weight:pose.run*pose.walk*ready*(1-pose.grip)*(1-pose.hop))
         tail.advance(dt, heading: yaw, canter: pose.walk * run, pose: &pose)
         pointerSpace.apply(to:&pose,cursor:mouse,center:center,unit:unit,role:context.pointer,
-                           pressed:held != 0,busy:independent || detached,teasing:attention.watching || pastime == .caress ||
-                           pastime == .beg || pastime == .nuzzle || companion?.greeting == true)
+                           pressed:pointerButtons != 0 || held != 0,busy:independent || detached,teasing:playing)
     }
 }

@@ -4,15 +4,19 @@
 
 Select `sync_description` on a manual Sync Gitee run to copy only the public GitHub description. This is independent of releases and code sync.
 
-## Choose a source
+## Windows reminders
 
-Open **paw menu → 版本与更新** and select **检查更新…** for a single check. Background checks are off by default. In reminder and automatic download modes [Sparkle](https://sparkle-project.org/documentation/) checks daily. Turning checks off cancels future scheduled checks. A staged update may still install on quit.
+The optional [Windows checker](../../Windows/updates.c) requests release metadata from GitHub, falling back to Gitee if needed. The [version check](../../Windows/version.h) looks for a stable three-part tag and the exact ZIP name for the running architecture. A valid response with no newer version ends the check. Links in the app open the project’s fixed release pages. Download, quit and replace manually. The QA window test makes no update requests.
+
+## Choose a macOS source
+
+Open **paw menu → Version & updates** and select **Check now…** for a single check. Background checks are off by default. In reminder and automatic download modes [Sparkle](https://sparkle-project.org/documentation/) checks daily. Turning checks off cancels future scheduled checks. A staged update may still install on quit.
 
 | Source | Behavior |
 | --- | --- |
-| 自动（GitHub 优先） | Check GitHub first. Try Gitee once after a network failure or when no update was found. Never switch on a signature failure. |
-| 仅 Gitee | Fetch both the feed and app from Gitee. Useful when GitHub is unreachable. |
-| 仅 GitHub | Use GitHub stable releases only. |
+| Automatic (GitHub first) | Check GitHub first. Try Gitee once after a network failure or when no update was found. Never switch on a signature failure. |
+| Gitee only | Fetch both the feed and app from Gitee. Useful when GitHub is unreachable. |
+| GitHub only | Use GitHub stable releases only. |
 
 [The menu](../../Sources/Mac/Updates.swift) remembers the source separately from the check mode. Requests contain no input, account credentials or optional system profile. Both sites host the same app. The offline build has browser links to [Gitee](https://gitee.com/it-xiaoxiong/Mikan/releases) and [GitHub](https://github.com/IT-xiaoXiong/Mikan/releases). Updaters before 1.7.0 only use GitHub. If unreachable, install once by hand. Local nicknames survive replacement. macOS may ask for Accessibility access again.
 

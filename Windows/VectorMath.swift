@@ -11,8 +11,9 @@ func simd_distance(_ a: V2, _ b: V2) -> Float { simd_length(a-b) }
 func simd_distance(_ a: V3, _ b: V3) -> Float { simd_length(a-b) }
 func simd_normalize(_ v: V3) -> V3 { v / simd_length(v) }
 func simd_min(_ a: V2, _ b: V2) -> V2 { V2(min(a.x,b.x),min(a.y,b.y)) }
+func simd_max(_ a: V2, _ b: V2) -> V2 { V2(max(a.x,b.x),max(a.y,b.y)) }
 func simd_clamp(_ v: V2, _ l: V2, _ h: V2) -> V2 {
-    simd_min(h,V2(max(v.x,l.x),max(v.y,l.y)))
+    simd_min(h,simd_max(v,l))
 }
 func simd_cross(_ a: V3, _ b: V3) -> V3 {
     V3(a.y*b.z-a.z*b.y, a.z*b.x-a.x*b.z, a.x*b.y-a.y*b.x)

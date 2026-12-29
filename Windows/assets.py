@@ -2,6 +2,7 @@
 from pathlib import Path
 import struct
 import plistlib
+import json
 
 out = Path(__file__).resolve().parents[1] / ".build/windows"
 with (out / "shaders.h").open("w", encoding="ascii") as dst:
@@ -26,6 +27,8 @@ def resource(kind, identifier, payload):
 # version and build as Info.plist so Explorer can identify each release.
 info = plistlib.loads((out.parents[1]/"Resources/Info.plist").read_bytes())
 version = info["CFBundleShortVersionString"]
+(out / "product.h").write_text(
+    f'#define MIKAN_VERSION "{version}"\n#define MIKAN_VERSION_W L"{version}"\n', encoding="ascii")
 build = int(info["CFBundleVersion"])
 
 
@@ -66,9 +69,17 @@ with (out / "Mikan.res").open("wb") as dst:
     dst.write(resource(14, 1, group))
     dst.write(resource(16, 1, version_record()))
 
+# Bundle the same table as the macOS app. Keep keys sorted for wcscmp.
+translations = json.loads((out.parents[1] / "Resources/Interface.json").read_text(encoding="utf-8"))
+with (out / "translations.h").open("w", encoding="utf-8") as dst:
+    dst.write("static const struct { const wchar_t *source,*translation; } strings[]={\n")
+    for key, text in sorted(translations.items(), key=lambda row: row[0].encode("utf-16-be")):
+        dst.write("    {L%s,L%s},\n" % (json.dumps(key, ensure_ascii=False), json.dumps(text, ensure_ascii=False)))
+    dst.write("};\n")
+
 with (out / "extras.h").open("w", encoding="ascii") as dst:
     items = {"faces": out.parents[1] / "Resources/Cats.png", "itemFrames": out / "items.png"}
-    items.update({f"cue{i}": out / f"cue{i}.wav" for i in range(1, 14)})
+    items.update({f"cue{i}": out / f"cue{i}.wav" for i in range(1, 20)})
     for name, path in items.items():
         data = path.read_bytes()
         dst.write(f"static const unsigned char {name}[] = {{\n")

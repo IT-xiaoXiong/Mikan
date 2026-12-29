@@ -138,11 +138,11 @@ struct PracticeButton: NSViewRepresentable {
             guard practice?.active != true else { stop(); return }
             guard window?.makeFirstResponder(self) == true else { return }
             practice?.setActive(true)
-            title = "试按中 · Esc"
+            title = tr("试按中 · Esc")
         }
         @objc func stop() {
             practice?.setActive(false)
-            title = "试按键"
+            title = tr("试按键")
         }
         @objc func windowResigned(_ note: Notification) { stop() }
         override func resignFirstResponder() -> Bool {
@@ -169,13 +169,13 @@ struct PracticeButton: NSViewRepresentable {
         }
     }
     func makeNSView(context: Context) -> Button {
-        let button = Button(title:"试按键",target:nil,action:#selector(Button.toggle))
+        let button = Button(title:tr("试按键"),target:nil,action:#selector(Button.toggle))
         button.target=button
         button.controlSize = .small
         button.bezelStyle = .rounded
         button.practice = practice
         return button
     }
-    func updateNSView(_ view: Button, context: Context) {}
+    func updateNSView(_ view: Button, context: Context) { view.title = practice.active ? tr("试按中 · Esc") : tr("试按键") }
     static func dismantleNSView(_ view: Button, coordinator: ()) { view.stop() }
 }

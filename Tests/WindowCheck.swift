@@ -29,7 +29,7 @@ func captureOurWindows(_ windows: [Int:String]) {
 // apps and real pointer are excluded. Keep samples in memory only.
 @available(macOS 14.4, *)
 @MainActor
-func verifyDesktopClearance(_ pet: Desktop) {
+func verifyDesktopClearance(_ pet: Desktop, style: HoverStyle) {
     Task { @MainActor in
         do {
             let (target,frame)=pet.hoverTarget()
@@ -71,7 +71,13 @@ func verifyDesktopClearance(_ pet: Desktop) {
             pet.testPointer=NSPoint(x:frame.midX-173,y:frame.midY)
             let after=try await counts()
             print("Own overlay pixels, before / passing / sustained / restored",before,passing,over,after)
-            guard before.inside>1600, passing.inside>1600, over.inside==0, over.outside>400, after.inside>1600 else { exit(22) }
+            guard before.inside>1600, passing.inside>1600, after.inside>1600 else { exit(22) }
+            switch style {
+            case .solid: guard over.inside>1600 && over.outside>400 else { exit(22) }
+            case .eraser: guard over.inside==0 && over.outside>400 else { exit(22) }
+            case .outline:
+                guard over.inside==0 && over.outside>80 && over.outside*3<before.outside else { exit(22) }
+            }
             NSApp.terminate(nil)
         } catch { print("Own overlay check",error); exit(23) }
     }

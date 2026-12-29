@@ -29,9 +29,21 @@ extension Checks {
         updated.top.sizeMode = .cozy
         let cozy = try JSONDecoder().decode(Options.self,from:JSONEncoder().encode(updated))
         expect(cozy == updated && !cozy.top.chaseAndToys,"大号体型与追逐开关持久化")
-        let cues: [Cue] = [.pat,.hop,.rumble,.dazed,.wake,.yowl,.munch,.scratch,.chirp,.purr,.click,.toy,.hiss]
-        expect(Cue.allCases == cues && cues.map(\.rawValue) == Array(1...13),
-               "Swift 桥接和 WAV 导出保持十三个音效编号")
+        let table = try JSONDecoder().decode([String:String].self,from:Data(contentsOf:URL(fileURLWithPath:"Resources/Interface.json")))
+        var keys = Demo.allCases.map(\.name) + PlayLesson.allCases.map(\.hint)
+        keys += Coat.allCases.flatMap { [$0.name,$0.description] }
+        keys += Pastime.toys.map(\.name) + Pastime.menu.map(\.title).filter { !$0.isEmpty }
+        keys += Lure.allCases.map(\.name) + Accessory.allCases.map(\.name)
+        keys += Temperament.allCases.map(\.name) + Company.allCases.flatMap { [$0.name,$0.help] }
+        keys += Bubbles.allCases.map(\.name) + ChaseSpeed.allCases.map(\.name) + StepSize.allCases.map(\.name)
+        let missing = Set(keys.filter { table[$0]?.isEmpty != false })
+        expect(missing.isEmpty,"English labels for both platforms, missing \(missing.sorted())")
+        expect(Demo.guides.compactMap(\.lesson) == PlayLesson.allCases && Demo.guides.count==8 &&
+               Demo.desktop.count==34 && Set(Pastime.toys).count==30 && Pastime.toys.count==30,
+               "shared Windows IDs and Mac guide entries cover eight lessons, 34 previews and 30 games")
+        let cues: [Cue] = [.pat,.hop,.rumble,.dazed,.wake,.yowl,.munch,.scratch,.chirp,.purr,.click,.toy,.hiss,.lap,.sneeze,.rustle,.chatter,.yawn,.huff]
+        expect(Cue.allCases == cues && cues.map(\.rawValue) == Array(1...19),
+               "Swift 桥接和 WAV 导出保持十九个音效编号")
         expect(Demo.topSleep.rawValue == 13 && Demo.top.map(\.topScene) ==
                [.notchPeek,.topEat,.litter,.butterfly,.fish,.boxHide],"保留蜷睡预览编号并按顺序展示六种精选场景")
         let original: [Coat] = [.apricot, .milkTea, .smoke, .midnight, .rose, .ginkgo]

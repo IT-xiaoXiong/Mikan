@@ -12,12 +12,22 @@ struct PlayMotion {
     var rollChest: Float = 0
     var rollHip: Float = 0
     var rock: Float = 0
+    var embrace: Float = 0
+    var touchOffset = V2.zero
+    var tailTap: Float = 0
+    var sulk: Float = 0
+    var swish = V2.zero // seconds since braking, strength
     var wrists = V2.zero
     var kick = V2.zero
     var beg: Float = 0
     var reach = V2.zero
     var counter: Float = 0
     var crouch: Float = 0
+    var prowl: Float = 0  // Low moving shoulders, without suppressing planted steps.
+    var flatten: Float = 0  // Chest between the elbows when watching prey.
+    var dart: Float = 0
+    var catchBird: Float = 0
+    var regret: Float = 0
     var wiggle: Float = 0
     var haunch: Float = 0
     var coil: Float = 0
@@ -66,10 +76,18 @@ struct PlayMotion {
     var itch: Float = 0
     var spin: Float = 0
     var tongue: Float = 0
+    var yawnGap: Float = 0
     var sneeze: Float = 0
     var inhale: Float = 0
     var content: Float = 0
     var focused: Float = 0
+
+    // Outward and forward offsets on the floor. The contact planner and
+    // the inverse projection must agree even for an oblique approach.
+    func stalkPad(front: Bool) -> V2 {
+        let spread = front ? V2(0.275,0.97) : V2(0.128,-0.265)
+        return spread*prowl
+    }
 
     static func jumpProgress(_ t: Float) -> Float {
         // Keep horizontal momentum through take-off and brake on contact.
@@ -199,6 +217,7 @@ struct PlayMotion {
             crouch = alert*0.38
             shiver = hiss*0.18*sin(t*34)
             content = w*window(t,1.58,1.76,1.85,2.13)
+        case .yawn: yawn(t,weight:w)
         case .sneeze:
             inhale = w*window(t,0.08,0.55,0.61,0.74)
             sneeze = w*window(t,0.61,0.73,0.79,1.11)

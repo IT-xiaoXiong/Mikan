@@ -114,14 +114,15 @@ struct Rig {
         let lidT = (t + 0.18 * sin(t * 0.84)).truncatingRemainder(dividingBy: 4.55)
         let quick = window(lidT, 2.35, 2.43, 2.46, 2.57)
         let double = window(lidT, 2.71, 2.77, 2.80, 2.89) * smooth(0, 0.42, sin(t * 0.61))
+        let hunting = max(act.prowl,act.catchBird)
         blink = max(p.sleep, p.renderSize > 0 ? 0.76*p.drowsy : 0, curl, quick, double, p.stretch * 0.92,p.slowBlink,
                     a.wipe, a.rub, a.lick*0.82, a.loaf*(0.26 + 0.15*sin(t*1.41)),
-                    act.content,act.sneeze,act.shake*0.95,0.66*act.knead,0.30*p.flinch)
+                    act.content,act.sneeze,act.shake*0.95,0.66*act.knead,0.30*p.flinch,0.30*act.sulk,0.29*act.regret) * (1-hunting)
         let flick = t.truncatingRemainder(dividingBy: 6.9)
         earTwitch = sin(flick * 32) * window(flick, 0.85, 0.95, 1.1, 1.36) * 0.13 - run * gait * 0.07
                     + 0.135*a.peek - 0.08*a.wipe + 0.030*tap
                     + 0.17*act.shiver + 0.15*p.dream - 0.11*act.focused
-                    + p.boxDepth*0.09*sin(t*15)
+                    + p.boxDepth*0.09*sin(t*15) + 0.18*act.yawnGap
 
         let rebound: Float = act.verticalJump ? 1-0.058*act.startle-0.085*act.land : 1
         let sq = min(1.30, max(0.75, p.squash * rebound * (compact ? 0.94 + 0.06*p.sleep : 1)))
@@ -141,8 +142,9 @@ struct Rig {
         transform = rot(p.yaw - 0.661 * flank - 0.17*rollSide*act.belly, Y) * rot(tilt, Z) * rot(p.roll, X)
         let rollLift = (0.27 * (1-cos(p.roll)) + 0.25*sin(p.roll)) * curl
         let floorLift: Float = compact ? 0.05 + 0.30 * nap + rollLift : 0
+        let reachUp = act.catchBird*(0.36-0.12*smooth(0,0.54,-cos(p.yaw)))
         root = V3(0.36*a.side*a.spring, floorLift + spring + 0.05 * curl + 0.08 * p.fall + 0.25*a.spring, 0)
-             + V3(act.counter,0.80*act.leap+0.71*act.startle-0.13*act.hide,-0.055*act.startle)
+             + V3(act.counter,(0.80+reachUp)*act.leap+0.71*act.startle-0.13*act.hide,-0.055*act.startle)
 
         // Keep the waist flexible, with a longer line of action in flight.
         let shift = lerp(gait * sin(beat) * 0.036, 0.079 * p.weightShift, weight) * (1 - run)
@@ -151,7 +153,11 @@ struct Rig {
         let strideGain = p.stepScale-1
         let extend = push * bound * (1 + 0.52*strideGain)
         let bend = p.bend * (1 - nap) * (1 - sit)
-        let rearY = 0.95 + bounce - 0.075 * bound * sin(beat + 0.60) - 0.07 * p.brake
+        // Short legs lower the torso and shorten the IK chains together.
+        // Keep all planted toe targets and the height of props unchanged.
+        let fullReach = max(loaf,reach,curl,p.eating,act.belly,act.beg,act.hide,a.loaf,act.crouch,p.fall)
+        let shortLegs = (1-coat.traits.legs)*(1-fullReach)*(1-0.48*bound)
+        let rearY = 0.95 - 0.62*shortLegs + bounce - 0.075 * bound * sin(beat + 0.60) - 0.07 * p.brake
         let rearZ = -0.654 - 0.24 * extend + 0.11 * abs(bend) - 0.08 * attentive
         var hind = V3(-shift + 0.30 * sin(bend), rearY, rearZ)
         hind = blend(hind, V3(0, 0.60, -0.44), sit)
@@ -174,13 +180,23 @@ struct Rig {
                    -0.084*act.crouch-0.12*act.land,-0.17*act.launch)
         hind += V3(0,0.405*act.haunch-0.22*act.coil-0.104*act.rearImpact,
                    -0.11*act.haunch+0.17*act.coil)
+        if act.prowl > 0 {
+            // The hips rock above two folded hocks. Keep the head still as
+            // the pelvis changes sides, even when seen in pure profile.
+            let load = 0.70 - 0.086*act.flatten + 0.45*act.haunch - 0.074*act.coil
+            let roll = 0.087*abs(act.wiggle) + 0.056*act.wiggle
+            hind.y = lerp(hind.y,load+roll+0.28*liftBody,act.prowl)
+            hind.x += 0.093*act.wiggle
+            hind.z += 0.073*act.wiggle - 0.025*act.prowl
+        }
+        hind.y -= 0.147*act.catchBird
         hind.x += 0.26*act.spin*rollSide
         hind.x -= p.peekSide * 0.95
         // Roll the hips over the grounded rear paw before flicking the other.
         let sway = act.hipShift
         hind += V3(0.18*sway,0.10*abs(sway)+0.04*act.flick,0.08*abs(sway))
 
-        let frontY = 1.075 + bounce + 0.09 * bound * sin(beat - 0.38) - 0.08 * p.brake
+        let frontY = 1.075 - 0.69*shortLegs + bounce + 0.09 * bound * sin(beat - 0.38) - 0.08 * p.brake
         var fore = V3(shift + 0.05 * sin(bend), frontY, 0.552 + 0.18 * extend)
         fore = blend(fore, V3(0, 1.256, 0.20), sit)
         fore = blend(fore, V3(0,0.635 + breath*0.46,0.48), a.loaf)
@@ -203,6 +219,14 @@ struct Rig {
                              0.545+breath-0.071*onSide,0.631+0.062*act.rock),act.belly)
         fore = blend(fore,V3(act.counter,1.77 + 0.084*(act.reach.x+act.reach.y),0.047),act.beg)
         fore += V3(0.078*press + 0.074*act.shiver,0.056*act.pet-0.18*act.knead,0.135*act.knead)
+        fore.y -= 0.11*act.regret
+        if act.prowl > 0 {
+            let low = 0.63 - 0.103*act.flatten + 0.19*liftBody + 0.35*breath
+            fore.y = lerp(fore.y,low,act.prowl)
+            fore.z += 0.19*act.prowl + 0.073*act.flatten
+            fore.x -= 0.049*act.wiggle
+        }
+        fore.y += 0.17*act.catchBird
         fore.y -= 0.39*act.crouch + 0.225*act.land + 0.079*act.sneeze + 0.088*p.flinch
         fore.z += 0.19*act.crouch + 0.21*act.launch
         fore.y += 0.14*act.launch - 0.45*act.hide
@@ -240,7 +264,7 @@ struct Rig {
         // Counterbalance the raised paw, keeping the eyes on the target.
         let lift = max(p.left, p.right)
         let headPull: Float = 0.85
-        let baseHead = V3(p.look * 0.18 - 0.24 * wind + 0.073 * drive, 1.828, 0.90)
+        let baseHead = V3(p.look * 0.18 - 0.24 * wind + 0.073 * drive, 1.828 - 0.56*shortLegs, 0.90)
         var targetHead = baseHead + V3(0, -bounce * 0.35 - 0.11 * bound + 0.06 * p.brake - 0.06 * lift + 0.06 * p.hop, 0.07 * bound)
         targetHead = blend(targetHead, V3(0, 1.996 + breath * 0.9, 0.435), sit)
         targetHead = blend(targetHead,V3(0,1.24 + breath,0.905),a.loaf)
@@ -281,6 +305,13 @@ struct Rig {
         targetHead.y -= 0.166*act.bow+0.108*act.haunch
         targetHead += V3(-0.085*sway,-0.054*abs(sway),0.06*abs(sway))
         targetHead.y -= 0.89*act.hide + 0.18*p.flinch + 0.09*act.scratch
+        targetHead.y -= 0.125*act.regret
+        if act.prowl > 0 {
+            let low = 0.965 - 0.142*act.flatten + 0.22*breath - 0.047*act.coil
+            targetHead.y = lerp(targetHead.y,low,act.prowl)
+            targetHead.z = lerp(targetHead.z,1.35+0.073*act.flatten-0.12*act.coil,act.prowl)
+        }
+        targetHead.y += 0.16*act.catchBird
         targetHead.z += 0.30*act.crouch+0.22*act.launch+0.25*act.sneeze
         targetHead.x += rollSide*(0.22*act.scratch+0.03*act.itch-0.39*act.spin)
         targetHead.x += 0.28*act.peek*rollSide
@@ -310,13 +341,14 @@ struct Rig {
         let deskBowl: Float = p.renderSize > 0 ? 0 : p.eating
         let bow = (0.44-0.13*deskBowl)*a.sniff - 0.15*a.call + 0.093*a.chew + (0.28-0.12*deskBowl)*a.lick + 0.085*a.wash + 0.168*hands + 0.17*keyLook.y + 0.042*dip - 0.43*a.peek + 0.13*p.typingCheer
         let tiltHead = a.side*(0.24*a.wipe - 0.14*a.peek + 0.42*a.rub + 0.18*a.watch)
-        let lookAt = faceYaw + a.side*(interest + 0.82*a.puff + 0.62*a.chew*(1-a.puff)*(1-p.eating)) + 0.17*keyLook.x + 0.025*tap - glance*max(hands,shy)
-        let headTurn = rollSide*(0.61*act.belly+0.41*act.rollChest-0.74*act.spin+0.54*act.chin+0.66*act.bat-0.32*act.hiss)
+        let lookAt = faceYaw + a.side*(interest + 0.82*a.puff + 0.62*a.chew*(1-a.puff)*(1-p.eating)*(1-act.focused)) + 0.17*keyLook.x + 0.025*tap - glance*max(hands,shy)
+        let headTurn = -0.11*rollSide*act.sulk + rollSide*(0.61*act.belly+0.41*act.rollChest-0.74*act.spin+0.54*act.chin+0.66*act.bat-0.32*act.hiss)
         let chinUp = 0.41*act.chin + 0.39*act.beg + 0.19*act.inhale + 0.20*p.interest
         let pitch = 0.47*act.sneeze + 0.18*act.knead + 0.15*act.land - 0.31*act.belly - 0.12*act.alert + 0.232*act.bow
         let headRoll = rollSide*(0.41*act.belly+0.61*act.rollChest+0.15*act.rock - 0.29*act.scratch + 0.27*act.peek) + 0.33*act.shiver
-        headBasis = rot(lerp(lookAt, 1.02 * p.tailSide, sprawl)+headTurn, Y)
-                  * rot(nod + 0.17 * pat + 0.18 * attentive - sprawl * 0.198 + bow+pitch-chinUp+0.24*shy, X)
+        let aim = 0.15*act.prowl - 0.33*act.catchBird
+        headBasis = rot(lerp(lookAt, 1.02 * p.tailSide, sprawl)+headTurn-0.144*act.prowl*sin(p.yaw), Y)
+                  * rot(nod + 0.17 * pat + 0.18 * attentive - sprawl * 0.198 + bow+pitch-chinUp+0.24*shy+aim, X)
                   * rot(cock + 0.105 * attentive + flank * 0.48 + tiltHead+headRoll+0.21*p.tilt - p.peekSide*p.peekTilt, Z)
 
         // Four short chubby legs with 2-bone IK.
@@ -362,7 +394,8 @@ struct Rig {
                 let target = landing.influence > 0
                     ? PawTarget(offset:landing.offset,lift:0,planted:true) : p.feet[i]
                 let toeDirection = simd_normalize(V3(s * 0.06, 0, 1))
-                let neutral = V3(s * 0.38, 0.17, front ? 0.70 : -0.57)
+                let pad = act.stalkPad(front:front)
+                let neutral = V3(s * (0.38 + pad.x), 0.17, (front ? 0.70 : -0.57)+pad.y)
                 let world = transform * ((neutral - V3(0,0.90,0)) * squashVec) + root + V3(0,0.90,0)
                 let projection = project3D(world)
                 let delta = target.offset - V2(projection.x,projection.y)
@@ -526,7 +559,7 @@ struct Rig {
                 foot.y = max(foot.y,floor)
             }
             let ankle = foot - simd_normalize(footDir) * 0.09
-            let extensionScale = 1 + (0.15+0.32*strideGain) * bound + (front ? 0.35 * max(reach, pat) : 0)
+            let extensionScale = 1 - 0.69*shortLegs + (0.15+0.32*strideGain) * bound + (front ? 0.35 * max(reach, pat) : 0)
             let l1 = (front ? Self.upperLen : Self.thighLen) * extensionScale
             let l2 = (front ? Self.foreLen : Self.shinLen) * extensionScale
             let toAnkle = ankle - socket
@@ -544,6 +577,16 @@ struct Rig {
             if front { hint.x += s * (i == 0 ? p.left : p.right) * 0.58 }
             let hintN = simd_normalize(hint)
             var knee = socket + dir * along + hintN * perpLen
+            if act.prowl > 0 {
+                // The elbow folds backwards, the hind knee forward. Keep
+                // them slightly outside the ribcage and clear of the floor.
+                let fold = front ? V3(s*0.746,0.218,0.515) : V3(s*0.633,0.343,-0.33)
+                let follow = (ankle.z - (front ? 1.53 : -0.97))*0.23
+                let bend = fold + V3(0,0.41*(ankle.y-0.17),follow)
+                let rising = front ? 0 : 0.89*act.haunch
+                let amount = act.prowl*(0.54+0.46*act.flatten)*(1-rising)
+                knee = blend(knee,bend,amount)
+            }
             if shield > 0 {
                 knee = blend(knee,head + headBasis*V3(s*0.59,-0.54,0.59),shield)
             }
@@ -626,6 +669,7 @@ struct Rig {
                 let out = V3(lean*(0.23+0.40*low),0.45-0.53*low,-0.55)
                 let wag = V3(lean*0.18*sin(5*t)+p.turn*0.09,0.08*cos(6*t),0.17)
                 joint = qbez(base,base+out*0.75,base+out+wag,u)
+                joint.x += 0.38*act.tailSwish(u)
             } else if p.boxDepth > 0 {
                 let tip = V3(side*1.41 + 0.12*sin(t*7),2.23,0.11)
                 let upright = qbez(hind,V3(side*1.62,0.92,-0.5),tip,u)
@@ -653,7 +697,11 @@ struct Rig {
                 : 0.62 + 1.05 * sin(u * 1.95) + 0.30 * u * u + 0.16 * slow
             let running = lowTail ? 0.06 + 0.16 * u + 0.10 * sin(beat - 3.2 * u - 0.45)
                 : 0.14 + 0.34 * u + 0.18 * sin(beat - 3.2 * u - 0.45)
-            let elevation = lerp(walking, running, trail) + reach * 0.16 + 0.22 * p.brake * u
+            let pitch = lerp(walking, running, trail) + reach * 0.16 + 0.22 * p.brake * u
+            // A low curve through the middle, then a small hook at the
+            // tip. Preserve the arc length while stalking in profile.
+            let lowPitch = -0.28 + 1.53*smooth(0.26,0.99,u) + 0.10*slow
+            let elevation = lerp(pitch,lowPitch,act.prowl)
             let wave = (0.14 + 0.24 * u) * slow + tipFlick + 0.15 * sin(beat - 2.1 * u) * gait
             let fan = cos(p.yaw)
             // In a head-on view lead the tail out beside the hip before lifting
@@ -662,8 +710,22 @@ struct Rig {
             let fanOut = fan > 0 ? fan * fan * sideArc : -0.39 * fan * fan
             let curve = wave * play * (1 - 0.68 * trail) + fanOut * (1 - 0.78 * trail) + 0.45 * p.hop * side
             let radial = cos(elevation)
-            let lifted = V3(-sin(lag) * max(0.32, abs(radial)) + curve,
+            var lifted = V3(-sin(lag) * max(0.32, abs(radial)) + curve,
                             sin(elevation), -cos(lag) * radial)
+            if act.prowl > 0 {
+                let sweep = side * (0.74*sin(3.57*u)+0.13*slow*u)
+                let tangent = V3(sin(sweep)*radial,sin(elevation),-cos(sweep)*radial)
+                lifted = blend(lifted,tangent,0.85*act.prowl)
+            }
+            if act.sulk > 0 {
+                // An annoyed tail sweeps low beside the hip. Direct its
+                // tangent around the flank, with recoil reaching the tip last.
+                let swat = act.tailSwish(u)*a.side
+                let arc = 0.41+0.82*sin(2.44*u)+0.82*swat
+                let height = 0.24+0.29*smooth(0.58,1,u)-0.52*swat
+                let sideways = V3(a.side*sin(arc),height,-cos(arc))
+                lifted = blend(lifted,sideways,act.sulk)
+            }
             let sweep = longHair ? -0.26 + 1.87 * smooth(0.17,0.965,u) + 0.14 * slow
                                  : -0.95 + 1.48 * u + 0.22 * slow
             let settle = -1.25 * smooth(0.08, 0.40, point.y)

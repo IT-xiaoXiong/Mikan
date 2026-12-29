@@ -75,6 +75,22 @@ enum StepSize: Int, Codable, CaseIterable {
     var factor: Float { [1,1.24,1.40][rawValue] }
 }
 
+enum HoverStyle: Int, Codable, CaseIterable {
+    case solid, eraser, outline
+    var name: String { ["实体让位","局部擦除","细线稿"][rawValue] }
+}
+
+enum HoverDelay: Int, Codable, CaseIterable {
+    case quick, normal, patient
+    var seconds: Float { [0.25,0.45,0.80][rawValue] }
+    var name: String { ["0.25 s","0.45 s","0.80 s"][rawValue] }
+}
+
+enum Accessory: Int, Codable, CaseIterable {
+    case none, mandarin, bow
+    var name: String { ["无","小蜜柑","蝴蝶结"][rawValue] }
+}
+
 struct Options: Codable, Equatable {
     var size: Float = 86
     var coatIndex = 0
@@ -122,6 +138,22 @@ struct Options: Codable, Equatable {
         get { savedStride ?? .open }
         set { savedStride = newValue }
     }
+    private(set) var savedHoverStyle: HoverStyle?
+    private(set) var savedHoverDelay: HoverDelay?
+    var hoverStyle: HoverStyle {
+        get { savedHoverStyle ?? .solid }
+        set { savedHoverStyle = newValue == .solid ? nil : newValue }
+    }
+    var hoverDelay: HoverDelay {
+        get { savedHoverDelay ?? .normal }
+        set { savedHoverDelay = newValue == .normal ? nil : newValue }
+    }
+    private(set) var accessory: Accessory?
+    var decoration: Accessory {
+        get { accessory ?? .none }
+        set { accessory = newValue == .none ? nil : newValue }
+    }
+    var strideFactor: Float { stepSize.factor * (0.74 + 0.26*coat.traits.legs) }
     var unit: Float { size / 3.55 }
     // Points per second. Crossing a larger desktop never increases this cap.
     var topSpeed: Float {

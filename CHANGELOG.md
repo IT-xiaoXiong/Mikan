@@ -2,6 +2,29 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
+## 2.5.0 · Unreleased / 尚未发布
+
+- The cat stalks a bird in two quick bursts, freezes low between them, wiggles its haunches and springs from planted paws. Pick **Play → Play & explore → Stalk a bird** or wait for a spontaneous visit.
+- **Motion → Hover** defaults to a solid cat that steps aside. A local cutout or a fine outline can appear after 0.25, 0.45 or 0.80 seconds. Passing under a stationary pointer never activates either effect. On macOS the wait for a Metal drawable moved off the main thread.
+- Four new cats join the same motion system. Cocoa has dark points, Opal has mismatched eyes, Toast takes short-legged strides and Lilac has folded ears. Put a tangerine or a bow on any cat.
+- Choose English or Simplified Chinese, run across adjoining screens and hide the cat in selected apps or fullscreen. An optional pause shortcut coexists with manual and automatic hiding.
+- Windows adds login launch, optional reminders from GitHub and Gitee and hardware refresh up to 120 Hz. On Mac, the letter-bubble panel explains how to check access after updating.
+- 小鸟偶尔落在桌面啄食。小猫分两次疾跑接近，屈肘贴地观察，再扭扭屁股、蹬地飞扑。扑空后，它望着飞走的小鸟，垂下耳朵。也可以点「逗一逗 → 玩耍与探索 → 潜行扑鸟」。
+- 「动作与声音 → 鼠标悬停」默认实体让位。局部擦除和细线稿可选 0.25、0.45 或 0.80 秒。猫自己经过静止指针不会触发。Mac 在后台等待 Metal 可绘制表面，让主线程继续响应输入。
+- 新增重点色可可、异瞳白猫雪梨、短腿年糕和折耳芋泥。十三只猫共用互动和动作，可搭配头顶小蜜柑或蝴蝶结。
+- 双端可选简体中文、英文或跟随系统。跨相邻屏幕延续步态。全屏隐藏、指定应用隐藏和暂停快捷键可分别开启，手动暂停不会被自动恢复。
+- Windows 新增登录启动、双源更新提醒和最高 120 Hz 的硬件绘制。Mac 实际字母设置增加更新后的权限排查提示。
+
+### 2.4 · Development milestone / 开发里程碑
+
+- Cats watch birds and follow butterflies on the desktop and on window ledges. They yawn, react to recent play and make different sounds. During a prolonged unsuccessful chase they can huff, swish their tails, walk away briefly and resume the original mode.
+- 桌面和窗沿可观鸟、等蝴蝶落鼻尖或打哈欠。近期互动短暂影响动作选择，音效随猫咪变化。连续追不上会压耳哼气、甩尾走开，休息后按原模式继续。
+
+### 2.3 · Development milestone / 开发里程碑
+
+- Pass a rolling yarn ball, stroke a sleeping cat or rub its belly for bunny kicks. Play with a laser dot, a feather wand or a fish. The paw menu groups activities and the guide now has eight lessons, including the later sulk.
+- 可以和猫传毛线球、睡梦轻抚、摸肚皮触发兔子蹬，也能用激光点、羽毛棒和小鱼干逗猫。菜单按玩法分组，加上后续的闹别扭，教程共八课。
+
 ## 2.2.0 · Unreleased / 尚未发布
 
 - The cat stays visible for quick passes, petting, clicks and drags. A short hover opens a gap at the pointer. Follow the orange dot in the four new gesture lessons.

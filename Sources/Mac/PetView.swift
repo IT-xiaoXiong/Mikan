@@ -8,17 +8,32 @@ final class PetView: NSView {
     private let prop = WorldPropLayer()
     private let onDesktop: Bool
     private let renderer: Renderer
-    private let scratches: [RenderScratch]
-    private var slotIndex = 0
+    private var scratches: [RenderScratch]
+    // The window server can take several refresh intervals to recycle a
+    // drawable. Only the acquisition runs off-main. Keep the latest pose,
+    // position and prop together while it waits, never a backlog of frames.
+    private let acquire = DispatchQueue(label:"Mikan.drawable",qos:.userInteractive,autoreleaseFrequency:.workItem)
+    private struct Sample {
+        let pose: Pose
+        let options: Options
+        let span: Float
+        let frame, clip: CGRect?
+        let actor: WorldActor?
+        let size: Int
+        let scale: CGFloat
+    }
+    private var latest: Sample?
+    private var waiting = false
     // Main thread only. Never exhaust all three drawables waiting for main
     // queue callbacks, even when a display change interrupts presentation.
     private var pendingFrames = 0
     private var submission = 0
     private var displayed = 0
-    private let slots = DispatchSemaphore(value: 3)
     #if MIKAN_QA
     var presented = 0
     var presentationTimes: [CFTimeInterval] = []
+    var acquireCosts: [Double] = []
+    var encodeCosts: [Double] = []
     var waitTime = 0.0
     var drawTime = 0.0
     #endif
@@ -60,6 +75,7 @@ final class PetView: NSView {
     func discardPendingFrames() {
         // A display change or pause makes earlier screen-local positions stale.
         displayed = submission
+        latest = nil
         surface.isHidden = true
         prop.update(nil,scale:1)
     }
@@ -67,9 +83,7 @@ final class PetView: NSView {
     @discardableResult
     func draw(_ pose: Pose, options: Options, span: Float = canvasSpan, frame: CGRect? = nil,
               clip: CGRect? = nil, actor: WorldActor? = nil) -> Bool {
-        guard bounds.width > 0, window != nil, !scratches.isEmpty, pendingFrames < 2,
-              slots.wait(timeout: .now()) == .success
-        else { return false }
+        guard bounds.width > 0, window != nil, !scratches.isEmpty, pendingFrames < 2 else { return false }
         let scale = window?.backingScaleFactor ?? 2
         let size = max(64, min(640, Int(((frame?.width ?? bounds.width) * scale).rounded())))
         if Int(surface.drawableSize.width) != size || Int(surface.drawableSize.height) != size {
@@ -78,19 +92,50 @@ final class PetView: NSView {
             surface.drawableSize = CGSize(width: size, height: size)
             CATransaction.commit()
         }
-        let scratch = scratches[slotIndex % scratches.count]
-        slotIndex = (slotIndex + 1) % scratches.count
+        latest = Sample(pose:pose,options:options,span:span,frame:frame,clip:clip,actor:actor,size:size,scale:scale)
+        guard !waiting else { return false }
+        waiting = true
+        acquire.async { [weak self, surface] in
+            #if MIKAN_QA
+            let before = CACurrentMediaTime()
+            #endif
+            let drawable = surface.nextDrawable()
+            #if MIKAN_QA
+            let wait = CACurrentMediaTime()-before
+            #endif
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.waiting = false
+                #if MIKAN_QA
+                self.acquireCosts.append(wait*1000)
+                self.waitTime += wait
+                #endif
+                let sample = self.latest
+                self.latest = nil
+                guard let sample, let drawable, drawable.texture.width == sample.size,
+                      self.window != nil else { return }
+                self.submit(sample,to:drawable)
+            }
+        }
+        return true
+    }
+
+    private func submit(_ request: Sample, to drawable: CAMetalDrawable) {
+        let size = request.size, scale = request.scale
+        let clip = request.clip, actor = request.actor
         #if MIKAN_QA
-        let before = CACurrentMediaTime()
+        let begin = CACurrentMediaTime()
         #endif
-        guard let drawable = surface.nextDrawable(), drawable.texture.width == size,
-              let cmd = renderer.encode(pose, options: options, span: span, scratch: scratch, target: drawable.texture)
-        else {
-            slots.signal()
-            return false
+        guard let scratch = scratches.popLast() else { return }
+        guard let cmd = renderer.encode(request.pose,options:request.options,span:request.span,
+                                        scratch:scratch,target:drawable.texture) else {
+            scratches.append(scratch)
+            return
         }
         #if MIKAN_QA
-        waitTime += CACurrentMediaTime() - before
+        let encoding = CACurrentMediaTime()-begin
+        waitTime += encoding
+        encodeCosts.append(encoding*1000)
         drawable.addPresentedHandler { [weak self] drawable in
             let when = drawable.presentedTime
             DispatchQueue.main.async {
@@ -100,14 +145,19 @@ final class PetView: NSView {
                 }
             }
         }
-        cmd.addCompletedHandler { [weak self] b in
-            let duration = b.gpuEndTime - b.gpuStartTime
-            DispatchQueue.main.async { self?.drawTime += duration }
-        }
         #endif
-        let sem = slots
-        cmd.addCompletedHandler { _ in sem.signal() }
-        if onDesktop, let frame {
+        cmd.addCompletedHandler { [weak self] b in
+            #if MIKAN_QA
+            let duration = b.gpuEndTime - b.gpuStartTime
+            #endif
+            DispatchQueue.main.async {
+                self?.scratches.append(scratch)
+                #if MIKAN_QA
+                self?.drawTime += duration
+                #endif
+            }
+        }
+        if onDesktop, let frame = request.frame {
             // Commit pose and position together. Skipping a busy drawable leaves
             // both at the previous sample, so planted feet cannot slide a frame.
             submission += 1
@@ -145,6 +195,5 @@ final class PetView: NSView {
             cmd.present(drawable)
             cmd.commit()
         }
-        return true
     }
 }

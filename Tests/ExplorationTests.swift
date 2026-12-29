@@ -68,7 +68,9 @@ extension Checks {
                                          "stroke should run over the forehead")
                         }
                     }
-                    if player.result == lesson.action { seen=true }
+                    if lesson == .patience {
+                        if player.breakPart == .protest && p.activity.performance.sulk>0.94 { seen=true }
+                    } else if let target=lesson.action, player.result == target { seen=true }
                     precondition(p.dazed==0)
                 }
                 expect(seen && marker,"real recognizer in \(lesson) lesson / \(Int(size)) pt")
@@ -129,7 +131,10 @@ extension Checks {
                         continue
                     }
                     if !began { origin=item.position; began=true }
-                    if item.reveal>0 && item.position == origin && simd_distance(cat.center,item.position)<2.35*o.unit {
+                    if action == .birdHunt, let origin {
+                        if item.peck == nil && simd_distance(origin,item.position)>2.3*o.unit &&
+                           simd_distance(cat.center,origin)<1.9*o.unit { arrived=true }
+                    } else if item.reveal>0 && item.position == origin && simd_distance(cat.center,item.position)<2.35*o.unit {
                         arrived=true
                     }
                     precondition(item.position.x>=area.x && item.position.x<=area.z &&
@@ -707,20 +712,64 @@ extension Checks {
     static func testDeliberateHover() {
         for hz in [30,60,120] {
             let dt=1/Float(hz), area=V4(0,0,1512,982), cursor=V2(512,448)
-            for role in [PointerRole.arrow,.hand,.text] {
-                var guardSpace=PointerSpace(7)
-                var p=Pose()
-                for frame in 0..<(hz*2) {
-                    let center = frame<hz ? cursor+V2(300,0) : cursor
-                    p=Pose()
-                    p.time=Float(frame)*dt
-                    guardSpace.observe(dt,time:p.time,cursor:cursor,center:center,bounds:area,unit:24,
-                                       role:role,react:false)
-                    guardSpace.apply(to:&p,cursor:cursor,center:center,unit:24,role:role,pressed:false,busy:true)
-                    if frame<hz+hz/3 { precondition(p.opacity==1 && p.visibleClearance.w==0) }
+            for role in [PointerRole.arrow,.hand,.text,.precision,.forbidden,.wait] {
+                for style in HoverStyle.allCases {
+                    for delay in HoverDelay.allCases {
+                        var space=PointerSpace(7)
+                        var clock: Float = 0
+                        func sample(_ point: V2, center: V2, interacting: Bool=false, mode: HoverStyle?=nil) -> Pose {
+                            clock+=dt
+                            var p=Pose()
+                            p.time=clock
+                            space.observe(dt,time:clock,cursor:point,center:center,bounds:area,unit:24,
+                                role:role,react:false,style:mode ?? style,delay:delay,interacting:interacting)
+                            space.apply(to:&p,cursor:point,center:center,unit:24,role:role,pressed:false,busy:true)
+                            precondition(p.opacity==1)
+                            return p
+                        }
+                        for frame in 0..<(hz*2) {
+                            let center = frame<hz ? cursor+V2(300,0) : cursor
+                            let p = sample(cursor,center:center)
+                            precondition(p.visibleClearance.w==0,"a cat walking under a parked pointer cannot arm hover")
+                        }
+                        for i in 0..<hz {
+                            // Tiny input noise while resting over the cat.
+                            let p=sample(cursor+V2(Float(i%3),0),center:cursor)
+                            precondition(p.visibleClearance.w==0)
+                        }
+                        _=sample(cursor+V2(100,0),center:cursor)
+                        for i in 0..<(hz+3) {
+                            let p=sample(cursor,center:cursor)
+                            let age = Float(i)*dt
+                            if style == .solid || age<=delay.seconds-0.001 { precondition(p.visibleClearance.w==0) }
+                            if age>delay.seconds+0.131 {
+                                switch style {
+                                case .solid: precondition(p.clearanceScale==0 && space.roomy)
+                                case .eraser: precondition(p.visibleClearance.z*24>=15.99 && p.visibleClearance.w>p.visibleClearance.z)
+                                case .outline: precondition(-p.visibleClearance.z*24>=15.99 && p.visibleClearance.w == 1)
+                                }
+                            }
+                        }
+                        let leaving=sample(cursor+V2(180,0),center:cursor)
+                        if style == .outline { precondition(leaving.clearanceScale>0 && leaving.clearanceScale<1) }
+                        for _ in 0..<hz/3 { _=sample(cursor+V2(180,0),center:cursor) }
+                        space.press(at:clock)
+                        for i in 0..<(hz*2) {
+                            let p=sample(cursor,center:cursor,interacting:i<hz/3)
+                            precondition(p.visibleClearance.w==0,"clicks should not arm a delayed hover")
+                        }
+                        _=sample(cursor+V2(120,0),center:cursor)
+                        for i in 0..<(hz*2) {
+                            let p=sample(cursor,center:cursor,interacting:i<hz/2)
+                            precondition(p.visibleClearance.w==0,"petting cannot leave a pending hover")
+                        }
+                        _=sample(cursor+V2(120,0),center:cursor)
+                        for _ in 0..<(hz+3) { _=sample(cursor,center:cursor) }
+                        precondition(sample(cursor,center:cursor,mode:.solid).visibleClearance.w==0)
+                    }
                 }
-                precondition(p.clearanceScale==1 && (role == .text ? p.opacity<0.4 : p.opacity==1))
             }
+            expect(true,"solid, cutout and ink across tools and delays, no stationary, pressed or gesture triggers @\(hz)")
             var box=DesktopFind(.box,at:cursor,screen:area,low:V2(50,50),high:V2(1400,850),unit:24,surprise:false)
             for i in 0..<(2*hz) {
                 box.update(dt,playAge:0,weight:0,fade:1,mouse:i<hz ? .zero : box.origin)

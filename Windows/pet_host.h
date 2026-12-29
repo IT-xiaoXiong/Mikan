@@ -3,10 +3,13 @@
 
 enum { OUTLINE = 1, ROLL = 2, STUMBLE = 4, HABITS = 8, TYPING = 16 };
 enum { PLACE, BUTTON_DOWN, BUTTON_UP, DRAG, WHEEL, KEY_BEAT, END_INPUT, INVITE, RECALL,
-       TRICK, CURSOR_ROLE, LEDGE_START, LEDGE_END, PRACTICE, PRACTICE_TAP, TASKBAR, GO_TO_BAR, PROTECT_INPUT };
+       TRICK, CURSOR_ROLE, LEDGE_START, LEDGE_END, PRACTICE, PRACTICE_TAP, TASKBAR, GO_TO_BAR, PROTECT_INPUT, LURE,
+       SCREEN_MIN, SCREEN_MAX, ENTER_SCREEN };
 enum { FOLLOW, ROAM, QUIET };
-enum { CAT_COUNT = 9, DEMO_COUNT = 30 };
-enum { MODE_SHIFT = 6, HIDE_BUBBLES = 256, NATURE_SHIFT = 9, SPEED_SHIFT = 12, STRIDE_SHIFT = 14, SCOPE_SHIFT = 16 };
+enum { CAT_COUNT = 13, DEMO_COUNT = 34, LESSON_COUNT = 8 };
+enum { MODE_SHIFT = 6, HIDE_BUBBLES = 256, NATURE_SHIFT = 9, SPEED_SHIFT = 12, STRIDE_SHIFT = 14, SCOPE_SHIFT = 16,
+       ACCESSORY_SHIFT = 18, HOVER_SHIFT = 20, DELAY_SHIFT = 22 };
+enum { HOVER_SOLID, HOVER_ERASER, HOVER_INK };
 enum { DESKTOP_ONLY, BOTH, BAR_ONLY };
 enum { FIELD = 160, VECTORS = 367 };
 typedef struct {
@@ -14,6 +17,7 @@ typedef struct {
     float left, right, hop, grip, tuck, dazed, keyboard, invited;
     float uniforms[VECTORS * 4];
     float item, itemX, itemY, itemSize, itemAlpha, side, scene, pastime;
+    float crossing, entryU, entryV;
 } PetFrame;
 int pet_start(uint32_t seed);
 void pet_stop(void);

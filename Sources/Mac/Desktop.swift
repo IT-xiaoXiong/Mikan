@@ -137,6 +137,8 @@ private extension NSScreen {
 final class Desktop: NSObject {
     private let panel = Overlay(size:160)
     private let pet: PetView
+    private let renderer: Renderer
+    private var seam: (panel: Overlay, view: PetView)?
     private let pointer = Pointer()
     private let typing = Typing()
     var hasOwnPlans: Bool { motion.independent }
@@ -150,6 +152,8 @@ final class Desktop: NSObject {
         if kind == .perch { hints.invalidate() }
         motion.play(kind)
     }
+    func lure(_ kind: Lure?) { motion.lure(kind) }
+    var currentLure: Lure? { motion.currentLure }
     var reportTyping: ((LetterState) -> Void)?
     private var hints = DesktopHints()
     var invited: Bool { motion.invited }
@@ -171,6 +175,7 @@ final class Desktop: NSObject {
 
     init(_ renderer: Renderer, options: Options) {
         self.options = options
+        self.renderer = renderer
         pet = PetView(renderer, onDesktop:true)
         super.init()
         panel.contentView = pet
@@ -201,7 +206,9 @@ final class Desktop: NSObject {
         if options.habits != new.habits { typing.stop() }
         options = new
         if !new.sounds { sounds.stop() }
-        if !paused && !asleep { frame() }
+        // Only start() installs the input monitors and seeds a companion.
+        // An options change at launch must not bootstrap a bare frame loop.
+        if running && !paused && !asleep { frame() }
     }
 
     func setPaused(_ value: Bool) {
@@ -211,6 +218,7 @@ final class Desktop: NSObject {
     @objc private func suspend() { asleep = true; stop() }
     @objc private func wake() { asleep = false; if !paused { start() } }
     @objc private func reconfigure() {
+        retireSeam()
         pointer.reset()
         pet.discardPendingFrames()
         display = nil
@@ -244,6 +252,7 @@ final class Desktop: NSObject {
     }
 
     func stop() {
+        retireSeam()
         typing.stop()
         pointer.reset()
         pet.discardPendingFrames()
@@ -289,6 +298,11 @@ final class Desktop: NSObject {
 
     private func handle(_ event: NSEvent) {
         guard running else { return }
+        #if MIKAN_QA
+        // Recorded pointer paths and live mouse buttons/scrolls are
+        // mutually exclusive. The input test still exercises both monitors.
+        if simulate || testPointer != nil { return }
+        #endif
         let p=NSEvent.mouseLocation
         #if MIKAN_QA
         if checkInput {
@@ -324,6 +338,39 @@ final class Desktop: NSObject {
         }
     }
 
+    private func retireSeam() {
+        seam?.view.discardPendingFrames()
+        seam?.panel.orderOut(nil)
+        seam = nil
+    }
+
+    // macOS can clip a borderless window to a single Space. Render the same
+    // skeleton in the adjoining display only while it straddles the seam.
+    private func drawSeam(_ target: NSScreen?, side: CGFloat) {
+        guard let target, let path=motion.crossing,
+              path.signedDistance(motion.center) > -Float(side)*0.5 else {
+            if seam != nil { retireSeam() }
+            return
+        }
+        if seam == nil {
+            let panel=Overlay(size:side)
+            let view=PetView(renderer,onDesktop:true)
+            panel.contentView=view
+            seam=(panel,view)
+        }
+        guard let seam else { return }
+        let f=target.frame
+        if seam.panel.frame != f {
+            seam.view.discardPendingFrames()
+            seam.panel.setFrame(f,display:false)
+        }
+        let center=motion.center+path.translation
+        let rect=CGRect(x:CGFloat(center.x)-f.minX-side/2,y:CGFloat(center.y)-f.minY-side/2,
+                        width:side,height:side)
+        if !seam.panel.isVisible { seam.panel.orderFrontRegardless() }
+        seam.view.draw(motion.pose,options:options,frame:rect)
+    }
+
     private func frame() {
         let now=CACurrentMediaTime()
         let dt=Float(now-previous)
@@ -333,16 +380,40 @@ final class Desktop: NSObject {
         if let testPointer { mouse=testPointer }
         if simulate, let f=display?.frame {
             let elapsed = now - testStart
-            mouse=NSPoint(x:f.midX+280*sin(elapsed*2.1),y:f.midY+112*cos(elapsed*2.96))
+            if checkPatience {
+                let t = elapsed*Double.pi
+                mouse=NSPoint(x:f.midX+min(f.width*0.38,562)*cos(t),y:f.midY+min(f.height*0.36,348)*sin(t))
+            } else {
+                mouse=NSPoint(x:f.midX+280*sin(elapsed*2.1),y:f.midY+112*cos(elapsed*2.96))
+            }
             callbackTimes.append(now)
         }
         callbacks += 1
         #endif
         // Let an outing finish on its original screen. Always return the
         // system pointer if the user's mouse has crossed to another display.
-        if display == nil || ((motion.onTop || (!motion.independent && !motion.detached)) && display?.frame.contains(mouse) != true) {
-            display = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main
-            motion.place(at:mouse.vector, options)
+        var target: NSScreen?
+        if display == nil {
+            display = NSScreen.screens.first(where:{ $0.frame.contains(mouse) }) ?? NSScreen.main
+            motion.place(at:mouse.vector,options)
+        } else if let source=display {
+            if !source.frame.contains(mouse), motion.onTop || (!motion.independent && !motion.detached) {
+                target=NSScreen.screens.first(where:{ $0.frame.contains(mouse) })
+            }
+            motion.route(from:source.frame.edges,to:target?.frame.edges,toward:mouse.vector,options:options)
+            if let target {
+                if let path=motion.crossing {
+                    if path.signedDistance(motion.center) >= 0.5*canvasSpan*options.unit {
+                        let position=motion.center+path.translation
+                        motion.enterDisplay(at:position,mouse:mouse.vector)
+                        display=target
+                        hints.invalidate()
+                    }
+                } else if motion.onTop || options.top.scope == .topOnly {
+                    display=target
+                    motion.place(at:mouse.vector,options)
+                }
+            }
         }
         guard let display else { pointer.reset(); panel.orderOut(nil); return }
         let f=display.frame
@@ -368,6 +439,15 @@ final class Desktop: NSObject {
             if p.right>0.5 && p.left==0 { responses.insert(1) }
             if p.hop>0.45 { responses.insert(2) }
             if p.tuck>0.6 { responses.insert(3) }
+        }
+        if simulate && checkPatience {
+            if let part=motion.breakPart, patienceSteps.last != part {
+                print("sulk",part,"at",now-testStart)
+                patienceSteps.append(part)
+            }
+            if patienceSteps.last == .relax && motion.breakPart == nil && motion.pose.run>0.62 {
+                resumedChase = true
+            }
         }
         observedFps.insert(motion.fps)
         #endif
@@ -400,11 +480,12 @@ final class Desktop: NSObject {
         var actor = motion.worldActor
         actor?.position -= f.origin.vector
         if pet.draw(motion.pose,options:options,frame:rect,clip:clip,actor:actor) { framesSubmitted += 1 }
+        if target != nil || seam != nil { drawSeam(target,side:side) }
         if f.contains(mouse) { pointer.track(mouse,motion.context.pointer == .arrow ? options.cursor : 0,in:panel) }
         else { pointer.reset() }
         if let cue=motion.cue {
             motion.cue=nil
-            if options.sounds { sounds.play(cue,options.volume) }
+            if options.sounds { sounds.play(cue,options.volume,coat:options.coat) }
         }
         schedule(motion.fps)
         #if MIKAN_QA
@@ -416,6 +497,12 @@ final class Desktop: NSObject {
     var topScenario: TopScenario? { motion.topStage.scenario }
     var topSize: Float { motion.effectiveSize }
     var passesClicks: Bool { panel.ignoresMouseEvents && !panel.canBecomeKey }
+    var checkPatience = false
+    private var patienceSteps = [ChaseBreak.Part]()
+    private var resumedChase = false
+    var patiencePassed: Bool {
+        patienceSteps == [.protest,.leave,.relax] && resumedChase && passesClicks
+    }
     private var testStart = 0.0
     private var callbackTimes: [CFTimeInterval] = []
     private var positionCost: [Double] = []
@@ -426,6 +513,8 @@ final class Desktop: NSObject {
             testStart = CACurrentMediaTime()
             repositionCount = 0
             pet.presentationTimes.removeAll()
+            pet.acquireCosts.removeAll()
+            pet.encodeCosts.removeAll()
             positionCost.removeAll()
         }
     }
@@ -444,6 +533,8 @@ final class Desktop: NSObject {
         profile("present",intervals(pet.presentationTimes.filter { $0 >= testStart }))
         profile("callback",intervals(callbackTimes))
         profile("move",positionCost)
+        profile("drawable wait",pet.acquireCosts)
+        profile("encode",pet.encodeCosts)
         profile("main work",renderCost)
         print("window origin changes",repositionCount,"target",tickRate)
     }

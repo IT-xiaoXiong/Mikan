@@ -11,6 +11,18 @@ final class Preferences: ObservableObject {
             if oldValue != options { changed?(options) }
         }
     }
+    private static let deskKey = "mikan.desk.v1"
+    @Published var desk: DeskRules {
+        didSet {
+            guard oldValue != desk else { return }
+            if persist, let data=try? JSONEncoder().encode(desk) {
+                UserDefaults.standard.set(data,forKey:Self.deskKey)
+            }
+            deskChanged?(desk)
+        }
+    }
+    @Published var shortcutUnavailable = false
+    var deskChanged: ((DeskRules) -> Void)?
     @Published var names: CatNames
     @Published var demo: Demo = .play
     @Published var tab = 0
@@ -28,6 +40,8 @@ final class Preferences: ObservableObject {
     private let persist: Bool
     init(persist: Bool, preview: Coat? = nil) {
         self.persist=persist
+        desk = persist ? UserDefaults.standard.data(forKey:Self.deskKey)
+            .flatMap { try? JSONDecoder().decode(DeskRules.self,from:$0) } ?? DeskRules() : DeskRules(language:.chinese)
         names = CatNames(persist: persist)
         var initial = Options()
         if persist, let data=UserDefaults.standard.data(forKey:Self.key),

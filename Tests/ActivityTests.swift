@@ -613,7 +613,7 @@ extension Checks {
             }
         }
         expect(games == [.nuzzle,.loaf,.hunt,.wander,.wash,.puff,.knead,.belly,.beg,.chase,.yarn,
-                         .box,.edge,.shake,.scratch,.tail,.blep,.sneeze,.pray,.meal,.drink,.fish,.litter],
+                         .box,.edge,.shake,.scratch,.tail,.blep,.sneeze,.pray,.meal,.drink,.fish,.litter,.yawn,.birdWatch,.flutter,.birdHunt],
                "all autonomous activities without a window are reachable, including rare surprises")
 
         // Run a real idle outing with and without pointer noise. The route

@@ -10,6 +10,13 @@ struct DesktopFind {
     let boundary: V4
     let unit: Float
     let surprise: Bool
+    private var bird: BirdHunt?
+    mutating func pursueBird(_ dt: Float, age: Float, center: V2,
+                             facing: Float, normal: Float) -> Excursion? {
+        bird?.pursue(dt,age:age,center:center,facing:facing,normal:normal)
+    }
+    private var birdFade: Float = 1
+    private var takeoff: V2?
     private(set) var actor: WorldActor
     private var tray = LitterVisit()
     var leavingTray: Bool { kind == .litter && tray.ready }
@@ -18,6 +25,9 @@ struct DesktopFind {
     private var hover = HoverDwell()
     private var contact: Float?
     private var rolled: Float = 0
+    private var rally: YarnRally?
+    private(set) var passes = 0
+    private let low, high: V2
     // A compact screen needs only the final shot. On open ground the
     // kitten can catch up to one or two softer taps before the rebound.
     private var shortRolls = 0
@@ -32,17 +42,30 @@ struct DesktopFind {
         switch kind {
         case .litter: return -direction*0.82
         case .yarn: return direction*1.24
+        case .birdHunt: return bird?.yaw ?? 0
         case .box: return direction*1.3
         case .meal, .drink: return direction*0.82
         default: return direction*1.02
         }
     }
 
-    init(_ kind: Pastime, at point: V2, screen: V4, low: V2, high: V2, unit u: Float, surprise: Bool) {
+    init(_ kind: Pastime, at point: V2, screen: V4, low: V2, high: V2, unit u: Float, surprise: Bool, from start: V2? = nil) {
         self.kind = kind
         self.surprise = surprise
         boundary = screen
+        self.low = low
+        self.high = high
         unit = u
+        if kind == .birdHunt {
+            let target=BirdHunt(from:start ?? (low+high)*0.5,near:point,low:low,high:high,screen:screen,unit:u)
+            bird=target
+            approach=target.approach
+            direction=target.direction
+            exit=target.landing
+            origin=target.perch
+            actor=WorldActor(kind:.bird,position:target.perch,facing:target.direction,scale:u*0.78)
+            return
+        }
         let towardEdge: Float = point.x < (low.x+high.x)*0.5 ? -1 : 1
         let d = kind == .yarn ? towardEdge : -towardEdge
         direction = d
@@ -90,10 +113,15 @@ struct DesktopFind {
     mutating func update(_ dt: Float, playAge: Float, weight: Float, fade: Float, mouse: V2) {
         cue = nil
         elapsed += dt
+        let previousT=t
         self.t = playAge
         self.weight = weight
         actor.reveal = smooth(0,0.32,elapsed)*fade
         if kind != .yarn { actor.phase = elapsed }
+        if let bird {
+            birdFade=fade
+            bird.animateBird(&actor,t:t,elapsed:elapsed,dt:playAge == 0 ? dt : max(0,t-previousT),cue:&cue)
+        }
         hover.update(dt,cursor:mouse,target:actor.position,
                      near:simd_distance(mouse,actor.position) < 1.32*unit,unit:unit)
         actor.opacity += ((hover.age > 0.48 ? 0.42 : 1)-actor.opacity)*damp(16,dt)
@@ -107,6 +135,9 @@ struct DesktopFind {
             let beat = (t-0.25).truncatingRemainder(dividingBy:0.7)
             if playing && t < 4.45 && beat >= 0.41 && beat-dt < 0.41 { cue = .munch }
         case .drink:
+            // Every other lap has a tiny wet click at tongue contact.
+            let cycle = (t-0.49).truncatingRemainder(dividingBy:0.64)
+            if playing && t<4.02 && cycle >= 0 && cycle < dt { cue = .lap }
             actor.progress = 1-0.64*smooth(0.3,4.1,t)
             actor.phase = t
         case .litter:
@@ -135,13 +166,20 @@ struct DesktopFind {
     }
     private var depth: Float { window(t,0.88,1.17,4.97,5.36) }
     var airborne: Bool {
+        if bird != nil { return (0.67...1.69).contains(t) }
         if surprise, let contact { return t-contact < 0.63 }
         return kind == .box && ((0.34...1.07).contains(t) || (5.04...5.77).contains(t))
     }
     var startled: Bool { surprise && contact != nil }
 
-    mutating func perform(_ dt: Float, center: V2, guide: inout Excursion) -> Float {
+    mutating func perform(_ dt: Float, center: V2, guide: inout Excursion,
+                           brush: Brush? = nil, nature: Temperament = .curious) -> Float {
         switch kind {
+        case .birdHunt:
+            // Commit from the last planted footprint, not a nearby waypoint.
+            let mark = takeoff ?? center
+            takeoff = mark
+            bird?.steer(&guide,t:t,from:mark)
         case .box:
             let inside = window(t,0.40,0.98,5.10,5.68)
             guide.goal = approach + V2(origin.x-approach.x,0)*inside
@@ -171,6 +209,26 @@ struct DesktopFind {
             guide.heading = lerp(yaw,0.29*direction,settle)
             guide.rest = 2.94*sqrt(settle)
         case .yarn:
+            if let brush, contact == nil, (rally?.canPass ?? (passes == 0 && t > strikeAt+0.04 && actor.velocity.x*direction>0)),
+               YarnRally.meets(brush,ball:actor,center:center,side:direction) {
+                if rally == nil { rally = YarnRally(ball:actor,side:direction,nature:nature) }
+                rally?.intercept(brush,ball:actor,center:center,low:low,high:high)
+                passes += 1
+                cue = .toy
+            }
+            if var play = rally {
+                play.advance(dt,ball:&actor,center:center,guide:&guide,bounds:boundary)
+                if play.tapped { cue = .toy }
+                rally = play
+                if play.complete {
+                    rally = nil
+                    runOffset = (actor.position-origin)/unit
+                    runSpin = actor.phase*0.61
+                    shortRolls = 0
+                    strikeAt = t + 0.56
+                }
+                return .infinity
+            }
             return roll(dt,center:center,guide:&guide)
         default: break
         }
@@ -259,6 +317,10 @@ struct DesktopFind {
     }
 
     func style(_ art: inout ActivityPose, center: V2, dt: Float) {
+        if let bird {
+            bird.style(&art,t:t,elapsed:elapsed,fade:birdFade)
+            return
+        }
         guard weight > 0 else { return }
         if (kind == .meal || kind == .drink) && t >= kind.groomingStart {
             art.play(.wash,age:t-kind.groomingStart,dt:0,weight:weight,side:-direction)
@@ -293,7 +355,9 @@ struct DesktopFind {
             art.performance.alert = weight*window(t,0,0.42,3.4,4.2)
             art.performance.crouch = weight*0.62*window(t,0.2,0.49,0.56,0.82)
         case .yarn:
-            if let contact, surprise {
+            if let rally {
+                rally.pose(&art.performance,weight:weight)
+            } else if let contact, surprise {
                 art.startledByYarn(t-contact,weight:weight,side:-direction)
             } else {
                 let catchTime = t-(contact ?? 100)

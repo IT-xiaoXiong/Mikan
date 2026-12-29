@@ -113,6 +113,7 @@ extension Rig {
         let fluff: Float = profile.mane * (1 - 0.55 * pose.tuck)
         let act = pose.activity.performance
         let legMelt: Float = lerp(0.128, 0.28, loaf) * (1 - 0.5 * abs(pose.fall)) * (1 - 0.67 * sprawl)
+                           * (1 - 0.48*act.prowl)
         let earMelt: Float = 0.10
         let outlineW: Float = o.outline ? 0.125 : 0.0
 
@@ -142,10 +143,12 @@ extension Rig {
             let splay = 0.29 + 0.61*pose.activity.puff + (s > 0 ? earTwitch : -0.5 * earTwitch) + 0.19 * pose.sleep
                 + 0.08 * pose.run * pose.walk - 0.06 * pose.attention + 0.10 * pose.pawPress + 0.106 * fluff
                 + 0.51 * pose.flinch + 0.23*act.pet + (s == pose.activity.side ? 0.41*act.scratch : 0)
-                + s*pose.activity.side*0.15*act.rollChest
-            let leanFwd = 0.025 - 0.38*pose.activity.puff - 0.34 * pose.run * pose.walk + 0.16 * pose.attention
+                + s*pose.activity.side*0.15*act.rollChest + act.sulk*(0.63+s*0.095)
+                + act.regret*(0.58-0.086*s) - 0.09*act.prowl
+                + (s == pose.touchedEar.x ? 0.24*pose.touchedEar.y : 0)
+            let leanFwd = 0.025 + 0.17*act.prowl - 0.21*act.regret - 0.30*act.sulk - 0.38*pose.activity.puff - 0.34 * pose.run * pose.walk + 0.16 * pose.attention
             // 贴刘海的一只耳朵向头顶收，避免歪头时耳根被切掉。
-            let baseLocal = V3(s * (s == -pose.peekSide ? 0.27 : 0.464), 0.31, 0.0)
+            let baseLocal = V3(s * (s == -pose.peekSide ? 0.27 : 0.464 + 0.029*profile.fold), 0.31 + 0.065*profile.fold, 0.0)
             let baseW = headW + hx * baseLocal.x + hy * baseLocal.y + hz * baseLocal.z
             earBases.append(V4(project3D(baseW), splay))
             let earTilt = rot(-s * splay, Z) * rot(leanFwd, X) * rot(s * 0.20, Y)
@@ -157,10 +160,11 @@ extension Rig {
             for k in 0..<earN {
                 let f = Float(k) / Float(earN - 1)
                 let v = f * (1.32 - 0.32 * f)
-                let h = earH * v
-                let centerLocal = baseLocal + earTilt * V3(0, h, 0)
+                let fold = profile.fold * smooth(0.35,1,v)
+                let h = earH * v - 0.496*fold
+                let centerLocal = baseLocal + earTilt * V3(s*0.092*fold,h,0.537*fold)
                 let cw = headW + hx * centerLocal.x + hy * centerLocal.y + hz * centerLocal.z
-                let hw = lerp(0.391, 0.054 + 0.022 * fluff, v)
+                let hw = lerp(0.391, 0.054 + 0.022 * fluff + 0.061*fold, v)
                 let hh = lerp(0.208, 0.071, v)
                 let th = lerp(0.279, 0.070, v)
                 let partID: Float = s > 0 ? 7 : 8
@@ -178,8 +182,8 @@ extension Rig {
         var caps = [V4]()
         caps.reserveCapacity(capLimit)
         let rPelvis = lerp(0.545, 0.716, loaf) + 0.105 * fluff - 0.138 * sprawl
-        let rMid = 0.079*pose.activity.puff + lerp(0.441, 0.664, loaf) - 0.083 * pose.sleep + 0.096 * fluff - 0.081 * sprawl + 0.095*act.rollHip
-        let rChest = lerp(0.528, 0.61, loaf) + 0.086 * fluff - 0.051 * sprawl
+        let rMid = 0.079*pose.activity.puff + lerp(0.441, 0.664, loaf) - 0.083 * pose.sleep + 0.096 * fluff - 0.081 * sprawl + 0.095*act.rollHip - 0.052*act.prowl
+        let rChest = lerp(0.528, 0.61, loaf) + 0.086 * fluff - 0.051 * sprawl - 0.044*act.prowl
         let rNeck = lerp(0.426, 0.495, loaf) + 0.103 * fluff
 
         // Body spine quadratic curve (4 segments: pelvis -> mid -> chest).
@@ -324,7 +328,7 @@ extension Rig {
             V4(pal.lid, -pose.attention * 0.67 - pose.pawPress * 0.58 - pose.activity.keyboard.reveal * 0.6 + pose.activity.peek * 0.72 + act.beg*0.85 + pose.interest*0.5),
             V4(pose.sleep, pose.dazed, pose.fall, pose.tuck),               // 8: fx0
             V4(max(pose.left,hook), max(pose.right,-hook), pose.hop, pose.grip), // 9: fx1
-            V4(max(pose.happy,pose.activity.rub,act.content), max(pose.mouthOpen,pose.activity.lick,pose.activity.call,pose.activity.chew*0.63,act.sneeze), pose.stretch, outlineW),
+            V4(max(pose.happy,pose.activity.rub,act.content), max(pose.mouthOpen,pose.activity.lick,pose.activity.call,pose.activity.chew*0.63,act.sneeze,1.7*act.yawnGap), pose.stretch, outlineW),
             V4(earTips[0].x, earTips[0].y, earTips[1].x, earTips[1].y),     // 11: earTips
             V4(headP, sprawl),                                              // 12: headCenter
             V4(camInv[0], skull.x),                               // 13: headInv0
@@ -346,7 +350,7 @@ extension Rig {
         header.append(V4(tailTip2D.x, tailTip2D.y, loaf, fluff))                // 41: tailInfo
         header.append(earBases[0])                                   // 42: earLBase
         header.append(earBases[1])                                   // 43: earRBase
-        header.append(V4(pal.mouth, pal.innerEar.x))                        // 44: mouthRGB + innerR
+        header.append(V4(pal.mouth,Float(o.decoration.rawValue)))          // 44: mouthRGB + accessory
         let pad = pose.activity.keyboard
         header.append(V4(pad.reveal,pad.light.x,pad.light.y,pose.opacity))
         header.append(KeyLayout.grid)
@@ -357,7 +361,7 @@ extension Rig {
         let excitement = max(pose.activity.puff,act.focused,pose.interest,pose.flinch,0.78*pose.walk*pose.run)
         header.append(V4(excitement,act.tongue,act.rollChest,act.beg))
         header.append(act.external ? .zero : act.ball)
-        header.append(V4(act.external ? 0 : act.box,act.hiss,act.peek,act.perch))
+        header.append(V4(act.external ? 0 : act.box,act.hiss-act.sulk,act.peek,act.perch))
         header.append(V4(Float(profile.pattern.rawValue),profile.ears,act.rollHip,o.habits.bubbles == .hearts ? 1 : 0))
         header.append(pose.visibleClearance)
         // 顶部 UV 以有效体型为单位。补偿宿主将画布边长取整到整点的误差。

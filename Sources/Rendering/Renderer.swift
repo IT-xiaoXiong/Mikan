@@ -52,7 +52,16 @@ final class Renderer {
         else { throw RenderError.unavailable }
         self.device = device
         self.queue = queue
-        let library = try device.makeLibrary(source: String(contentsOf: shader, encoding: .utf8), options: nil)
+        // Studio always sees the source under development. A packaged app
+        // can use its own precompiled library when this device accepts it.
+        let library: MTLLibrary
+        if let url=Bundle.main.url(forResource:"Mikan",withExtension:"metallib"),
+           url.deletingLastPathComponent()==shader.deletingLastPathComponent(),
+           let binary=try? device.makeLibrary(URL:url) {
+            library=binary
+        } else {
+            library = try device.makeLibrary(source:String(contentsOf:shader,encoding:.utf8),options:nil)
+        }
         guard let fBuild = library.makeFunction(name: "buildFields"),
               let fBlurH = library.makeFunction(name: "blurFieldH"),
               let fBlurV = library.makeFunction(name: "blurFieldV"),

@@ -7,6 +7,9 @@ private extension Canvas {
         text(title,size:37,x:36,y:CGFloat(h)-71,color:0x332F2C,weight:.heavy)
         text("M I K A N     /     2.2",size:17,x:CGFloat(w)-200,y:CGFloat(h)-65,color:0x487569,weight:.bold)
     }
+}
+
+extension Canvas {
     func prop(_ item: WorldActor, layer: WorldPropLayer) {
         layer.update(item,scale:1)
         if layer.isHidden {return}
@@ -32,13 +35,13 @@ func gestureMovie() throws {
     for f in 0..<475 {
         try autoreleasepool {
             c.masthead("跟着橙点，逗一逗")
-            for lesson in PlayLesson.allCases {
+            for lesson in PlayLesson.basic {
                 let i=lesson.rawValue
                 let x=CGFloat(28+i%2*556), y=CGFloat(26+(1-i/2)*316)
                 c.tile(CGRect(x:x,y:y,width:540,height:300),radius:29,color:colors[i])
                 c.tile(CGRect(x:x+29,y:y+229,width:57,height:33),radius:16,color:0xFFFFFF,opacity:0.72)
                 c.text("0\(i+1)",size:17,x:x+57,y:y+239,color:0x38453F,weight:.bold,centered:true)
-                c.text(lesson.action.name,size:33,x:x+29,y:y+160,color:0x392F2A,weight:.heavy)
+                c.text(lesson.title,size:33,x:x+29,y:y+160,color:0x392F2A,weight:.heavy)
                 c.text(tips[i].0,size:21,x:x+29,y:y+108,color:0x504740)
                 c.text(tips[i].1,size:21,x:x+29,y:y+76,color:0x504740)
                 let o=Options(size:88,coatIndex:coats[i].rawValue)

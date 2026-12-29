@@ -7,8 +7,10 @@ enum Demo: Int, CaseIterable {
     case topButterfly, topFish, topBox
     case caress, knead, belly, beg, chase, yarn, box, edge, perch, shake, scratch, tail, blep, sneeze
     case pray, hiss, meal, drink, litter, fish
+    case yawn, birdWatch, flutter, birdHunt
     case guideStroke, guideOverhead, guideLure, guideSurprise
-    static let guides: [Demo] = [.guideStroke,.guideOverhead,.guideLure,.guideSurprise]
+    case guideCuddle, guideNap, guidePass, guidePatience
+    static let guides: [Demo] = [.guideStroke,.guideOverhead,.guideLure,.guideSurprise,.guideCuddle,.guideNap,.guidePass,.guidePatience]
     var lesson: PlayLesson? { PlayLesson(rawValue:rawValue-Demo.guideStroke.rawValue) }
     static let normal: [Demo] = [.play,.reach,.roll,.nap]
     static let activities = allCases.filter { $0.pastime != nil }
@@ -16,7 +18,7 @@ enum Demo: Int, CaseIterable {
     static let desktop = normal + activities
     static let top: [Demo] = [.topPeek,.topEat,.topLitter,.topButterfly,.topFish,.topBox]
     var name: String {
-        if let lesson { return lesson.action.name }
+        if let lesson { return lesson.title }
         if let action = pastime { return action.name }
         if topScene != nil {
             return ["偷看","跨刘海","干饭","蜷睡","如厕","追鸟","毛线球","蝴蝶","小鱼干","纸箱"][rawValue-Demo.topPeek.rawValue]
@@ -91,6 +93,8 @@ struct PreviewCycle {
     var lastSample:Float=0
     private(set) var framingX: Float = 0
     var span: Float {
+        if demo == .guidePatience { return player.chaseSpan }
+        if demo == .birdHunt { return canvasSpan+abs(framingX)*2 }
         let normal = max(demo == .yarn ? 6.18 : 0,canvasSpan - (options.size - Options().size)/160)
         return normal + 1.86*abs(framingX)
     }
@@ -127,8 +131,45 @@ struct PreviewCycle {
         return pose
     }
 
+    // The settings camera follows the ground between the cat and its prey.
+    // Keep the landing in frame as the escaping bird goes out of view.
+    private mutating func birdPreview(_ t: Float) -> Pose {
+        let area=V4(0,0,526,342), pointer=V2(70,171)
+        var o=options
+        o.size=86
+        o.habits.mode = .follow
+        let reset = t<lastSample || motion.pastime != .birdHunt
+        if reset {
+            motion=Motion(companionSeed:29)
+            motion.place(at:pointer,o)
+            motion.play(.birdHunt)
+        }
+        let dt=min(0.10,max(0.001,t-lastSample))
+        lastSample=t
+        motion.step(dt,mouse:pointer,bounds:area,options:o)
+        var pose=motion.pose
+        previewItem=motion.worldActor
+        let offset=((previewItem?.position ?? motion.center)-motion.center)/o.unit
+        let desired = previewItem?.peck == nil ? 0 : offset.x*0.5
+        framingX = reset ? -desired : framingX+(-desired-framingX)*damp(6,dt)
+        if var bird=previewItem {
+            bird.position=offset+V2(framingX,0)
+            bird.scale /= o.unit
+            previewItem=bird
+        }
+        pose.clearance = .zero
+        pose.framingX=framingX
+        return pose
+    }
+
     mutating func sample(_ t:Float) -> Pose {
-        if let lesson = demo.lesson { return player.sample(lesson,time:t,options:options) }
+        if demo == .birdHunt { return birdPreview(t) }
+        if let lesson = demo.lesson {
+            let pose = player.sample(lesson,time:t,options:options)
+            previewItem = player.item
+            framingX = pose.framingX
+            return pose
+        }
         if let scene = demo.topScene {
             // 预览使用独立的虚拟菜单栏，不受真实光标和区域开关影响。
             let n = Self.notch
@@ -174,6 +215,12 @@ struct PreviewCycle {
         if demo == .litter { return trayPreview(t) }
         if let selected = demo.pastime {
             var pose = activity.sample(selected,time:t,bubbles:options.habits.bubbles)
+            if Wildlife.supports(selected) {
+                let age = t.truncatingRemainder(dividingBy:selected.duration+0.80)
+                let track = Wildlife(kind:selected,age:age,weight:1,side:-1)
+                previewItem = track.actor(center:.zero,unit:1,bounds:V4(-3.12,-3.12,3.12,3.12))
+                pose.look = max(-0.54,min(0.54,track.local.x*0.21))*pose.activity.performance.focused
+            }
             if [.meal,.drink,.fish].contains(selected) {
                 // Screen units are local to the settings camera.
                 let time = t.truncatingRemainder(dividingBy:selected.duration+0.8)

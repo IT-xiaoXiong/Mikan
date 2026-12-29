@@ -13,14 +13,15 @@ enum Pastime: Int, CaseIterable {
     case aside, nap, wander, keyboard, wash, loaf, nuzzle, hunt, puff
     case caress, knead, belly, beg, chase, yarn, box, edge, perch, shake, scratch, tail, blep, sneeze
     case pray, hiss, meal, drink, litter, fish
+    case yawn, birdWatch, flutter, birdHunt
 
     var name: String {
         ["让路","小睡","散步","跟打","洗脸","揣手","蹭蹭","扑星","老吴",
-         "摸头","踩奶","翻肚皮","求抱抱","追扑","毛线球","纸箱","探头","窗边","甩毛","挠耳朵","追尾巴","吐舌头","喷嚏","拜托啦","哈气","开饭","喝水","猫砂盆","玩具鱼"][rawValue]
+         "摸头","踩奶","翻肚皮","求抱抱","追扑","毛线球","纸箱","探头","窗边","甩毛","挠耳朵","追尾巴","吐舌头","喷嚏","拜托啦","哈气","开饭","喝水","猫砂盆","玩具鱼","打哈欠","窗边观鸟","蝴蝶落鼻尖","潜行扑鸟"][rawValue]
     }
     var standing: Bool {
         switch self {
-        case .nuzzle,.puff,.chase,.yarn,.shake,.tail,.edge,.hiss,.meal,.drink,.litter,.fish: return true
+        case .nuzzle,.puff,.chase,.yarn,.shake,.tail,.edge,.hiss,.meal,.drink,.litter,.fish,.birdHunt: return true
         default: return false
         }
     }
@@ -54,12 +55,24 @@ enum Pastime: Int, CaseIterable {
         case .meal, .drink: return groomingStart + Pastime.wash.duration
         case .litter: return 5.6
         case .fish: return 4.46
+        case .yawn: return 2.74
+        case .birdWatch,.flutter: return 6.48
+        case .birdHunt: return BirdHunt.duration
         }
     }
     // Give the head time to clear the rim before raising the washing paw.
     var groomingStart: Float { self == .meal ? 4.98 : 4.75 }
-    static let finds: [Pastime] = [.box,.fish,.yarn,.meal,.drink,.litter]
-    static let toys: [Pastime] = [.puff,.hiss,.yarn,.box,.fish,.meal,.drink,.litter,.chase,.beg,.pray,.belly,.caress,.knead,.edge,.perch,.wander]
+    static let finds: [Pastime] = [.box,.fish,.yarn,.meal,.drink,.litter,.birdHunt]
+    // Keep the most requested games one click away. The Windows build
+    // exports these same entries so new actions never rely on hand-coded IDs.
+    static let menu: [(title: String, entries: [Pastime])] = [
+        ("", [.puff,.perch,.yarn,.box]),
+        ("贴贴与撒娇", [.caress,.nuzzle,.knead,.belly,.beg,.pray]),
+        ("玩耍与探索", [.birdHunt,.birdWatch,.flutter,.chase,.fish,.wander,.edge,.hunt,.tail]),
+        ("吃喝与休息", [.meal,.drink,.litter,.wash,.loaf,.yawn]),
+        ("小表情", [.hiss,.blep,.scratch,.sneeze,.shake])
+    ]
+    static let toys = menu.flatMap { $0.entries }
 }
 
 struct Excursion {
@@ -84,9 +97,37 @@ struct Companion {
     private var tour: Exploration
     private var outingPace: Float?
     private var discovery: DesktopFind?
+    private var affection = Affection()
+    private var wildlife: WorldActor?
+    private var wand: PlayWand?
+    private var nextLure: Lure?
+    var currentLure: Lure? { nextLure ?? wand?.kind }
+    mutating func lure(_ kind: Lure?) {
+        guard let kind else {
+            nextLure = nil
+            wand?.end()
+            return
+        }
+        guard !typing else { return }
+        offered = nil
+        requested = nil
+        pendingVisit = false
+        if busy { recalled = true }
+        if wand != nil {
+            nextLure = kind
+            wand?.end()
+        } else { wand = PlayWand(kind) }
+    }
+    private(set) var temper = Temper()
+    private var nature = Temperament.curious
+    mutating func petWhileAsleep() { temper.notice(.stroke,nature:nature) }
+    func acceptsBrush(at now: Float) -> Bool {
+        !typing && !working && !recalled && requested == nil && now-lastKey > 0.78
+    }
     private var sprint: LitterRun?
     private var offered: Pastime?
-    var worldActor: WorldActor? { discovery?.actor }
+    var rallyCount: Int { discovery?.passes ?? 0 }
+    var worldActor: WorldActor? { discovery?.actor ?? wildlife ?? wand?.actor }
     private var nextGame: Float
     private var gamesSinceFind = 0
     private var mayVisitBar = true
@@ -104,7 +145,7 @@ struct Companion {
     private var pendingVisit = false
     var visiting: Bool { summoned || pendingVisit }
     var detached: Bool { mode != .follow && !visiting }
-    var readyForGesture: Bool { !busy && requested == nil && !typing && !pendingVisit }
+    var readyForGesture: Bool { !busy && wand == nil && requested == nil && !typing && !pendingVisit }
     func needsWindow(at now: Float, automatic: Bool) -> Bool {
         if requested == .perch { return true }
         if action == .perch { return stage != .finish && stage != .dismount && stage != .home }
@@ -153,6 +194,7 @@ struct Companion {
     func dress(_ pose: inout Pose, cue: inout Cue?) {
         pose.eating = 0
         pose.boxDepth = 0
+        if !working && !typing { temper.express(&pose) }
         discovery?.pose(&pose)
         if let sound = discovery?.cue { cue = sound }
     }
@@ -174,6 +216,11 @@ struct Companion {
             random.next(0,1) >= (mode == .roam ? 0.88 : 0.5)
     }
 
+    mutating func afterChaseBreak(at now: Float) {
+        ignoreWheelUntil = now+0.42
+        nextGame = max(nextGame,now+6.5)
+    }
+
     mutating func deferAfterTopVisit(at now: Float) {
         mayVisitBar = false
         nextGame = now + (mode == .follow ? random.next(52,81) : tour.rest(mode,sleep:10,afterTrip:true))
@@ -191,6 +238,7 @@ struct Companion {
     }
 
     mutating func key(at now: Float, caret: V2?, glyph: UInt8 = 0, shifted: Bool = false) {
+        lure(nil)
         // Sliding window over the last three beats, without storing keys.
         if now - previousKey <= 1.24 { typing = true }
         previousKey = lastKey
@@ -212,6 +260,8 @@ struct Companion {
 
     mutating func hideLetters() { art.keyboard.anonymize() }
     mutating func protectInput() {
+        nextLure = nil
+        wand?.end(immediate:true)
         endInput()
         art.keyboard.clearBubbles()
         if busy { recalled = true }
@@ -224,13 +274,16 @@ struct Companion {
     mutating func invite(_ yes: Bool) { invited = yes }
 
     mutating func recall() {
+        lure(nil)
         requested = nil
         offered = nil
+        temper.notice(.greeting,nature:nature)
         pendingVisit = true
         if busy { recalled = true }
     }
 
     mutating func request(_ kind: Pastime) {
+        lure(nil)
         guard kind != .keyboard && kind != .aside && kind != .nap else { return }
         if action == .perch, !recalled, stage != .finish, stage != .dismount, stage != .home,
            WindowVisit.games.contains(kind) {
@@ -247,6 +300,9 @@ struct Companion {
     mutating func relocate(at now: Float) {
         // Keep timers, invitations and cooldowns when switching Spaces.
         action = nil
+        wand = nil
+        nextLure = nil
+        wildlife = nil
         recalled = false
         working = false
         art = ActivityPose()
@@ -309,6 +365,15 @@ struct Companion {
         if !movingBoard { boardTime = 0 }
         blockedFor = 0
         action = choice
+        wildlife = nil
+        switch choice {
+        case .caress,.nuzzle: temper.notice(.stroke,nature:nature)
+        case .chase: temper.notice(.pounce,nature:nature)
+        case .puff: temper.notice(.fright,nature:nature)
+        case .birdWatch,.flutter,.birdHunt: temper.notice(.notice,nature:nature)
+        default: break
+        }
+        affection = Affection()
         working = forTyping
         startMouse = mouse
         side = center.x > mouse.x ? 1 : -1
@@ -327,7 +392,7 @@ struct Companion {
         } else if Pastime.finds.contains(choice) {
             let spot = tour.spot(from:center,mouse:mouse,low:low,high:high,unit:unit,rolling:choice == .yarn)
             let surprise = now > nextPuff && choice == .yarn && random.next(0,1) < (mode == .quiet ? 0.36 : 0.68)
-            let found = DesktopFind(choice,at:spot,screen:screen,low:low,high:high,unit:unit,surprise:surprise)
+            let found = DesktopFind(choice,at:spot,screen:screen,low:low,high:high,unit:unit,surprise:surprise,from:center)
             discovery = found
             destination = found.approach
             tour.found(mode,at:now)
@@ -397,6 +462,10 @@ struct Companion {
             let rise = landing-destination
             finalYaw = atan2(rise.x,-rise.y/floorProjection)
         }
+        if Wildlife.supports(choice) {
+            side = center.x > (low.x+high.x)/2 ? 1 : -1
+            finalYaw = -side*0.39
+        }
         if choice == .tail || choice == .belly { finalYaw = -side*1.12 }
         if choice == .beg || choice == .box { finalYaw = -side*0.22 }
         if choice == .pray || choice == .hiss { finalYaw = -side*0.14 }
@@ -409,7 +478,7 @@ struct Companion {
         let floor = V2(path.x,-path.y/floorProjection)
         let opposite = simd_dot(floor,V2(sin(yaw),cos(yaw))) < -0.65*simd_length(floor)
         walkBack = (forTyping || choice == .belly) && choice != .wander && opposite && simd_length(path)<7.7*unit
-        fromSeat = seated && discovery == nil && !forTyping && !choice.standing && choice != .wander && choice != .perch
+        fromSeat = (seated || (choice == .caress && abs(yaw) < 1.36)) && discovery == nil && !forTyping && !choice.standing && choice != .wander && choice != .perch
             && (choice != .belly || simd_length(path)<0.08*unit)
             && (abs(wrap(yaw-finalYaw)) < 0.40 || (choice == .caress && abs(yaw)<1.36))
         if fromSeat { finalYaw = yaw }
@@ -440,10 +509,14 @@ struct Companion {
     mutating func guide(_ dt: Float, now: Float, mouse: V2, center: V2, yaw: Float,
                         bounds: V4, options o: Options, idle: Float, safe: Bool,
                         sleeping: Bool, waking: Bool, home: RestSpot = .classic(-0.67),
-                        context: DesktopContext = DesktopContext(), canRespond: Bool = true, covering: Bool = false) -> Excursion? {
+                        context: DesktopContext = DesktopContext(), canRespond: Bool = true, covering: Bool = false,
+                        brush: Brush? = nil) -> Excursion? {
         let u = o.unit
         self.context = context
         screen = bounds
+        nature = o.nature
+        temper.advance(dt,coat:o.coatIndex,asleep:sleeping)
+        wildlife = nil
         let pad = simd_min(V2(o.coat.longHair ? 2.96 : 2.4, 2.83)*u,
                            V2(bounds.z-bounds.x,bounds.w-bounds.y)*0.45)
         let lo = V2(bounds.x,bounds.y) + pad
@@ -466,6 +539,23 @@ struct Companion {
         }
         // Finish any airborne motion safely, then sit where we are. Never
         // walk back towards the password field or start a new game here.
+        if !busy, var toy = wand {
+            if covering || typing || context.pointer.needsSpace || context.pointer == .drag {
+                toy.end(immediate:covering)
+                nextLure = nil
+            }
+            let path = toy.step(dt,pointer:mouse,center:center,yaw:yaw,unit:u,
+                                low:lo,high:hi,screen:bounds,waking:waking,nature:nature,art:&art)
+            if toy.fired { temper.notice(.pounce,nature:nature) }
+            if toy.finished {
+                wand = nextLure.map(PlayWand.init)
+                nextLure = nil
+                art = ActivityPose()
+                ignoreWheelUntil = now+0.38
+                nextGame = max(nextGame,now+8)
+            } else { wand = toy }
+            return path
+        }
         if covering {
             if !busy || stage == .home {
                 if busy { relocate(at:now) }
@@ -543,7 +633,7 @@ struct Companion {
                         now+2.5 < tour.findAt && !(0...2.5).contains(tour.visitAt-now) && !summoned {
                 let hasLedge=context.ledge(near:center,low:lo,high:hi,unit:u,allowEditor:now-lastKey>3.6) != nil
                 if mode == .quiet {
-                    chosen = pick([.wash,.loaf,.blep,.scratch,.knead,.wander],excluding:lastGame)
+                    chosen = pick([.wash,.loaf,.blep,.scratch,.knead,.wander,.yawn],excluding:lastGame)
                 } else if mode == .roam && tour.trips == 0 {
                     chosen = .wander
                 } else {
@@ -554,6 +644,24 @@ struct Companion {
                 isRequest = false
                 begin(chosen,at:now,center:center,mouse:mouse,low:lo,high:hi,unit:u,
                       forTyping:typing,yaw:yaw,seated:idle > 2.6 && !sleeping)
+            }
+        }
+        if stage == .play && !recalled && !working, let brush {
+            if action == .caress && affection.stroke(brush,t:playAge,yaw:yaw,pose:art.performance) {
+                // Stay on the same spot. Roll onto the nearer shoulder, with
+                // the old chin rub still fading as the foreleg takes weight.
+                action = .belly
+                side = sin(yaw) > 0 ? -1 : 1
+                finalYaw = -side * 1.12
+                fromSeat = true
+                age = 0
+                playAge = 0
+            } else if action == .belly {
+                let finished = affection.finished
+                if affection.tummy(brush,t:playAge,nature:o.nature) {
+                    temper.notice(.tickle,nature:nature)
+                }
+                if !finished && affection.finished { temper.notice(.enough,nature:nature) }
             }
         }
         guard let kind = action else {
@@ -618,6 +726,12 @@ struct Companion {
                 rate = trailEnd == nil ? outingPace : 3.15
             } else if discovery != nil { rate = mode == .quiet ? 8.1 : 19 }
             if rate > 8 { rate *= o.chaseSpeed.factor }
+            if kind == .birdHunt {
+                if let path=discovery?.pursueBird(dt,age:age,center:center,facing:yaw,normal:rate) {
+                    guide=path
+                } else { enter(.turn) }
+                break
+            }
             guide = walk(to:destination,rate:rate,backwards:walkBack)
             if simd_distance(destination,center) < u*0.082 ||
                     (outingPace == nil && discovery == nil && age > (far ? 24 : 9)) {
@@ -675,10 +789,13 @@ struct Companion {
                 guide = run.steer(dt,center:center,yaw:yaw,mouse:mouse,low:lo,high:hi,options:o)
                 duration = run.finished ? 0 : .infinity
                 sprint = run
-            case .yarn, .box, .meal, .drink, .fish, .litter:
+            case .yarn, .box, .meal, .drink, .fish, .litter, .birdHunt:
                 let startled = discovery?.startled == true
-                duration = discovery?.perform(dt,center:center,guide:&guide) ?? kind.duration
+                let previousPasses = rallyCount
+                duration = discovery?.perform(dt,center:center,guide:&guide,brush:brush,nature:o.nature) ?? kind.duration
+                if rallyCount > previousPasses { temper.notice(.rally,nature:nature) }
                 if !startled && discovery?.startled == true {
+                    temper.notice(.fright,nature:nature)
                     nextPuff = now+210
                     skippedPuff = 0
                 }
@@ -713,6 +830,7 @@ struct Companion {
             if (kind == .meal || kind == .drink) && playAge >= kind.groomingStart {
                 guide.rest = 2.9
             }
+            if kind == .birdHunt && playAge>=2.92 { guide.rest=2.9 }
             let stepOff = kind == .perch && playAge >= 1.35
             if stepOff {
                 let leaveField = ledge?.field == true && now-lastKey<3.6
@@ -778,7 +896,7 @@ struct Companion {
                 guide = walk(to:safe,rate:3.75)
                 break
             }
-            if detached || requested != nil {
+            if detached || requested != nil || wand != nil {
                 if detached && !working && offered == nil {
                     nextGame = now + tour.rest(mode,sleep:o.sleepDelay,afterTrip:!isRequest)
                     if mode == .quiet && !recalled { quietRest.afterOuting(at:now) }
@@ -825,6 +943,16 @@ struct Companion {
         guide.atEdge = kind == .edge
         art.sniff = stage == .sniff ? window(age,0.12,0.52,0.96,1.38)
             * (0.91 + 0.09 * cos(18 * age)) : 0
+        let scene = kind == .perch ? visit.activity : kind
+        if Wildlife.supports(scene) && amount > 0 && !recalled {
+            let stamp = kind == .perch ? visit.localTime(playAge) : playAge
+            let weight = kind == .perch ? amount*visit.blend(playAge) : amount
+            let track = Wildlife(kind:scene,age:stamp,weight:weight,side:-side)
+            wildlife = track.actor(center:center,unit:u,bounds:screen,cursor:mouse)
+            guide.look = max(-0.54,min(0.54,track.local.x*0.21))*art.performance.focused
+        }
+        if kind == .belly { affection.animate(&art.performance,t:playAge,weight:stage == .play ? 1 : amount) }
+        if kind == .caress && affection.enjoying { art.performance.chin *= 1.15 }
         discovery?.style(&art,center:center,dt:dt)
         sprint?.style(&art,weight:amount)
         return guide
@@ -838,8 +966,9 @@ struct Companion {
             (lastGame == nil && random.next(0,1) < 0.42)) { return tour.find() }
         if mode == .roam && random.next(0,1) < 0.42 { return .wander }
         var choices: [Pastime] = [.wash,.loaf,.wander,.hunt,.knead,.belly,.beg,.chase,
-                                  .edge,.shake,.scratch,.tail,.blep,.sneeze,.pray]
-        if hasLedge { choices.append(.perch) }
+                                  .edge,.shake,.scratch,.tail,.blep,.sneeze,.pray,.yawn,.birdWatch,.flutter]
+        choices += temper.favorites(o.nature,mayApproach:!detached)
+        if hasLedge { choices += [.perch,.perch] }
         choices += o.nature.favorites.filter { !Pastime.finds.contains($0) }
         if !detached { choices.append(.nuzzle) }
         else { choices.removeAll { $0 == .nuzzle } }

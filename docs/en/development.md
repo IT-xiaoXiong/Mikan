@@ -28,15 +28,22 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 "$qa" --preview-ginkgo --habits
 "$qa" --hover-run
 "$qa" --preview-ginkgo --top-run
+"$qa" --hover-run --eraser
+"$qa" --hover-run --outline
+"$qa" --preview-ginkgo --outline --bird
+"$qa" --guide --sulk
+"$qa" --sulk-run
 ```
 
-- The first run posts three clicks and a scroll only to the test app's event queue. It checks the matching actions and loads thirteen synthesized sounds.
-- The second replays a pointer path for about six seconds after warm-up. Compare `present` intervals across runs on the same display. `callback` measures display callbacks, while `main work` ends at renderer submission. Offline MP4 frame rates do not measure desktop performance.
+- The first run posts three clicks and a scroll only to the test app's event queue. It checks the matching actions and loads nineteen synthesized sounds.
+- The second replays a pointer path for about six seconds after warm-up. Compare `present` intervals across runs on the same display. `callback` measures display intervals and `main work` measures the work within each main-thread callback. The separate `drawable wait` and `encode` measurements cover background acquisition and subsequent encoding. Offline MP4 frame rates do not measure desktop performance.
 - The third run switches cats and exercises pause and resume. On macOS 14.4+ it also captures its own windows to `.build/`. Inspect `appearance.png` before using it as [the settings screenshot](../media/settings.png).
 - The fourth run (macOS 14.4+) measures the alpha of the QA overlay alone before, during and after a synthetic hover. It leaves the physical pointer and other windows untouched.
 - The fifth run checks fifteen actions in two menu groups, three sizes, click-through, recall and disabled zones. Inspect the six settings previews and the cat layer in `.build/top-*.png` on macOS 14.4+.
-- [Companion checks](../../Tests/Companion22Tests.swift) cover the diagonal speed cap, contact drift, modes, games and key positions. [Window checks](../../Tests/WindowPlayTests.swift) cover both approach directions, the order of paw contacts, 17 random activities on a rim and delayed hover clearance.
-- [Exploration tests](../../Tests/ExplorationTests.swift) cover nine speed and stride pairs, gestures, twelve simulated minutes per mode, six props, both yarn outcomes, eye covering and bar visits.
+- Repeat the hover test with `--eraser` and `--outline` to check the target, outer silhouette and recovery. Use `--outline --bird` to inspect the hover settings and bird rehearsal together. Use `--guide --sulk` for lesson eight and `--sulk-run` for one complete chase, protest, walk away and return.
+- [Companion checks](../../Tests/Companion22Tests.swift) cover the diagonal speed cap, contact drift, modes, games and key positions. [Window checks](../../Tests/WindowPlayTests.swift) cover both approach directions, the order of paw contacts, 20 random activities on a rim and delayed hover clearance.
+- [Interaction tests](../../Tests/NextTests.swift) cover six temperaments at 30/60/120 Hz, the full chase and return, early recall, touch, ball passes, toys, shared edges and pause rules. They also check bird takeoff order, contact points, tail clearance and physical yielding on hover.
+- [Exploration tests](../../Tests/ExplorationTests.swift) cover nine speed and stride pairs, gestures, twelve simulated minutes per mode, seven encounters, both yarn outcomes, eye covering and bar visits.
 
 For a desktop change, also try an edge of the screen, a second display when available, switching Spaces and quitting with the custom cursor enabled. Automated display bounds cannot verify a physical screen hand-off.
 
@@ -44,7 +51,7 @@ For a desktop change, also try an edge of the screen, a second display when avai
 
 | Command | Output |
 | --- | --- |
-| `./studio.sh focus glance keys` | Metal pixel check, hover comparison, four-reaction video and key positions |
+| `./studio.sh focus hover glance keys` | Metal pixel check, light and dark hover comparison still and video, four reactions and key positions |
 | `./studio.sh gestures finds rebound privacy` | Gesture lessons, six props, a rebound close-up and simulated typing with eye covering |
 | `./studio.sh life practice pursuit` | New cat GIF, typing practice and diagonal sprint |
 | `./studio.sh ledge visits` | Window and editor jumps, six window visits and a still |
@@ -53,12 +60,14 @@ For a desktop change, also try an edge of the screen, a second display when avai
 | `./studio.sh cats` | The settings portrait strip and Ginkgo still |
 | `./studio.sh art` | The application icon and Mikan still |
 | `./studio.sh activities` | Independent actions and a simulated typing session in `Preview/Activities.mp4` |
+| `./studio.sh together sulk bird` | Render six short scenes, a long chase and a bird encounter at 60 fps in `Preview/` |
+| `./studio.sh sulk-loop bird-loop` | Rebuild the silent chase and bird loops and their reduced-motion stills in `docs/media/` |
 | `./studio.sh steps` | A local half-speed contact study in `Preview/` |
 | `./studio.sh poses` or `./studio.sh bench` | Local pose sheet or renderer timing samples |
 
 [Studio](../../Tools/Studio.swift) uses the same Metal code as the app. [The demonstration](../../Tools/Artwork.swift) shortens the wait for sleep. The [classic cover](../../Tools/Cover.swift) frames two independent simulations.
 
-The 2.2 README uses a separate 9.4-second loop. The yarn rebound on the left and simulated Pinyin and eye covering on the right share a timeline. The GIF runs at 20 fps at 960 × 300. The still captures the jump and covered eyes together. Use `./studio.sh rebound privacy` to export the two individual clips at normal speed.
+The cover introduced in 2.2 uses a separate 9.4-second loop. The yarn rebound on the left and simulated Pinyin and eye covering on the right share a timeline. The GIF runs at 20 fps at 960 × 300. The still captures the jump and covered eyes together. Use `./studio.sh rebound privacy` to export the two individual clips at normal speed.
 
 ## Prepare a local distribution
 
