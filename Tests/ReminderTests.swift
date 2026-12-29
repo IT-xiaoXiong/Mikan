@@ -1,7 +1,69 @@
 import Foundation
+import simd
 
 extension Checks {
+    static func testDelivery() throws {
+        let bounds = V4(0,0,1512,982), mouse = V2(720,420)
+        let bar = PerchZones(barMinY:950,barMaxY:982,barHeight:32,notch:V4(660,950,852,982),
+                             leftZone:V4(0,950,660,982),trayZone:V4(852,950,1512,982))
+        for top in [false,true] {
+            var o = Options()
+            o.top.scope = top ? .topOnly : .desktopOnly
+            var m = Motion(companionSeed:5)
+            func frames(_ count: Int, pointer: V2 = mouse) {
+                for _ in 0..<count { m.step(1/60,mouse:pointer,bounds:bounds,options:o,perch:bar) }
+            }
+            frames(2)
+            let caret = mouse + V2(4,1)*o.unit
+            m.key(caret:caret)
+            m.announce(.water)
+            frames(130)
+            expect(m.onTop == top && m.worldActor?.kind == .cup && m.pose.happy > 0.5,"到达后举杯")
+            expect(top ? m.bubbleAnchor.y < bar.barMinY && m.center.x > 852 :
+                   m.bubbleAnchor.y > m.center.y && simd_distance(mouse,m.center) > 3*o.unit &&
+                   simd_distance(caret,m.center) > 3*o.unit,"刘海旁或光标与插入点之外的气泡锚点")
+            m.announce(.pill)
+            frames(60)
+            expect(m.worldActor?.kind == .pill,"举药丸")
+            m.announce(.stretch)
+            frames(60)
+            expect(m.pose.stretch > 0.9,"伸懒腰")
+            m.announce(.report)
+            frames(60)
+            expect(m.pose.activity.keyboard.reveal > 0.9,"敲键盘")
+            for state in AgentState.allCases {
+                m.cancelDelivery()
+                m.setPresence(AgentPresence(state:state,ttl:3))
+                var seen = false
+                for _ in 0..<160 {
+                    frames(1)
+                    switch state {
+                    case .idle: seen = !m.delivery.active
+                    case .thinking: seen = seen || m.pose.tilt > 0.4
+                    case .working: seen = seen || m.pose.activity.keyboard.reveal > 0.9
+                    case .waitingApproval: seen = seen || m.pose.activity.puff > 0.5
+                    case .error: seen = seen || m.pose.fall > 0.5
+                    case .done: seen = seen || (m.worldActor?.kind == .heart && m.pose.hop > 0.3)
+                    }
+                }
+                frames(22)
+                expect(seen && !m.delivery.active && m.agentPresence.state == .idle,"双场景状态及到期 \(state)")
+            }
+            let script = try ActionScript(steps:[.move(side:"right"),.prop(kind:"pill",duration:1),
+                                                  .say(text:"到啦",duration:4)])
+            m.announce(script:script)
+            frames(250)
+            expect(m.delivery.speech == "到啦","双场景剧本播报")
+            frames(1,pointer:m.center)
+            expect(!m.delivery.active,"鼠标靠近中断")
+            m.announce(script:script)
+            m.recall()
+            expect(!m.delivery.active,"叫回中断")
+        }
+    }
+
     static func testReminders() throws {
+        try testDelivery()
         var calendar = Calendar(identifier:.gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT:0)!
         let start = calendar.date(from:DateComponents(year:2026,month:12,day:24,hour:23,minute:59))!

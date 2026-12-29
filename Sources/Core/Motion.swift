@@ -7,7 +7,34 @@ struct Motion {
     private(set) var topStage: TopStage
     private(set) var onTop = false
     private(set) var effectiveSize = Options().size
-    var worldActor: WorldActor? { onTop ? topStage.worldActor : companion?.worldActor }
+    private(set) var agentPresence = AgentPresence()
+    private(set) var delivery = Delivery()
+    var bubbleAnchor: V2 { center + V2(0.34,onTop ? -0.62 : 0.60)*effectiveSize }
+    var worldActor: WorldActor? {
+        if delivery.active { return delivery.actor }
+        return onTop ? topStage.worldActor : companion?.worldActor
+    }
+
+    mutating func announce(_ action: ReminderAction? = nil, script: ActionScript? = nil) {
+        if !onTop { stopApproach() }
+        if delivery.active { pose.activity = ActivityPose() }
+        companion?.startDelivery(at:time)
+        delivery = Delivery()
+        if let script { delivery.runner.play(script) }
+        else if let action { delivery.action = action }
+        else { delivery.state = agentPresence.state }
+    }
+
+    mutating func setPresence(_ value: AgentPresence) {
+        agentPresence = value
+        if !delivery.scripted && delivery.action == nil && (delivery.active || value.state != .idle) { announce() }
+    }
+
+    mutating func cancelDelivery() {
+        delivery = Delivery()
+        agentPresence = AgentPresence()
+        pose.activity = ActivityPose()
+    }
     private var restPlanner: RestPlanner
     private var homeSpot = RestSpot.classic(-0.67)
     private var mode = Company.follow
@@ -27,7 +54,7 @@ struct Motion {
     private var automaticBar = false
     private var protectedInput = false
     private var covering: Bool { protectedInput || pose.coverEyes > 0 }
-    var independent: Bool { onTop || trip != nil || covering || companion?.busy == true }
+    var independent: Bool { delivery.active || onTop || trip != nil || covering || companion?.busy == true }
     var detached: Bool { mode != .follow && companion?.visiting != true }
     mutating func triggerTop(_ scenario: TopScenario) {
         trip = nil
@@ -65,6 +92,7 @@ struct Motion {
         pose.activity.keyboard.clearBubbles()
     }
     mutating func recall() {
+        if delivery.active { cancelDelivery() }
         stopApproach()
         topStage.reset()
         companion?.recall()
@@ -355,7 +383,18 @@ struct Motion {
             trip = nil
             automaticBar = false
         }
-        if canVisit, let perch, !covering, !onTop, !topStage.requested, trip == nil,
+        if !delivery.active && delivery.age > 0 {
+            delivery = Delivery()
+            pose.activity = ActivityPose()
+        }
+        agentPresence.advance(dt)
+        if delivery.scripted && ((onTop && perch?.protects(mouse) == true) ||
+            (!onTop && moved && simd_distance(center,mouse) < 2.15*unit)) { cancelDelivery() }
+        if !delivery.scripted && delivery.action == nil && delivery.state != agentPresence.state {
+            announce()
+        }
+        if delivery.active { delivery.prepare() }
+        if !delivery.active, canVisit, let perch, !covering, !onTop, !topStage.requested, trip == nil,
            safe || (detached && canRespond && speed < 0.38),
            companion?.wantsTopVisit(now:time,idle:idle) == true {
             let (end,size) = topStage.entry(near:center,options:o,zones:perch)
@@ -398,7 +437,13 @@ struct Motion {
                 return
             }
         }
-        if topStage.step(dt,mouse:mouse,startX:center.x,options:o,perch:perch,visit:visit,pose:&pose,cue:&cue) {
+        let deliveringOnTop = delivery.active && (onTop || o.top.scope == .topOnly) &&
+            o.top.scope != .desktopOnly && o.top.hasZone && perch != nil &&
+            !(o.top.hideInFullscreen && perch?.menuBarHidden == true)
+        if deliveringOnTop, let perch {
+            topStage.deliver(dt,&delivery,mouse:mouse,startX:center.x,options:o,perch:perch,pose:&pose,cue:&cue)
+        }
+        if deliveringOnTop || topStage.step(dt,mouse:mouse,startX:center.x,options:o,perch:perch,visit:visit,pose:&pose,cue:&cue) {
             if !onTop {
                 companion?.relocate(at:time)
                 held = 0
@@ -444,6 +489,9 @@ struct Motion {
         var guide: Excursion?
         if trip != nil {
             guide = trip?.approach(dt,center:center,yaw:yaw,ready:!midStretch && pose.sleep<0.1,options:o)
+        } else if delivery.active && !shield {
+            guide = Companion.deliveryGuide(&delivery,mouse:mouse,caret:companion?.deliveryCaret,center:center,
+                                             bounds:bounds,unit:unit)
         } else {
             guide = companion?.guide(dt,now:time,mouse:mouse,center:center,yaw:yaw,
                                      bounds:bounds,options:o,idle:idle,safe:safe,
@@ -856,6 +904,9 @@ struct Motion {
         pose.squash = min(1.24, max(0.78, 1.0 + gaitBounce + hopSquash + rollSquash + napSquash + brakeSquash))
 
         companion?.dress(&pose,cue:&cue)
+        if delivery.active && !shield && !midStretch && guide?.pace == 0 && trip == nil {
+            delivery.perform(dt,center:center,unit:unit,pose:&pose,cue:&cue)
+        }
         if covering {
             // Settle first, close the eyes, then raise the two paws in
             // succession. Releasing focus reverses from the current frame.

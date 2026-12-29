@@ -533,6 +533,51 @@ struct TopStage {
     }
 
     // 返回 false 时，调度权交回桌面。暂停不推进场景和咀嚼时钟。
+    // 刘海附近沿用走廊的跨越动作，演出期间暂停自主轮换。
+    mutating func deliver(_ dt: Float, _ delivery: inout Delivery, mouse: V2, startX: Float,
+                          options o: Options, perch z: PerchZones, pose p: inout Pose, cue: inout Cue?) {
+        if scene != .topRoam || zones != z || paused {
+            reset()
+            scene = .topRoam
+            zones = z
+            center.x = startX
+        }
+        worldActor = nil
+        arriving = false
+        paused = false
+        visitAge += dt
+        age = 0
+        fps = 60
+        let size = effectiveSize(options:o,perch:z)
+        let lane = TopCorridor(z,size:size,top:o.top,pose:nil)
+        center.y = lane.y
+        p = Pose()
+        p.renderSize = size
+        let nearNotch = z.notch != nil && o.top.notchZone
+        var goal = nearNotch ? lane.landing(1) : lane.right
+        if delivery.side == "left" { goal = lane.left }
+        if delivery.side == "right" { goal = lane.right }
+        if delivery.scripted && delivery.side == "pointer" {
+            if delivery.destination == nil { delivery.destination = mouse }
+            goal = min(lane.right,max(lane.left,delivery.destination?.x ?? mouse.x))
+            if nearNotch { goal = goal < z.midX ? min(goal,lane.landing(-1)) : max(goal,lane.landing(1)) }
+        }
+        if z.protects(mouse) && abs(mouse.x-goal) < 120 {
+            goal = mouse.x < z.midX ? lane.right : lane.left
+        }
+        if let move = crossing {
+            cross(dt,move,pose:&p)
+        } else if abs(center.x-goal) > 0.1 {
+            travel(dt,lane:lane,to:goal,running:true,top:o.top,speed:1250,pose:&p)
+        } else {
+            p.yaw = center.x < z.midX ? 0.24 : -0.24
+            delivery.perform(dt,center:center,unit:lane.unit,pose:&p,cue:&cue)
+        }
+        phase = (phase + dt*p.walk*3.1).truncatingRemainder(dividingBy:1)
+        p.phase = phase
+        if let n = z.notch { p.notchClip = (n - V4(center.x,center.y,center.x,center.y))/lane.unit }
+    }
+
     mutating func step(_ dt: Float, mouse: V2, startX initialX: Float, options o: Options, perch: PerchZones?,
                        visit: Bool, pose p: inout Pose, cue: inout Cue?) -> Bool {
         let top = o.top

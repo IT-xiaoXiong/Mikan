@@ -254,6 +254,45 @@ struct Companion {
         if busy { recalled = true }
     }
 
+    // 传话时优先选光标同侧的空位，避免跨过正在编辑的文字或指针。
+    var deliveryCaret: V2? { workPoint }
+
+    mutating func startDelivery(at now: Float) {
+        let caret = workPoint
+        relocate(at:now)
+        workPoint = caret
+        requested = nil
+    }
+
+    static func deliveryGuide(_ delivery: inout Delivery, mouse: V2, caret: V2?, center: V2,
+                              bounds b: V4, unit u: Float) -> Excursion {
+        let lo = V2(b.x,b.y) + V2(repeating:3.1*u)
+        let hi = V2(b.z,b.w) - V2(repeating:3.1*u)
+        func clearance(_ p: V2) -> Float {
+            min(simd_distance(p,mouse),caret.map { simd_distance(p,$0) } ?? .infinity)
+        }
+        if delivery.destination.map(clearance) ?? 0 < 2.8*u {
+            let preferred: Float
+            switch delivery.side {
+            case "left": preferred = -1
+            case "right": preferred = 1
+            default: preferred = center.x < mouse.x ? -1 : 1
+            }
+            let origin = delivery.side == "notch" ? V2((b.x+b.z)/2,hi.y) : mouse
+            let offsets = [V2(4,1),V2(4,-2),V2(-4,1),V2(-4,-2),V2(0,4),V2(0,-4)]
+            let spots = offsets.map { simd_clamp(origin + $0*V2(preferred,1)*u,lo,hi) }
+            delivery.destination = spots.first { clearance($0) >= 3.25*u } ??
+                spots.max { clearance($0) < clearance($1) }
+        }
+        let goal = delivery.destination ?? center
+        let delta = goal-center
+        let distance = simd_length(delta)/u
+        if distance < 0.1 {
+            return Excursion(goal:goal,heading:goal.x < mouse.x ? 0.38 : -0.38,rest:2.6)
+        }
+        return Excursion(goal:goal,heading:atan2(delta.x,-delta.y/floorProjection),pace:min(20,distance*8))
+    }
+
     mutating func relocate(at now: Float) {
         // Keep timers, invitations and cooldowns when switching Spaces.
         action = nil

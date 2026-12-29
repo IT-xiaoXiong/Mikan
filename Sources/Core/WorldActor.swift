@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-enum WorldActorKind: Int, CaseIterable { case none, bowl, litter, bird, yarn, heart, butterfly, fish, box, water }
+enum WorldActorKind: Int, CaseIterable { case none, bowl, litter, bird, yarn, heart, butterfly, fish, box, water, cup, pill }
 
 struct WorldActor {
     var kind: WorldActorKind
