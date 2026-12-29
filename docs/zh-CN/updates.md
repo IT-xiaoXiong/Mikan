@@ -2,7 +2,11 @@
 
 [首页](../../README.zh-CN.md) · [English](../en/updates.md) · **简体中文** · [开发指南](development.md)
 
-## 选择来源
+## Windows 更新提醒
+
+可选的 [Windows 检查器](../../Windows/updates.c)优先读取 GitHub 发行信息，失败或数据不可用时再查 Gitee。[版本检查](../../Windows/version.h)要求正式三段版本号及当前架构对应的完整压缩包名。有效响应显示没有更新时结束检查。应用只打开预设的项目发行页，用户自行下载、退出并替换。QA 窗口测试不会查询更新。
+
+## macOS 选择来源
 
 在**爪印 → 版本与更新**里点「检查更新…」可以单次查询。后台检查默认关闭。选择「仅提醒新版本」或「自动下载，退出时安装」后，[Sparkle](https://sparkle-project.org/documentation/) 每天检查一次。切回关闭会停止下次定时检查。已经准备就绪的更新仍可能在退出时安装。
 

@@ -4,8 +4,8 @@
     <key>CFBundleDisplayName</key><string>蜜柑</string>
     <key>CFBundleName</key><string>Mikan</string>
     <key>CFBundleIdentifier</key><string>local.mikan.cursorpet</string>
-    <key>CFBundleShortVersionString</key><string>2.2.0</string>
-    <key>CFBundleVersion</key><string>18</string>
+    <key>CFBundleShortVersionString</key><string>2.5.0</string>
+    <key>CFBundleVersion</key><string>20</string>
     <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
     <key>CFBundleExecutable</key><string>Mikan</string>
     <key>CFBundleIconFile</key><string>Mikan</string>

@@ -17,7 +17,8 @@ Windows/README.md Windows/README.zh-CN.md Windows/bootstrap.py Windows/build.sh 
 Windows/Compile.cs Windows/WindowCheck.cs Windows/assets.py Windows/shader.py Windows/notices.py
 Windows/VectorMath.swift Windows/MotionBridge.swift Windows/pet_host.h Windows/pet_host.c
 Windows/renderer.h Windows/renderer.c Windows/desktop.c Windows/test.c
-Resources/Info.plist Resources/Mikan.icns Resources/Cats.png Resources/Mikan.metal
+Windows/office.c Windows/office.h Windows/updates.c Windows/version.h
+Resources/Info.plist Resources/Interface.json Resources/Mikan.icns Resources/Cats.png Resources/Mikan.metal
 docs/en/architecture.md docs/zh-CN/architecture.md
 docs/en/development.md docs/zh-CN/development.md
 docs/en/updates.md docs/zh-CN/updates.md
@@ -28,6 +29,7 @@ docs/specs/custom-cat-studio/02-technical-dev-guide.md
 docs/specs/reminders-agent-bridge/01-domain-feature-design.md
 docs/specs/reminders-agent-bridge/02-technical-dev-guide.md
 docs/media/windows-settings.png docs/media/windows-habits.png docs/media/windows.gif docs/media/windows.mp4
+docs/media/sulk.png docs/media/sulk.gif docs/media/bird.png docs/media/bird.gif
 docs/media/cover.png docs/media/cover.gif docs/media/settings.png docs/media/activities.png
 docs/media/mikan.png docs/media/mikan.mp4 docs/media/ginkgo.png docs/media/ginkgo.mp4
 docs/media/life.gif docs/media/practice.mp4 docs/media/pursuit.mp4 docs/media/ledge.mp4 docs/media/visits.mp4

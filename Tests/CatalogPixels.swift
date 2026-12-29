@@ -46,6 +46,7 @@ import Metal
             }
         }
         print(reference ? "记录基准" : "比较完成",Coat.allCases.count,"只官方猫",frames,"帧",differences,"帧不同")
-        guard differences == 0, frames == 3564 else { exit(1) }
+        let expected = Coat.allCases.count * 3 * Demo.allCases.count * 3
+        guard differences == 0, frames == expected, expected == 6084 else { exit(1) }
     }
 }

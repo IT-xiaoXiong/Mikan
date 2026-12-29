@@ -36,8 +36,30 @@ func pointerStudy(_ version: String) throws {
         covered+=solid
         withExtendedLifetime((a,b)) {}
     }
+    func measureInk(_ pose: Pose, _ options: Options) throws {
+        let mark=pose.visibleClearance
+        precondition(mark.z<0 && mark.w==1)
+        let image=try renderer.render(pose,options)
+        let data=image.dataProvider!.data!
+        let bytes=CFDataGetBytePtr(data)!
+        var dark=0, bright=0, filled=0
+        for i in 0..<(side*side) {
+            let p=bytes+4*i
+            let x=(Float(i%side)+0.5-Float(side)/2)*(canvasSpan/Float(side))-mark.x
+            let y=(Float(side)/2-Float(i/side)-0.5)*(canvasSpan/Float(side))-mark.y
+            if x*x+y*y<mark.z*mark.z { precondition(p[3]==0) }
+            let a=Int(p[3])
+            for channel in 0...2 { precondition(Int(p[channel])<=a+1) }
+            if a>32 { filled+=1 }
+            if a>100 && Int(p[2])*2<a { dark+=1 }
+            if a>80 && Int(p[2])*100>86*a { bright+=1 }
+        }
+        withExtendedLifetime(data) {}
+        precondition(dark>180 && bright>80 && filled<side*side/12)
+    }
     for coat in Coat.allCases {
-        let o=Options(size:84,coatIndex:coat.rawValue)
+        var o=Options(size:84,coatIndex:coat.rawValue)
+        o.hoverStyle = .eraser
         for role in [PointerRole.arrow,.hand,.text] {
             var cat=Motion(companionSeed:11)
             for _ in 0..<190 { cat.step(1/60,mouse:start,bounds:bounds,options:o) }
@@ -59,8 +81,14 @@ func pointerStudy(_ version: String) throws {
             tap.step(1/120,mouse:hot,bounds:bounds,options:o)
             try solid(tap.pose)
             for _ in 0..<36 { cat.step(1/120,mouse:hot,bounds:bounds,options:o) }
+            try solid(cat.pose)
+            for _ in 0..<37 { cat.step(1/120,mouse:hot,bounds:bounds,options:o) }
             precondition(cat.pose.clearanceScale == 1)
             try measure(cat.pose,o)
+            var ink=cat.pose
+            ink.clearance.z = -ink.clearance.z
+            ink.clearance.w = 1
+            try measureInk(ink,o)
         }
         var preview=ActivityPreview()
         for frame in 0...160 { _=preview.sample(.keyboard,time:Float(frame)/60) }
@@ -70,45 +98,85 @@ func pointerStudy(_ version: String) throws {
     }
     print("PASS Metal cleared \(tested) pixels in \(scenes) scenes, \(covered) previously opaque")
 
-    let o=Options(size:84,coatIndex:5)
-    var cat=Motion(companionSeed:2)
-    for _ in 0..<195 { cat.step(1/60,mouse:start,bounds:bounds,options:o) }
-    let hot=cat.center+V2(0.06,0.22)*o.unit
-    cat.context.pointer = .hand
-    let c=Canvas(1332,428)
-    c.wash(0xFFF7E8,0xD0EADF)
-    c.text("M I K A N     /     \(version)",size:17,x:38,y:378,color:0x337366,weight:.bold)
-    c.text("鼠标中心    ·    关闭标签页",size:18,x:1060,y:378,color:0x436660,weight:.medium)
-    for j in 0..<3 {
-        if j==0 { cat.step(1/120,mouse:hot,bounds:bounds,options:o) }
-        if j==1 { for _ in 0..<36 { cat.step(1/120,mouse:hot,bounds:bounds,options:o) } }
-        if j==2 { for _ in 0..<151 { cat.step(1/60,mouse:hot,bounds:bounds,options:o) } }
-        let pose=cat.pose
-        let x=CGFloat(27+j*435), box=CGRect(x:x,y:36,width:408,height:310)
-        let p=V2(Float(x)+178,184)
-        c.cg.saveGState()
-        c.cg.addPath(CGPath(roundedRect:box,cornerWidth:22,cornerHeight:22,transform:nil))
-        c.cg.clip()
-        c.tile(box,radius:22,color:0xFFFEFA)
-        c.tile(CGRect(x:x,y:142,width:408,height:87),radius:0,color:0xDCEBE7)
-        c.tile(CGRect(x:x+10,y:150,width:201,height:68),radius:16,color:0xFFFFFF)
-        c.text("Notes",size:22,x:x+30,y:177,color:0x38534B)
-        c.text("Sketch",size:22,x:x+249,y:177,color:0x658077)
-        c.tile(CGRect(x:x+155,y:161,width:46,height:46),radius:23,color:0xE47450)
-        c.cg.setStrokeColor(c.color(0xffffff))
-        c.cg.setLineWidth(3.5)
-        c.cg.setLineCap(.round)
-        for sign:CGFloat in [-1,1] {
-            c.cg.move(to:CGPoint(x:x+170,y:184+8*sign))
-            c.cg.addLine(to:CGPoint(x:x+186,y:184-8*sign))
-            c.cg.strokePath()
+    try hoverStudy(version,movie:false)
+}
+
+// Two backgrounds, one real pointer approach and the same clock for all
+// three styles. The poster shows where the default cat ends up after walking.
+func hoverStudy(_ version: String, movie: Bool) throws {
+    let c=Canvas(1280,720), studio=try Studio(388)
+    let area=V4(0,0,1512,982), start=V2(686,475)
+    var o=Options(size:84,coatIndex:Coat.ginkgo.rawValue)
+    var initial=Motion(companionSeed:2)
+    for _ in 0..<195 { initial.step(1/60,mouse:start,bounds:area,options:o) }
+    let hot=initial.center+V2(0.06,0.22)*o.unit
+    initial.context.pointer = .hand
+    let styles=HoverStyle.allCases
+    var cats=styles.map { _ in initial }
+    var settled=initial
+    for _ in 0..<180 { settled.step(1/60,mouse:hot,bounds:area,options:o) }
+    let restDelta=1.35*(settled.center-hot)
+    let poster=86
+    for i in 0..<(movie ? 238 : poster+1) {
+        try autoreleasepool {
+            let pointing=i>=50
+            let mouse=pointing ? hot : start
+            for j in styles.indices {
+                o.hoverStyle=styles[j]
+                cats[j].step(1/60,mouse:mouse,bounds:area,options:o)
+            }
+            guard movie || i==poster else { return }
+            c.wash(0xFFF8ED,0xF6EFDD)
+            c.text("蜜柑",size:38,x:47,y:647,color:0x3C2D24,weight:.heavy)
+            c.text("M I K A N   /   \(version)",size:19,x:148,y:652,color:0xA85835,weight:.bold)
+            let caption = !movie ? "鼠标停在关闭按钮上" : i<50 ? "准备关闭标签页" : i<77 ? "刚碰到时保持实体" :
+                          i<102 ? "停稳后露出按钮" : "挪开一点，再看看你"
+            c.text(caption,size:27,x:940,y:649,color:0x34635B,weight:.bold,centered:true)
+            for (j,style) in styles.enumerated() {
+                o.hoverStyle=style
+                var cat=cats[j]
+                if !movie && style == .solid {
+                    for _ in 0..<156 { cat.step(1/60,mouse:hot,bounds:area,options:o) }
+                }
+                let x=CGFloat(34+j*409)
+                let label=["实体让位  ·  默认","局部擦除","细线稿"][j]
+                c.text(label,size:26,x:x+196,y:570,color:0x42392F,weight:.bold,centered:true)
+                let image=try studio.render(cat.pose,o)
+                for k in 0...1 {
+                    let dark=k==1
+                    let y=CGFloat(300-k*264)
+                    let rect=CGRect(x:x,y:y,width:392,height:241)
+                    let g=c.cg
+                    g.saveGState()
+                    g.addPath(CGPath(roundedRect:rect,cornerWidth:23,cornerHeight:23,transform:nil))
+                    g.clip()
+                    g.setFillColor(c.color(dark ? 0x182930 : 0xD3E9E2))
+                    g.fill(rect)
+                    let dx=1.35*(cat.center-hot)
+                    let center=V2(Float(x)+196,Float(y)+120)
+                    let button = center - V2(0.44*restDelta.x,0.44*restDelta.y)
+                    let bx=CGFloat(button.x), by=CGFloat(button.y)
+                    let tab=dark ? 0x33474D : 0xFFFFFF
+                    let fg=dark ? 0xF2FEFC : 0x31504A
+                    c.tile(CGRect(x:bx-149,y:by-32,width:184,height:64),radius:15,color:tab)
+                    c.text("Notes",size:23,x:bx-129,y:by-8,color:fg,weight:.medium)
+                    c.tile(CGRect(x:bx-18,y:by-18,width:36,height:36),radius:18,color:0xD96449)
+                    g.setStrokeColor(c.color(0xFFFFFF))
+                    g.setLineWidth(3.0)
+                    g.setLineCap(.round)
+                    for sign: CGFloat in [-1,1] {
+                        g.move(to:CGPoint(x:bx-6,y:by+6*sign))
+                        g.addLine(to:CGPoint(x:bx+6,y:by-6*sign))
+                        g.strokePath()
+                    }
+                    c.cat(image,button+dx,1.35*o.unit*canvasSpan)
+                    g.restoreGState()
+                }
+            }
+            if movie { c.emit() }
+            else { try png(c.cg.makeImage()!,"Preview/Focus-\(version).png") }
         }
-        c.cat(try renderer.render(pose,o),p+1.55*(cat.center-hot),1.55*o.unit*canvasSpan)
-        c.cg.restoreGState()
-        c.text(["轻轻划过","停稳 · 露出按钮","挪步让开"][j],size:19,x:x+204,y:60,
-               color:0x385E52,weight:.bold,centered:true)
     }
-    try png(c.cg.makeImage()!,"Preview/Focus-\(version).png")
 }
 
 // Four normal desktop simulations. The pointer moves onto an obscured

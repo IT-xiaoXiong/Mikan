@@ -42,6 +42,15 @@ public static class MikanWindowCheck {
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr w, out Rect r);
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr w,IntPtr dc,uint flags);
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr w);
+    static string Diagnostics(IntPtr w) {
+        string log="";
+        for(int i=0;i<5;++i) {
+            IntPtr v;
+            SendMessageTimeoutW(w,0x8007,i,0,2,1000,out v);
+            log+=" "+v;
+        }
+        return log;
+    }
     static void Click(IntPtr w,int x,int y) {
         double k=GetDpiForWindow(w)/96.0;
         int xy=((int)(y*k)<<16)|(int)(x*k);
@@ -123,18 +132,30 @@ public static class MikanWindowCheck {
         uint owner;
         GetWindowThreadProcessId(w,out owner);
         Require(owner==pid,"wrong settings process");
-        Thread.Sleep(650);
+        Thread.Sleep(1020);
         Capture(w,output,"windows-settings");
         int before=Width(pet);
+        Console.WriteLine("Before (size, side, frames, paused, fps)"+Diagnostics(pet));
+        Click(w,657,205);
+        Click(w,589,394);
+        Capture(w,output,"windows-accessory");
         Click(w,479,211);
         Click(w,650,352);
+        Capture(w,output,"windows-resized");
+        Console.WriteLine("Resize preview width {0} -> {1}",before,Width(pet));
+        Console.WriteLine("After (size, side, frames, paused, fps)"+Diagnostics(pet));
         Wait(delegate {return Width(pet)>before;},"size slider");
-        Click(w,508,50);
-        Click(w,508,220);
+        Click(w,482,50);
+        Click(w,508,204);
         Click(w,691,100);
         Click(w,691,141);
         Capture(w,output,"windows-motion");
-        Click(w,597,50);
+        Click(w,600,303);
+        Click(w,672,336);
+        Click(w,678,303);
+        Capture(w,output,"windows-hover");
+        Click(w,500,303);
+        Click(w,555,50);
         Thread.Sleep(1620);
         Capture(w,output,"windows-habits");
         Click(w,260,474);
@@ -154,21 +175,39 @@ public static class MikanWindowCheck {
         Click(w,680,139);
         Click(w,426,139);
         Click(w,410,309);
-        Click(w,689,50);
+        Click(w,624,50);
         Capture(w,output,"windows-taskbar");
+        Click(w,693,50);
+        Capture(w,output,"windows-office");
+        Click(w,666,100);
+        Capture(w,output,"windows-office-en");
+        Click(w,412,50);
+        Capture(w,output,"windows-appearance-en");
+        Click(w,482,50);
+        Click(w,600,303);
+        Capture(w,output,"windows-motion-en");
+        Click(w,500,303);
+        Click(w,695,50);
+        Click(w,557,100);
         Click(w,420,477);
         Thread.Sleep(740);
         Capture(w,output,"windows-guide");
         Click(w,503,218);
         Click(w,503,292);
         Click(w,503,364);
+        Click(w,503,378);
+        Thread.Sleep(930);
+        Capture(w,output,"windows-rally");
+        Click(w,503,421);
+        Thread.Sleep(2510);
+        Capture(w,output,"windows-sulk");
         PostMessageW(w,0x100,27,1);
         Thread.Sleep(280);
         Require(IsWindowVisible(w),"Esc should leave the gesture guide and keep the panel open");
         PostMessageW(w,0x10,0,0);
         Wait(delegate {return !IsWindowVisible(w);},"close settings");
         Wait(delegate { return IsWindowVisible(pet); },"closing settings hid pet");
-        Console.WriteLine("PASS preferences: live resize, four tabs, gesture guide, preview, independent close");
+        Console.WriteLine("PASS preferences: live resize, five tabs, gesture guide, preview, independent close");
     }
     public static void Run(string path) { Run(path,null); }
     public static void Run(string path, string output) {
@@ -216,13 +255,14 @@ public static class MikanWindowCheck {
                               proc.ProcessName,r.Width,bigger);
             CheckPanel(w,pid,output);
             CheckPlay(w,pid);
-            foreach(int cmd in new int[] {121, 501, 502, 500, 122, 102, 120}) {
+            foreach(int cmd in new int[] {121, 501, 502, 500, 122, 102, 120, 651, 652, 653, 650}) {
                 PostMessageW(w,0x111,cmd,0);
                 Thread.Sleep(330);
                 Require(!proc.HasExited && proc.Responding, "mode/trick menu");
             }
             PostMessageW(w,0x111,103,0);
-            Require(proc.WaitForExit(4000) && proc.ExitCode==0, "quit");
+            Require(proc.WaitForExit(4000), "quit timeout");
+            Require(proc.ExitCode==0,"quit exit code "+proc.ExitCode);
             Console.WriteLine("PASS normal exit");
         } finally {
             if (!proc.HasExited) PostMessageW(w,0x111,103,0);

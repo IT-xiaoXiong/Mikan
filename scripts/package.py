@@ -49,8 +49,13 @@ def package():
         run(stage, "codesign", "--verify", "--deep", "--strict", restored)
         run(stage, "lipo", restored / "Contents/MacOS/Mikan", "-verify_arch", "arm64")
         resources = restored / "Contents/Resources"
-        require({p.name for p in resources.iterdir()} == {"Mikan.icns", "Mikan.metal", "Cats.png", "LICENSE", "Sparkle-LICENSE", "mikan_mcp.py"},
-                "Unexpected app resources")
+        expected = {"Mikan.icns", "Mikan.metal", "Cats.png", "Interface.json", "mikan_mcp.py", "LICENSE", "Sparkle-LICENSE"}
+        compiled = app / "Contents/Resources/Mikan.metallib"
+        if compiled.is_file():
+            library = (resources / compiled.name).read_bytes()
+            require(library.startswith(b"MTLB") and library == compiled.read_bytes(), "Unexpected Metal library")
+            expected.add(compiled.name)
+        require({p.name for p in resources.iterdir()} == expected, "Unexpected app resources")
         require((resources / "LICENSE").read_bytes() == (ROOT / "LICENSE").read_bytes(),
                 "The application must contain the project license")
         info = plistlib.loads((restored / "Contents/Info.plist").read_bytes())

@@ -17,6 +17,7 @@ enum Coat: Int, CaseIterable {
     // IDs are also used by saved options, the Metal shader and the portrait strip.
     case apricot = 0, milkTea = 1, smoke = 2, midnight = 3, rose = 4, ginkgo = 5
     case cloud = 6, sesame = 7, roll = 8
+    case cocoa = 9, opal = 10, toast = 11, lilac = 12
 
     private var profile: (name: String, english: String, coat: String) {
         switch self {
@@ -29,6 +30,10 @@ enum Coat: Int, CaseIterable {
         case .cloud:    return ("云朵", "Cloud", "蓝双色布偶")
         case .sesame:   return ("芝麻糊", "Sesame", "黑白燕尾服")
         case .roll:     return ("花卷", "Hanami", "三花短尾")
+        case .cocoa:    return ("可可", "Cocoa", "暹罗重点色")
+        case .opal:     return ("雪梨", "Opal", "异瞳白长毛")
+        case .toast:    return ("年糕", "Toast", "短腿金虎斑")
+        case .lilac:    return ("芋泥", "Lilac", "丁香灰折耳")
         }
     }
 
@@ -111,6 +116,22 @@ enum Coat: Int, CaseIterable {
             return CoatPalette(fur:V3(0.996,0.957,0.879),stripe:V3(0.953,0.532,0.214),
                 rim:V3(0.493,0.260,0.143),eye:V3(0.992,0.795,0.327),pupil:V3(0.142,0.101,0.104),
                 lid:V3(0.204,0.127,0.119),hollowEye:0,mouth:V3(0.503,0.146,0.226),innerEar:V3(0.992,0.697,0.649))
+        case .cocoa:
+            return CoatPalette(fur:V3(0.970,0.862,0.715),stripe:V3(0.292,0.186,0.172),
+                rim:V3(0.351,0.236,0.193),eye:V3(0.318,0.813,1.0),pupil:V3(0.052,0.1,0.181),
+                lid:V3(0.082,0.048,0.041),hollowEye:0,mouth:V3(0.181,0.074,0.076),innerEar:V3(0.788,0.503,0.452))
+        case .opal:
+            return CoatPalette(fur:V3(0.996,0.988,0.975),stripe:V3(0.826,0.850,0.901),
+                rim:V3(0.612,0.582,0.637),eye:V3(0.371,0.818,0.988),pupil:V3(0.109,0.115,0.171),
+                lid:V3(0.246,0.192,0.217),hollowEye:0,mouth:V3(0.547,0.219,0.265),innerEar:V3(1,0.697,0.736))
+        case .toast:
+            return CoatPalette(fur:V3(0.977,0.721,0.394),stripe:V3(0.596,0.290,0.107),
+                rim:V3(0.551,0.293,0.132),eye:V3(0.673,0.845,0.472),pupil:V3(0.145,0.098,0.047),
+                lid:V3(0.331,0.155,0.068),hollowEye:0,mouth:V3(0.471,0.14,0.133),innerEar:V3(0.976,0.67,0.506))
+        case .lilac:
+            return CoatPalette(fur:V3(0.705,0.664,0.752),stripe:V3(0.468,0.422,0.545),
+                rim:V3(0.363,0.299,0.419),eye:V3(0.997,0.716,0.278),pupil:V3(0.139,0.102,0.169),
+                lid:V3(0.228,0.193,0.297),hollowEye:0,mouth:V3(0.433,0.183,0.259),innerEar:V3(0.902,0.648,0.744))
         case .rose:
             return CoatPalette(
                 fur: V3(0.949, 0.604, 0.557),

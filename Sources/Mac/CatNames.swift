@@ -23,6 +23,10 @@ struct CatNames {
 
     subscript(_ coat: Coat) -> String { nicknames[coat] ?? coat.name }
 
+    func display(_ coat: Coat, english: Bool) -> String {
+        nicknames[coat] ?? (english ? coat.englishName : coat.name)
+    }
+
     func subtitle(for coat: Coat) -> String {
         guard let name = nicknames[coat] else { return coat.englishName }
         let latin = name.applyingTransform(.toLatin, reverse: false)?

@@ -152,8 +152,8 @@ extension Checks {
             pet.button(0,down:true,at:drop)
             pet.scroll(24,enabled:true)
             for _ in 0..<14 { pet.step(1/60,mouse:drop,bounds:display,options:o) }
-            expect(pet.pose.opacity<0.5 && pet.pose.tuck==0 && pet.pose.left==0 && !pet.independent,
-                   "\(role) leaves the pointer visible and suppresses accidental paw/scroll tricks")
+            expect(pet.pose.opacity==1 && pet.pose.visibleClearance.w==0 && pet.pose.tuck==0 && pet.pose.left==0 && !pet.independent,
+                   "\(role) keeps a solid coat on press and suppresses accidental paw/scroll tricks")
         }
     }
 
@@ -161,8 +161,10 @@ extension Checks {
         let o=Options(size:84,coatIndex:5), area=V4(0,0,1512,982), pointer=V2(760,520)
         let u=o.unit
         let menu = Set(Demo.activities.compactMap(\.pastime))
-        expect(menu.count == 26 && menu == Set(Pastime.allCases.dropFirst(3)),
+        expect(menu.count == 30 && menu == Set(Pastime.allCases.dropFirst(3)),
                "every performable action has a unique preview")
+        expect(Pastime.toys.count == 30 && Set(Pastime.toys) == Set(Pastime.allCases).subtracting([.nap,.aside,.keyboard]),
+               "the grouped menu contains each manually playable action once")
         for act in Pastime.toys {
             var cat=Motion(companionSeed:11)
             cat.context.window = V4(125,60,1100,740)
@@ -170,7 +172,12 @@ extension Checks {
             let home=cat.center
             cat.play(act)
             var began=false, seen=false, released=false, leaping=false, jumps=0
-            for i in 0..<1600 {
+            // The old outing ended at the tray. Check the return greeting
+            // inside that budget, then allow it to finish before walking home.
+            var greeted = false
+            let greetingFrames = act == .litter ? Int(60*(Pastime.nuzzle.duration+1)) : 0
+            for i in 0..<(1600+greetingFrames) {
+                if i == 1600 { precondition(greeted && cat.worldActor == nil) }
                 let last=cat.center
                 cat.step(1/60,mouse:pointer,bounds:area,options:o)
                 let p=cat.pose.activity.performance
@@ -183,15 +190,13 @@ extension Checks {
                     precondition(cat.pose.tuck == 0)
                 } else if began && !cat.independent { released=true; break }
                 switch act {
-                case .wash: seen = seen || cat.pose.activity.wipe > 0.9
-                case .loaf: seen = seen || cat.pose.activity.loaf > 0.9
-                case .nuzzle: seen = seen || cat.pose.activity.rub > 0.9
-                case .hunt: seen = seen || cat.pose.activity.bat > 0.9
                 case .yarn: seen = seen || (p.ball.w>0.95 && p.bat>0.9)
                 case .box: seen = seen || (p.hide>0.9 && p.box>0.9)
                 case .meal: seen = seen || (cat.worldActor?.kind == .bowl && cat.cue == .munch)
                 case .drink: seen = seen || (cat.worldActor?.kind == .water && p.tongue > 0.91)
-                case .litter: seen = seen || (cat.worldActor?.kind == .litter && cat.cue == .scratch)
+                case .litter:
+                    seen = seen || (cat.worldActor?.kind == .litter && cat.cue == .scratch)
+                    greeted = greeted || (cat.pose.activity.rub > 0.8 && simd_distance(cat.center,pointer) < 1.4*u)
                 case .fish: seen = seen || (cat.worldActor?.kind == .fish && p.bat > 0.92)
                 case .edge: seen = seen || (p.peek>0.9 && cat.center.x>area.z-1.1*u)
                 case .perch: seen = seen || (p.perch>0.92 && p.content>0.92 && abs(cat.center.y-740-1.28*u)<1)
@@ -203,17 +208,25 @@ extension Checks {
                 case .knead: seen = seen || p.paws.x>0.92
                 case .belly: seen = seen || p.kick.y>0.9
                 case .wander: seen = seen || cat.pose.activity.sniff>0.82
+                case .loaf: seen = seen || cat.pose.activity.loaf>0.92
+                case .nuzzle: seen = seen || cat.pose.activity.rub>0.92
+                case .wash: seen = seen || cat.pose.activity.wipe>0.92
+                case .hunt: seen = seen || cat.pose.activity.bat>0.92
                 case .tail: seen = seen || p.spin>0.95
                 case .scratch: seen = seen || p.itch>0.88
                 case .shake: seen = seen || p.shiver>0.85
                 case .blep: seen = seen || p.tongue>0.9
                 case .sneeze: seen = seen || p.sneeze>0.8
+                case .yawn: seen = seen || p.yawnGap>0.96 && p.tongue>0.8
+                case .birdHunt: seen = seen || cat.worldActor?.kind == .bird && p.regret>0.96
+                case .birdWatch: seen = seen || cat.worldActor?.kind == .bird && cat.pose.activity.chew>0.8
+                case .flutter: seen = seen || cat.worldActor?.kind == .butterfly && p.sneeze>0.8
                 case .chase: seen = seen || p.leap>0.95
                 default: break
                 }
             }
             expect(began && seen && released && simd_distance(cat.center,home)<0.17*u &&
-                   (act != .perch || jumps == 2) && (act != .chase || jumps == 1),
+                   (act != .perch || jumps == 2) && (act != .chase || jumps == 1) && (act != .birdHunt || jumps == 1),
                    "play, ignore wheel, complete and return on foot: \(act)")
         }
         for cutoff in [0.02,0.98] as [Float] {

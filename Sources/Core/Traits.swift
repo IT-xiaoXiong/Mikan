@@ -20,6 +20,7 @@ enum Temperament: Int, Codable, CaseIterable {
 
 enum Marking: Int {
     case tabby, cream, blue, ink, peach, silver, ragdoll, tuxedo, calico
+    case point, oddEye, golden, lilac
 }
 
 struct CatTraits {
@@ -30,6 +31,8 @@ struct CatTraits {
     var ears: Float = 1
     var tailLength: Float = 1
     var width: Float = 1
+    var legs: Float = 1
+    var fold: Float = 0
 }
 
 extension Coat {
@@ -44,6 +47,10 @@ extension Coat {
         case .cloud: return CatTraits(pattern:.ragdoll,nature:.close,mane:0.87,skull:V3(0.84,0.697,0.746),ears:1.085,width:0.96)
         case .sesame: return CatTraits(pattern:.tuxedo,nature:.playful,skull:V3(0.825,0.693,0.713),ears:1.08,width:0.935)
         case .roll: return CatTraits(pattern:.calico,nature:.curious,ears:1.04,tailLength:0.32)
+        case .cocoa: return CatTraits(pattern:.point,nature:.close,skull:V3(0.793,0.672,0.718),ears:1.14,tailLength:1.07,width:0.91)
+        case .opal: return CatTraits(pattern:.oddEye,nature:.reserved,mane:0.82,skull:V3(0.845,0.691,0.744),ears:1.055,tailLength:1.045,width:0.975)
+        case .toast: return CatTraits(pattern:.golden,nature:.playful,skull:V3(0.873,0.705,0.739),ears:0.956,tailLength:0.93,width:1.02,legs:0.70)
+        case .lilac: return CatTraits(pattern:.lilac,nature:.sleepy,skull:V3(0.922,0.718,0.743),ears:0.99,width:1.065,fold:1)
         }
     }
 }

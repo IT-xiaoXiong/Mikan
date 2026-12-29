@@ -2,12 +2,38 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
+## 2.5.0 · Unreleased / 尚未发布
+
+- The cat stalks a bird in two quick bursts, freezes low between them, wiggles its haunches and springs from planted paws. Pick **Play → Play & explore → Stalk a bird** or wait for a spontaneous visit.
+- **Motion → Hover** defaults to a solid cat that steps aside. A local cutout or a fine outline can appear after 0.25, 0.45 or 0.80 seconds. Passing under a stationary pointer never activates either effect. On macOS the wait for a Metal drawable moved off the main thread.
+- Four new cats join the same motion system. Cocoa has dark points, Opal has mismatched eyes, Toast takes short-legged strides and Lilac has folded ears. Put a tangerine or a bow on any cat.
+- Choose English or Simplified Chinese, run across adjoining screens and hide the cat in selected apps or fullscreen. An optional pause shortcut coexists with manual and automatic hiding.
+- Windows adds login launch, optional reminders from GitHub and Gitee and hardware refresh up to 120 Hz. On Mac, the letter-bubble panel explains how to check access after updating.
+- 小鸟偶尔落在桌面啄食。小猫分两次疾跑接近，屈肘贴地观察，再扭扭屁股、蹬地飞扑。扑空后，它望着飞走的小鸟，垂下耳朵。也可以点「逗一逗 → 玩耍与探索 → 潜行扑鸟」。
+- 「动作与声音 → 鼠标悬停」默认实体让位。局部擦除和细线稿可选 0.25、0.45 或 0.80 秒。猫自己经过静止指针不会触发。Mac 在后台等待 Metal 可绘制表面，让主线程继续响应输入。
+- 新增重点色可可、异瞳白猫雪梨、短腿年糕和折耳芋泥。十三只猫共用互动和动作，可搭配头顶小蜜柑或蝴蝶结。
+- 双端可选简体中文、英文或跟随系统。跨相邻屏幕延续步态。全屏隐藏、指定应用隐藏和暂停快捷键可分别开启，手动暂停不会被自动恢复。
+- Windows 新增登录启动、双源更新提醒和最高 120 Hz 的硬件绘制。Mac 实际字母设置增加更新后的权限排查提示。
+
+### 2.4 · Development milestone / 开发里程碑
+
+- Cats watch birds and follow butterflies on the desktop and on window ledges. They yawn, react to recent play and make different sounds. During a prolonged unsuccessful chase they can huff, swish their tails, walk away briefly and resume the original mode.
+- 桌面和窗沿可观鸟、等蝴蝶落鼻尖或打哈欠。近期互动短暂影响动作选择，音效随猫咪变化。连续追不上会压耳哼气、甩尾走开，休息后按原模式继续。
+
+### 2.3 · Development milestone / 开发里程碑
+
+- Pass a rolling yarn ball, stroke a sleeping cat or rub its belly for bunny kicks. Play with a laser dot, a feather wand or a fish. The paw menu groups activities and the guide now has eight lessons, including the later sulk.
+- 可以和猫传毛线球、睡梦轻抚、摸肚皮触发兔子蹬，也能用激光点、羽毛棒和小鱼干逗猫。菜单按玩法分组，加上后续的闹别扭，教程共八课。
+
 ## 2.2.0 · Unreleased / 尚未发布
 
 - The cat stays visible for quick passes, petting, clicks and drags. A short hover opens a gap at the pointer. Follow the orange dot in the four new gesture lessons.
 - Front paws catch the window edge before the hind feet land. Cats can walk, wash, roll over, nap or bow on a ledge. Typing clears supported edit fields.
 - During a belly roll the shoulders settle first, the front paws curl in and the hind feet kick in turn. The tail curls around the feet on the desktop and hangs behind the hips on a ledge.
 - All nine coats share 30 desktop previews, three chase speeds and three stride lengths. Follow, Roam and Quiet mix pointer visits, exploration and naps at different rates.
+- Quiet cats pick new resting spots along the bottom edge. They take longer naps and linger in a loaf. A quick peek lasts longer if you play along.
+- Watch the cat wash after food or water, shake both back paws after a tray visit and run two or three laps before returning for a rub. Yarn in open space gets a few extra swats.
+- Mac verifies the active editor in the background so Pinyin composition can take longer without interrupting the animation.
 - Discover a box, toy fish, yarn, food, water or a litter tray. Returning yarn can prompt a catch or a jump straight up, then a yowl and a little jaw chatter.
 - Thanks to [wangxuanran66](https://github.com/IT-xiaoXiong/Mikan/pull/1) for the macOS menu bar playground. Windows uses the horizontal taskbar edge. Automatic trips include the approach, jump and return.
 - Both settings windows support focused keyboard practice. In supported macOS editors, opt-in letters follow physical A–Z positions during Pinyin input. Windows follows timing across apps. The desktop cat covers its eyes for recognized password fields.
@@ -15,6 +41,9 @@
 - 小猫转身翘臀起跳，前爪扒稳、后脚落地后沿窗边走动。可在窗沿洗脸、翻身、睡觉或双爪拜托。重新打字时让出输入框。
 - 翻肚皮时先侧躺，再收起前爪、交替蹬腿，歇一会儿才撑起身子。睡着翻身时，尾巴在桌面上绕着后脚弯，在窗沿上从后胯自然垂下。
 - 九只猫共享 30 种桌面动作预览。追赶速度和步幅各有三档。黏人、自由和安静模式会以不同频率跟随、探索和打盹。
+- 安静模式会在屏幕底边换窝，打盹和揣手休息更久。躲猫猫时没人回应就早点去玩别的。
+- 吃饭喝水后舔爪洗脸，走出砂盆后两脚轮流抖砂，再跑两三个来回找指针蹭蹭。毛线球在开阔处可以连续追拍。
+- Mac 在后台核实编辑区，给拼音输入法留出响应时间，减少跟打时只冒图案的情况。
 - 屏幕各处会出现纸箱、玩具鱼、毛线球、食碗、水碗和猫砂盆。球弹回来时，小猫有时接住，有时原地蹦起，落地后喊「老吴」、嚼两下缓缓神。
 - 感谢 [wangxuanran66](https://github.com/IT-xiaoXiong/Mikan/pull/1) 带来的 macOS 菜单栏乐园。Windows 对应横向任务栏边缘。自主出游时会走近、起跳，再跳回桌面。
 - 双端设置可试按键。Mac 可选择在已识别的多行编辑区跟随拼音的 A–Z 实体键位。Windows 跨应用只跟随节奏。识别到密码框时，桌面猫会捂眼。

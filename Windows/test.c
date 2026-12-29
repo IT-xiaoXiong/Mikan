@@ -1,6 +1,8 @@
 // Standalone, noninteractive checks. Only synthetic events and our own D3D surface.
 #include "renderer.h"
 #include "settings.h"
+#include "office.h"
+#include "version.h"
 #include "wasm-rt-impl.h"
 #include "wasm-rt-exceptions.h"
 #include <stdio.h>
@@ -33,20 +35,98 @@ static void native_fields(void) {
 }
 
 static void migration(void) {
-    Preferences legacy = {.coat=5,.size=84,.flags=63,.wait=45,.volume=71,.energy=90,
+    StoredNine legacy = {.coat=5,.size=84,.flags=63,.wait=45,.volume=71,.energy=90,
                           .names={[5]=L"Luna"},.nature={[5]=4},.company=ROAM};
     Preferences current;
     CHECK(!decode_options(&current,&legacy,LEGACY_BYTES-1));
     CHECK(decode_options(&current,&legacy,LEGACY_BYTES));
     CHECK(current.coat==5 && wcscmp(current.names[5],L"Luna")==0 && !current.names[6][0]);
     CHECK(current.company==FOLLOW && current.speed==1 && current.stride==1 && current.scope==BOTH && current.volume==71);
-    CHECK(motion_flags(&current)==(63 | (1<<SCOPE_SHIFT) | (1<<SPEED_SHIFT) | (1<<STRIDE_SHIFT)));
+    CHECK(motion_flags(&current)==(63 | (1<<DELAY_SHIFT) | (1<<SCOPE_SHIFT) | (1<<SPEED_SHIFT) | (1<<STRIDE_SHIFT)));
     CHECK(decode_options(&current,&legacy,OPTIONS2_BYTES));
     CHECK(current.speed==1 && current.stride==1 && current.coat==5 && current.company==ROAM);
     CHECK(!decode_options(&current,&legacy,OPTIONS2_BYTES-1));
     legacy.hideBubbles=1;
     CHECK(decode_options(&current,&legacy,sizeof(legacy)));
-    CHECK(motion_flags(&current)==(63|(ROAM<<MODE_SHIFT)|HIDE_BUBBLES|(4<<NATURE_SHIFT)));
+    CHECK(motion_flags(&current)==(63|(1<<DELAY_SHIFT)|(ROAM<<MODE_SHIFT)|HIDE_BUBBLES|(4<<NATURE_SHIFT)));
+    legacy.coat=8; legacy.scope=BAR_ONLY; legacy.speed=2; legacy.stride=1;
+    legacy.nature[8]=6;
+    wcscpy(legacy.names[8],L"星星");
+    CHECK(decode_options(&current,&legacy,OPTIONS3_BYTES));
+    CHECK(current.coat==8 && current.nature[8]==6 && !wcscmp(current.names[8],L"星星"));
+    CHECK(current.speed==2 && current.stride==1 && current.scope==BAR_ONLY);
+    CHECK(!current.names[9][0] && !current.nature[9] && current.accessory==0 && !current.fullScreen);
+    current.coat=12; current.accessory=2; current.language=2;
+    wcscpy(current.names[12],L"Lilac");
+    Preferences saved;
+    CHECK(current.hoverStyle==HOVER_SOLID && current.hoverDelay==1);
+    current.hoverStyle=HOVER_INK; current.hoverDelay=2;
+    CHECK(decode_options(&saved,&current,OPTIONS4_BYTES));
+    CHECK(saved.hoverStyle==HOVER_SOLID && saved.hoverDelay==1 && saved.coat==12 &&
+          !wcscmp(saved.names[12],L"Lilac") && saved.accessory==2);
+    CHECK(decode_options(&saved,&current,sizeof(current)));
+    CHECK(saved.hoverStyle==HOVER_INK && saved.hoverDelay==2);
+    CHECK(((motion_flags(&saved)>>HOVER_SHIFT)&3)==HOVER_INK && (motion_flags(&saved)>>DELAY_SHIFT)==2);
+    CHECK(saved.coat==12 && saved.language==2 && !wcscmp(saved.names[12],L"Lilac"));
+    CHECK(((motion_flags(&saved)>>ACCESSORY_SHIFT)&3)==2 && saved.nature[8]==6);
+    CHECK(!decode_options(&saved,&current,sizeof(current)-1));
+}
+
+static void screen_crossing(void) {
+    CHECK(pet_start(23));
+    pet_config(86,11,31,10,.85f);
+    x=420; y=385;
+    event(PLACE,0);
+    pet_event(SCREEN_MIN,0,1440,-180);
+    pet_event(SCREEN_MAX,0,3360,900);
+    int step=0;
+    float last=0;
+    for (;step<520;step++) {
+        const PetFrame *p=pet_frame(1.f/60,2022,490,1440,900,SIDE,0,0);
+        CHECK(p->crossing==1 || p->crossing==2);
+        if (step) CHECK(fabsf(p->x-last)<13);
+        last=p->x;
+        if (p->crossing==2) {
+            CHECK(step>60 && p->run>.7 && p->entryU>=0 && p->entryU<.01 && p->entryV>0 && p->entryV<1);
+            float y2=p->entryV*720;
+            pet_event(ENTER_SCREEN,0,p->entryU,p->entryV);
+            const PetFrame *q=pet_frame(1.f/60,388,446.67f,1280,720,SIDE,0,0);
+            CHECK(q->crossing==0 && q->x<24 && fabsf(q->y-y2)<13 && q->run>.64);
+            break;
+        }
+    }
+    CHECK(step<520);
+    pet_stop();
+    x=560; y=400;
+    puts("PASS mixed DPI crossing with an uninterrupted run");
+}
+
+static void patience(void) {
+    CHECK(pet_start(545));
+    float limit=pet_config(86,0,31|(1<<SPEED_SHIFT),10,.85f);
+    x=720; y=450;
+    event(PLACE,0);
+    for(int i=0;i<90;i++) tick(0,0);
+    int faces=0, walked=0, huffs=0, returned=0;
+    float stopX=0, stopY=0;
+    for(int i=0;i<1850;i++) {
+        x=720+562*cosf(i*3.14f/60);
+        y=450+348*sinf(i*3.14f/60);
+        const PetFrame *f=tick(0,0);
+        if(pet_cue()==19) huffs++;
+        if(f->uniforms[59*4+1]<-.92f) {
+            if(!faces) { stopX=f->x; stopY=f->y; }
+            CHECK(f->independent && hypotf(f->x-stopX,f->y-stopY)<0.1f);
+            ++faces;
+        }
+        if(faces && f->independent && f->walk>.8f && f->run<.1f &&
+           hypotf(f->x-stopX,f->y-stopY)>140) walked=1;
+        if(walked && !f->independent && f->run>.79f) returned=1;
+    }
+    CHECK(limit>600 && faces>45 && huffs==1 && walked && returned);
+    pet_stop();
+    x=560; y=400;
+    puts("PASS long chase, huff, independent walk and resumed follow");
 }
 
 static void pursuit(void) {
@@ -98,7 +178,8 @@ static void pursuit(void) {
 static void hover(void) {
     for (int i=0; i<12; ++i) {
         CHECK(pet_start(i));
-        pet_config(84, i%CAT_COUNT, 31, 10, .85f);
+        int style=i%3, delay=(i/3)%3;
+        pet_config(84, i%CAT_COUNT, 31 | (style<<HOVER_SHIFT) | (delay<<DELAY_SHIFT), 10, .85f);
         event(PLACE, 0);
         const PetFrame *p=NULL;
         for(int k=0;k<180;k++) p=tick(0,0);
@@ -109,15 +190,21 @@ static void hover(void) {
             const float *mark=&p->uniforms[61*4];
             const float u=84.f/3.55f;
             CHECK(fabsf(p->x+mark[0]*u-x)<.01f && fabsf(p->y+mark[1]*u-y)<.01f);
-            if(k<7) CHECK(mark[2]==0 && mark[3]==0);
-            if(k>=17) CHECK(mark[2]*u>=15.99f && mark[3]>mark[2]);
+            // Allow aiming only after the dwell, and restore all pixels
+            // when the cat has walked clear of the target.
+            int wait=delay==0 ? 15 : delay==1 ? 27 : 48;
+            if(style==HOVER_SOLID || k<wait || k>=115) CHECK(mark[2]==0 && mark[3]==0);
+            if(k>=wait+9 && k<wait+12 && delay!=2) {
+                if(style==HOVER_ERASER) CHECK(mark[2]*u>=15.99f && mark[3]>mark[2]);
+                if(style==HOVER_INK) CHECK(-mark[2]*u>=15.99f && mark[3]==1);
+            }
             CHECK(!p->independent && !p->left && !p->right);
         }
         CHECK(hypotf(x-p->x,y-p->y)>78);
         pet_stop();
         x=560; y=400;
     }
-    puts("PASS 12 hover seeds, opaque fly-by, hover clearance and step aside");
+    puts("PASS 12 hover seeds, solid default, deliberate cutout and ink, step aside");
 }
 
 static void ledges(void) {
@@ -236,6 +323,27 @@ static void hotspot(void) {
         }
     }
     CHECK(covered>5000 && tested>=covered);
+    // Exercise a full silhouette, including both the pale and dark strokes.
+    // The opaque body goes clear, with no RGB leakage into empty pixels.
+    for(int coat=0;coat<CAT_COUNT;coat++) {
+        pet_config(84,coat,31,10,.85f);
+        PetFrame p=*pet_preview(0,0,SIDE);
+        float *mark=&p.uniforms[61*4];
+        mark[2]=-.64f; mark[3]=1;
+        CHECK(SUCCEEDED(render(&p,SIDE)));
+        const unsigned char *data=pixels();
+        int dark=0, light=0, filled=0;
+        for(int j=0; j<SIDE*SIDE; j++) {
+            const unsigned char *v=data+j*4;
+            for(int c=0;c<3;c++) CHECK(v[c]<=v[3]+1);
+            if(v[3]>32) filled++;
+            if(v[3]>100 && v[2]<v[3]*.50f) dark++;
+            if(v[3]>80 && v[2]>v[3]*.86f) light++;
+        }
+        CHECK(dark>180 && light>80 && filled<SIDE*SIDE/12);
+        CHECK(data[4*(SIDE*SIDE/2+SIDE/2)+3]==0);
+    }
+    puts("PASS D3D11 hollow ink silhouette with light and dark edges on all coats");
     printf("PASS D3D11 cleared %d hotspot pixels (%d previously opaque)\n",tested,covered);
 }
 
@@ -287,22 +395,57 @@ static void shelf_and_items(void) {
     pet_config(84,5,31,10,.85f);
     event(RECALL,0);
     for (int k=0;k<360;k++) tick(0,0);
-    int items[]={14,15,25,26,27,28};
+    int items[]={14,15,25,26,27,28,32};
     for(unsigned i=0;i<ARRAYSIZE(items);++i) {
         event(TRICK,items[i]);
         BOOL seen=FALSE, done=FALSE;
-        for (int k=0;k<1400;k++) {
+        const int litter = items[i]==27;
+        int edge=0, crossings=0;
+        BOOL grounded=FALSE, peck=FALSE, flying=FALSE;
+        int stops=0, held=0;
+        float birdLastX=0, birdLastY=0, rush=0;
+        for (int k=0;k<(litter ? 2600 : 1400);k++) {
             const PetFrame *f=pet_frame(1.f/60,x,y,1440,900,SIDE,0,0);
+            if(litter && seen && f->item<0) {
+                int side=f->x<90 ? -1 : f->x>1350 ? 1 : 0;
+                if(side && side!=edge) {edge=side; crossings++;}
+            }
+            if(k==1400) CHECK(seen && f->item<0 && crossings>=3);
             if(f->item>=0) {
                 CHECK(f->itemX>=0 && f->itemX<=1440 && f->itemY>=0 && f->itemY<=900);
                 if(f->itemAlpha>.9f) seen=TRUE;
+                if(items[i]==32) {
+                    if(f->item>=256 && f->item<288) {
+                        CHECK(!flying);
+                        if(grounded) {
+                            // Count full stops in desktop coordinates. A faster
+                            // gait or a play-in-place pose alone must not pass.
+                            float speed=hypotf(f->x-birdLastX,f->y-birdLastY)*60;
+                            if(speed>rush) rush=speed;
+                            if(speed<0.6f) {
+                                if(++held==21 && rush>110) { stops++; rush=0; }
+                            } else held=0;
+                        }
+                        birdLastX=f->x; birdLastY=f->y;
+                        grounded=TRUE;
+                        if ((int)f->item%16>=12) peck=TRUE;
+                    } else {
+                        CHECK(grounded && f->item>=64 && f->item<96);
+                        flying=TRUE;
+                    }
+                }
             }
             if(seen && !f->independent && f->item<0) {done=TRUE;break;}
         }
         CHECK(seen && done);
+        if(litter) CHECK(crossings==4 || crossings==6);
+        if(items[i]==32) {
+            CHECK(grounded && peck && stops==2 && flying);
+            puts("PASS bird hunt: two dashes, two planted stops and lift-off");
+        }
     }
     pet_stop();
-    puts("PASS taskbar: 30 scenes, upper/lower edge, fullscreen, no bar and six desktop objects");
+    puts("PASS taskbar: 30 scenes, upper/lower edge, fullscreen, no bar and seven desktop encounters");
 }
 
 static void guide_and_click(void) {
@@ -315,7 +458,7 @@ static void guide_and_click(void) {
         const PetFrame *f=tick(0,0);
         CHECK(f->uniforms[61*4+3]==0);
     }
-    for(int i=0;i<4;i++) {
+    for(int i=0;i<LESSON_COUNT;i++) {
         const PetFrame *g=pet_preview(DEMO_COUNT+i,.86f,SIDE);
         float *cursor=(float*)g->uniforms+61*4;
         CHECK(cursor[3]<-.96f && cursor[2]>.07f);
@@ -326,7 +469,9 @@ static void guide_and_click(void) {
         const unsigned char *ink=pixels()+4*(dy*SIDE+dx);
         CHECK(ink[3]>245 && ink[2]>225 && ink[1]<145 && ink[0]<70);
     }
-    puts("PASS opaque mouse taps and visible D3D11 gesture cursor in all four lessons");
+    const PetFrame *angry=pet_preview(DEMO_COUNT+7,2.70f,SIDE);
+    CHECK(angry->uniforms[59*4+1]<-.92f && SUCCEEDED(render(angry,SIDE)));
+    puts("PASS opaque taps, visible D3D11 cursor in eight lessons and the annoyed face");
 }
 
 int main(int argc, char **argv) {
@@ -334,9 +479,36 @@ int main(int argc, char **argv) {
     wasm_rt_trap_t trap = wasm_rt_impl_try();
     if (trap) { fprintf(stderr, "%s\n", wasm_rt_strerror(trap)); return 2; }
     migration();
+    CHECK(monitor_rate(120,144,0)==120 && monitor_rate(120,75,0)==75 &&
+          monitor_rate(120,0,0)==60 && monitor_rate(120,120,1)==30 && monitor_rate(12,120,0)==12);
+    RECT display={-1920,-120,0,960}, work={-1920,-120,0,912};
+    CHECK(screen_covered(display,display) && !screen_covered(work,display));
+    const char *next="{\"tag_name\": \"v2.10.1\",\"assets\":[{\"name\":\"Mikan-Windows-arm64.zip\"}]}";
+    CHECK(release_compare(next,"2.9.9","Mikan-Windows-arm64.zip")==1);
+    CHECK(release_compare(next,"2.10.1","Mikan-Windows-arm64.zip")==0);
+    CHECK(release_compare(next,"3.0.0","Mikan-Windows-arm64.zip")==0);
+    CHECK(release_compare(next,"2.9.9","Mikan-Windows-x64.zip")==-1);
+    CHECK(release_compare("{\"tag_name\":\"v2.10.1-rc1\"}","2.1.1","tag_name")==-1);
+    CHECK(release_compare("{\"tag_name\":\"v4294967296.2.3\"}","2.0.0","tag_name")==-1);
+    CHECK(release_compare("{\"tag_name\":\"v2.5","2.0.0","tag_name")==-1);
+    const char *name="Mikan-Windows-x64.zip";
+    CHECK(release_compare("{\"tag_name\":\"v3.0.0\",\"assets\":[],\"body\":\"Mikan-Windows-x64.zip\"}","2.0.0",name)==-1);
+    CHECK(release_compare("{\"tag_name\":\"v3.0.0\",\"assets\":[{\"name\":\"Mikan-Windows-x64.zip.sha256\"}]}","2.0.0",name)==-1);
+    #define HAS_X64 "\"assets\":[{\"name\":\"Mikan-Windows-x64.zip\"}]"
+    CHECK(release_compare("{\"tag_name\":\"v3.0.0\",\"prerelease\":true," HAS_X64 "}","2.0.0",name)==-1);
+    CHECK(release_compare("{\"tag_name\":\"v3.0.0\",\"draft\":true," HAS_X64 "}","2.0.0",name)==-1);
+    CHECK(release_compare("{\"tag_name\":\"v3.0.0\"," HAS_X64,"2.0.0",name)==-1);
+    CHECK(release_compare("{\"tag_name\":\"v3.0.0-rc1\"," HAS_X64 "}","2.0.0",name)==-1);
+    CHECK(release_compare("{\"tag_name\":\"v99999999999.0.0\"," HAS_X64 "}","2.0.0",name)==-1);
+    CHECK(release_compare("{\"obj\":{\"tag_name\":\"v3.0.0\"}," HAS_X64 "}","2.0.0",name)==-1);
+    CHECK(release_compare(" {\"body\":\"\\\"tag_name\\\": \\\"v1.0.0\\\"\"," HAS_X64 ",\"tag_name\": \"v3.0.0\"} ","2.0.0",name)==1);
+    #undef HAS_X64
+    puts("PASS Options1-5, DND, display rates and release metadata");
     native_fields();
+    screen_crossing();
     shelf_and_items();
     pursuit();
+    patience();
     hover();
     ledges();
     for (int i = 0; i < CAT_COUNT; ++i) scenario(i);

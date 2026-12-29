@@ -3,6 +3,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 b="$PWD/.build/windows"
+out="dist/Windows"
+case "${1:-}" in
+    --qa) out="$b/qa" ;;
+    "") ;;
+    *) echo 'usage: Windows/build.sh [--qa]' >&2; exit 2 ;;
+esac
 sdk="$b/tools/swift-6.4.2-RELEASE_wasm.artifactbundle/swift-6.4.2-RELEASE_wasm/wasm32-unknown-wasip1"
 wabt="$b/tools/wabt-1.0.42"
 zig="$b/tools/ziglang/zig"
@@ -14,14 +20,14 @@ export ZIG_GLOBAL_CACHE_DIR="$b/zig-global" ZIG_LOCAL_CACHE_DIR="$b/zig-cache"
 lib="$sdk/swift.xctoolchain/usr/lib"
 wasi="$sdk/WASI.sdk/lib/wasm32-wasip1"
 runtime="$wabt/share/wabt/wasm2c"
-mkdir -p "$b/swift" dist/Windows
+mkdir -p "$b/swift" "$out"
 
 echo "Compiling the shared Swift simulator and rig"
 sources=()
 for src in Sources/{Core,Geometry}/*.swift; do
-    out="$b/swift/${src##*/}"
-    sed -E -e 's/^import Foundation$/import WASILibc/' -e '/^import simd$/d' "$src" > "$out"
-    sources+=("$out")
+    converted="$b/swift/${src##*/}"
+    sed -E -e 's/^import Foundation$/import WASILibc/' -e '/^import simd$/d' "$src" > "$converted"
+    sources+=("$converted")
 done
 swiftc -target wasm32-unknown-wasip1 -resource-dir "$lib/swift_static" \
     -sdk "$sdk/WASI.sdk" -module-cache-path "$b/swift-cache" -swift-version 5 \
@@ -76,11 +82,11 @@ for arch in aarch64 x86_64; do
             "$b/Mikan.res" -luser32 -lgdi32 -ld3d11 -lbcrypt)
     name=ARM64
     if [[ "$arch" = x86_64 ]]; then name=x64; fi
-    "$zig" cc "${common[@]}" Windows/desktop.c Windows/settings.c -lgdiplus -lshlwapi -lwinmm -ladvapi32 -lole32 -Wl,--subsystem,windows -lshell32 -lshcore -ldwmapi \
-        -o "dist/Windows/Mikan-$name.exe"
+    "$zig" cc "${common[@]}" Windows/desktop.c Windows/settings.c Windows/office.c Windows/updates.c -lwinhttp -lcomdlg32 -lgdiplus -lshlwapi -lwinmm -ladvapi32 -lole32 -Wl,--subsystem,windows -lshell32 -lshcore -ldwmapi \
+        -o "$out/Mikan-$name.exe"
     "$zig" cc "${common[@]}" Windows/test.c -o "$b/test-$arch.exe"
 done
 
-cp LICENSE dist/Windows/LICENSE.txt
-python3 Windows/notices.py
-echo "Built dist/Windows/Mikan-ARM64.exe and dist/Windows/Mikan-x64.exe"
+cp LICENSE "$out/LICENSE.txt"
+python3 Windows/notices.py "$out"
+echo "Built $out/Mikan-ARM64.exe and $out/Mikan-x64.exe"

@@ -19,6 +19,8 @@ case "${1:-poses}" in
     art) .build/studio --art
          iconutil -c icns .build/Mikan.iconset -o Resources/Mikan.icns ;;
     cats) .build/studio --cats ;;
+    hover) export_movie Mikan-Hover 1280x720 --hover-movie "$version"
+           mv .build/Mikan-Hover.mp4 Preview/ ;;
     focus) .build/studio --focus "$version"
            cp "Preview/Focus-$version.png" docs/media/focus.png ;;
     visits) export_movie visits 1200x830 --visits "$version"
@@ -65,9 +67,25 @@ case "${1:-poses}" in
     activities)
         export_movie Activities 896x704 --activities --movie
         mv .build/Activities.mp4 Preview/ ;;
+    bird-loop|sulk-loop)
+        track="${1%-loop}"
+        .build/studio "--$track" --movie --clean | ffmpeg -loglevel error -y -f rawvideo -pix_fmt bgra \
+            -s:v 1280x720 -framerate 60 -i pipe:0 -filter_complex \
+            "fps=20,scale=560:-2:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
+            -loop 0 ".build/$track.gif"
+        mv ".build/$track.gif" ".build/$track.png" docs/media/ ;;
+    bird)
+        export_movie Mikan-Bird 1280x720 --bird --movie
+        mv .build/Mikan-Bird.mp4 Preview/ ;;
+    sulk)
+        export_movie Mikan-Sulk 1280x720 --sulk --movie
+        mv .build/Mikan-Sulk.mp4 Preview/ ;;
+    together)
+        export_movie Mikan-2.5 1280x720 --together --movie
+        mv .build/Mikan-2.5.mp4 Preview/ ;;
     bench) .build/studio --benchmark ;;
     poses) .build/studio ;;
-    *) echo "Usage: ./studio.sh {art|cats|film|ginkgo|cover|life|keys|focus|glance|gestures|finds|privacy|rebound|pursuit|practice|ledge|visits|activities|follow|play|steps|bench|poses}" >&2; exit 2 ;;
+    *) echo "Usage: ./studio.sh {art|cats|film|ginkgo|cover|life|keys|hover|focus|glance|gestures|finds|privacy|rebound|pursuit|practice|ledge|visits|activities|follow|play|steps|bird|bird-loop|sulk|sulk-loop|together|bench|poses}" >&2; exit 2 ;;
 esac
 }
 

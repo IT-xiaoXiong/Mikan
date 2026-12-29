@@ -68,7 +68,9 @@ extension Checks {
                                          "stroke should run over the forehead")
                         }
                     }
-                    if player.result == lesson.action { seen=true }
+                    if lesson == .patience {
+                        if player.breakPart == .protest && p.activity.performance.sulk>0.94 { seen=true }
+                    } else if let target=lesson.action, player.result == target { seen=true }
                     precondition(p.dazed==0)
                 }
                 expect(seen && marker,"real recognizer in \(lesson) lesson / \(Int(size)) pt")
@@ -116,7 +118,11 @@ extension Checks {
                 var began=false, gone=false, arrived=false, bat=false, wall=false, back=false
                 var chew=0, scratch=0, lick=0, lastTongue: Float = 0, remaining: Float = 1
                 var origin: V2?
-                for _ in 0..<1750 {
+                // A small cat can take almost 4 s to cross this display.
+                // The tray still has to be gone by the original deadline.
+                let laps = action == .litter ? Int(6*60*(area.z-area.x)/o.topSpeed) : 0
+                for frame in 0..<(1750+laps) {
+                    if frame == 1750 { precondition(began && arrived && cat.worldActor == nil) }
                     cat.cue=nil
                     cat.step(dt,mouse:mouse,bounds:area,options:o)
                     let act=cat.pose.activity
@@ -125,7 +131,10 @@ extension Checks {
                         continue
                     }
                     if !began { origin=item.position; began=true }
-                    if item.reveal>0 && item.position == origin && simd_distance(cat.center,item.position)<2.35*o.unit {
+                    if action == .birdHunt, let origin {
+                        if item.peck == nil && simd_distance(origin,item.position)>2.3*o.unit &&
+                           simd_distance(cat.center,origin)<1.9*o.unit { arrived=true }
+                    } else if item.reveal>0 && item.position == origin && simd_distance(cat.center,item.position)<2.35*o.unit {
                         arrived=true
                     }
                     precondition(item.position.x>=area.x && item.position.x<=area.z &&
@@ -330,7 +339,34 @@ extension Checks {
             for _ in 0..<60 { m.step(1/60,mouse:mouse,bounds:bounds,options:o) }
             precondition(m.pose.coverEyes==0 && !m.independent)
         }
-        var board=TinyKeyboard()
+        // Same-paw syllables often land within one contact. Only the
+        // newest outstanding target may follow the current downstroke.
+        for hz in [30,60,120] {
+            let step = 1/Float(hz)
+            var rapid = TinyKeyboard()
+            rapid.advance(1,reveal:1)
+            rapid.tap(13)
+            rapid.advance(0.067,reveal:1)
+            rapid.tap(9)
+            precondition(rapid.targets[1] == KeyLayout.key(13)!.center)
+            var cleared=rapid
+            cleared.anonymize()
+            for _ in 0..<hz/3 {
+                rapid.advance(step,reveal:1)
+                cleared.advance(step,reveal:1)
+            }
+            expect(rapid.bubbles.map(\.glyph) == [13,9] && rapid.bubbles[1].age > 0 &&
+                   cleared.bubbles.allSatisfy { $0.glyph==0 } && cleared.targets == KeyLayout.home,
+                   "same-paw IME pair and cancellation @\(hz)")
+        }
+        var syllable=TinyKeyboard()
+        for id: UInt8 in [13,9,1,15,KeyLayout.space] {
+            syllable.advance(0.16,reveal:1)
+            syllable.tap(id)
+        }
+        expect(syllable.bubbles.map(\.glyph) == [13,9,1,15,0],
+               "the four physical Pinyin letters and a confirmation heart coexist")
+        var board = TinyKeyboard()
         for _ in 0..<KeyBubble.capacity {
             board.advance(0.16,reveal:1)
             board.tap(KeyLayout.space)
@@ -339,6 +375,439 @@ extension Checks {
         board.tap(13)
         expect(board.bubbles.count==KeyBubble.capacity && board.bubbles.last?.glyph==13,
                "a letter can displace a space heart during fast IME confirmations")
+    }
+
+
+    static func testDailyLife() {
+        let area=V4(-1512,40,0,1022), mouse=V2(-853,552)
+        var counts = Set<Int>()
+        for hz in [30,60,120] {
+            let dt=1/Float(hz)
+            for seed: UInt64 in [11,47] {
+                var o=Options(size:seed == 11 ? 84 : 106,coatIndex:seed == 11 ? 0 : Coat.ginkgo.rawValue)
+                if hz == 120 { o.habits.mode = .roam }
+                if hz == 30 { o.chaseSpeed = .classic }
+                let u=o.unit
+                var m=Motion(companionSeed:seed)
+                for _ in 0..<(2*hz) { m.step(dt,mouse:mouse,bounds:area,options:o) }
+                m.play(.litter)
+                var stages=[Float](), last: V2?, origin: V2?
+                var steps=false, lifted=[Int](), hits=[0,0], planted=false, tapping=false
+                var hidden=false, ran=false, edges=0, side=0, rub=false, complete=false
+                var scratch=0, recalled=false
+                for frame in 0..<(55*hz) {
+                    let old = m.center
+                    m.cue=nil
+                    m.step(dt,mouse:mouse,bounds:area,options:o)
+                    let p=m.pose, a=p.activity, act=a.performance
+                    precondition(simd_distance(old,m.center) <= o.topSpeed*dt+0.13)
+                    if m.cue == .scratch { scratch+=1 }
+                    if let tray=m.worldActor {
+                        if origin == nil { origin=tray.position }
+                        precondition(!hidden && tray.kind == .litter && tray.position == origin)
+                        if stages.last != tray.progress { stages.append(tray.progress) }
+                        guard stages.count>=5 else { continue }
+                        let gap=abs(m.center.x-tray.position.x)/u
+                        if gap>0.55 && gap<3.6 {
+                            precondition(p.walk>0.65 && p.run<0.14 && tray.reveal==1)
+                            steps=true
+                        }
+                        let lift=act.rearLift
+                        precondition(lift.x*lift.y==0)
+                        if max(lift.x,lift.y)>0.90 {
+                            let leg=lift.x>0 ? 0 : 1
+                            if lifted.last != leg { lifted.append(leg) }
+                            precondition(steps && gap>3.8 && tray.reveal==1 && simd_distance(m.center,old)<0.02*u)
+                            if let last { precondition(simd_distance(last,m.center)<0.03*u) }
+                            last=m.center
+                            let rig=Rig(p,coat:o.coat)
+                            let active=rig.limbs[2+leg].toe, bearing=rig.limbs[3-leg].toe
+                            precondition(active.y>bearing.y+0.23 && active.z<bearing.z-0.39 && bearing.y<0.25,
+                                         "heel \(leg) \(active) vs \(bearing) lift \(lift) gait \(p.walk), \(hz) Hz")
+                            if act.flick>0.58 && !tapping {hits[leg]+=1}
+                            tapping=act.flick>0.58
+                            if !recalled {
+                                var interrupted=m
+                                interrupted.recall()
+                                for f in 0..<(hz*5) {
+                                    interrupted.step(dt,mouse:mouse,bounds:area,options:o)
+                                    if f >= hz/2 {
+                                        precondition(interrupted.worldActor == nil &&
+                                            interrupted.pose.activity.performance.rearLift == .zero)
+                                    }
+                                }
+                                precondition(interrupted.pastime != .litter)
+                                recalled=true
+                            }
+                        } else if lifted.count==2 && lift == .zero { planted=true }
+                    } else if origin != nil {
+                        if !hidden {
+                            precondition(planted && lifted == [0,1] && scratch>=6 && hits == [2,2])
+                            hidden=true
+                        }
+                        if !rub {
+                            let edge = m.center.x < area.x+u*3.2 ? -1 : m.center.x > area.z-u*3.2 ? 1 : 0
+                            if edge != 0 && edge != side {
+                                edges+=1
+                                side=edge
+                            }
+                        }
+                        if p.run>0.93 && p.walk>0.94 { ran=true }
+                        if a.rub>0.82 {
+                            precondition(simd_distance(m.center,mouse)<1.35*u && p.visibleClearance.w==0)
+                            rub=true
+                        }
+                        if !m.independent { complete=true;break }
+                    }
+                    if frame == hz*52 { precondition(rub) }
+                }
+                expect(stages == [0,0.3,0.6,0.9,0] && recalled && steps && planted && hidden && ran &&
+                       [4,6].contains(edges) && rub && complete,"dig, cover, walk clear, rear-paw flicks, \(edges/2) laps and cheek rub @\(hz)")
+                counts.insert(edges/2)
+            }
+        }
+        expect(counts == [2,3],"both two and three round trips are reachable")
+
+        for action in [Pastime.meal,.drink] {
+            for mode in Company.allCases {
+                var o=Options()
+                o.habits.mode=mode
+                var m=Motion(companionSeed:14)
+                m.step(1/60,mouse:mouse,bounds:area,options:o)
+                m.play(action)
+                var done=false, ate=false, wiped=false, licks=0, tongue=false, stood=false
+                for _ in 0..<1440 {
+                    m.step(1/60,mouse:mouse,bounds:area,options:o)
+                    let p=m.pose, a=p.activity
+                    if p.eating>0.8 { ate=true }
+                    if a.wash>0.75 {
+                        precondition(ate && p.eating<0.02 && p.sit>0.89 && (m.worldActor?.reveal ?? 0)<0.1)
+                        if !tongue && a.lick>0.7 { licks+=1 }
+                        tongue=a.lick>0.7
+                        if a.wipe>0.8 {
+                            let rig=Rig(p,coat:o.coat)
+                            let paw=rig.limbs[a.side>0 ? 0 : 1]
+                            precondition(paw.toe.y>1.54)
+                            wiped=true
+                        }
+                    }
+                    if wiped && a.wash==0 { stood=true }
+                    if !m.independent { done=true; break }
+                }
+                expect(licks==3 && wiped && stood && done,"\(mode) finishes \(action) with three paw licks and face wipes")
+            }
+        }
+    }
+
+
+    static func testCarePreviews() {
+        let options = Options(size:128,coatIndex:Coat.ginkgo.rawValue)
+        for hz in [30,60] {
+            for demo in [Demo.litter,.topLitter] {
+                var cycle=PreviewCycle(options:options,demo:demo)
+                var left=false, right=false, running=false, greeted=false
+                for i in 0..<(hz*29) {
+                    let p=cycle.sample(Float(i)/Float(hz))
+                    let lift=p.activity.performance.rearLift
+                    if max(lift.x,lift.y)>0.9 {
+                        if demo == .litter {
+                            guard let item = cycle.previewItem else { preconditionFailure("vanished tray") }
+                            precondition(abs(item.position.x)+2.1<cycle.span/2 && item.reveal==1)
+                            precondition(abs(p.framingX)+2.62<cycle.span/2)
+                            var local=p
+                            local.framingX=0
+                            let a=Rig(p,coat:options.coat), b=Rig(local,coat:options.coat)
+                            for leg in 0..<4 {
+                                let delta=a.projectedToe(leg)-b.projectedToe(leg)
+                                precondition(simd_distance(delta,V2(p.framingX,0))<0.001)
+                            }
+                        }
+                        if lift.x>0.9 {left=true}
+                        if lift.y>0.9 && left {right=true}
+                    }
+                    if right && p.run>0.85 {
+                        precondition(cycle.previewItem == nil && cycle.motion.worldActor == nil)
+                        running=true
+                    }
+                    if running && p.activity.rub>0.80 {greeted=true;break}
+                }
+                expect(greeted,"\(demo) preview shows both feet, then the run and rub @\(hz)")
+            }
+            for demo in [Demo.meal,.drink,.topEat] {
+                var cycle=PreviewCycle(options:options,demo:demo)
+                var bowl=false, licked=false, washed=false
+                for i in 0..<(hz*11) {
+                    let p=cycle.sample(Float(i)/Float(hz))
+                    let prop=cycle.previewItem ?? cycle.motion.worldActor
+                    if let prop,prop.reveal>0.94 && p.eating>0.6 {bowl=true}
+                    if bowl && p.activity.wash>0.88 && p.activity.lick>0.55 {
+                        precondition((prop?.reveal ?? 0) == 0)
+                        licked=true
+                    }
+                    if licked && p.activity.wipe>0.65 {washed=true;break}
+                }
+                expect(washed,"\(demo) preview licks paw and wipes cheek @\(hz)")
+            }
+        }
+    }
+
+    static func testBarCare() {
+        let menu = PerchZones(barMinY:950,barMaxY:982,barHeight:32,notch:V4(660,950,852,982),
+                              leftZone:V4(0,950,660,982),trayZone:V4(852,950,1512,982))
+        let shelf = PerchZones.taskbar(width:1512,height:982,edge:1,thickness:48)!
+        let pointer=V2(308,390)
+        for z in [menu,shelf] {
+            let bounds = V4(0,z.taskbar ? 48 : 0,1512,982)
+            var o=Options(size:86,coatIndex:Coat.ginkgo.rawValue)
+            let label=z.taskbar ? "taskbar" : "menu bar"
+            for scope in [ActivityScope.topOnly,.both] {
+                o.top.scope=scope
+                var m=Motion(companionSeed:3)
+                m.step(1/60,mouse:pointer,bounds:bounds,options:o,perch:z)
+                m.triggerTop(.litter)
+                var seated=false, exited=false, shakes=[Int](), jumped=false, greeted=false
+                var laps=0, prev=1, finished=false
+                var heading: Float?
+                for _ in 0..<(60*48) {
+                    m.step(1/60,mouse:pointer,bounds:bounds,options:o,perch:z)
+                    let p=m.pose, lift=p.activity.performance.rearLift
+                    if let tray=m.worldActor, tray.kind == .litter {
+                        if tray.progress==0.6 {seated=true}
+                        if seated && p.walk==1 && p.run==0 {exited=true}
+                        if max(lift.x,lift.y)>0.92 {
+                            precondition(exited && tray.reveal==1 && abs(tray.position.x-m.center.x)>3.8*tray.scale)
+                            let leg=lift.x>0 ? 0 : 1
+                            if shakes.last != leg {shakes.append(leg)}
+                        }
+                    } else if seated {
+                        precondition(shakes==[0,1])
+                        if scope == .topOnly && m.topStage.scenario == .litter && p.walk > 0.5 {
+                            if let heading { precondition(abs(wrap(heading-p.yaw)) < 0.32) }
+                            heading = p.yaw
+                        }
+                        if !m.onTop && p.activity.performance.leap>0.7 {jumped=true}
+                        if p.run>0.65 && (scope == .topOnly || jumped) {
+                            let edge = m.center.x<117 ? -1 : m.center.x>1395 ? 1 : 0
+                            if edge != 0 && edge != prev { prev=edge; laps+=1 }
+                        }
+                        if p.activity.rub>0.80 {
+                            precondition(abs(m.center.x-pointer.x)<o.unit*1.5)
+                            if scope == .both {precondition(!m.onTop && abs(m.center.y-pointer.y)<o.unit*1.5)}
+                            greeted=true
+                        }
+                    }
+                    if scope == .topOnly { precondition(m.onTop) }
+                    if greeted && (scope == .topOnly ? m.topStage.scenario != .litter : !m.independent) {
+                        finished=true
+                        break
+                    }
+                }
+                expect(greeted && finished && [4,6].contains(laps) && jumped == (scope == .both),
+                       "\(label) \(scope) tray stays through both shakes, \(laps) crossings, dismount \(jumped) and greeting \(greeted)")
+            }
+            o.top.scope = .topOnly
+            var cat=Motion(companionSeed:9)
+            cat.triggerTop(.topEat)
+            var chewed=false, raised=false, wiped=false
+            for _ in 0..<(60*14) {
+                cat.step(1/60,mouse:pointer,bounds:bounds,options:o,perch:z)
+                let p=cat.pose
+                if p.activity.chew>0.6 { chewed=true }
+                if chewed && p.sit==1 && p.activity.wash>0.9 && p.activity.lick>0.7 {
+                    precondition(cat.worldActor?.kind != .bowl)
+                    raised=true
+                }
+                if raised && p.activity.wipe>0.82 {wiped=true}
+            }
+            expect(wiped,"\(label) washes paws and cheeks after eating")
+            var scenes=Set<TopScenario>()
+            for playing in [false,true] {
+                for seed: UInt64 in 1...13 {
+                    var m=Motion(companionSeed:seed)
+                    m.triggerTop(.notchPeek)
+                    var at: Int?, left=false, batted=false
+                    for frame in 0..<(60*16) {
+                        var mouse=pointer
+                        if let at {
+                            let age=frame-at
+                            if age%9==0 { m.key(caret:nil) }
+                            if playing {
+                                let offset: Float = (100..<110).contains(age) && age%4>=2 ? 36 : 188
+                                mouse.x = z.taskbar ? 1512-offset : 660-offset
+                            }
+                            if age==540 && playing {precondition(!left)}
+                            if age>540 && !playing {precondition(left)}
+                        }
+                        m.step(1/60,mouse:mouse,bounds:bounds,options:o,perch:z)
+                        if m.pose.peekSide != 0 && at == nil { at=frame }
+                        if m.pose.teaserResponse>0.6 {batted=true}
+                        if at != nil, let action=m.topStage.scenario, action != .notchPeek {
+                            if !playing {scenes.insert(action)}
+                            left=true
+                            if frame-at!>540 {break}
+                        }
+                    }
+                    precondition(left && (!playing || batted))
+                }
+            }
+            expect(scenes.count>=3,"\(label) typing alone releases peek, real play extends it, then varied activities")
+        }
+    }
+
+
+    static func testQuietRest() {
+        var sides = [0,0,0]
+        let low=V2(-1430,86),high=V2(-80,915), mouse=V2(-650,410)
+        let unit: Float=24
+        for seed: UInt64 in 0..<180 {
+            var planner=QuietRest(seed:seed)
+            func pick(_ t: Float, _ center: V2, _ pointer: V2) -> V2 {
+                planner.spot(1/60,at:t,center:center,mouse:pointer,low:low,high:high,unit:unit)
+            }
+            let first=pick(0,mouse,mouse)
+            let fraction=(first.x-low.x)/(high.x-low.x)
+            sides[fraction<0.26 ? 0 : fraction>0.74 ? 2 : 1]+=1
+            precondition(first.y>=low.y && first.y<low.y+1.2*unit)
+            for frame in 0..<90 { precondition(pick(20+Float(frame)/60,first,first)==first) }
+            precondition(pick(36,first,mouse)==first)
+            planner.afterOuting(at:126)
+            let second=pick(127,first,first)
+            precondition(abs(second.x-first.x)>3*unit)
+        }
+        expect(sides.min()!>12 && sides[0]+sides[2]>132,"quiet beds cover both edges and the lower middle \(sides)")
+        for bounds in [V4(-1512,40,0,1022),V4(0,-700,1050,0)] {
+            var cat=Motion(companionSeed:24)
+            var o=Options()
+            o.habits.mode = .quiet
+            let mid=V2((bounds.x+bounds.z)/2,(bounds.y+bounds.w)/2)
+            for _ in 0..<1500 {cat.step(1/60,mouse:mid,bounds:bounds,options:o)}
+            let first=cat.center
+            precondition(cat.pose.sleep>0.98)
+            for _ in 0..<48 {cat.step(1/60,mouse:first,bounds:bounds,options:o)}
+            precondition(cat.center == first)
+            var stretch=false,walk=false
+            for _ in 0..<1380 {
+                let before=cat.center
+                cat.step(1/60,mouse:first,bounds:bounds,options:o)
+                precondition(simd_distance(before,cat.center)<=o.topSpeed/60+0.1)
+                precondition(cat.center.x>=bounds.x && cat.center.x<=bounds.z)
+                if cat.pose.stretch>0.75 {stretch=true}
+                if cat.pose.walk>0.7 {walk=true}
+            }
+            expect(stretch && walk && abs(cat.center.x-first.x)>o.unit*5 &&
+                   cat.center.y<bounds.y+4.3*o.unit && cat.pose.sleep>0.95,
+                   "quiet bed ignores passers-by, yields on sustained hover, stretches and settles on \(bounds)")
+        }
+        var r=Exploration(seed:12)
+        var naps=[Float]()
+        for _ in 0..<120 {
+            let seconds = r.rest(.roam,sleep:10,afterTrip:true)
+            if seconds>10 { naps.append(seconds) }
+        }
+        expect(naps.count>10 && naps.allSatisfy { $0>=18 && $0<=28 } &&
+               Pastime.loaf.duration==12.5 && WindowVisit(.nap).duration>17,
+               "longer naps and tucked paws, short exploration stops unchanged")
+    }
+
+    static func testDeliberateHover() {
+        for hz in [30,60,120] {
+            let dt=1/Float(hz), area=V4(0,0,1512,982), cursor=V2(512,448)
+            for role in [PointerRole.arrow,.hand,.text,.precision,.forbidden,.wait] {
+                for style in HoverStyle.allCases {
+                    for delay in HoverDelay.allCases {
+                        var space=PointerSpace(7)
+                        var clock: Float = 0
+                        func sample(_ point: V2, center: V2, interacting: Bool=false, mode: HoverStyle?=nil) -> Pose {
+                            clock+=dt
+                            var p=Pose()
+                            p.time=clock
+                            space.observe(dt,time:clock,cursor:point,center:center,bounds:area,unit:24,
+                                role:role,react:false,style:mode ?? style,delay:delay,interacting:interacting)
+                            space.apply(to:&p,cursor:point,center:center,unit:24,role:role,pressed:false,busy:true)
+                            precondition(p.opacity==1)
+                            return p
+                        }
+                        for frame in 0..<(hz*2) {
+                            let center = frame<hz ? cursor+V2(300,0) : cursor
+                            let p = sample(cursor,center:center)
+                            precondition(p.visibleClearance.w==0,"a cat walking under a parked pointer cannot arm hover")
+                        }
+                        for i in 0..<hz {
+                            // Tiny input noise while resting over the cat.
+                            let p=sample(cursor+V2(Float(i%3),0),center:cursor)
+                            precondition(p.visibleClearance.w==0)
+                        }
+                        _=sample(cursor+V2(100,0),center:cursor)
+                        for i in 0..<(hz+3) {
+                            let p=sample(cursor,center:cursor)
+                            let age = Float(i)*dt
+                            if style == .solid || age<=delay.seconds-0.001 { precondition(p.visibleClearance.w==0) }
+                            if age>delay.seconds+0.131 {
+                                switch style {
+                                case .solid: precondition(p.clearanceScale==0 && space.roomy)
+                                case .eraser: precondition(p.visibleClearance.z*24>=15.99 && p.visibleClearance.w>p.visibleClearance.z)
+                                case .outline: precondition(-p.visibleClearance.z*24>=15.99 && p.visibleClearance.w == 1)
+                                }
+                            }
+                        }
+                        let leaving=sample(cursor+V2(180,0),center:cursor)
+                        if style == .outline { precondition(leaving.clearanceScale>0 && leaving.clearanceScale<1) }
+                        for _ in 0..<hz/3 { _=sample(cursor+V2(180,0),center:cursor) }
+                        space.press(at:clock)
+                        for i in 0..<(hz*2) {
+                            let p=sample(cursor,center:cursor,interacting:i<hz/3)
+                            precondition(p.visibleClearance.w==0,"clicks should not arm a delayed hover")
+                        }
+                        _=sample(cursor+V2(120,0),center:cursor)
+                        for i in 0..<(hz*2) {
+                            let p=sample(cursor,center:cursor,interacting:i<hz/2)
+                            precondition(p.visibleClearance.w==0,"petting cannot leave a pending hover")
+                        }
+                        _=sample(cursor+V2(120,0),center:cursor)
+                        for _ in 0..<(hz+3) { _=sample(cursor,center:cursor) }
+                        precondition(sample(cursor,center:cursor,mode:.solid).visibleClearance.w==0)
+                    }
+                }
+            }
+            expect(true,"solid, cutout and ink across tools and delays, no stationary, pressed or gesture triggers @\(hz)")
+            var box=DesktopFind(.box,at:cursor,screen:area,low:V2(50,50),high:V2(1400,850),unit:24,surprise:false)
+            for i in 0..<(2*hz) {
+                box.update(dt,playAge:0,weight:0,fade:1,mouse:i<hz ? .zero : box.origin)
+                if i<hz+hz*2/5 { precondition(box.actor.opacity==1) }
+            }
+            expect(box.actor.opacity<0.48,"hover requires dwelling on the same cat or box @\(hz)")
+        }
+    }
+
+    static func testYarnChases() {
+        let screen=V4(-1680,30,0,1080), mouse=V2(-1080,560)
+        var counts=Set<Int>()
+        for seed: UInt64 in 1...35 {
+            var o=Options(size:seed%2==0 ? 86 : 116)
+            o.chaseSpeed = .classic
+            var cat=Motion(companionSeed:seed)
+            cat.step(1/60,mouse:mouse,bounds:screen,options:o)
+            cat.play(.yarn)
+            var strikes=0, bounced=false, moving=false, returned=false
+            for _ in 0..<660 {
+                cat.step(1/30,mouse:mouse,bounds:screen,options:o)
+                guard let item=cat.worldActor else {
+                    if !cat.independent {returned=true;break}
+                    continue
+                }
+                let roll=item.velocity.x*item.facing
+                if !moving && roll>0 {
+                    let gap=simd_distance(item.position,cat.center)/o.unit
+                    precondition(gap<3.65 && cat.pose.activity.performance.bat>0.85 && !bounced)
+                    strikes+=1
+                }
+                if roll<0 {bounced=true}
+                moving=roll != 0
+            }
+            precondition((1...3).contains(strikes) && bounced && returned)
+            counts.insert(strikes)
+        }
+        expect(counts == [1,2,3],"one shot on short tracks, two or three planted swats on open ground")
     }
 
     static func testAutomaticBarTrips() {

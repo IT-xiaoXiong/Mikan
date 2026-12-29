@@ -62,7 +62,8 @@ def exercise(sdk, root, web, base, tamper, route):
     run("swiftc", "-swift-version", "5", "-D", "MIKAN_UPDATES", "-F", sdk,
         "-module-cache-path", ROOT / ".build/modules", "-Xlinker", "-rpath", "-Xlinker",
         "@executable_path/../Frameworks", *sorted((ROOT / "Sources/Core").glob("*.swift")),
-        "Sources/Mac/CatNames.swift", "Sources/Mac/Updates.swift", "Tests/UpdateProbe.swift",
+        "Sources/Mac/CatNames.swift", "Sources/Mac/DeskRules.swift", "Sources/Mac/Interface.swift",
+        "Sources/Mac/Updates.swift", "Tests/UpdateProbe.swift",
         "-o", binary, cwd=ROOT)
     public, temporary_key = subprocess.check_output([binary, "--test-key"]).splitlines()
 

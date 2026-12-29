@@ -16,6 +16,18 @@ final class Preferences: ObservableObject {
             if oldValue != options { changed?(options) }
         }
     }
+    private static let deskKey = "mikan.desk.v1"
+    @Published var desk: DeskRules {
+        didSet {
+            guard oldValue != desk else { return }
+            if let defaults, let data=try? JSONEncoder().encode(desk) {
+                defaults.set(data,forKey:Self.deskKey)
+            }
+            deskChanged?(desk)
+        }
+    }
+    @Published var shortcutUnavailable = false
+    var deskChanged: ((DeskRules) -> Void)?
     @Published var names: CatNames
     @Published var demo: Demo = .play
     @Published var topPreview: TopScenario = .notchPeek
@@ -57,6 +69,8 @@ final class Preferences: ObservableObject {
         reminders = ReminderCenter(defaults:defaults)
         customCats = CustomCatStore(renderer:renderer,defaults:defaults)
         names = CatNames(defaults:defaults ?? .standard,persist:defaults != nil)
+        desk = defaults?.data(forKey:Self.deskKey)
+            .flatMap { try? JSONDecoder().decode(DeskRules.self,from:$0) } ?? DeskRules(language:defaults == nil ? .chinese : .automatic)
         var initial = Options()
         if let data=defaults?.data(forKey:Self.key),
            let saved=try? JSONDecoder().decode(Options.self,from:data) {

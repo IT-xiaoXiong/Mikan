@@ -2,6 +2,7 @@
 #define _UNICODE
 #include "renderer.h"
 #include "settings.h"
+#include "office.h"
 #include "wasm-rt-impl.h"
 #include "wasm-rt-exceptions.h"
 #include <shellapi.h>
@@ -12,29 +13,15 @@
 
 enum {
     TRAY = WM_APP+1, PAUSE = 101, COME, QUIT, ASK, INK, ROLLS, SHAKE, PLAY, TYPE,
-    MODE = 120, COAT = 200, SIZE_MENU = 300, DEMO = 400, TOY = 500, SCOPE_MENU = 600, BAR_GAME = 610, HELP_CATS = 640
+    MODE = 120, COAT = 200, SIZE_MENU = 300, DEMO = 400, TOY = 500, SCOPE_MENU = 600, BAR_GAME = 610, HELP_CATS = 640, LURE_SELECT = 650
 };
 static const wchar_t title[] = L"蜜柑 · Mikan for Windows";
 static const wchar_t *windowClass = L"Mikan.Windows.Prototype";
 static const wchar_t *activities[] = {L"敲键盘", L"洗脸", L"揣手", L"蹭蹭", L"扑星星", L"炸毛 · 老吴"};
 static const wchar_t *company[] = {L"黏人", L"自由", L"安静"};
-// Pastime IDs come from the shared simulator, also exercised in test.c.
-static const struct { int kind; const wchar_t *name; } toys[] = {
-    {8,L"炸毛 · 老吴"},{24,L"哈气"},{14,L"毛线球"},{15,L"纸箱"},
-    {28,L"玩具鱼"},{25,L"开饭"},{26,L"喝水"},{27,L"猫砂盆"},{13,L"追扑"},{12,L"求抱抱"},
-    {23,L"拜托啦"},{11,L"翻肚皮"},{9,L"摸头"},{10,L"踩奶"},{16,L"探头"},{17,L"窗边"},{2,L"散步"},
-    {4,L"洗脸"},{5,L"揣手"},{6,L"蹭蹭"},{7,L"扑星"},{18,L"甩毛"},{19,L"挠耳朵"},
-    {20,L"追尾巴"},{21,L"吐舌头"},{22,L"喷嚏"}
-};
+#include "actions.h"
 static const wchar_t *ranges[]={L"只在桌面",L"两边都去",L"只在任务栏"};
-static const struct { int kind; const wchar_t *name; } shelfGames[] = {
-    {0,L"边角探头"},{2,L"沿任务栏散步"},{1,L"蜷起来睡觉"},{14,L"伸个大懒腰"},{11,L"洗脸理毛"},
-    {5,L"干饭"},{8,L"猫砂盆"},{15,L"追蝴蝶"},{16,L"玩小鱼"},{17,L"躲纸箱"},{9,L"放只小鸟"},
-    {10,L"扔毛线球"},{12,L"扑星星"},{13,L"拍一拍托盘边"},{18,L"炸毛喊老吴"},
-    {19,L"揣手"},{20,L"蹭蹭"},{21,L"摸头"},{22,L"踩奶"},{23,L"翻肚皮"},{24,L"求抱抱"},
-    {25,L"拜托啦"},{26,L"甩毛"},{27,L"挠耳朵"},{28,L"吐舌头"},{29,L"喷嚏"},{30,L"哈气"},
-    {31,L"追尾巴"},{32,L"追扑"},{33,L"喝水"}
-};
+_Static_assert(BAR_GAME+ARRAYSIZE(shelfGames)<=HELP_CATS, "Taskbar command IDs overlap");
 static const int sizes[] = {64, 86, 112, 144};
 static const int vkeys[] = {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON};
 static const UINT buttons[] = {RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_DOWN,
@@ -46,10 +33,14 @@ static NOTIFYICONDATAW tray;
 static UINT taskbarCreated;
 static HINSTANCE module;
 static BOOL qa, paused, inMenu, independent, invited, added, onBar, pressed[3];
-static int demo, currentRole, rate = 60;
+static BOOL manualPause, automaticPause, quitting;
+static int qaFrames, qaSide;
+static int demo, currentRole, rate = 60, displayHz=60;
 static double shelfDue, cursorDue, windowDue, frequency, previous, due, demoStart, lastMouse;
 static DWORD lastInput;
-static HMONITOR monitor;
+static HMONITOR monitor, destinationMonitor;
+static BOOL delivered;
+static float entryU,entryV;
 static RECT area;
 static POINT pointer;
 static float scale = 1;
@@ -182,18 +173,42 @@ static void hints(double t) {
 
 static BOOL display(void) {
     HMONITOR next = MonitorFromPoint(pointer, MONITOR_DEFAULTTONEAREST);
-    if (monitor && (independent || next == monitor)) return TRUE;
-    MONITORINFO mi = {.cbSize = sizeof(mi)};
-    if (!next || !GetMonitorInfoW(next, &mi)) return FALSE;
+    if (monitor && (independent || next==monitor)) {
+        if (destinationMonitor) {
+            destinationMonitor=NULL;
+            delivered=FALSE;
+            pet_event(SCREEN_MIN,0,0,0);
+        }
+        return TRUE;
+    }
+    if (monitor && destinationMonitor==next && !delivered) return TRUE;
+    MONITORINFOEXW mi = {0};
+    mi.cbSize=sizeof(mi);
+    if (!next || !GetMonitorInfoW(next,(MONITORINFO*)&mi)) return FALSE;
+    BOOL rebase=monitor && delivered && next==destinationMonitor;
+    if (monitor && !rebase) {
+        destinationMonitor=next;
+        delivered=FALSE;
+        at(SCREEN_MIN,0,(POINT){mi.rcMonitor.left,mi.rcMonitor.bottom});
+        at(SCREEN_MAX,0,(POINT){mi.rcMonitor.right,mi.rcMonitor.top});
+        return TRUE;
+    }
+    DEVMODEW mode={.dmSize=sizeof(mode)};
+    displayHz=EnumDisplaySettingsW(mi.szDevice,ENUM_CURRENT_SETTINGS,&mode) ? (int)mode.dmDisplayFrequency : 60;
     UINT dx, dy;
     if (FAILED(GetDpiForMonitor(next, MDT_EFFECTIVE_DPI, &dx, &dy))) dx = 96;
     scale = dx/96.f;
     area = mi.rcMonitor;
     monitor = next;
+    destinationMonitor=NULL;
+    delivered=FALSE;
     windowDue = cursorDue = shelfDue = 0;
     lastMouse = now();
-    release_buttons();
-    at(PLACE, 0, pointer);
+    if (rebase) pet_event(ENTER_SCREEN,0,entryU,entryV);
+    else {
+        release_buttons();
+        at(PLACE,0,pointer);
+    }
     return TRUE;
 }
 
@@ -246,13 +261,18 @@ static BOOL draw(double t) {
     const PetFrame *f = pet_frame(dt, (p.x-area.left)/scale, (area.bottom-p.y)/scale,
              (area.right-area.left)/scale, (area.bottom-area.top)/scale, side, demo, age);
     side=(int)f->side;
+    if (qa) { qaFrames++; qaSide=side; }
     int cue = pet_cue();
     if ((prefs.flags & SOUND) && !demo && cue && !settings_has_pointer(pointer)) play_cue(cue);
     onBar = f->scene >= 0;
     independent = f->independent != 0;
+    if (destinationMonitor && f->crossing==2) {
+        delivered=TRUE;
+        entryU=f->entryU;
+        entryV=f->entryV;
+    }
     invited = f->invited != 0;
-    rate = demo || f->fps >= 60 ? 60 : (int)f->fps;
-    if (using_warp() && rate > 30) rate = 30;
+    rate=monitor_rate(demo ? 60 : (int)f->fps,displayHz,using_warp());
     if (FAILED(render(f, side))) {
         // A device may disappear on sleep or a virtual display change.
         renderer_stop();
@@ -272,9 +292,29 @@ static BOOL draw(double t) {
 
 static void configure(void) {
     topSpeed=pet_config(prefs.size,prefs.coat,motion_flags(&prefs),prefs.wait,prefs.energy/100.f);
-    swprintf(tray.szTip, ARRAYSIZE(tray.szTip), L"%ls%ls · 右键打开菜单",
-             paused ? L"已暂停 · " : L"", pet_name(prefs.coat));
+    swprintf(tray.szTip, ARRAYSIZE(tray.szTip), tr(L"%ls%ls · 右键打开菜单"),
+             paused ? tr(L"已暂停 · ") : L"", pet_name(prefs.coat));
     if (added) Shell_NotifyIconW(NIM_MODIFY, &tray);
+}
+
+static void refresh_pause(void) {
+    BOOL hide=manualPause||automaticPause;
+    if (paused==hide) return;
+    paused=hide;
+    demo=0;
+    release_buttons();
+    at(END_INPUT,0,pointer);
+    at(LURE,0,pointer);
+    if (paused) {
+        ShowWindow(window,SW_HIDE);
+        item_update(NULL,(POINT){0},1);
+        marker_update(pointer,scale,FALSE);
+        PlaySoundW(NULL,NULL,0);
+    } else {
+        previous=due=0;
+        monitor=NULL;
+    }
+    configure();
 }
 
 static void command(UINT id) {
@@ -282,33 +322,33 @@ static void command(UINT id) {
     if (id == HELP_CATS) { settings_guide(module); return; }
     if (id == QUIT) { DestroyWindow(window); return; }
     if (id == PAUSE) {
-        paused = !paused;
-        demo = 0;
-        release_buttons();
-        at(END_INPUT, 0, pointer);
-        if (paused) {
-            ShowWindow(window, SW_HIDE);
-            item_update(NULL,(POINT){0},1);
-            marker_update(pointer, scale, FALSE);
-            PlaySoundW(NULL, NULL, 0);
-        }
-        else monitor = NULL;
+        manualPause=!manualPause;
+        refresh_pause();
+        return;
     }
+    if (automaticPause && (id==COME || id==ASK || (id>=DEMO && id<SCOPE_MENU) || id>=BAR_GAME)) return;
     int oldScope=prefs.scope;
     if (id>=SCOPE_MENU && id<SCOPE_MENU+ARRAYSIZE(ranges)) prefs.scope=id-SCOPE_MENU;
     if (id>=BAR_GAME && id<BAR_GAME+ARRAYSIZE(shelfGames)) {
-        if (paused) monitor=NULL;
-        paused=FALSE;
+        manualPause=FALSE;
+        refresh_pause();
         demo=0;
         if (prefs.scope==DESKTOP_ONLY) prefs.scope=BOTH;
         shelfDue=0;
         at(GO_TO_BAR,shelfGames[id-BAR_GAME].kind,pointer);
     }
+    if (id>=LURE_SELECT && id<=LURE_SELECT+3) {
+        if (prefs.scope==BAR_ONLY && id!=LURE_SELECT) prefs.scope=BOTH;
+        manualPause=FALSE;
+        refresh_pause();
+        demo=0;
+        at(LURE,(int)id-LURE_SELECT,pointer);
+    }
     BOOL trick = id >= TOY && id < TOY+ARRAYSIZE(toys);
     if (id == COME || id == ASK || trick || (id >= DEMO && id < DEMO+ARRAYSIZE(activities))) {
         if (!trick && prefs.scope==BAR_ONLY) prefs.scope=BOTH;
-        if (paused) monitor = NULL;
-        paused = FALSE;
+        manualPause=FALSE;
+        refresh_pause();
         demo = 0;
         if (trick) {
             windowDue = 0;
@@ -346,6 +386,8 @@ static void command(UINT id) {
 
 void settings_action(int action) { command(action ? ASK : COME); }
 void settings_changed(void) {
+    office_sync();
+    update_sync(window,qa);
     if (!allows_typing(&prefs)) {
         at(END_INPUT, 0, pointer);
         at(INVITE, 0, pointer);
@@ -354,7 +396,7 @@ void settings_changed(void) {
     due = 0;
 }
 static void option(HMENU menu, UINT id, const wchar_t *text, BOOL on) {
-    AppendMenuW(menu, MF_STRING | (on ? MF_CHECKED : 0), id, text);
+    AppendMenuW(menu, MF_STRING | (on ? MF_CHECKED : 0), id, id>=COAT && id<COAT+CAT_COUNT ? text : tr(text));
 }
 static void menu(void) {
     inMenu = TRUE;
@@ -365,15 +407,32 @@ static void menu(void) {
     for(UINT i=0;i<ARRAYSIZE(ranges);++i)
         option(bar,SCOPE_MENU+i,ranges[i],prefs.scope==(int)i);
     AppendMenuW(bar,MF_SEPARATOR,0,0);
+    HMENU life=CreatePopupMenu(), play=CreatePopupMenu();
+    AppendMenuW(bar,MF_POPUP,(UINT_PTR)life,tr(L"陪伴与起居"));
+    AppendMenuW(bar,MF_POPUP,(UINT_PTR)play,tr(L"玩具与惊喜"));
     for(UINT i=0;i<ARRAYSIZE(shelfGames);++i)
-        option(bar,BAR_GAME+i,shelfGames[i].name,FALSE);
+        option(i<DAILY_SCENES ? life : play,BAR_GAME+i,shelfGames[i].name,FALSE);
     for (UINT i=0; i<ARRAYSIZE(company); ++i)
         option(modes, MODE+i, company[i], (int)i == prefs.company);
     option(tricks,HELP_CATS,L"怎么逗猫…",FALSE);
+    HMENU lures=CreatePopupMenu();
+    option(lures,LURE_SELECT+1,L"激光点",FALSE);
+    option(lures,LURE_SELECT+2,L"羽毛棒",FALSE);
+    option(lures,LURE_SELECT+3,L"举起小鱼干",FALSE);
+    AppendMenuW(lures,MF_SEPARATOR,0,0);
+    option(lures,LURE_SELECT,L"收起玩具",FALSE);
+    AppendMenuW(tricks,MF_POPUP,(UINT_PTR)lures,tr(L"陪它玩"));
     AppendMenuW(tricks,MF_SEPARATOR,0,0);
+    HMENU list=tricks;
     for (UINT i=0; i<ARRAYSIZE(toys); ++i) {
-        option(tricks, TOY+i, toys[i].name, FALSE);
-        if (onBar && toys[i].kind == 17) EnableMenuItem(tricks,TOY+i,MF_BYCOMMAND|MF_GRAYED);
+        if (toys[i].group) {
+            if (list==tricks) AppendMenuW(tricks,MF_SEPARATOR,0,0);
+            list=CreatePopupMenu();
+            AppendMenuW(tricks,MF_POPUP,(UINT_PTR)list,tr(toys[i].group));
+        }
+        option(list,TOY+i,toys[i].name,FALSE);
+        if ((onBar || prefs.scope==BAR_ONLY) && !toys[i].shared)
+            EnableMenuItem(list,TOY+i,MF_BYCOMMAND|MF_GRAYED);
     }
     for (UINT i = 0; i < ARRAYSIZE(prefs.names); ++i)
         option(palette, COAT+i, pet_name(i), i == (UINT)prefs.coat);
@@ -387,22 +446,22 @@ static void menu(void) {
     option(options, SHAKE, L"晃晕", prefs.flags & STUMBLE);
     if (prefs.company==FOLLOW) option(options, PLAY, L"空闲时自己玩", prefs.flags & HABITS);
     option(options, TYPE, L"打字避让与跟打（仅节奏）", prefs.flags & TYPING);
-    AppendMenuW(root, MF_STRING, SETTINGS, L"蜜柑设置…");
+    AppendMenuW(root, MF_STRING, SETTINGS, tr(L"蜜柑设置…"));
     SetMenuDefaultItem(root, SETTINGS, FALSE);
     AppendMenuW(root, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(root, MF_STRING, PAUSE, paused ? L"继续陪伴" : L"暂停并隐藏");
-    AppendMenuW(root, MF_POPUP, (UINT_PTR)modes, L"陪伴模式");
-    AppendMenuW(root, MF_STRING, COME, prefs.company==FOLLOW ? L"叫回来" : L"叫来陪我一会儿");
-    AppendMenuW(root, MF_POPUP, (UINT_PTR)tricks, L"逗一逗");
-    AppendMenuW(root, MF_POPUP, (UINT_PTR)bar, L"任务栏乐园");
-    AppendMenuW(root, MF_STRING, ASK, invited ? L"取消跟打邀请" : L"下次打字时一起敲键盘");
+    AppendMenuW(root, MF_STRING, PAUSE, manualPause ? tr(L"继续陪伴") : automaticPause ? tr(L"免打扰中 · 保持暂停") : tr(L"暂停并隐藏"));
+    AppendMenuW(root, MF_POPUP, (UINT_PTR)modes, tr(L"陪伴模式"));
+    AppendMenuW(root, MF_STRING, COME, prefs.company==FOLLOW ? tr(L"叫回来") : tr(L"叫来陪我一会儿"));
+    AppendMenuW(root, MF_POPUP, (UINT_PTR)tricks, tr(L"逗一逗"));
+    AppendMenuW(root, MF_POPUP, (UINT_PTR)bar, tr(L"任务栏乐园"));
+    AppendMenuW(root, MF_STRING, ASK, invited ? tr(L"取消跟打邀请") : tr(L"下次打字时一起敲键盘"));
     AppendMenuW(root, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(root, MF_POPUP, (UINT_PTR)palette, L"换只猫咪");
-    AppendMenuW(root, MF_POPUP, (UINT_PTR)size, L"大小");
-    AppendMenuW(root, MF_POPUP, (UINT_PTR)actions, L"动作预览");
-    AppendMenuW(root, MF_POPUP, (UINT_PTR)options, L"互动");
+    AppendMenuW(root, MF_POPUP, (UINT_PTR)palette, tr(L"换只猫咪"));
+    AppendMenuW(root, MF_POPUP, (UINT_PTR)size, tr(L"大小"));
+    AppendMenuW(root, MF_POPUP, (UINT_PTR)actions, tr(L"动作预览"));
+    AppendMenuW(root, MF_POPUP, (UINT_PTR)options, tr(L"互动"));
     AppendMenuW(root, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(root, MF_STRING, QUIT, L"退出蜜柑");
+    AppendMenuW(root, MF_STRING, QUIT, tr(L"退出蜜柑"));
     POINT p;
     GetCursorPos(&p);
     HWND previousApp=GetForegroundWindow();
@@ -422,11 +481,38 @@ static LRESULT CALLBACK handler(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     switch (msg) {
+    case WM_APP+7:
+        if (qa) return wp==0 ? prefs.size : wp==1 ? qaSide : wp==2 ? qaFrames : wp==3 ? paused : rate;
+        break;
     case WM_NCHITTEST: return HTTRANSPARENT;
     case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
     case WM_SETTINGCHANGE: shelfDue = 0; return 0;
+    case WM_HOTKEY:
+        if (wp==HIDE_KEY && office_shortcut_ready()) command(PAUSE);
+        return 0;
+    case WM_TIMER:
+        if (wp==OFFICE_TIMER && !inMenu) {
+            automaticPause=office_excluded();
+            refresh_pause();
+        } else if (wp==UPDATE_TIMER) update_check(FALSE);
+        return 0;
+    case CHECK_DONE:
+        if (update_result((int)wp-1,(int)lp)) {
+            NOTIFYICONDATAW notice=tray;
+            notice.uFlags=NIF_INFO;
+            notice.dwInfoFlags=NIIF_INFO;
+            lstrcpynW(notice.szInfoTitle,L"Mikan",ARRAYSIZE(notice.szInfoTitle));
+            lstrcpynW(notice.szInfo,tr(L"发现新版本，可在办公设置中下载。"),ARRAYSIZE(notice.szInfo));
+            Shell_NotifyIconW(NIM_MODIFY,&notice);
+        }
+        return 0;
+    case WM_DPICHANGED:
+        // The layered window can straddle the next display before its
+        // center crosses. Defer the DPI change to the coordinate handoff.
+        if (destinationMonitor) return 0;
+        monitor=NULL; due=0; return 0;
     case WM_DISPLAYCHANGE:
-    case WM_DPICHANGED: monitor = NULL; due = 0; return 0;
+        monitor=destinationMonitor=NULL; delivered=FALSE; due=0; return 0;
     case WM_INPUT:
         if (!paused && !inMenu) raw_mouse((HRAWINPUT)lp);
         break;
@@ -436,6 +522,8 @@ static LRESULT CALLBACK handler(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_COMMAND: command(LOWORD(wp)); return 0;
     case WM_DESTROY:
+        quitting=TRUE;
+        office_stop();
         if (added) Shell_NotifyIconW(NIM_DELETE, &tray);
         PostQuitMessage(0);
         return 0;
@@ -466,6 +554,8 @@ static int run(HINSTANCE instance, BOOL showSettings) {
     taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
     module = instance;
     settings_load();
+    office_init(window,qa);
+    update_sync(window,qa);
     configure();
     added = Shell_NotifyIconW(NIM_ADD, &tray);
     if (!added) return 4;
@@ -482,6 +572,10 @@ static int run(HINSTANCE instance, BOOL showSettings) {
             if (msg.message == WM_QUIT) goto finished;
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
+            if (quitting) goto finished;
+            // A slow settings repaint can queue another WM_TIMER before
+            // PeekMessage returns empty. Always give the pet its due frame.
+            if (!paused && now()>=due) break;
         }
         if (paused) { WaitMessage(); continue; }
         double t = now();
@@ -523,9 +617,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR args, int show) {
     renderer_stop();
     if (!trap) pet_stop();
     wasm_rt_free();
-    if (status) {
+    if (status && qa) fprintf(stderr,"QA exit status %d\n",status);
+    if (status && !qa) {
         wchar_t text[160];
-        swprintf(text, ARRAYSIZE(text), L"蜜柑未能继续运行（%d）。请检查图形设备和 Windows 通知区域。", status);
+        swprintf(text, ARRAYSIZE(text), tr(L"蜜柑未能继续运行（%d）。请检查图形设备和 Windows 通知区域。"), status);
         MessageBoxW(NULL, text, title, MB_ICONERROR);
     }
     CloseHandle(lock);

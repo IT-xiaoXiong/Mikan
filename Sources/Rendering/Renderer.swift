@@ -53,12 +53,20 @@ final class Renderer {
         else { throw RenderError.unavailable }
         self.device = device
         self.queue = queue
-        let source = try String(contentsOf:shader,encoding:.utf8)
-        let library = try device.makeLibrary(source:source,options:nil)
-        // 在编译源代码时分开两条合成路径，保留官方猫的浮点运算顺序。
+        // Studio always sees the source under development. A packaged app
+        // can use its own precompiled library when this device accepts it.
+        let library: MTLLibrary
+        if let url=Bundle.main.url(forResource:"Mikan",withExtension:"metallib"),
+           url.deletingLastPathComponent()==shader.deletingLastPathComponent(),
+           let binary=try? device.makeLibrary(URL:url) {
+            library=binary
+        } else {
+            library = try device.makeLibrary(source:String(contentsOf:shader,encoding:.utf8),options:nil)
+        }
+        // Keep the recipe shader separate so custom work never changes catalog pixels.
         let custom = MTLCompileOptions()
-        custom.preprocessorMacros = ["MIKAN_CUSTOM":NSNumber(value:1)]
-        let customLibrary = try device.makeLibrary(source:source,options:custom)
+        custom.preprocessorMacros = ["MIKAN_CUSTOM": NSNumber(value:1)]
+        let customLibrary = try device.makeLibrary(source:String(contentsOf:shader,encoding:.utf8),options:custom)
         guard let fBuild = library.makeFunction(name: "buildFields"),
               let fBlurH = library.makeFunction(name: "blurFieldH"),
               let fBlurV = library.makeFunction(name: "blurFieldV"),

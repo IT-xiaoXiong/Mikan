@@ -3,18 +3,23 @@
 private var motion = Motion()
 private var options = Options()
 private let itemOffset = 16 + Rig.uniformCount * 4
-private let frame = UnsafeMutablePointer<Float>.allocate(capacity:itemOffset + 8)
+private let frame = UnsafeMutablePointer<Float>.allocate(capacity:itemOffset + 11)
 private var shelfHeight: Float = 0
 private var shelfEdge = 0
 private var preview = ActivityPreview()
 private var cycle = PreviewCycle()
 private let practice = KeyboardPractice()
 private var lowerCorner = V2.zero
+private var displayOrigin = V2.zero
+private var destination: V4?
+private var arrival: V2?
 
 @_cdecl("pet_init")
 public func petInit(_ seed: UInt32) -> Int32 {
     motion = Motion(companionSeed: UInt64(seed) + 1)
     preview = ActivityPreview()
+    destination=nil
+    arrival=nil
     shelfHeight = 0
     shelfEdge = 0
     practice.setActive(false)
@@ -26,6 +31,9 @@ public func petInit(_ seed: UInt32) -> Int32 {
 public func petConfig(_ size: Float, _ coat: Int32, _ flags: Int32, _ nap: Float, _ energy: Float) -> Float {
     options.size = size
     options.coatIndex = Int(coat)
+    options.decoration = Accessory(rawValue:Int((flags >> 18) & 3)) ?? .none
+    options.hoverStyle = HoverStyle(rawValue:Int((flags >> 20) & 3)) ?? .solid
+    options.hoverDelay = HoverDelay(rawValue:Int((flags >> 22) & 3)) ?? .normal
     options.outline = flags & 1 != 0
     options.rolls = flags & 2 != 0
     options.stumbles = flags & 4 != 0
@@ -48,7 +56,7 @@ public func petNeedsSurface() -> Int32 { motion.needsWindow(options) ? 1 : 0 }
 public func petEvent(_ kind: Int32, _ value: Int32, _ x: Float, _ y: Float) {
     let p = V2(x,y)
     switch kind {
-    case 0: motion.place(at:p, options)
+    case 0: destination=nil; arrival=nil; motion.place(at:p, options)
     case 1,2: motion.button(Int(value),down:kind == 1,at:p)
     case 3: motion.drag(to:p)
     case 4: motion.scroll(Float(value),enabled:options.rolls)
@@ -77,6 +85,10 @@ public func petEvent(_ kind: Int32, _ value: Int32, _ x: Float, _ y: Float) {
             motion.triggerTop(scene)
         }
     case 17: motion.protectInput(value != 0)
+    case 18: motion.lure(Lure(rawValue:Int(value)))
+    case 19: displayOrigin=p; destination=nil
+    case 20: destination=V4(displayOrigin.x,displayOrigin.y,x,y)
+    case 21: arrival=p; destination=nil
     default: break
     }
 }
@@ -89,7 +101,13 @@ public func petFrame(_ dt: Float, _ x: Float, _ y: Float, _ width: Float, _ heig
     let shelf = PerchZones.taskbar(width:width,height:height,edge:shelfEdge,thickness:shelfHeight)
     let floor: Float = abs(shelfEdge) == 1 && shelf != nil ? shelfHeight : 0
     let ceiling: Float = abs(shelfEdge) == 2 && shelf != nil ? height-shelfHeight : height
-    motion.step(dt,mouse:V2(x,y),bounds:V4(0,floor,width,ceiling),options:options,perch:shelf)
+    if let entry=arrival {
+        motion.enterDisplay(at:entry*V2(width,height),mouse:V2(x,y))
+        arrival=nil
+    }
+    let desktop=V4(0,floor,width,ceiling)
+    motion.route(from:V4(0,0,width,height),to:destination,toward:V2(x,y),options:options,walkable:desktop)
+    motion.step(dt,mouse:V2(x,y),bounds:desktop,options:options,perch:shelf)
     var pose = motion.pose
     if demo > 0, demo <= Pastime.allCases.count {
         pose = preview.sample(Pastime.allCases[Int(demo)-1],time:age,bubbles:options.habits.bubbles)
@@ -129,6 +147,15 @@ private func describe(_ item: WorldActor?, side: Float, scene: TopScenario? = ni
     p[5] = side
     p[6] = scene.map { Float($0.rawValue) } ?? -1
     p[7] = Float(motion.pastime?.rawValue ?? -1)
+    p[8]=0
+    p[9]=0
+    p[10]=0
+    if let path=motion.crossing {
+        let point=path.positionInDestination(motion.center)
+        p[8]=path.signedDistance(motion.center)>=0 ? 2 : 1
+        p[9]=point.x
+        p[10]=point.y
+    }
     guard let item, item.reveal > 0 && item.opacity > 0 else { return }
     p[0] = Float(PropFrames.index(item))
     p[1] = item.position.x

@@ -7,13 +7,15 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run(command):
+def run(command, qa=False):
     shared = os.environ.get("MIKAN_WINDOWS_ROOT")
     if not shared:
         shared = "\\\\Mac\\Home\\" + str(ROOT.relative_to(Path.home())).replace("/", "\\")
     code = ("$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.UTF8Encoding]::new(); "
             "$p='" + shared.replace("'", "''") + "'; $b=$p+'\\.build\\windows'; "
             "$d=$p+'\\dist\\Windows'; ")
+    if qa:
+        code += r"$d=$b+'\qa'; "
     if command == "shaders":
         code += r"Add-Type -Path ($p+'\Windows\Compile.cs'); [MikanShaders]::Build($b)"
     elif command == "test":
@@ -40,4 +42,6 @@ def run(command):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["shaders", "test", "windows"])
-    run(parser.parse_args().command)
+    parser.add_argument("--qa", action="store_true", help="Run the isolated test builds")
+    args = parser.parse_args()
+    run(args.command, args.qa)

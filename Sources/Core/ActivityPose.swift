@@ -53,6 +53,9 @@ struct TinyKeyboard {
     private var beat = 0
     private var drift: Float = 0
     static let contact: Float = 0.104
+    // A second letter on the same side may arrive before the first paw
+    // touches down. Finish that contact first, then take the newest target.
+    private var nextStrike: (id: UInt8, shifted: Bool)?
 
     var lift: V2 {
         func height(_ t: Float) -> Float {
@@ -103,7 +106,12 @@ struct TinyKeyboard {
     mutating func tap(_ id: UInt8 = 0, shifted: Bool = false, showBubble: Bool = true) {
         let key = KeyLayout.key(id)
         let i = key?.paw ?? (1-side)
-        guard reveal > 0.84, ages[i] >= 0.12 else { return }
+        guard reveal > 0.84 else { return }
+        if ages[i] < 0.12 {
+            if showBubble && (1...26).contains(id) { nextStrike = (id,shifted) }
+            return
+        }
+        if let nextStrike, KeyLayout.key(nextStrike.id)?.paw == i { self.nextStrike = nil }
         side = i
         let keyed = key != nil || id == KeyLayout.space
         let landing = id == KeyLayout.space ? KeyLayout.bar : key?.center ?? KeyLayout.anonymousTarget(i,beat:beat)
@@ -152,6 +160,13 @@ struct TinyKeyboard {
         for i in bubbles.indices { bubbles[i].age += dt }
         bubbles.removeAll { $0.age >= KeyBubble.lifetime }
         if reveal < 0.001 { bubbles.removeAll(keepingCapacity:true) }
+        if let next = nextStrike, let key = KeyLayout.key(next.id) {
+            if reveal <= 0.84 || ages[key.paw] > 0.22 { nextStrike = nil }
+            else if ages[key.paw] >= 0.12 {
+                nextStrike = nil
+                tap(next.id,shifted:next.shifted)
+            }
+        }
     }
 
     mutating func clearBubbles() {
@@ -160,6 +175,7 @@ struct TinyKeyboard {
     }
 
     mutating func anonymize() {
+        nextStrike = nil
         for i in bubbles.indices { bubbles[i].clearLetter() }
         // Strip the exact key and highlight immediately. Retract from the
         // visible wrist position without cancelling anonymous strokes.
@@ -258,6 +274,9 @@ struct ActivityPose {
         calling = startled > 0.5 && t >= 0.86 && t < 2.31
         chew = startled * (window(t,2.41,2.51,2.56,2.64) + window(t,2.68,2.77,2.82,2.91)
                          + 0.80*window(t,3.04,3.12,3.16,3.27) + 0.58*window(t,3.32,3.43,3.45,3.56))
+        if Wildlife.supports(action) {
+            Wildlife(kind:action,age:t,weight:w,side:-s).animate(&self)
+        }
         let reveal = action == .keyboard ? w * smooth(0.06,0.63,t) : 0
         keyboard.advance(dt, reveal:reveal)
     }

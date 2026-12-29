@@ -7,7 +7,7 @@ enum Company: Int, Codable, CaseIterable {
         switch self {
         case .follow: return "平时跟着你，偶尔跑去逛逛、吃饭或玩玩具。"
         case .roam: return "满屏散步、奔跑、玩耍和休息，偶尔过来跟你一会儿。"
-        case .quiet: return "大多在角落休息，偶尔换个地方、找点吃的或来看看你。"
+        case .quiet: return "常在屏幕底边两侧休息，偶尔换个位置、找吃的或来看看你。"
         }
     }
 }
@@ -75,6 +75,22 @@ enum StepSize: Int, Codable, CaseIterable {
     var factor: Float { [1,1.24,1.40][rawValue] }
 }
 
+enum HoverStyle: Int, Codable, CaseIterable {
+    case solid, eraser, outline
+    var name: String { ["实体让位","局部擦除","细线稿"][rawValue] }
+}
+
+enum HoverDelay: Int, Codable, CaseIterable {
+    case quick, normal, patient
+    var seconds: Float { [0.25,0.45,0.80][rawValue] }
+    var name: String { ["0.25 s","0.45 s","0.80 s"][rawValue] }
+}
+
+enum Accessory: Int, Codable, CaseIterable {
+    case none, mandarin, bow
+    var name: String { ["无","小蜜柑","蝴蝶结"][rawValue] }
+}
+
 struct Options: Codable, Equatable {
     var size: Float = 86
     var coatIndex = 0
@@ -91,7 +107,16 @@ struct Options: Codable, Equatable {
     private(set) var companion: CompanionOptions?
     private(set) var personalities: [Int:Temperament]?
     var nature: Temperament {
-        get { personalities?[coat.rawValue] ?? coat.traits.nature }
+        get {
+            if let p = activeCustomCat?.personality {
+                if p.shyness > 0.8 { return .shy }
+                if p.laziness > 0.8 { return .sleepy }
+                if p.affection > 0.8 { return .close }
+                if p.playfulness > 0.8 { return .playful }
+                return p.affection < 0.25 ? .reserved : .curious
+            }
+            return personalities?[coat.rawValue] ?? coat.traits.nature
+        }
         set {
             var values = personalities ?? [:]
             values[coat.rawValue] = newValue == coat.traits.nature ? nil : newValue
@@ -127,6 +152,7 @@ struct Options: Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case size, coatIndex, cursor, energy, sleepDelay, rolls, stumbles, outline, sounds, volume
         case companion, personalities, topPlay, dockIcon, savedSpeed, savedStride, customCatID
+        case savedHoverStyle, savedHoverDelay, accessory
     }
     private(set) var customCatID: String?
     var activeCustomCat: CustomCatRecipe? {
@@ -146,6 +172,22 @@ struct Options: Codable, Equatable {
         coatIndex = official.rawValue
     }
 
+    private(set) var savedHoverStyle: HoverStyle?
+    private(set) var savedHoverDelay: HoverDelay?
+    var hoverStyle: HoverStyle {
+        get { savedHoverStyle ?? .solid }
+        set { savedHoverStyle = newValue == .solid ? nil : newValue }
+    }
+    var hoverDelay: HoverDelay {
+        get { savedHoverDelay ?? .normal }
+        set { savedHoverDelay = newValue == .normal ? nil : newValue }
+    }
+    private(set) var accessory: Accessory?
+    var decoration: Accessory {
+        get { accessory ?? .none }
+        set { accessory = newValue == .none ? nil : newValue }
+    }
+    var strideFactor: Float { stepSize.factor * (0.74 + 0.26*rigCoat.traits.legs) }
     var unit: Float { size / 3.55 }
     // Points per second. Crossing a larger desktop never increases this cap.
     var topSpeed: Float {

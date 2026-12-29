@@ -26,6 +26,7 @@ final class Updates: NSObject, NSMenuDelegate {
     private var source = Source(rawValue: UserDefaults.standard.integer(forKey: Updates.sourceKey)) ?? .automatic
     private var sources = [NSMenuItem]()
     private var mirrorAttempt = false
+    private var reminderVersion: String?
     private var probing = false
     private var nextMirror = false
     #endif
@@ -42,6 +43,14 @@ final class Updates: NSObject, NSMenuDelegate {
         populate()
     }
     #endif
+
+    // These titles depend on the current session as well as the language.
+    func refreshStatus() {
+        #if MIKAN_UPDATES
+        item.title = reminderVersion.map { tr("有新版本 · ")+$0 } ?? tr("版本与更新")
+        check.title = probing ? tr("正在检查更新…") : reminderVersion != nil ? tr("查看更新…") : tr("检查更新…")
+        #endif
+    }
 
     private func populate() {
         item.submenu = menu
@@ -108,7 +117,7 @@ final class Updates: NSObject, NSMenuDelegate {
         // Keep Sparkle in charge of resuming an already staged update.
         if source == .automatic && !updater.sessionInProgress {
             probing = true
-            check.title = "正在检查更新…"
+            refreshStatus()
             updater.checkForUpdateInformation()
         } else {
             controller.checkForUpdates(nil)
@@ -167,7 +176,7 @@ extension Updates: SPUUpdaterDelegate {
         let manual = probing && kind == .updateInformation
         if manual {
             probing = false
-            check.title = "检查更新…"
+            refreshStatus()
         }
         let retry = source == .automatic && !mirrorAttempt && Self.canRetry(error)
         let scheduled = kind == .updatesInBackground
@@ -205,16 +214,16 @@ extension Updates: SPUStandardUserDriverDelegate {
         guard !handled else { return }
         let version = update.displayVersionString
         DispatchQueue.main.async { [weak self] in
-            self?.item.title = "有新版本 · " + version
-            self?.check.title = "查看更新…"
+            self?.reminderVersion = version
+            self?.refreshStatus()
             self?.onReminder?(true)
         }
     }
 
     nonisolated func standardUserDriverWillFinishUpdateSession() {
         DispatchQueue.main.async { [weak self] in
-            self?.item.title = "版本与更新"
-            self?.check.title = "检查更新…"
+            self?.reminderVersion = nil
+            self?.refreshStatus()
             self?.onReminder?(false)
         }
     }

@@ -31,9 +31,9 @@ struct ReminderSettings: View {
     var body: some View {
         VStack(alignment:.leading,spacing:11) {
             HStack {
-                Label("日程提醒",systemImage:"bell.badge").font(.headline)
+                Label(tr("日程提醒"),systemImage:"bell.badge").font(.headline)
                 Spacer()
-                Button("＋ 新建") {
+                Button(tr("＋ 新建")) {
                     editor = ReminderRule(title:"",body:"",schedule:.interval(minutes:30),action:.water,enabled:true)
                 }
             }
@@ -52,45 +52,45 @@ struct ReminderSettings: View {
                             Spacer(minLength:0)
                             Button { center.notify(rule.message(at:Date())) } label: {
                                 Image(systemName:"play.circle")
-                            }.help("试演")
-                            Button { editor = rule } label: { Image(systemName:"pencil") }.help("编辑")
-                            Button { deleting = rule } label: { Image(systemName:"trash") }.help("删除")
+                            }.help(tr("试演"))
+                            Button { editor = rule } label: { Image(systemName:"pencil") }.help(tr("编辑"))
+                            Button { deleting = rule } label: { Image(systemName:"trash") }.help(tr("删除"))
                         }
                         .frame(height:40).buttonStyle(.borderless).padding(.horizontal,10)
                     }
-                    if center.rules.isEmpty { Text("新建提醒，让小猫按时来找你。").padding() }
+                    if center.rules.isEmpty { Text(tr("新建提醒，让小猫按时来找你。")).padding() }
                 }
             }
             .frame(height:201).background(.secondary.opacity(0.07),in:RoundedRectangle(cornerRadius:10))
-            Picker("出现位置",selection:$center.placement) {
-                Text("跟随猫咪").tag(BubblePlacement.followCat)
-                Text("始终右上角").tag(BubblePlacement.alwaysTopRight)
+            Picker(tr("出现位置"),selection:$center.placement) {
+                Text(tr("跟随猫咪")).tag(BubblePlacement.followCat)
+                Text(tr("始终右上角")).tag(BubblePlacement.alwaysTopRight)
             }.pickerStyle(.segmented)
             Divider()
             HStack {
-                Toggle("启用本机 Agent 协同",isOn:$center.enabled).font(.headline).toggleStyle(.switch)
+                Toggle(tr("启用本机 Agent 协同"),isOn:$center.enabled).font(.headline).toggleStyle(.switch)
                 Spacer(minLength:0)
                 Text("127.0.0.1" + (center.port.map { ":\($0)" } ?? "")).font(.system(size:11,design:.monospaced))
                     .foregroundStyle(.secondary)
             }
             HStack {
-                Button("复制 Token") { if let token = center.readToken?() { copy(token,"Token") } }.disabled(center.port == nil)
-                Button("重置 Token") { resetting = true }.disabled(center.port == nil)
+                Button(tr("复制 Token")) { if let token = center.readToken?() { copy(token,"Token") } }.disabled(center.port == nil)
+                Button(tr("重置 Token")) { resetting = true }.disabled(center.port == nil)
                 Spacer()
-                Button("发送测试消息") {
+                Button(tr("发送测试消息")) {
                     center.notify(CompanionMessage(source:"蜜柑",title:"准备好啦！",body:"提醒和工作消息会出现在这里。",
                                                    action:.celebrate,createdAt:Date()))
                 }
             }
             HStack {
-                Button("复制 mikan:// 示例") {
+                Button(tr("复制 mikan:// 示例")) {
                     copy("mikan://notify?title=Mikan&text=Hello&action=celebrate&source=Orca","链接")
                 }
-                Button("复制 MCP 配置 JSON") { copyConfig() }
+                Button(tr("复制 MCP 配置 JSON")) { copyConfig() }
                 Spacer()
-                Button("接入指引") { showingGuide = true }.buttonStyle(.borderless)
+                Button(tr("接入指引")) { showingGuide = true }.buttonStyle(.borderless)
             }
-            Text(center.feedback.isEmpty ? "仅本机回环地址可访问。请妥善保管 Token。" : center.feedback)
+            Text(tr(center.feedback.isEmpty ? "仅本机回环地址可访问。请妥善保管 Token。" : center.feedback))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(2)
         }
         .controlSize(.small)
@@ -101,13 +101,13 @@ struct ReminderSettings: View {
                 else { center.rules.append(result) }
             }
         }
-        .alert("删除这条提醒？",isPresented:Binding(get:{ deleting != nil },set:{ if !$0 { deleting = nil } })) {
-            Button("取消",role:.cancel) {}
-            Button("删除",role:.destructive) { center.rules.removeAll { $0.id == deleting?.id } }
+        .alert(tr("删除这条提醒？"),isPresented:Binding(get:{ deleting != nil },set:{ if !$0 { deleting = nil } })) {
+            Button(tr("取消"),role:.cancel) {}
+            Button(tr("删除"),role:.destructive) { center.rules.removeAll { $0.id == deleting?.id } }
         }
         .alert("重置后，之前复制的 Token 将失效。",isPresented:$resetting) {
-            Button("取消",role:.cancel) {}
-            Button("重置",role:.destructive) { center.resetToken?() }
+            Button(tr("取消"),role:.cancel) {}
+            Button(tr("重置"),role:.destructive) { center.resetToken?() }
         }
     }
 
@@ -149,7 +149,7 @@ struct ReminderSettings: View {
             Text("MCP 默认建议在长任务、审批和完成时提醒。需要每轮汇报可把提示词加入 GEMINI.md 或 AGENTS.md。关闭建议可在 env 设置 MIKAN_AUTO_NOTIFY=0。")
             Text(center.feedback).font(.caption).foregroundStyle(.secondary).frame(height:16)
             HStack {
-                Button("复制 MCP 配置 JSON") { copyConfig() }
+                Button(tr("复制 MCP 配置 JSON")) { copyConfig() }
                 Button("复制 Codex 配置 TOML") { copyConfig(codex:true) }
                 Button("复制 Agent 协作提示词") { copy(Self.agentPrompt,"增强协作提示词") }
             }.controlSize(.small)
@@ -252,7 +252,7 @@ private struct ReminderEditor: View {
                 HStack {
                     Text("每")
                     numberField("间隔分钟",$interval)
-                    Text("分钟")
+                    Text(tr("分钟"))
                     Spacer()
                     Toggle("限定时段",isOn:$limited)
                 }
@@ -296,8 +296,8 @@ private struct ReminderEditor: View {
             HStack {
                 Text(error).foregroundStyle(.red).font(.caption)
                 Spacer()
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("保存") { commit() }.keyboardShortcut(.defaultAction)
+                Button(tr("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(tr("保存")) { commit() }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(24).frame(width:445).tint(teal)

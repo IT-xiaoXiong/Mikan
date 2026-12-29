@@ -40,7 +40,14 @@ struct ActivityPreview {
     private static let taps: [Float] = [0.76,1.04,1.28,1.55,1.80,2.49,2.78,3.02,3.33,3.62,4.02]
 
     mutating func sample(_ action: Pastime, time: Float, bubbles: Bubbles = .letters) -> Pose {
-        let duration: Float = action == .keyboard ? 6.43 : action == .yarn ? 9.38 : action == .perch ? 10.8 : min(7.4,max(3.4,action.duration+0.80))
+        let duration: Float
+        switch action {
+        case .meal,.drink: duration = action.duration+0.8
+        case .keyboard: duration = 6.43
+        case .yarn: duration = 9.38
+        case .perch: duration = 10.8
+        default: duration = min(7.4,max(3.4,action.duration+0.80))
+        }
         let lead: Float = action == .perch ? 1.06 : 0
         let elapsed = time.truncatingRemainder(dividingBy:duration+lead)
         let t = max(0,elapsed-lead)

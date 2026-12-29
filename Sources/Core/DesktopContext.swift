@@ -78,7 +78,9 @@ struct RestPlanner {
             for delta in [V2(1.19,1.88),V2(2.01,1.04),V2(2.27,-0.46),V2(1.60,-1.76)] {
                 rng = rng &* 2862933555777941757 &+ 3037000493
                 let jitter = Float(rng >> 40) / 16777216
-                let offset = V2(s * delta.x,delta.y) * (roomy ? 1.80 : 1)
+                // Leave breathing room for paws and a long-haired cat's side nap.
+                let radius: Float = roomy ? 1.80 : longHair ? 1.12 : 1.06
+                let offset = V2(s * delta.x,delta.y) * radius
                 let point = mouse + offset*u
                 let spill = simd_distance(point,simd_clamp(point,low,high))/u
                 let detour = min(5,simd_distance(here,offset))

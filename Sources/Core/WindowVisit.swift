@@ -4,7 +4,7 @@ import Foundation
 // supplies only the schedule and stance. The gesture is the usual one.
 struct WindowVisit {
     static let games: [Pastime] = [.aside,.nap,.wash,.loaf,.nuzzle,.hunt,.puff,.caress,
-                                   .knead,.belly,.beg,.pray,.shake,.scratch,.blep,.sneeze,.hiss]
+                                   .knead,.belly,.beg,.pray,.shake,.scratch,.blep,.sneeze,.hiss,.yawn,.birdWatch,.flutter]
     private(set) var activity: Pastime
     private var start: Float = 6.18
     private var pending: Pastime?
@@ -27,7 +27,7 @@ struct WindowVisit {
     }
 
     private var length: Float {
-        if activity == .nap { return 7.35 }
+        if activity == .nap { return 10.5 }
         if activity == .aside { return 3.62 }
         return activity.duration
     }
@@ -38,6 +38,10 @@ struct WindowVisit {
     }
     func lying(at time: Float) -> Bool {
         time>=start && (activity == .nap || activity == .belly)
+    }
+    func localTime(_ time: Float) -> Float { time-start }
+    func blend(_ time: Float) -> Float {
+        window(time-start,0,0.27,length-0.32,length+0.12)*fade(time)
     }
     private func fade(_ time: Float) -> Float {
         pending == nil ? 1 : 1-smooth(changeAt,changeAt+0.35,time)
@@ -64,7 +68,7 @@ struct WindowVisit {
     func perform(_ art: inout ActivityPose, time: Float, dt: Float, weight: Float, side: Float) {
         let t=time-start
         guard t>=0 else { return }
-        let w=weight*window(t,0,0.27,length-0.32,length+0.12)*fade(time)
+        let w=weight*blend(time)
         if activity == .aside {
             art.performance.content=w*window(t,0,0.58,2.43,3.42)
             return
@@ -75,7 +79,7 @@ struct WindowVisit {
         art.play(activity,age:t,dt:dt,weight:w,side:side)
         art.performance.perch=drape
         if activity == .nap {
-            art.performance.turnOver=w*window(t,2.04,3.32,5.73,7.18)
+            art.performance.turnOver=w*window(t,2.04,3.32,length-1.62,length-0.17)
         }
     }
 }

@@ -67,46 +67,53 @@ func verifyBridge(_ prefs: Preferences, settings: NSWindow, directory: URL, clea
     let hook = directory.appendingPathComponent("hook-visible")
     var sampled = false
     Task { @MainActor in
-        while Date() < deadline {
-            try await Task.sleep(nanoseconds:150_000_000)
-            if files.fileExists(atPath:directory.appendingPathComponent("stop").path) {
-                guard sampled, prefs.customCats.cats.isEmpty else { exit(86) }
-                cleanup()
-                NSApp.terminate(nil)
-                return
-            }
-            for name in ["rotate","disable","enable"] {
-                let file = directory.appendingPathComponent(name)
-                guard files.fileExists(atPath:file.path) else { continue }
-                try? files.removeItem(at:file)
-                if name == "rotate" { center.resetToken?() }
-                else { center.enabled = name == "enable" }
-            }
-            if let card = center.queue.active, card.cardKind == .approval, card.source == "Claude",
-               card.body.contains("Edit"), center.panel.isVisible {
-                if !files.fileExists(atPath:hook.path) { try Data().write(to:hook) }
-            } else if files.fileExists(atPath:hook.path) {
-                try files.removeItem(at:hook)
-            }
-            if !sampled, let window = prefs.customCats.studio?.window, window.isVisible {
-                do {
-                    if #available(macOS 14.4, *) {
-                        // 等工坊完成首帧提交，截取成功之后才通知客户端继续。
-                        try await Task.sleep(nanoseconds:850_000_000)
-                        try await captureFrames([window.windowNumber:"reminders-preview",
-                                                 settings.windowNumber:"reminders-enabled"])
-                    }
-                    try Data("preview".utf8).write(to:directory.appendingPathComponent("preview"))
-                    sampled = true
-                } catch {
-                    print("Bridge QA",error)
+        do {
+            while Date() < deadline {
+                try await Task.sleep(nanoseconds:150_000_000)
+                if files.fileExists(atPath:directory.appendingPathComponent("stop").path) {
+                    guard sampled, prefs.customCats.cats.isEmpty else { exit(86) }
                     cleanup()
-                    exit(92)
+                    NSApp.terminate(nil)
+                    return
+                }
+                for name in ["rotate","disable","enable"] {
+                    let file = directory.appendingPathComponent(name)
+                    guard files.fileExists(atPath:file.path) else { continue }
+                    try? files.removeItem(at:file)
+                    if name == "rotate" { center.resetToken?() }
+                    else { center.enabled = name == "enable" }
+                }
+                if let card = center.queue.active, card.cardKind == .approval, card.source == "Claude",
+                   card.body.contains("Edit"), center.panel.isVisible {
+                    if !files.fileExists(atPath:hook.path) { try Data().write(to:hook) }
+                } else if files.fileExists(atPath:hook.path) {
+                    try files.removeItem(at:hook)
+                }
+                if !sampled, let window = prefs.customCats.studio?.window, window.isVisible {
+                    do {
+                        if #available(macOS 14.4, *) {
+                            // 等工坊完成首帧提交，截取成功之后才通知客户端继续。
+                            try await Task.sleep(nanoseconds:850_000_000)
+                            try await captureFrames([window.windowNumber:"reminders-preview",
+                                                     settings.windowNumber:"reminders-enabled"])
+                        }
+                        try Data("preview".utf8).write(to:directory.appendingPathComponent("preview"))
+                        sampled = true
+                    } catch {
+                        print("Bridge QA",error)
+                        cleanup()
+                        exit(92)
+                    }
                 }
             }
+        } catch {
+            print("Bridge QA",error)
+            cleanup()
+            exit(92)
         }
+        print("Bridge QA timed out")
         cleanup()
-        NSApp.terminate(nil)
+        exit(93)
     }
 }
 
@@ -364,7 +371,7 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
 // apps and real pointer are excluded. Keep samples in memory only.
 @available(macOS 14.4, *)
 @MainActor
-func verifyDesktopClearance(_ pet: Desktop) {
+func verifyDesktopClearance(_ pet: Desktop, style: HoverStyle) {
     Task { @MainActor in
         do {
             let (target,frame)=pet.hoverTarget()
@@ -379,8 +386,8 @@ func verifyDesktopClearance(_ pet: Desktop) {
             config.showsCursor=false
             config.ignoreShadowsSingleWindow=true
             config.shouldBeOpaque=false
-            func counts() async throws -> (inside:Int, outside:Int) {
-                try await Task.sleep(nanoseconds:350_000_000)
+            func counts(_ delay: UInt64 = 350_000_000) async throws -> (inside:Int, outside:Int) {
+                try await Task.sleep(nanoseconds:delay)
                 let image=try await SCScreenshotManager.captureImage(contentFilter:filter,configuration:config)
                 let x=(target.x-frame.minX)*2, y=(frame.maxY-target.y)*2
                 let sample=CGRect(x:round(x)-128,y:round(y)-128,width:256,height:256)
@@ -401,11 +408,18 @@ func verifyDesktopClearance(_ pet: Desktop) {
             }
             let before=try await counts()
             pet.testPointer=target
-            let over=try await counts()
+            let passing=try await counts(175_000_000)
+            let over=try await counts(460_000_000)
             pet.testPointer=NSPoint(x:frame.midX-173,y:frame.midY)
             let after=try await counts()
-            print("Own overlay pixels, pre-hover / before click / restored",before,over,after)
-            guard before.inside>1600, over.inside==0, over.outside>400, after.inside>1600 else { exit(22) }
+            print("Own overlay pixels, before / passing / sustained / restored",before,passing,over,after)
+            guard before.inside>1600, passing.inside>1600, after.inside>1600 else { exit(22) }
+            switch style {
+            case .solid: guard over.inside>1600 && over.outside>400 else { exit(22) }
+            case .eraser: guard over.inside==0 && over.outside>400 else { exit(22) }
+            case .outline:
+                guard over.inside==0 && over.outside>80 && over.outside*3<before.outside else { exit(22) }
+            }
             NSApp.terminate(nil)
         } catch { print("Own overlay check",error); exit(23) }
     }
@@ -487,6 +501,8 @@ func verifyEvents(_ pet:Desktop) {
         }
         let editor=AXUIElementCreateApplication(getpid())
         let other=AXUIElementCreateSystemWide()
+        precondition(Typing.sameEditor(editor,editor) && !Typing.sameEditor(editor,other))
+        precondition(!Typing.sameEditor(editor,nil) && !Typing.sameEditor(nil,nil))
         func pending(_ previous: UInt32?,_ total: UInt32,_ field: AXUIElement?,_ flags: NSEvent.ModifierFlags = []) -> Typing.PendingBeat? {
             Typing.PendingBeat(at:12,previous:previous,total:total,field:field,flags:flags)
         }
@@ -501,6 +517,20 @@ func verifyEvents(_ pet:Desktop) {
         precondition(!tick.maySample(at:12.028,focus:other,sameApp:true,secure:false))
         precondition(!tick.maySample(at:12.028,focus:nil,sameApp:true,secure:false))
         print("Missed beat: same editor only, app switch, lost focus, secure, latency and count guards passed")
+        var timing = Typing.CallbackWindow()
+        precondition(timing.accept(4) && !timing.accept(4))
+        timing.deferRhythm(at:5,total:20)
+        precondition(!timing.due(at:5.06,total:20) && timing.accept(5.02))
+        precondition(!timing.due(at:5.1,total:20))
+        timing.deferRhythm(at:6,total:21)
+        precondition(!timing.due(at:6.1,total:22))
+        timing.deferRhythm(at:7,total:23)
+        precondition(timing.due(at:7.11,total:23) && !timing.due(at:7.12,total:23))
+        timing.deferRhythm(at:8,total:24)
+        precondition(!timing.due(at:8.2,total:24))
+        timing.recovered(at:9.05)
+        precondition(!timing.accept(9.02) && timing.accept(9.07))
+        print("Delayed, repeated, superseded and recovered callback timing passed")
         var timeout = AXError.cannotComplete
         precondition(Typing.roleFailure(AXValueCreate(.axError,&timeout)!) == .timeout)
         print("130 IME / Latin events, 26 held keys, ambiguous keys, timeouts and field protection passed")

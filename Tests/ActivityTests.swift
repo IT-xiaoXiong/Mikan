@@ -335,7 +335,9 @@ extension Checks {
             var previous: WorldActor?
             var perched = 0, hiding = 0
             var grabbed = false, popped = false, puffed = false, stretched = false
-            for _ in 0..<900 {
+            let extra = scene == .litter ? 60*12 : 0
+            for frame in 0..<(900+extra) {
+                if frame == 900 { precondition(pet.worldActor == nil && departed) }
                 pet.step(1/60,mouse:work,bounds:bounds,options:o,perch:z)
                 if pet.topStage.scenario != scene && pet.topStage.scenario != .vaultJump { break }
                 if let cue = pet.cue { sounds.append(cue); pet.cue = nil }
@@ -405,7 +407,9 @@ extension Checks {
             var pet = Motion()
             pet.triggerTop(action)
             var entered = false, finished = false, crossed = false
-            for _ in 0..<450 {
+            let extra = action == .litter ? 30*12 : 0
+            for frame in 0..<(450+extra) {
+                if frame == 450 { precondition(entered && !crossed && pet.worldActor == nil) }
                 pet.step(1/30,mouse:work,bounds:bounds,options:o,perch:plain)
                 if pet.topStage.scenario == action { entered = true }
                 if pet.topStage.scenario == .vaultJump || pet.topStage.scenario == .notchTunnel { crossed = true }
@@ -700,7 +704,7 @@ extension Checks {
             }
         }
         expect(games == [.nuzzle,.loaf,.hunt,.wander,.wash,.puff,.knead,.belly,.beg,.chase,.yarn,
-                         .box,.edge,.shake,.scratch,.tail,.blep,.sneeze,.pray,.meal,.drink,.fish,.litter],
+                         .box,.edge,.shake,.scratch,.tail,.blep,.sneeze,.pray,.meal,.drink,.fish,.litter,.yawn,.birdWatch,.flutter,.birdHunt],
                "all autonomous activities without a window are reachable, including rare surprises")
 
         // Run a real idle outing with and without pointer noise. The route

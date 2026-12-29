@@ -4,6 +4,14 @@ import simd
 // Windows 桥接和 WAV 资源共用编号，新增音效只在末尾追加。
 enum Cue: Int32, CaseIterable {
     case pat = 1, hop, rumble, dazed, wake, yowl, munch, scratch, chirp, purr, click, toy, hiss
+    case lap, sneeze, rustle, chatter, yawn, huff
+
+    // Retune vocalizations only. The environment (keyboard, toy, etc.)
+    // sounds the same for every coat. Windows patches the same WAV fields.
+    func playbackRate(_ coat: Coat?) -> Int {
+        guard let coat, [.wake,.yowl,.purr,.sneeze,.chatter,.yawn,.huff].contains(self) else { return 24000 }
+        return 22800 + (coat.rawValue * 877 + 1200) % 2400
+    }
 }
 
 // The fingertip accelerates into a short plant, then curls back under the shoulder.
@@ -23,14 +31,15 @@ struct Pose {
     var activity = ActivityPose()
     var notchClip = V4.zero  // 局部 UV，全零时不裁切
     var renderSize: Float = 0
+    var framingX: Float = 0  // Settings camera only, after the feet are solved.
     var peekSide: Float = 0, peekTilt: Float = 0, eating: Float = 0
     var typingCheer: Float = 0, teaserResponse: Float = 0
     var boxDepth: Float = 0
     var opacity: Float = 1
     var clearance = V4.zero
     var clearanceScale: Float = 1
-    // The pointer target is always measured at full size. Only rendering
-    // eases its radius, from no visible hole to the full click area.
+    // w < 0 draws a tutorial marker. For w > 0, z < 0 selects the ink
+    // silhouette with w as its blend. Otherwise z/w are the two radii.
     var visibleClearance: V4 {
         V4(clearance.x,clearance.y,clearance.z*clearanceScale,clearance.w*clearanceScale)
     }
@@ -64,6 +73,7 @@ struct Pose {
     var tailLag = [Float](repeating: 0, count: 12)
     var tailDrop = [Float](repeating: 0, count: 12)
     var simulatedTail = false
+    var touchedEar = V2.zero
     var tailSide: Float = 1
     var tailRest = V3.zero  // delayed seat, ledge support and hip turn
 }

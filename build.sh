@@ -25,7 +25,16 @@ mkdir -p "$bundle/Contents/"{MacOS,Resources} "$(dirname "$app")"
 swiftc -target arm64-apple-macosx13.0 "${swift_flags[@]}" "${flags[@]}" \
     "${app_sources[@]}" -o "$bundle/Contents/MacOS/Mikan"
 cp Resources/Info.plist "$bundle/Contents/"
-cp Resources/{Mikan.metal,Mikan.icns,Cats.png} scripts/mikan_mcp.py LICENSE "$bundle/Contents/Resources/"
+cp Resources/{Mikan.metal,Mikan.icns,Cats.png,Interface.json} scripts/mikan_mcp.py LICENSE "$bundle/Contents/Resources/"
+# Newer Xcode installations ship the Metal compiler as a separate component.
+# Probe the actual compiler, since the xcrun shim can exist without the tools.
+if xcrun -sdk macosx metal --version >/dev/null 2>&1; then
+    xcrun -sdk macosx metal -std=metal3.0 -mmacosx-version-min=13.0 \
+        -c Resources/Mikan.metal -o "$stage/Mikan.air"
+    xcrun -sdk macosx metallib "$stage/Mikan.air" -o "$bundle/Contents/Resources/Mikan.metallib"
+else
+    echo "Metal compiler unavailable. Using the bundled shader source."
+fi
 if [[ -z "${1:-}" ]]; then
     mkdir -p "$bundle/Contents/Frameworks"
     ditto "$sdk/Sparkle.framework" "$bundle/Contents/Frameworks/Sparkle.framework"

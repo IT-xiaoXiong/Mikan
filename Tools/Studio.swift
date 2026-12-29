@@ -44,6 +44,10 @@ func png(_ image: CGImage, _ file: String) throws {
 @main struct StudioMain {
     static func main() throws {
         if CommandLine.arguments.contains("--keys") { try keyStudy(CommandLine.arguments.last!); return }
+        if CommandLine.arguments.contains("--hover-movie") {
+            try hoverStudy(CommandLine.arguments.last!,movie:true)
+            return
+        }
         if CommandLine.arguments.contains("--focus") { try pointerStudy(CommandLine.arguments.last!); return }
         if CommandLine.arguments.contains("--glance") { try glanceMovie(); return }
         if CommandLine.arguments.contains("--gestures") { try gestureMovie(); return }
@@ -65,6 +69,19 @@ func png(_ image: CGImage, _ file: String) throws {
         if CommandLine.arguments.contains("--follow") { try followStudy(CommandLine.arguments.last!); return }
         if CommandLine.arguments.contains("--cover") { try cover(); return }
         if CommandLine.arguments.contains("--film") { try film(); return }
+        if CommandLine.arguments.contains("--bird") {
+            try birdStudio(movie:CommandLine.arguments.contains("--movie"),clean:CommandLine.arguments.contains("--clean"))
+            return
+        }
+        if CommandLine.arguments.contains("--sulk") {
+            try patienceStudio(movie:CommandLine.arguments.contains("--movie"),clean:CommandLine.arguments.contains("--clean"))
+            return
+        }
+        if CommandLine.arguments.contains("--together") {
+            try togetherStudio(movie:CommandLine.arguments.contains("--movie"))
+            return
+        }
+        if CommandLine.arguments.contains("--portraits") { try catPicker(); return }
         if CommandLine.arguments.contains("--cats") { try catPicker(); try ginkgoStudy(); return }
         if CommandLine.arguments.contains("--ginkgo") { try film(.ginkgo); return }
         if CommandLine.arguments.contains("--art") { try icon(); try portraits(); return }

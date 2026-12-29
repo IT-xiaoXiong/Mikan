@@ -16,6 +16,12 @@ struct SprintContacts {
     private(set) var legs = [Landing](repeating:Landing(),count:4)
     private var active = false
 
+    mutating func translate(_ offset: V2) {
+        for i in legs.indices {
+            if let anchor=legs[i].anchor { legs[i].anchor=anchor+offset }
+        }
+    }
+
     mutating func advance(center: V2, unit: Float, phase: Float, yaw: Float, velocity: V2, stride: Float, weight: Float) {
         let strength = smooth(0.48,0.86,weight)
         guard strength > 0 else {
@@ -76,6 +82,15 @@ struct Footsteps {
     private var cycleDistance: Float = 0
     private var weight: Float = 0
 
+    mutating func translate(_ offset: V2) {
+        previousCenter += offset
+        for i in paws.indices {
+            paws[i].ground += offset
+            paws[i].takeoff += offset
+            paws[i].lastNeutral += offset
+        }
+    }
+
     mutating func advance(_ dt: Float, center: V2, unit: Float, pivot: Bool, pose: inout Pose) {
         let yaw = pose.yaw
         let s = sin(yaw), c = cos(yaw)
@@ -102,9 +117,10 @@ struct Footsteps {
         // velocity, so the outside foot travels farther through a corner.
         func neutral(_ i: Int) -> V2 {
             let front = i < 2
-            let width = lerp(0.38, front ? 0.29 : 0.43, pose.sit)
+            let pad = pose.activity.performance.stalkPad(front:front)
+            let width = lerp(0.38, front ? 0.29 : 0.43, pose.sit) + pad.x
             let x = (i.isMultiple(of:2) ? width : -width) + (front ? 0.04 : 0.24) * sin(pose.bend)
-            let z: Float = front ? lerp(0.70,0.676,pose.sit) : lerp(-0.57,0,pose.sit)
+            let z: Float = (front ? lerp(0.70,0.676,pose.sit) : lerp(-0.57,0,pose.sit)) + pad.y
             let uv = V2(x*c + z*s, -0.9365 - (z*c - x*s) * floorProjection)
             return center + uv * unit
         }
@@ -114,7 +130,7 @@ struct Footsteps {
             diagonal = 0
         }
         let speed = (travel + angle * 0.38) / dt
-        let walkable = pivot || speed < 5.5 || pose.backing > 0.5
+        let walkable = pivot || speed < 5.5 || pose.backing > 0.5 || pose.activity.performance.dart > 0.1
         let desiredWeight = walkable ? (1 - smooth(0.04,0.76,pose.run)) : 0
         weight += (desiredWeight - weight) * damp(desiredWeight > weight ? 24 : 39,dt)
 
@@ -144,7 +160,7 @@ struct Footsteps {
             // The lead and the time between contacts grow together. Keep
             // reverse steps and tight turns short to avoid crossing ankles.
             let reach = pivot || reversing ? 1 : 1 + 0.54*(pose.stepScale-1)*smooth(0.45,2,speed)
-            let rate = min(9.2, max(2.65, 2.25 + speed * 0.90))/reach
+            let rate = min(9.2, max(2.65 + 4.3*pose.activity.performance.prowl, 2.25 + speed * 0.90))/reach
             strideRate += (rate - strideRate) * damp(32,dt)
             cycleDistance += travel + angle * 0.27
             // Limit the distance between changes of support, even if frame
@@ -176,7 +192,8 @@ struct Footsteps {
                 let lead = stride * min(1, maxLead / max(0.0001, simd_length(stride)))
                 let aim = paws[i].lastNeutral + lead * unit
                 paws[i].ground = paws[i].takeoff + (aim - paws[i].takeoff) * smooth(0,1,q)
-                paws[i].height = (front ? 0.325 : 0.267) * amplitude * max(0,sin(.pi*q))
+                let fold = 1-0.56*pose.activity.performance.prowl
+                paws[i].height = (front ? 0.325 : 0.267) * amplitude * fold * max(0,sin(.pi*q))
                 paws[i].lifted = q < 1
             }
             let deviation = simd_distance(paws[i].ground, paws[i].lastNeutral) / unit
