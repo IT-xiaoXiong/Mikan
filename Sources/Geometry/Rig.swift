@@ -69,7 +69,7 @@ struct Rig {
         longHair = coat.longHair
         sprawl = longHair ? p.sprawl : 0
         let a = p.activity
-        let compact = p.renderSize > 0 && p.renderSize < 66 && a.puff < 0.01 && p.stretch < 0.01
+        let compact = p.renderSize > 0 && p.renderSize < 66
         let peeking = p.peekSide != 0
         let pad = a.keyboard
         let hands = smooth(0.26,0.93,pad.reveal)
@@ -173,7 +173,7 @@ struct Rig {
             fore.x -= p.peekSide * 1.14
             fore.z -= 0.24
         }
-        if compact { fore.y += 0.21*pat + 0.045*bound + 0.07*max(p.left,p.right) }
+        if compact { fore.y += 0.21*pat + 0.045*bound + 0.07*max(p.left,p.right) + 0.21*p.stretch }
 
         let spineDir = simd_normalize(fore - hind)
         let upFrac = smooth(0.05, 0.85, spineDir.y)
@@ -226,7 +226,7 @@ struct Rig {
             let duck = 0.25 + 0.56*p.hop + 0.31*gait*(1-run) + 0.14*bound
             let highPaw = 0.38*a.peek + 0.24*liftPaw + 0.32*abs(p.turn)
             let seated: Float = peeking ? 0 : 0.18*sit
-            targetHead.y -= (duck + highPaw + seated) * (1-nap)
+            targetHead.y -= (duck + highPaw + seated) * (1-nap) * (1-p.stretch)
         }
         head = blend(fore, targetHead, headPull)
         neckCtl = fore + spineDir * 0.22
@@ -236,7 +236,7 @@ struct Rig {
         let glance = longHair && !peeking ? p.tailSide * (0.174 * sit + 0.05 * nap) : 0
         let faceYaw = (peeking ? p.look*0.56 : p.look) + nap * p.tailSide * 0.076 + 0.41 * twist + glance
         let interest = 0.36*a.wash + 0.19*a.wipe + 0.63*a.peek - 0.31*a.rub - 0.39*a.watch
-        let bow = 0.44*a.sniff - 0.15*a.call + 0.093*a.chew + 0.28*a.lick + 0.085*a.wash + 0.168*hands + 0.17*keyLook.y + 0.042*dip - 0.43*a.peek
+        let bow = 0.44*a.sniff - 0.15*a.call + 0.093*a.chew + 0.28*a.lick + 0.085*a.wash + 0.168*hands + 0.17*keyLook.y + 0.042*dip - 0.43*a.peek + 0.13*p.typingCheer
         let tiltHead = a.side*(0.24*a.wipe - 0.14*a.peek + 0.42*a.rub + 0.18*a.watch)
         let chatter = 0.62*a.chew*(1-a.puff)*(1-p.eating)
         let lookAt = faceYaw + a.side*(interest + 0.82*a.puff + chatter) + 0.11*keyLook.x + 0.018*tap - glance*hands
@@ -336,8 +336,11 @@ struct Rig {
                 foot = blend(foot,V3(s*0.22,0.19,0.30),tuck)
                 if s == p.peekSide {
                     let hook = sat(p.peekTilt / 0.32)
-                    foot = blend(foot,V3(s*0.30,0.62,1.28),hook)
+                    let claw = p.teaserResponse
+                    foot = blend(foot,V3(s*(0.39+0.52*claw),0.64 + 0.15*p.typingCheer + 0.33*claw,1.28),hook)
                     footDir = blend(footDir,V3(-s*0.44,0.44,0.78),hook)
+                } else if !peeking && s == 1 {
+                    foot.y += 0.18*p.typingCheer
                 }
                 if s == a.side {
                     let clean = V3(s*(0.34 + 0.30*a.wipe), 1.086 + 0.70*a.wipe + 0.09*a.lick,
@@ -520,7 +523,7 @@ struct Rig {
                             settle + 0.19 * smooth(0.77,1,u) * (1 + slow),
                             sin(wrapAngle))
             dir = blend(dir, curled, nap)
-            let raise = smooth(0.18 * u, 0.82 + 0.18 * u, p.stretch)
+            let raise = compact ? 0 : smooth(0.18 * u, 0.82 + 0.18 * u, p.stretch)
             let tip = -0.25 + 0.56 * u + 0.19 * slow
             dir = blend(dir, V3(0.068 * side, 1, tip), raise)
             if p.tailRise < 1 {

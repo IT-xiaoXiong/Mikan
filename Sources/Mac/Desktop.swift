@@ -331,10 +331,14 @@ final class Desktop: NSObject {
         let perch = options.top.scope == .desktopOnly ? nil : display.perchZones(icon:statusIconFrame?())
         #if !MIKAN_QA
         let habits = options.habits
-        typing.poll(now:now,enabled:!motion.onTop && habits.independent && habits.typing,
-                    letters:habits.letters,showing:motion.wantsKeys)
+        let onTop = motion.onTop || options.top.scope == .topOnly
+        typing.poll(now:now,enabled:habits.typing && (onTop || habits.independent),
+                    letters:!onTop && habits.letters,showing:!onTop && motion.wantsKeys,beatsOnly:onTop)
         #endif
         motion.step(dt,mouse:mouse.vector,bounds:f.edges,options:options,perch:perch)
+        #if !MIKAN_QA
+        if !onTop && motion.onTop { typing.stop() }
+        #endif
         #if MIKAN_QA
         if checkInput {
             let p=motion.pose

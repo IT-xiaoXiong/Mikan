@@ -35,6 +35,7 @@ final class WorldPropLayer: CALayer {
         case .litter: size = CGSize(width:4.2,height:2.73); anchorPoint = CGPoint(x:0.5,y:0.21)
         case .bird: size = CGSize(width:1.95,height:1.65); anchorPoint = CGPoint(x:0.5,y:0.5)
         case .yarn: size = CGSize(width:2.42,height:1.42); anchorPoint = CGPoint(x:0.5,y:0.5)
+        case .heart: size = CGSize(width:0.92,height:0.84); anchorPoint = CGPoint(x:0.5,y:0.5)
         case .none: return
         }
         bounds = CGRect(x:0,y:0,width:size.width*unit,height:size.height*unit)
@@ -56,8 +57,20 @@ final class WorldPropLayer: CALayer {
         case .litter: drawLitter(actor,in:ctx)
         case .bird: drawBird(actor,in:ctx)
         case .yarn: drawYarn(actor,in:ctx)
+        case .heart: drawHeart(in:ctx)
         case .none: break
         }
+    }
+
+    private func drawHeart(in c: CGContext) {
+        c.scaleBy(x:bounds.width/48,y:bounds.height/44)
+        c.setFillColor(CGColor(red:1,green:0.35,blue:0.46,alpha:1))
+        c.setLineWidth(4)
+        c.move(to:CGPoint(x:24,y:4))
+        c.addCurve(to:CGPoint(x:24,y:34),control1:CGPoint(x:-18,y:29),control2:CGPoint(x:13,y:51))
+        c.addCurve(to:CGPoint(x:24,y:4),control1:CGPoint(x:35,y:51),control2:CGPoint(x:66,y:29))
+        c.closePath()
+        c.drawPath(using:.fillStroke)
     }
 
     private func drawBowl(_ bowl: WorldActor, in c: CGContext) {

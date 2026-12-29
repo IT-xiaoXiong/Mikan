@@ -24,6 +24,7 @@ struct Pose {
     var notchClip = V4.zero  // 局部 UV，全零时不裁切
     var renderSize: Float = 0
     var peekSide: Float = 0, peekTilt: Float = 0, eating: Float = 0
+    var typingCheer: Float = 0, teaserResponse: Float = 0
     var opacity: Float = 1
     var time: Float = 0, energy: Float = 0.85
     var yaw: Float = -0.58, look: Float = 0, turn: Float = 0

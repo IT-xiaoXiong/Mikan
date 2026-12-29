@@ -23,9 +23,10 @@ struct Motion {
         companion?.recall()
     }
     mutating func key(caret: V2?, glyph: UInt8 = 0, shifted: Bool = false) {
+        if onTop { topStage.onKeyBeat(); return }
         companion?.key(at:time,caret:caret,glyph:glyph,shifted:shifted)
     }
-    mutating func endInput() { companion?.endInput(); hideLetters() }
+    mutating func endInput() { companion?.endInput(); topStage.endInput(); hideLetters() }
     mutating func hideLetters() {
         companion?.hideLetters()
         pose.activity.keyboard.anonymize()

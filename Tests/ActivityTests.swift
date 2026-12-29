@@ -15,7 +15,7 @@ extension Checks {
         func advance(_ count: Int, _ mouse: V2, _ z: PerchZones) {
             for _ in 0..<count { pet.step(1/60,mouse:mouse,bounds:bounds,options:o,perch:z) }
         }
-        advance(40,work,bar)
+        advance(90,work,bar)
         expect(pet.pose.peekSide == -1 && pet.pose.peekTilt > 0.3 && pet.pose.look < 0 &&
                abs(pet.pose.notchClip.x - 0.08) < 0.001 && pet.fps == 30,"从左侧歪头扒边，中心贴住刘海边缘")
         advance(2,V2(1250,400),bar)
@@ -73,7 +73,7 @@ extension Checks {
                "跨刘海干饭，六拍咀嚼、舔嘴、收碗后如厕或洗脸")
 
         pet = Motion()
-        advance(60,work,plain)
+        advance(180,work,plain)
         expect(pet.center.x < bounds.z && bounds.z-pet.center.x < 8 && pet.pose.notchClip == .zero,"普通屏从右边缘探头")
         advance(50,right,plain)
         expect(pet.center.x > bounds.x && pet.center.x-bounds.x < 8 && pet.pose.peekSide == 1,"普通屏换到对面边缘")
@@ -95,12 +95,12 @@ extension Checks {
         let v1 = floor(38 * canvasSpan / 4.2) / canvasSpan * 3.55
         expect((1.4...1.45).contains(fitted/v1),"贴合刘海的走跑体型放大 40% 至 45%")
         pet.triggerTop(.notchPeek)
-        advance(30,work,tall)
+        advance(120,work,tall)
         expect(abs(pet.effectiveSize/fitted-1.12) < 0.015,"偷看时进一步放大圆脸")
         o.top.sizeMode = .keepSize
         o.top.avoidance = .fade
         pet.triggerTop(.topSleep)
-        advance(60,V2(1440,957),bar)
+        advance(180,V2(1440,957),bar)
         expect(abs(pet.pose.opacity-0.18) < 0.001 && pet.pose.sleep == 1,"靠近原地淡出")
         o.top.avoidance = .none
         advance(60,V2(1440,957),bar)
@@ -158,7 +158,7 @@ extension Checks {
         }
         pet = Motion()
         o.top.hideInNotchOnChase = false
-        advance(30,work,bar)
+        advance(90,work,bar)
         advance(60,left,bar)
         advance(60,right,bar)
         expect(pet.pose.peekSide == -1 && pet.topStage.scenario == .notchPeek,"关闭连追隐藏仍正常换边")
@@ -189,7 +189,7 @@ extension Checks {
             o.top.scope = .topOnly
             for side: Float in [-1,1] {
                 pet = Motion()
-                advance(40,V2(756 + side*440,400),bar)
+                advance(90,V2(756 + side*440,400),bar)
                 let rig = Rig(pet.pose,coat:coat)
                 let data = rig.pack(o,pixels:128)
                 let edge = side < 0 ? data[57].x : data[57].z
@@ -206,7 +206,7 @@ extension Checks {
             }
             pet = Motion()
             pet.triggerTop(.topSleep)
-            advance(120,work,bar)
+            advance(280,work,bar)
             var desktopNap = pet.pose
             desktopNap.renderSize = 0
             expect(pet.pose.tailCurl == 0 && pet.pose.tailRise == 1 &&
@@ -244,9 +244,9 @@ extension Checks {
         let life = TopPlayOptions(chaseAndToys:false)
         let toys = TopPlayOptions(dailyLife:false)
         let tray = TopPlayOptions(freeRoam:false,notchZone:false)
-        expect(TopScenario.activities.filter(life.allows) == [.notchPeek,.topRoam,.topSleep,.topEat,.litter,.topWash] &&
+        expect(TopScenario.activities.filter(life.allows) == [.notchPeek,.topRoam,.topSleep,.topEat,.litter,.topWash,.topStretch] &&
                TopScenario.activities.filter(toys.allows) == [.topRoam,.bird,.yarn,.topHunt,.tapIcon] &&
-               TopScenario.activities.filter(tray.allows) == [.topSleep,.topEat,.litter,.topWash,.topHunt,.tapIcon],
+               TopScenario.activities.filter(tray.allows) == [.topSleep,.topEat,.litter,.topWash,.topHunt,.tapIcon,.topStretch],
                "生活、玩耍和区域开关共同限制菜单与调度候选")
         var auto = Motion(companionSeed:44)
         var seen = Set<TopScenario>()
@@ -358,9 +358,81 @@ extension Checks {
         }
     }
 
+    static func testChoreography() {
+        let bounds = V4(0,0,1512,982)
+        let z = PerchZones(barMinY:950,barMaxY:982,barHeight:32,notch:V4(660,950,852,982),
+                           leftZone:V4(0,950,660,982),trayZone:V4(852,950,1512,982))
+        var o = Options()
+        o.top.scope = .topOnly
+        var pet = Motion()
+        func advance(_ frames: Int, x: Float = 540) {
+            for _ in 0..<frames {
+                pet.step(1/60,mouse:V2(x,480),bounds:bounds,options:o,perch:z)
+            }
+        }
+        advance(90)
+        let start = pet.center
+        pet.triggerTop(.topSleep)
+        var continuous = true, awake = false, stretched = false, washed = false
+        var previous = start
+        for _ in 0..<1320 {
+            advance(1)
+            continuous = continuous && abs(pet.center.x-previous.x) < 42 && pet.pose.opacity == 1
+            previous = pet.center
+            if pet.cue == .wake {
+                awake = pet.topStage.scenario == .topStretch && pet.center.x > 1400
+                pet.cue = nil
+            }
+            if awake && pet.pose.stretch > 0.9 { stretched = true }
+            if stretched && pet.pose.activity.wash > 0.9 { washed = true }
+        }
+        expect(continuous && pet.center.x != start.x,"从刘海走向右侧睡觉及醒来全程无瞬移、无换场淡出")
+        expect(awake && stretched && washed,"自然睡醒先在原地伸懒腰，再洗脸")
+        let drives = pet.topStage.drives
+        expect(drives.energy > 0.78 && drives.fullness < 0.72 && (0...1).contains(drives.playfulness),
+               "生物钟随休息、消耗和玩耍变化")
+
+        pet = Motion()
+        advance(90)
+        for x: Float in [470,640,470,640,470] { advance(2,x:x) }
+        var grabs = 0, happy = false
+        for _ in 0..<100 {
+            advance(1)
+            if pet.cue == .pat { grabs += 1; pet.cue = nil }
+            happy = happy || (pet.pose.teaserResponse > 0.7 && pet.pose.happy > 0.7)
+        }
+        expect(grabs == 2 && happy && pet.pose.peekSide == -1,"工作区快速折返三次，兴奋虚抓两次而不逃跑")
+        for x: Float in [530,535,530,535,530,535] { advance(2,x:x) }
+        advance(20)
+        expect(pet.cue == nil && pet.pose.teaserResponse == 0,"轻微光标抖动不触发逗猫")
+
+        pet.triggerTop(.topRoam)
+        advance(6)
+        var nodded = false
+        for _ in 0..<8 {
+            pet.key(caret:V2(50,100),glyph:17,shifted:true)
+            advance(5)
+            nodded = nodded || pet.pose.typingCheer > 0.5
+            advance(5)
+        }
+        expect(nodded && pet.topStage.scenario == .notchPeek && !pet.wantsKeys &&
+               pet.pose.activity.keyboard.bubbles.isEmpty,"连续按键回到偷看，按节拍点头且不接收字母")
+        advance(94)
+        expect(pet.worldActor == nil,"停笔不足 1.8 秒不提前出爱心")
+        advance(12)
+        expect(pet.worldActor?.kind == .heart && (pet.worldActor?.reveal ?? 0) > 0,"停笔后爱心上浮")
+        advance(90)
+        expect(pet.worldActor == nil,"鼓励爱心自动收起")
+        o.habits.typing = false
+        for _ in 0..<8 { pet.key(caret:nil); advance(5) }
+        advance(110)
+        expect(pet.worldActor == nil && pet.pose.typingCheer == 0,"关闭打字后不响应顶部节拍")
+    }
+
     static func testActivities() throws {
         testTopStage()
         testTopActivities()
+        testChoreography()
         let origin = V2(550,440)
         let bounds = V4(0,0,1512,982)
         var o = Options()

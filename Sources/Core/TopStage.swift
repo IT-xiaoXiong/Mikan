@@ -20,13 +20,14 @@ struct PerchZones: Equatable {
 
 enum TopScenario: Int {
     case notchPeek, topSleep, topRoam, vaultJump, notchTunnel, topEat, dodgeOpposite, notchHide
-    case litter, bird, yarn, topWash, topHunt, tapIcon
+    case litter, bird, yarn, topWash, topHunt, tapIcon, topStretch
 
     static let activities: [TopScenario] = [.notchPeek,.topRoam,.topSleep,.topEat,.litter,
-                                            .bird,.yarn,.topWash,.topHunt,.tapIcon]
+                                            .bird,.yarn,.topWash,.topHunt,.tapIcon,.topStretch]
+    static let games: [TopScenario] = [.bird,.yarn,.topHunt,.tapIcon]
 }
 
-enum WorldActorKind { case none, bowl, litter, bird, yarn }
+enum WorldActorKind { case none, bowl, litter, bird, yarn, heart }
 
 struct WorldActor {
     var kind: WorldActorKind
@@ -46,6 +47,7 @@ extension TopPlayOptions {
         case .notchPeek: return notchZone && dailyLife
         case .topSleep, .topEat, .litter: return trayZone && dailyLife
         case .topWash: return (freeRoam || trayZone) && dailyLife
+        case .topStretch: return dailyLife && hasZone
         case .bird, .yarn: return freeRoam && chaseAndToys
         case .topHunt: return (freeRoam || trayZone) && chaseAndToys
         case .tapIcon: return trayZone && chaseAndToys
@@ -77,13 +79,13 @@ private struct TopCorridor {
         return x < zones.midX ? left...max(left,n.x-0.66*unit) : min(right,n.z+0.66*unit)...right
     }
 
-    init(_ zones: PerchZones, size: Float, fit: Bool, peeking: Bool) {
+    init(_ zones: PerchZones, size: Float, fit: Bool, pose: TopScenario?) {
         self.zones = zones
         self.size = size
         // 按实际取整的画布对齐脚底。大号只对齐顶边，允许脚掌探出菜单栏。
         let scale = (size / 3.55 * canvasSpan).rounded() / canvasSpan
-        let offset: Float = peeking ? 1.32 : 1.51
-        let headroom: Float = size < 66 ? (peeking ? 1.38 : 1.54) : (peeking ? 1.75 : 2.28)
+        let offset: Float = pose == .notchPeek ? 1.32 : pose == .topStretch ? 1.68 : 1.51
+        let headroom: Float = size < 66 ? (pose == .topStretch ? 1.75 : 1.54) : (pose == .notchPeek ? 1.75 : 2.28)
         y = fit ? zones.barMinY + offset * scale : zones.barMaxY - headroom * scale
     }
 
@@ -114,11 +116,16 @@ struct TopStage {
     private var crossing: Crossing?
     private var zones: PerchZones?
     private var random: ActivityRandom
+    private(set) var drives = PetDrives()
+    private var interaction = TopInteraction()
+    private var arriving = false
+    private var waking = false
     private var visitAge: Float = 0
     private var sceneDuration: Float {
         switch scene {
         case .topRoam: return 18
         case .topWash: return 4.8
+        case .topStretch: return 2.2
         case .topHunt: return 3.6
         case .yarn: return 9
         case .topEat, .litter, .bird, .tapIcon: return .infinity // 由抵达时间决定结束时刻
@@ -150,9 +157,13 @@ struct TopStage {
     init(seed: UInt64 = 1) { random = ActivityRandom(seed:seed) }
 
     mutating func trigger(_ scenario: TopScenario) { pending = scenario }
+    mutating func onKeyBeat() { if !paused { interaction.key() } }
+    mutating func endInput() { interaction.endInput() }
 
     mutating func reset() {
+        let saved = drives
         self = TopStage(seed:random.seed)
+        drives = saved
     }
 
     func effectiveSize(options o: Options, perch: PerchZones) -> Float {
@@ -161,19 +172,31 @@ struct TopStage {
         case .keepSize: return o.size
         case .cozy: return min(o.size,max(54,perch.corridorHeight * 1.65))
         case .fitNotch:
-            let extra: Float = scene == .notchPeek ? 1.12 : 1
-            let side = floor(perch.corridorHeight * canvasSpan * extra / 3.02)
+            let extra: Float = scene == .notchPeek && !arriving && crossing == nil ? 1.12 : 1
+            let height: Float = scene == .topStretch && !arriving ? 3.42 : 3.02
+            let side = floor(perch.corridorHeight * canvasSpan * extra / height)
             return min(60,side / canvasSpan * 3.55) * lerp(0.9,1,smooth(0,0.18,visitAge))
         }
     }
 
     private mutating func choose(_ top: TopPlayOptions) -> TopScenario {
+        if scene == .topSleep && top.allows(.topStretch) { return .topStretch }
+        if drives.energy < 0.28 && top.allows(.topSleep) { return .topSleep }
+        if drives.fullness < 0.35 && top.allows(.topEat) { return .topEat }
+        if interaction.typing && top.allows(.notchPeek) { return .notchPeek }
+        if scene == .topStretch && waking && top.allows(.topWash) { return .topWash }
+        let games = TopScenario.games.filter { top.allows($0) && $0 != scene }
+        if drives.playfulness > 0.5 && !games.isEmpty &&
+            (scene == .topStretch || scene == .topWash || random.next(0,1) < 0.45) {
+            return games[Int(random.next(0,Float(games.count)))]
+        }
+        if scene == .topStretch && top.allows(.topWash) { return .topWash }
         let available = TopScenario.activities.filter { top.allows($0) && $0 != scene }
         if available.isEmpty { return scene.flatMap { top.allows($0) ? $0 : nil } ?? .topRoam }
         return available[Int(random.next(0,Float(available.count)))]
     }
 
-    private mutating func begin(_ next: TopScenario, in lane: TopCorridor, from x: Float) {
+    private mutating func begin(_ next: TopScenario, in lane: TopCorridor) {
         scene = next
         age = 0
         actionAge = 0
@@ -182,17 +205,16 @@ struct TopStage {
         worldActor = nil
         peekSwitching = false
         peekExtend = 0
-        center.x = min(lane.right,max(lane.left,x))
+        arriving = false
         let z = lane.zones
         direction = center.x < z.midX ? 1 : -1
-        if let n = z.notch, center.x >= n.x, center.x <= n.z { center.x = lane.landing(-direction) }
         startX = center.x
         switch next {
         case .notchPeek:
             peekSide = z.notch == nil ? -1 : -direction
-            center.x = lane.peekX(side:peekSide,extend:0)
-        case .topSleep:
-            center.x = lane.right
+            arriving = true
+        case .topSleep, .topWash, .topHunt, .topStretch:
+            arriving = !waking
         case .topEat, .litter:
             let kind: WorldActorKind = next == .topEat ? .bowl : .litter
             worldActor = WorldActor(kind:kind,position:lane.dish(kind),progress:kind == .bowl ? 1 : 0,scale:lane.unit)
@@ -202,14 +224,9 @@ struct TopStage {
         case .yarn:
             let range = lane.ballRange(at:center.x)
             let edge = direction > 0 ? range.upperBound : range.lowerBound
-            if abs(edge-center.x) < 4*lane.unit { center.x = edge-direction*4*lane.unit }
+            if abs(edge-center.x) < 4*lane.unit { direction = -direction }
             worldActor = WorldActor(kind:.yarn,position:V2(center.x+direction*1.8*lane.unit,lane.y),
                                     facing:direction,scale:lane.unit)
-        case .topWash, .topHunt:
-            if z.notch != nil {
-                let edge = lane.landing(-direction)
-                center.x = direction > 0 ? min(edge,center.x) : max(edge,center.x)
-            }
         case .vaultJump, .notchTunnel:
             scene = .topRoam
             if z.notch != nil || next == .vaultJump {
@@ -217,6 +234,23 @@ struct TopStage {
             }
         default: break
         }
+    }
+
+    // 场景计时从到达后开始。探头先走进最近的黑边，坐下前先给耳朵和尾巴腾出空间。
+    private mutating func approach(_ dt: Float, lane: TopCorridor, top: TopPlayOptions, pose p: inout Pose) {
+        let goal: Float
+        if scene == .notchPeek {
+            goal = lane.peekX(side:peekSide,extend:0)
+        } else if scene == .topSleep || (!top.freeRoam && top.trayZone) {
+            goal = lane.right
+        } else {
+            let x = min(lane.right,max(lane.left,startX))
+            if lane.zones.notch == nil { goal = x }
+            else if x < lane.zones.midX { goal = min(x,lane.landing(-1)) }
+            else { goal = max(x,lane.landing(1)) }
+        }
+        travel(dt,lane:lane,to:goal,running:true,top:top,speed:max(600,lane.unit*40),pose:&p)
+        if abs(center.x-goal) < 0.01 && crossing == nil { arriving = false }
     }
 
     private mutating func avoid(_ dt: Float, mouse: V2, lane: TopCorridor, top: TopPlayOptions) -> Bool {
@@ -235,7 +269,11 @@ struct TopStage {
         if scene == .notchHide {
             if outside >= 0.9 || top.avoidance != .dodgeOpposite || !top.hideInNotchOnChase || !top.notchZone {
                 sinceChase = 10
-                begin(top.allows(.notchPeek) ? .notchPeek : .topRoam,in:lane,from:lane.landing(peekSide))
+                begin(top.allows(.notchPeek) ? .notchPeek : .topRoam,in:lane)
+                if scene == .notchPeek {
+                    center.x = lane.peekX(side:peekSide,extend:0)
+                    arriving = false
+                }
             }
             return hold
         }
@@ -245,6 +283,8 @@ struct TopStage {
         let propOnSide = worldActor.map { ($0.position.x < z.midX ? -1 : 1) == side } ?? false
         guard side == catSide || propOnSide || min(near,propNear) < 130 else { return hold }
         protectedSide = side
+        let atEdge = scene == .notchPeek && !arriving
+        arriving = false
         if sinceChase <= 3.2 && top.hideInNotchOnChase && top.notchZone && z.notch != nil {
             scene = .notchHide
             crossing = nil
@@ -252,13 +292,15 @@ struct TopStage {
             peekExtend = 0
             center.x = z.midX
             worldActor = nil
-        } else if scene == .notchPeek {
+        } else if atEdge && z.notch != nil {
             peekSwitching = true
             switchAge = 0
         } else {
-            if scene != .topSleep { scene = .topRoam }
+            if scene != .topSleep && !atEdge { scene = .topRoam }
             direction = -side
-            crossing = Crossing(kind:.dodgeOpposite,from:center.x,to:side < 0 ? lane.right : lane.left)
+            if atEdge { peekSide = side }
+            let goal = atEdge ? lane.peekX(side:side,extend:1) : side < 0 ? lane.right : lane.left
+            crossing = Crossing(kind:.dodgeOpposite,from:center.x,to:goal)
         }
         sinceChase = 0
         return true
@@ -275,6 +317,10 @@ struct TopStage {
             }
         } else { peekExtend = min(1,peekExtend + dt/0.23) }
         center.x = lane.peekX(side:peekSide,extend:smooth(0,1,peekExtend))
+        if peekSwitching && peekExtend == 0 {
+            let other = lane.peekX(side:-protectedSide,extend:0)
+            center.x = lerp(center.x,other,smooth(0.09,0.15,switchAge))
+        }
         let delta = mouse - center
         p.look = 0.48 * delta.x / max(80,simd_length(delta))
         p.peekSide = peekSide
@@ -315,7 +361,8 @@ struct TopStage {
             let approach = lane.landing(-direction)
             let beyond = direction > 0 ? goal > n.z && center.x < n.x : goal < n.x && center.x > n.z
             if beyond {
-                if !top.notchZone { end = approach }
+                if !top.notchZone && !running { end = approach }
+                else if !top.notchZone { end = goal }
                 else if (approach-center.x)*direction <= speed*dt {
                     let kind: TopScenario = running || random.next(0,1) < 0.5
                         ? .vaultJump : .notchTunnel
@@ -360,9 +407,12 @@ struct TopStage {
         worldActor?.progress = 1 - sat(t/4.2)
         worldActor?.reveal = 1 - smooth(4.64,4.96,t)
         if t >= 4.96 {
-            let next: TopScenario = top.allows(.litter) ? (random.next(0,1) < 0.6 ? .litter : .topWash)
-                : top.allows(.notchPeek) ? .notchPeek : .topRoam
-            begin(next,in:lane,from:center.x)
+            drives.fullness = 1
+            drives.playfulness = sat(drives.playfulness+0.3)
+            let roll = random.next(0,1)
+            let next: TopScenario = roll < 0.6 && top.allows(.litter) ? .litter :
+                roll < 0.9 && top.allows(.topWash) ? .topWash : top.allows(.notchPeek) ? .notchPeek : .topRoam
+            begin(next,in:lane)
         }
     }
 
@@ -406,8 +456,14 @@ struct TopStage {
         }
         visitAge += dt
         let held = top.avoidance == .dodgeOpposite && mouse.y >= z.barMinY - 22
-        if top.scope == .both && visitAge >= 32 && !held && crossing == nil &&
-           sceneDuration.isFinite && scene != .notchHide {
+        if !o.habits.typing { interaction.endInput() }
+        let canTease = scene == .notchPeek && peekExtend > 0.85 && !peekSwitching &&
+                       mouse.y < z.barMinY-22 && abs(mouse.x-center.x) < 280
+        let cheer = interaction.advance(dt,teaserX:canTease ? mouse.x : nil)
+        if scene != nil { drives.advance(dt,scene:scene,pose:p) }
+        let occupied = arriving || crossing != nil || held || peekSwitching || scene == .notchHide
+        if top.scope == .both && visitAge >= 32 && !occupied && !interaction.typing &&
+           sceneDuration.isFinite && scene != .topSleep && scene != .topStretch {
             reset()
             return false
         }
@@ -415,38 +471,40 @@ struct TopStage {
         var next = manual
         if next == nil {
             if let scene {
-                let expired = age > sceneDuration
+                let accompany = interaction.typing && top.allows(.notchPeek)
+                let stay = scene == .notchPeek && (accompany || interaction.teasing || cheer || worldActor?.kind == .heart)
+                let expired = age > sceneDuration && !stay
                 let disabled = scene != .notchHide && !top.allows(scene) &&
                                (scene != .topRoam || (top.dailyLife && !held && crossing == nil))
-                if disabled || (expired && !held && crossing == nil && scene != .notchHide) {
+                if !occupied && accompany && scene == .topRoam {
+                    next = .notchPeek
+                } else if disabled || (expired && !occupied) {
                     next = choose(top)
                 } else if moved { next = scene == .notchHide ? .topRoam : scene }
             } else { next = top.allows(.notchPeek) ? .notchPeek : choose(top) }
         }
-        if let next { scene = next }
-        let size = effectiveSize(options:o,perch:z)
-        let lane = TopCorridor(z,size:size,fit:top.sizeMode == .fitNotch,peeking:scene == .notchPeek)
         if let next {
-            begin(next,in:lane,from:first || moved ? startX : center.x)
+            waking = scene == .topSleep && next == .topStretch
+            scene = next
+            arriving = !waking
+        }
+        let size = effectiveSize(options:o,perch:z)
+        let lane = TopCorridor(z,size:size,fit:top.sizeMode == .fitNotch,pose:arriving || crossing != nil ? nil : scene)
+        if first || moved { center.x = min(lane.right,max(lane.left,startX)) }
+        if let next {
+            begin(next,in:lane)
         }
         zones = z
         center.y = lane.y
-        if scene == .topSleep && crossing == nil { center.x = center.x < z.midX ? lane.left : lane.right }
         if scene == .topEat || scene == .litter || scene == .tapIcon {
-            if !top.notchZone && center.x < z.trayZone.x {
-                center.x = z.trayZone.x + 3 * lane.unit
-                crossing = nil
-            }
             if let kind = worldActor?.kind {
                 worldActor?.position = lane.dish(kind)
                 if actionAge == 0 { worldActor?.reveal = smooth(0,0.28,age) }
             }
-        } else if (scene == .topWash || scene == .topHunt) && !top.freeRoam {
-            center.x = lane.right
         }
         worldActor?.scale = lane.unit
         let hold = avoid(dt,mouse:mouse,lane:lane,top:top)
-        age += dt
+        if !arriving { age += dt }
         fps = 60
         p = Pose()
         p.energy = o.energy
@@ -454,6 +512,8 @@ struct TopStage {
         if scene == .bird { chaseBird(dt,lane:lane,top:top,pose:&p,cue:&cue) }
         if let move = crossing {
             cross(dt,move,pose:&p)
+        } else if arriving {
+            approach(dt,lane:lane,top:top,pose:&p)
         } else {
             switch scene {
             case .notchHide: fps = 12
@@ -466,6 +526,16 @@ struct TopStage {
                 p.sprawl = o.coat.longHair ? smooth(0.42,1.35,age) : 0
                 p.squash = 1 + (0.018*sin(age*2.04) - 0.075) * p.sleep
                 if age > 1.3 { fps = 12 }
+            case .topStretch:
+                if age <= dt { cue = .wake }
+                let side: Float = center.x < z.midX ? 1 : -1
+                p.yaw = side * lerp(0.65,1.5,smooth(0,0.48,age))
+                p.tailSide = p.yaw > 0 ? -1 : 1
+                p.sleep = waking ? 1-smooth(0,0.32,age) : 0
+                p.sprawl = o.coat.longHair ? p.sleep : 0
+                p.squash = 1-0.075*p.sleep
+                p.stretch = window(age,0.15,0.55,1.45,2.05)
+                p.happy = 0.85*p.stretch
             case .topEat: eat(dt,lane:lane,top:top,pose:&p,cue:&cue)
             case .litter: litter(dt,lane:lane,top:top,pose:&p,cue:&cue)
             case .yarn: playYarn(dt,lane:lane,pose:&p,cue:&cue)
@@ -491,8 +561,24 @@ struct TopStage {
         phase = (phase + dt * p.walk * lerp(2.2,3.1,p.run)).truncatingRemainder(dividingBy:1)
         p.phase = phase
         p.opacity = scene == .notchHide ? 0 : opacity
-        if !hold && crossing == nil && sceneDuration.isFinite {
-            p.opacity *= window(age,0,0.16,sceneDuration-0.22,sceneDuration)
+        if !arriving && !hold && !peekSwitching && crossing == nil && (p.peekSide != 0 || p.sit == 1) {
+            p.typingCheer = interaction.beat
+            if p.peekSide != 0 && interaction.teasing {
+                let t = interaction.teaserAge
+                p.attention = 1
+                p.happy = 0.8
+                p.look *= 1.45
+                p.teaserResponse = PawBeat.amount(t) + PawBeat.amount(t-0.62)
+                if [PawBeat.contact,0.62+PawBeat.contact].contains(where:{ t >= $0 && t-dt < $0 }) {
+                    cue = .pat
+                }
+            }
+            if cheer && worldActor == nil {
+                let side = p.peekSide == 0 ? p.yaw.sign == .minus ? Float(-1) : 1 : p.peekSide
+                let spot = center + V2(side*1.94,0.35)*lane.unit
+                worldActor = WorldActor(kind:.heart,position:spot,scale:lane.unit)
+            }
+            if interaction.teasing || interaction.sinceKey < 0.3 || worldActor?.kind == .heart { fps = 60 }
         }
         if let n = z.notch {
             p.notchClip = (n - V4(center.x,center.y,center.x,center.y)) / lane.unit
@@ -502,8 +588,11 @@ struct TopStage {
         if var actor = worldActor {
             if actor.kind != .yarn { actor.phase += dt }
             actor.opacity = p.opacity
-            if scene == .topRoam { actor.reveal = max(0,actor.reveal-dt*9) }
-            worldActor = actor.reveal == 0 && scene == .topRoam ? nil : actor
+            if actor.kind == .heart && crossing == nil {
+                actor.position.y += 0.46*lane.unit*dt
+                actor.reveal = window(actor.phase,0,0.16,0.78,1.3)
+            } else if scene == .topRoam { actor.reveal = max(0,actor.reveal-dt*9) }
+            worldActor = actor.reveal == 0 && (scene == .topRoam || actor.kind == .heart) ? nil : actor
         }
         return true
     }
@@ -557,7 +646,8 @@ private extension TopStage {
             let speed = max(1,lane.right-left-gap) / (cross ? 0.88 : 1.3)
             let target = direction < 0 ? left : lane.right
             if !top.freeRoam || (direction > 0 && center.x >= lane.right) {
-                begin(top.allows(.notchPeek) ? .notchPeek : .topRoam,in:lane,from:center.x)
+                let tired = drives.energy < 0.35 && top.allows(.topSleep)
+                begin(tired ? .topSleep : top.allows(.notchPeek) ? .notchPeek : .topRoam,in:lane)
                 return
             }
             travel(dt,lane:lane,to:target,running:true,top:top,speed:speed,pose:&p)
@@ -613,7 +703,7 @@ private extension TopStage {
                 bird.position += V2(2.8*flight,4.6)*u*escape
                 bird.reveal = 1-escape
                 if actionAge >= 1.36 {
-                    begin(top.allows(.notchPeek) ? .notchPeek : .topRoam,in:lane,from:center.x)
+                    begin(top.allows(.notchPeek) ? .notchPeek : .topRoam,in:lane)
                     return
                 }
             }
@@ -684,7 +774,7 @@ private extension TopStage {
         pat(actionAge-1.32,left:false,dt:dt,sound:.pat,pose:&p,cue:&cue)
         p.happy = window(actionAge,1.5,1.85,2.78,3.2)
         if actionAge >= 3.2 {
-            begin(top.allows(.notchPeek) ? .notchPeek : .topRoam,in:lane,from:center.x)
+            begin(top.allows(.notchPeek) ? .notchPeek : .topRoam,in:lane)
         }
     }
 }
