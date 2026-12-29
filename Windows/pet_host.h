@@ -3,7 +3,7 @@
 
 enum { OUTLINE = 1, ROLL = 2, STUMBLE = 4, HABITS = 8, TYPING = 16 };
 enum { PLACE, BUTTON_DOWN, BUTTON_UP, DRAG, WHEEL, KEY_BEAT, END_INPUT, INVITE, RECALL };
-enum { FIELD = 160, VECTORS = 361 };
+enum { FIELD = 160, VECTORS = 362 };
 typedef struct {
     float x, y, fps, independent, walk, run, sleep, stretch;
     float left, right, hop, grip, tuck, dazed, keyboard, invited;

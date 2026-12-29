@@ -44,7 +44,7 @@ flowchart LR
 
 ## 一帧数据怎样显示出来
 
-[Swift 打包代码](../../Sources/Geometry/RigPacking.swift) 和 [Metal 着色器](../../Resources/Mikan.metal) 约定头部有 57 个 `float4`，后面为 56 个胶囊体和 20 个椭球体预留空间，每个形状占 4 个向量。总计 361 个向量，即 5,776 字节。头部记录实际使用的形状数量。[契约测试](../../Tests/Contracts.swift) 检查字段顺序、大小与容量。修改布局时三处需要同步。
+[Swift 打包代码](../../Sources/Geometry/RigPacking.swift) 和 [Metal 着色器](../../Resources/Mikan.metal) 约定头部有 58 个 `float4`，后面为 56 个胶囊体和 20 个椭球体预留空间，每个形状占 4 个向量。总计 362 个向量，即 5,792 字节。头部记录实际使用的形状数量。[契约测试](../../Tests/Contracts.swift) 检查字段顺序、大小与容量。末尾的 `notchClip` 表示局部 UV 裁切框。修改布局时还要同步 [Windows 宿主](../../Windows/pet_host.h)和[转译器](../../Windows/shader.py)。
 
 [PetView](../../Sources/Mac/PetView.swift) 在覆盖当前显示器的透明窗口里，只渲染小猫所在的小图层。它轮换使用三组缓冲区，在暂停或切屏后丢弃过期位置。只有离线导出工具需要等待 GPU 完成一帧。macOS 14 起通过显示链接最高请求 120 Hz，静止时降低频率。macOS 13 使用定时器。实际显示间隔会受到屏幕和系统负载影响。
 

@@ -44,7 +44,7 @@ The desktop uses global points with positive Y up. `Motion.step` receives elapse
 
 ## Frame layout and presentation
 
-[The Swift packer](../../Sources/Geometry/RigPacking.swift) and [Metal shader](../../Resources/Mikan.metal) agree on a header of 57 `float4` values, room for 56 capsules and 20 ellipsoids, four vectors per shape. The allocation is 361 vectors, or 5,776 bytes. Counts in the header tell the shader how many entries are live. [Contract tests](../../Tests/Contracts.swift) check field order, sizes and capacities. Update all three together.
+[The Swift packer](../../Sources/Geometry/RigPacking.swift) and [Metal shader](../../Resources/Mikan.metal) agree on a header of 58 `float4` values, room for 56 capsules and 20 ellipsoids, four vectors per shape. The allocation is 362 vectors, or 5,792 bytes. Counts in the header tell the shader how many entries are live. [Contract tests](../../Tests/Contracts.swift) check field order, sizes and capacities. The last header vector, `notchClip`, holds a rectangle in local UV coordinates. Update the [Windows host](../../Windows/pet_host.h) and [translator](../../Windows/shader.py) alongside these three files.
 
 [PetView](../../Sources/Mac/PetView.swift) renders a small transparent layer inside a panel covering the current display. It rotates through three scratch buffers and discards outdated positions after a pause or display change. Keep waits for completed GPU work in the offline exporter. On macOS 14 and later a display link requests up to 120 Hz, with lower targets at rest. macOS 13 uses a timer. Presentation timing depends on the display and system load.
 

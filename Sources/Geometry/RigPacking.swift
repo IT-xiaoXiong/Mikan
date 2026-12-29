@@ -101,7 +101,7 @@ extension Rig {
     // Packed buffer matching CatParams in Resources/Mikan.metal.
     static let capsuleCapacity = 56
     static let ellipsoidCapacity = 20
-    static let headerCount = 52 + KeyBubble.capacity
+    static let headerCount = 52 + KeyBubble.capacity + 1
     static let primitiveStride = 4
     static let uniformCount = headerCount + primitiveStride * (capsuleCapacity + ellipsoidCapacity)
     static let uniformBytes = uniformCount * MemoryLayout<V4>.stride
@@ -338,6 +338,9 @@ extension Rig {
         header.append(V4(pad.targets[0].x,pad.targets[0].y,pad.targets[1].x,pad.targets[1].y))
         for bubble in pad.bubbles { header.append(bubble.packed) }
         header += repeatElement(V4.zero,count:KeyBubble.capacity - pad.bubbles.count)
+        // 顶部 UV 以有效体型为单位。补偿宿主将画布边长取整到整点的误差。
+        let side = (pose.renderSize > 0 ? pose.renderSize : o.size) / 3.55 * span
+        header.append(pose.notchClip * (side / max(1,side.rounded())))    // 57: notchClip
         precondition(header.count == Self.headerCount, "CatParams header size mismatch")
         header += caps
         header += ellips
