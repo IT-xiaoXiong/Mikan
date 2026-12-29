@@ -44,7 +44,7 @@ struct SettingsView: View {
     var body: some View {
         HStack(spacing:0) {
             portrait
-            VStack(alignment:.leading,spacing:prefs.tab == 3 ? 12 : 20) {
+            VStack(alignment:.leading,spacing:prefs.tab == 0 || prefs.tab == 3 ? 11 : 20) {
                 Picker("偏好设置",selection:$prefs.tab) {
                     Text("外观").tag(0)
                     Text("动作与声音").tag(1)
@@ -59,8 +59,11 @@ struct SettingsView: View {
                 Divider()
                 HStack {
                     Image(systemName:"cursorarrow.motionlines").foregroundStyle(.secondary)
-                    Text("猫咪会让鼠标穿透，照常点击下方窗口。")
+                    Text("鼠标可穿透猫咪，照常点击下方窗口。")
                         .font(.system(size:11.5)).foregroundStyle(.secondary)
+                    Spacer(minLength:4)
+                    Button("退出蜜柑") { NSApp.terminate(nil) }
+                        .buttonStyle(.borderless).controlSize(.small)
                 }
             }
             .padding(.horizontal,28).padding(.top,36).padding(.bottom,22)
@@ -190,6 +193,12 @@ struct SettingsView: View {
                 Label("圆点",systemImage:"smallcircle.filled.circle").tag(1)
                 Label("爪印",systemImage:"pawprint.fill").tag(2)
             }.pickerStyle(.segmented).labelsHidden()
+        }
+        VStack(alignment:.leading,spacing:4) {
+            Toggle("在程序坞显示图标",isOn:$prefs.options.showDockIcon)
+                .toggleStyle(.switch).controlSize(.small)
+            Text("开启后可在程序坞和强制退出列表中看到蜜柑")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
     @ViewBuilder private var companionship: some View {

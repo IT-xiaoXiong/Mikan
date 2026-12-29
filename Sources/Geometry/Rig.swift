@@ -110,7 +110,7 @@ struct Rig {
         earTwitch = sin(flick * 32) * window(flick, 0.85, 0.95, 1.1, 1.36) * 0.13 - run * gait * 0.07
                     + 0.135*a.peek - 0.08*a.wipe + 0.030*tap
 
-        let sq = min(1.30, max(0.75, p.squash * (compact ? 0.94 : 1)))
+        let sq = min(1.30, max(0.75, p.squash * (compact ? 0.94 + 0.06*p.sleep : 1)))
         let kxz = 1.0 / sqrt(sq)
         squashVec = V3(kxz, sq, kxz)
 
@@ -170,7 +170,7 @@ struct Rig {
         fore = blend(fore, V3(0, 0.96, 0.44), p.fall)
         if peeking {
             // 肩背退回黑块内，给歪向屏幕外侧的脸和长毛胸襟留出纵深。
-            fore.x -= p.peekSide * 0.78
+            fore.x -= p.peekSide * 1.14
             fore.z -= 0.24
         }
         if compact { fore.y += 0.21*pat + 0.045*bound + 0.07*max(p.left,p.right) }
@@ -201,7 +201,7 @@ struct Rig {
         targetHead.y -= 0.54*a.sniff
         targetHead.z += 0.22*a.sniff
         if peeking {
-            targetHead.x += p.peekSide * (1.32 + 0.035*sin(t*1.6))
+            targetHead.x += p.peekSide * (1.01 + 0.02*sin(t*1.6))
             targetHead.y -= 0.23
             targetHead.z += 0.53
         }
@@ -336,7 +336,7 @@ struct Rig {
                 foot = blend(foot,V3(s*0.22,0.19,0.30),tuck)
                 if s == p.peekSide {
                     let hook = sat(p.peekTilt / 0.32)
-                    foot = blend(foot,V3(s*0.07,0.72,1.24),hook)
+                    foot = blend(foot,V3(s*0.30,0.62,1.28),hook)
                     footDir = blend(footDir,V3(-s*0.44,0.44,0.78),hook)
                 }
                 if s == a.side {
@@ -433,6 +433,7 @@ struct Rig {
         var point = hind + V3(0, 0.12 - 0.08 * loaf, -0.34 - 0.04 * loaf)
         let low = smooth(0.02, 0.99, sat(sit + nap))
         let side: Float = p.tailSide
+        let lowTail = compact && p.sleep < 1
         let segCount = 12
         for i in 0...segCount {
             let u = Float(i) / Float(segCount)
@@ -467,11 +468,6 @@ struct Rig {
             let brush = qbez(hind + V3(0,0.055,-0.31),V3(0.08,2.67,-1.04),
                              V3(0.14,1.89+0.075*sin(t*13),-2.16),u)
             joint = blend(joint,brush,bristle)
-            if p.renderSize > 0 && nap > 0 {
-                let tucked = qbez(hind + V3(0,0.06,-0.28),V3(side*1.82,0.46,-0.18),
-                                  V3(side*0.48,0.44,1.13 + 0.04*sin(t*1.5)),u)
-                joint = blend(joint,tucked,nap)
-            }
             let extra = bristle*(0.105 + 0.109*sin(.pi*u) + 0.026*cos(27*u))
             if compact { joint.y += u*u*(0.24*sit - 0.45*(1-loaf)) }
             else if p.renderSize > 0 {
@@ -490,9 +486,9 @@ struct Rig {
             let trail = p.simulatedTail ? p.tailDrop[idx] : bound
             let slow = sin(t * 2.26 - 2.60 * u + 0.28 * sin(t * 0.93))
             let tipFlick = sin(t * 4.5 - 3.2 * u) * u * u * 0.12
-            let walking = compact ? 0.14 + 0.34 * sin(u * 1.8) + 0.12 * slow
+            let walking = lowTail ? 0.14 + 0.34 * sin(u * 1.8) + 0.12 * slow
                 : 0.62 + 1.05 * sin(u * 1.95) + 0.30 * u * u + 0.16 * slow
-            let running = compact ? 0.06 + 0.16 * u + 0.10 * sin(beat - 3.2 * u - 0.45)
+            let running = lowTail ? 0.06 + 0.16 * u + 0.10 * sin(beat - 3.2 * u - 0.45)
                 : 0.14 + 0.34 * u + 0.18 * sin(beat - 3.2 * u - 0.45)
             let elevation = lerp(walking, running, trail) + reach * 0.16 + 0.22 * p.brake * u
             let wave = (0.14 + 0.24 * u) * slow + tipFlick + 0.15 * sin(beat - 2.1 * u) * gait

@@ -17,7 +17,7 @@ extension Checks {
         }
         advance(40,work,bar)
         expect(pet.pose.peekSide == -1 && pet.pose.peekTilt > 0.3 && pet.pose.look < 0 &&
-               abs(pet.pose.notchClip.x - 0.45) < 0.001 && pet.fps == 30,"从左侧歪头扒边，中心在刘海外")
+               abs(pet.pose.notchClip.x - 0.08) < 0.001 && pet.fps == 30,"从左侧歪头扒边，中心贴住刘海边缘")
         advance(2,V2(1250,400),bar)
         expect(pet.pose.look > 0 && pet.pose.peekSide == -1,"眼神跟随工作区光标，不换边")
         advance(7,left,bar)
@@ -195,13 +195,24 @@ extension Checks {
                 let edge = side < 0 ? data[57].x : data[57].z
                 let paw = rig.projectedToe(side < 0 ? 1 : 0)
                 let skull = Rig.headerCount + Rig.capsuleCapacity * Rig.primitiveStride
-                let visible = (0..<15).allSatisfy { i in
+                let earsVisible = (1..<15).allSatisfy { i in
                     let box = data[skull + i*4 + 3]
                     return side < 0 ? box.z - 0.425 < edge : box.x + 0.425 > edge
                 }
-                expect(visible && (data[12].x-edge)*side > 1 && (paw.x-edge)*side > 0.3 &&
-                       (data[22].x-edge)*side < 0,"\(coat) 侧边 \(side) 完整露出头部、双耳和扒边爪，臀部留在刘海内")
+                let shoulderHidden = (data[26].x-edge)*side + data[26].w < 0
+                expect(earsVisible && abs((data[12].x-edge)*side-0.77) < 0.09 &&
+                       (paw.x-edge)*side > 0.3 && shoulderHidden && (data[22].x-edge)*side < 0,
+                       "\(coat) 侧边 \(side) 露出歪头、双耳与扒边爪，肩背藏在刘海后")
             }
+            pet = Motion()
+            pet.triggerTop(.topSleep)
+            advance(120,work,bar)
+            var desktopNap = pet.pose
+            desktopNap.renderSize = 0
+            expect(pet.pose.tailCurl == 0 && pet.pose.tailRise == 1 &&
+                   pet.pose.sprawl == (coat.longHair ? 1 : 0) &&
+                   Rig(pet.pose,coat:coat).tail == Rig(desktopNap,coat:coat).tail,
+                   "\(coat) 顶部和桌面自然睡姿使用相同尾部关节")
             var fits = true
             for scene in TopScenario.activities + [.vaultJump,.notchTunnel] {
                 pet = Motion()

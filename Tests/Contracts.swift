@@ -9,17 +9,20 @@ extension Checks {
                                   rolls:false, stumbles:true, outline:false, sounds:true, volume:0.4),
                "restore all v1 options without migration")
         let oldRecord = try JSONEncoder().encode(options)
+        expect(options.showDockIcon && options.dockIcon == nil &&
+               !String(decoding:oldRecord,as:UTF8.self).contains("dockIcon"),"旧偏好默认显示程序坞图标，不回写新字段")
         expect(options.topPlay == nil && options.top == TopPlayOptions() &&
                !String(decoding:oldRecord,as:UTF8.self).contains("topPlay"),
                "读取旧偏好不写入顶部默认值")
         var updated = options
+        updated.showDockIcon = false
         updated.habits.letters = true
         updated.top = TopPlayOptions(scope:.topOnly, sizeMode:.keepSize, avoidance:.fade,
                                      hideInNotchOnChase:false, freeRoam:false, notchZone:false,
                                      trayZone:false, dailyLife:false, chaseAndToys:false, hideInFullscreen:false)
         let saved = try JSONEncoder().encode(updated)
         let decoded = try JSONDecoder().decode(Options.self, from:saved)
-        expect(decoded == updated && decoded.top.scope.rawValue == 2 && !decoded.top.hasZone,
+        expect(decoded == updated && !decoded.showDockIcon && decoded.top.scope.rawValue == 2 && !decoded.top.hasZone,
                "顶部偏好和桌面设置一起无损往返")
         let modes = try JSONDecoder().decode([TopSizeMode].self,from:Data("[0,1,2]".utf8))
         expect(modes == [.fitNotch,.keepSize,.cozy],"保留原来两个体型编号，舒适大号追加到 2")

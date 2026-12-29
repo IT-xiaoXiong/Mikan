@@ -17,6 +17,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var desktop: Desktop?
     private var renderer: Renderer!
     private var prefs: Preferences!
+    private static let reopen = Notification.Name("local.mikan.reopen")
     #if MIKAN_QA
     private let smoke = true
     #else
@@ -35,7 +36,9 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !smoke, let id=Bundle.main.bundleIdentifier,
            let existing=NSRunningApplication.runningApplications(withBundleIdentifier:id)
               .first(where: { $0.processIdentifier != getpid() && !$0.isTerminated }) {
-            existing.activate()
+            existing.activate(options:.activateIgnoringOtherApps)
+            DistributedNotificationCenter.default().postNotificationName(Self.reopen,object:nil,
+                                                                           userInfo:nil,deliverImmediately:true)
             NSApp.terminate(nil)
             return
         }
@@ -52,9 +55,17 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let preview: Coat? = CommandLine.arguments.contains("--preview-ginkgo") ? .ginkgo : nil
         prefs=Preferences(persist:!smoke,preview:preview)
+        if !smoke {
+            applyDockPolicy(prefs.options.showDockIcon)
+            DistributedNotificationCenter.default().addObserver(self,selector:#selector(reopenSettings(_:)),
+                                                                 name:Self.reopen,object:nil,suspensionBehavior:.deliverImmediately)
+        }
         let pet=Desktop(renderer,options:prefs.options)
         desktop=pet
-        prefs.changed = { [weak pet] in pet?.configure($0) }
+        prefs.changed = { [weak self,weak pet] options in
+            self?.applyDockPolicy(options.showDockIcon)
+            pet?.configure(options)
+        }
         makeMenu()
         pet.statusIconFrame = { [weak self] in self?.item.button?.window?.frame }
         pet.start()
@@ -192,6 +203,15 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.button?.image=NSImage(systemSymbolName:paused ? "pause.circle" : "pawprint.fill",accessibilityDescription:"蜜柑")
     }
 
+    private func applyDockPolicy(_ show: Bool) {
+        let policy: NSApplication.ActivationPolicy = show ? .regular : .accessory
+        guard !smoke, NSApp.activationPolicy() != policy else { return }
+        NSApp.setActivationPolicy(policy)
+        if settings?.isVisible == true { showSettings() }
+    }
+
+    @objc private func reopenSettings(_ note: Notification) { showSettings() }
+
     @objc private func showSettings() {
         if settings == nil {
             let view=SettingsView(prefs:prefs,renderer:renderer)
@@ -212,6 +232,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if smoke { settings?.orderFrontRegardless() }
         else {
             NSApp.activate(ignoringOtherApps:true)
+            if settings?.isMiniaturized == true { settings?.deminiaturize(nil) }
             settings?.makeKeyAndOrderFront(nil)
         }
     }
@@ -221,6 +242,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func quit() { NSApp.terminate(nil) }
     func applicationWillTerminate(_ notification: Notification) {
+        DistributedNotificationCenter.default().removeObserver(self,name:Self.reopen,object:nil)
         desktop?.stop()
         if let item { NSStatusBar.system.removeStatusItem(item) }
     }

@@ -56,5 +56,10 @@ struct Options: Codable, Equatable {
         get { topPlay ?? TopPlayOptions() }
         set { topPlay = newValue }
     }
+    private(set) var dockIcon: Bool?
+    var showDockIcon: Bool {
+        get { dockIcon ?? true }
+        set { dockIcon = newValue }
+    }
     var unit: Float { size / 3.55 }
 }

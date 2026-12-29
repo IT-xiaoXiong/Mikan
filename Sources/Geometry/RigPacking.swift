@@ -140,7 +140,8 @@ extension Rig {
             let splay = 0.29 + 0.61*pose.activity.puff + (s > 0 ? earTwitch : -0.5 * earTwitch) + 0.19 * pose.sleep
                 + 0.08 * pose.run * pose.walk - 0.06 * pose.attention + 0.10 * pose.pawPress + 0.106 * fluff
             let leanFwd = 0.025 - 0.38*pose.activity.puff - 0.34 * pose.run * pose.walk + 0.16 * pose.attention
-            let baseLocal = V3(s * 0.464, 0.31, 0.0)
+            // 贴刘海的一只耳朵向头顶收，避免歪头时耳根被切掉。
+            let baseLocal = V3(s * (s == -pose.peekSide ? 0.27 : 0.464), 0.31, 0.0)
             let baseW = headW + hx * baseLocal.x + hy * baseLocal.y + hz * baseLocal.z
             earBases.append(V4(project3D(baseW), splay))
             let earTilt = rot(-s * splay, Z) * rot(leanFwd, X) * rot(s * 0.20, Y)

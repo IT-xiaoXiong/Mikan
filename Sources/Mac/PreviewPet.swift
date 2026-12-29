@@ -55,7 +55,7 @@ struct PreviewPet: NSViewRepresentable {
                 var actor = loop.cycle.motion.worldActor
                 let zoom: CGFloat, focus: Float
                 switch loop.cycle.demo {
-                case .topPeek: zoom = 3.8; focus = n.x - 9
+                case .topPeek: zoom = 4.25; focus = n.x - 4
                 case .topJump: zoom = 1.10; focus = 156
                 case .topBird:
                     let bird = actor?.position.x ?? center.x

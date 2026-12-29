@@ -91,7 +91,7 @@ private struct TopCorridor {
         let edge: Float
         if let n = zones.notch { edge = side < 0 ? n.x : n.z }
         else { edge = side < 0 ? zones.trayZone.z : zones.leftZone.x }
-        return edge - side * lerp(2.2,-0.45,extend) * unit
+        return edge - side * lerp(2.2,-0.08,extend) * unit
     }
 
     func landing(_ side: Float) -> Float {
@@ -460,12 +460,11 @@ struct TopStage {
             case .notchPeek: peek(dt,lane:lane,mouse:mouse,pose:&p)
             case .topSleep:
                 p.sleep = smooth(0,0.46,age)
+                if o.top.sizeMode == .fitNotch { center.y += 0.06*lane.unit*p.sleep }
                 p.yaw = center.x < z.midX ? 0.65 : -0.65
                 p.tailSide = p.yaw > 0 ? -1 : 1
-                p.sprawl = o.coat.longHair ? 0.72 * smooth(0.42,1.28,age) : 0
-                p.squash = 1 - 0.075 * p.sleep
-                p.tailCurl = p.sleep
-                p.tailRise = 1 - p.sleep
+                p.sprawl = o.coat.longHair ? smooth(0.42,1.35,age) : 0
+                p.squash = 1 + (0.018*sin(age*2.04) - 0.075) * p.sleep
                 if age > 1.3 { fps = 12 }
             case .topEat: eat(dt,lane:lane,top:top,pose:&p,cue:&cue)
             case .litter: litter(dt,lane:lane,top:top,pose:&p,cue:&cue)
