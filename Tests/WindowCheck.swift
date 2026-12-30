@@ -10,6 +10,20 @@ func captureOurWindows(_ windows: [Int:String]) {
     }
 }
 
+// 系统偶尔会在窗口刚切换时拒绝启动截图流。只为这个错误重试，耗尽后保留原始失败。
+@available(macOS 14.4, *)
+@MainActor private func captureLayer(_ filter: SCContentFilter, _ configuration: SCStreamConfiguration) async throws -> CGImage {
+    for attempt in 1...3 {
+        do { return try await SCScreenshotManager.captureImage(contentFilter:filter,configuration:configuration) }
+        catch let error as NSError where error.domain == "com.apple.ScreenCaptureKit.SCStreamErrorDomain" &&
+            error.code == -3811 && attempt < 3 {
+            print("retry ScreenCaptureKit",attempt,error.code)
+            try await Task.sleep(for:.milliseconds(350))
+        }
+    }
+    throw RenderError.buffer
+}
+
 @available(macOS 14.4, *)
 @MainActor private func captureFrames(_ windows: [Int:String]) async throws {
     var captured = 0
@@ -22,13 +36,28 @@ func captureOurWindows(_ windows: [Int:String]) {
         configuration.height=Int(w.frame.height*2)
         configuration.showsCursor=false
         configuration.ignoreShadowsSingleWindow=true
-        let img=try await SCScreenshotManager.captureImage(contentFilter:filter, configuration:configuration)
-        let rep=NSBitmapImageRep(cgImage:img)
+        let rep: NSBitmapImageRep
+        if let sheet = NSApp.window(withWindowNumber:Int(w.windowID)), sheet.sheetParent != nil,
+           let view = sheet.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in:view.bounds) {
+            // Sheet 没有独立 Metal 图层，直接取自己的内容视图，避免窗口合并时流启动失败。
+            view.cacheDisplay(in:view.bounds,to:bitmap)
+            guard let context = NSGraphicsContext(bitmapImageRep:bitmap) else { throw RenderError.buffer }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            view.effectiveAppearance.performAsCurrentDrawingAppearance {
+                NSColor.windowBackgroundColor.setFill()
+                view.bounds.fill(using:.destinationOver)
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            rep = bitmap
+        } else {
+            rep = NSBitmapImageRep(cgImage:try await captureLayer(filter,configuration))
+        }
         let path=URL(fileURLWithPath:".build/\(name).png")
         guard let bytes = rep.representation(using:.png,properties:[:]) else { throw RenderError.buffer }
         try bytes.write(to:path)
         captured += 1
-        print("sampled",name,img.width,img.height)
+        print("sampled",name,rep.pixelsWide,rep.pixelsHigh)
     }
     if captured != windows.count { throw RenderError.buffer }
 }
@@ -485,8 +514,7 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         config.height = Int(frame.height*2)
         config.showsCursor = false
         config.ignoreShadowsSingleWindow = true
-        let shot = try await SCScreenshotManager.captureImage(contentFilter:SCContentFilter(desktopIndependentWindow:window),
-                                                              configuration:config)
+        let shot = try await captureLayer(SCContentFilter(desktopIndependentWindow:window),config)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = context
         if number == pet.windowNumber {
@@ -751,7 +779,8 @@ func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NS
         guard cat.tailLength == nil else { exit(96) }
         cat.tailStyle = .long
         cat = try store.importDraft(from:RecipeShareCode.encode(cat))
-        guard cat.tailStyle == .long else { exit(97) }
+        guard cat.tailStyle == .long, cat.earStyle == .folded, cat.legStyle == .short,
+              cat.bodyBuild == .chubby, cat.eye2 == RGBColor(0xFFBA48) else { exit(97) }
         guard let url = Bundle.main.url(forResource:"Cats",withExtension:"png") else { exit(30) }
         let colors = try CustomCatStore.extractPalette(from:url)
         guard colors.fur != colors.stripe else { exit(31) }
@@ -797,7 +826,7 @@ func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NS
             draft.report("")
         }
         print("verified Finder file and PNG drops on studio host")
-        let stages: [(Demo,Int,String,Double)] = [(.play,0,"studio-appearance",1.1),(.nap,1,"studio-personality",2.4),
+        let stages: [(Demo,Int,String,Double)] = [(.play,0,"studio-appearance",0.65),(.nap,1,"studio-personality",2.4),
                                                  (.topPeek,2,"studio-share",1.2),(.topButterfly,0,"studio-butterfly",2.6)]
         func find<T: NSView>(_ type: T.Type, in view: NSView) -> T? {
             if let match = view as? T { return match }

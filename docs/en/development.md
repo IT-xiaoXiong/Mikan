@@ -18,7 +18,7 @@ To try Ginkgo on launch, quit any running copy of Mikan and run `open dist/publi
 
 ## Local graphical checks
 
-On a Mac with Metal, run `MIKAN_PIXEL_REFERENCE=77ad037 ./test.sh` to include the [catalog pixel regression](../../Tests/CatalogPixels.swift). It exports the specified local Git revision and uses the same GPU and optimization settings for both versions. It compares 6,084 BGRA frames across thirteen cats, 52 previews, three sizes and three sample times.
+On a Mac with Metal, run `MIKAN_PIXEL_REFERENCE=41b4af6 ./test.sh` to include the [catalog pixel regression](../../Tests/CatalogPixels.swift). It exports the specified local Git revision and uses the same GPU and optimization settings for both versions. It compares 6,435 BGRA frames across thirteen cats, 55 previews, three sizes and three sample times.
 
 Use a logged-in graphical session with Metal. The QA bundle has its own identifier and does not save preferences. Each process exits after its check.
 
@@ -43,11 +43,11 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 ```
 
 - The two navigation runs click through all four sections and both pairs of linked pages. They check that preferences stay unchanged, preview practice still works and each section remembers its last page. Screenshots are saved as `.build/navigation-*.png` on macOS 14.4 and later.
-- The first run posts three clicks and a scroll only to the test app's event queue. It checks the matching actions and loads nineteen synthesized sounds.
+- The first run posts three clicks and a scroll only to the test app's event queue. It checks the matching actions and loads twenty synthesized sounds.
 - The second replays a pointer path for about six seconds after warm-up. Compare `present` intervals across runs on the same display. `callback` measures display intervals and `main work` measures the work within each main-thread callback. The separate `drawable wait` and `encode` measurements cover background acquisition and subsequent encoding. Offline MP4 frame rates do not measure desktop performance.
 - The third run switches cats and exercises pause and resume. On macOS 14.4+ it also captures its own windows to `.build/`. Inspect `appearance.png` before using it as [the settings screenshot](../media/settings.png).
 - The fourth run (macOS 14.4+) measures the alpha of the QA overlay alone before, during and after a synthetic hover. It leaves the physical pointer and other windows untouched.
-- The fifth run checks 30 actions in two menu groups, three sizes, click-through, recall and disabled zones. Inspect the individual scene previews and the cat layer in `.build/top-*.png` on macOS 14.4+.
+- The fifth run checks 35 actions in two menu groups, three sizes, click-through, recall and disabled zones. Inspect the individual scene previews and the cat layer in `.build/top-*.png` on macOS 14.4+.
 - The sixth run uses temporary preferences for recipe recovery and the library limit. It checks file and PNG drops, editor focus, Select All, multiline paste and import, four Metal previews, thumbnail updates, menu switching and deletion. It reopens a saved cat, drags laziness twice, then affection twice, and alternates between them. All five sliders must respond on the first movement, update the draft on release and leave the saved recipe unchanged on cancel. Check that mouse release leaves no focus ring on the track and that the keyboard focus indicator moves with the thumb. Inspect `.build/studio-*.png` on macOS 14.4+.
 - The seventh run checks gesture lessons and the eighth one checks the motion and sound tab.
 - [Shared action checks](../../Tests/SharedActionTests.swift) cover preview mappings, requests on both bars, zone filters, drinking and pounce landings.
@@ -90,8 +90,9 @@ python3 Tests/test_mikan_mcp.py
 ./build.sh --offline
 ./build.sh --qa
 .build/Mikan-QA.app/Contents/MacOS/Mikan --preview-ginkgo --reminders-run
+.build/Mikan-QA.app/Contents/MacOS/Mikan --preview-ginkgo --office-run
 python3 Tests/test_mikan_mcp.py --live
-swiftc -swift-version 5 -whole-module-optimization -typecheck Sources/Core/*.swift Sources/Geometry/*.swift Windows/MotionBridge.swift Windows/PropFrames.swift
+swiftc -swift-version 5 -whole-module-optimization -typecheck -I Windows/Bridge Sources/Core/*.swift Sources/Geometry/*.swift Windows/MotionBridge.swift Windows/Workbench.swift Windows/PropFrames.swift
 python3 Windows/shader.py
 python3 scripts/verify.py
 git diff --check

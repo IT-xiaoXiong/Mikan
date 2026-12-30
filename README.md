@@ -29,6 +29,8 @@ The cat follows you across apps. Your clicks pass through to the app underneath.
 
 > **Mikan 2.5.1**　[Download on GitHub](https://github.com/IT-xiaoXiong/Mikan/releases/latest) · [Download on Gitee](https://gitee.com/it-xiaoxiong/Mikan/releases/latest) · [Choose a build](#choose-a-build) · [Changelog](CHANGELOG.md)
 >
+> This branch includes v2.6 features in development. The download links above point to the published stable release.
+>
 > Windows offers an installer and a portable ZIP. To build from source, see the [macOS quick start](#get-started-on-macos) or [Windows guide](Windows/README.md).
 
 ## Thirteen cats, three ways to keep you company
@@ -156,6 +158,8 @@ On Windows, quit Mikan from the tray before running Setup. It installs or update
 
 In **Work**, opt into hiding the cat for fullscreen windows or selected apps. You can also enable `Control + Option + M` on Mac or `Ctrl + Alt + M` on Windows to pause or resume. Switching away or leaving fullscreen brings the cat back unless you paused it yourself. During a chase the cat can run across the seam between adjacent displays.
 
+On Mac, click the shortcut under **Work** and hold at least one modifier while recording. Esc cancels and the reset button restores the default. **Meeting privacy** in settings or the paw menu hides the cat and cards and mutes sounds. Automatic privacy checks bundle IDs on an editable list and includes background apps. The optional 30 fps cap applies on battery or in Low Power Mode. Plug in and leave Low Power Mode to restore the original limit.
+
 On Windows, startup at login and daily update reminders are optional. Checks use GitHub first and fall back to Gitee if unavailable. Choose a download site, quit Mikan and run Setup or replace the portable files.
 
 ## Meet Mikan on Windows
@@ -203,9 +207,9 @@ Look for the **paw in the menu bar**. Choose a language in **Work → General & 
 
 Open **Mikan settings → Play** to choose desktop only, both places (the default), or the menu bar only. With **Fit notch**, the cat lowers its tail to fill the menu bar. **Cozy** is around 60 pt. **Original** keeps the desktop size. Both larger modes let paws extend below the bar. When you point at its side of the bar, the cat switches sides. Chase it twice and it hides behind the notch. You can switch to fading in place or turn avoidance off. Disabling all three zones pauses visits.
 
-**Interact → Habits** and **Play** share 24 action previews. Open the action menu below the cat to pick an action or click **Shuffle** to shuffle through the ones you haven't seen this round. Choose kneading, a belly roll or a hug, then switch tabs to see the same action in the other setting. The play button and **Play** in the paw menu follow the cat’s current location. Typing and window visits stay on the desktop. The menu bar receives only anonymous typing beats.
+**Interact → Habits** and **Play** share 29 action previews. Open the action menu below the cat to pick an action or click **Shuffle** to shuffle through the ones you haven't seen this round. Choose kneading, a belly roll or a hug, then switch tabs to see the same action in the other setting. The play button and **Play** in the paw menu follow the cat’s current location. Typing and window visits stay on the desktop. The menu bar receives only anonymous typing beats.
 
-Open **paw → Top bar** and choose from 30 menu bar activities grouped into routines and play. The cat cycles through the enabled activities and picks up where it left off on its next visit. It keeps playing while you type and nods to the rhythm when seated or peeking out. A butterfly can land on its nose. It jumps for a hanging fish, hides in a box with its ears sticking out and occasionally puffs up with a yowl.
+Open **paw → Top bar** and choose from 35 menu bar activities grouped into routines and play, including sploots, startled tail tucks, yawns, birdwatching and butterflies landing on the cat’s nose. The cat cycles through the enabled activities and picks up where it left off on its next visit. It keeps playing while you type and nods to the rhythm when seated or peeking out. A butterfly can land on its nose. It jumps for a hanging fish, hides in a box with its ears sticking out and occasionally puffs up with a yowl.
 
 When the cat peeks around the notch, wiggle the pointer from side to side below it to prompt two playful swipes. The cat usually moves on after about seven seconds and stays longer if you play along. With **Move aside while I type** enabled, a catalog cat nods along to typing and sends up a heart after six or more keystrokes followed by a 1.8-second pause. At the top it samples only key counts, even if letter bubbles are enabled.
 
@@ -230,9 +234,11 @@ Sound and launch at login are off by default. Move the app to Applications befor
 
 Each built-in cat can keep its original tail or wear a short, standard or long one. Custom cats can leave the length unspecified. Local color sampling never changes it. The optional photo prompt gives priority to the owner’s description and asks the model to omit `tailLength` when the tail is cropped, curled or foreshortened. Check the preview before saving. Share codes retain your choice. Older versions may reject new codes with an explicit tail length.
 
+Both editors offer upright or folded ears, regular or short legs, and slim, regular or chubby builds. Turn on **Odd eyes** to choose a second eye color. Try Lilac Fold, Short Ginger or Odd-eye White. The photo prompt accepts `earStyle`, `legStyle`, `bodyBuild` and `eye2`. Older share codes still import. Use the current editor for codes containing new traits.
+
 On Windows, open **Cat → Cat Studio**. Local color sampling uses the center of the photo. Both platforms import recipes and share codes. Here’s how the Mac editor works.
 
-Go to **Mikan settings → Cat → My cats** and click **Create a cat**. Start with five looks, then pick from six patterns, fur and eye colors, long hair, white paws and chin, four hats and three neck accessories. Watch the 3D preview run, nap, peek and chase a butterfly. Choose one of eight personalities and fine-tune appetite, playfulness, laziness, affection and shyness.
+Go to **Mikan settings → Cat → My cats** and click **Create a cat**. Start with eight looks, then pick from six patterns, fur and eye colors, long hair, white paws and chin, four hats and three neck accessories. Watch the 3D preview run, nap, peek and chase a butterfly. Choose one of eight personalities and fine-tune appetite, playfulness, laziness, affection and shyness.
 
 - Under **AI 照片与分享**, drag in a photo or click the dashed box to choose one. Mikan estimates a pattern, three coat colors and white socks locally on your Mac. For best results use one cat in even light. Shadows or multiple animals can affect the estimate. Correct the pattern under **当前花纹** and fine-tune colors in **外观**.
 - To include eye color, hair length or accessories, copy the prompt, send it with your photo to an AI tool of your choice, paste the reply with ⌘V or **粘贴**, then click **解析导入**.
@@ -244,6 +250,10 @@ Go to **Mikan settings → Cat → My cats** and click **Create a cat**. Start w
 Open **Mikan settings → Work → Alerts & Agent**. Enable the rules you want. The five presets cover water every 50 minutes, medication at 09:00, a weekday report at 18:00, a Friday summary at 16:30 and a stretch every hour. All start off. Use the pencil to change the copy, schedule, hours and action, or the play icon to try a reminder. Type interval and retry values from 1 to 1440 minutes. Enter whole hours from 0 to 24 with the start before the end. The medication template repeats every five minutes until acknowledged. Set the times to fit your schedule.
 
 With **Near the cat**, a cat on the menu bar or taskbar hops down and lands before its [speech bubble](docs/media/windows-bubble.png) appears. A cat restricted to the bar speaks there. Select **始终右上角** to pin cards at the top right. Choose **✓ 已完成** to acknowledge or snooze for the number of minutes shown. Interval reminders use the interval. Sticky daily and weekly reminders use the retry delay. Both are capped at ten minutes. Other local reminders snooze for ten minutes. Keep Mikan running to receive local reminders, even with the bridge off.
+
+On Mac, **History** stores the last 20 messages locally, including text and session links. Open it from the paw menu or settings. Delete one entry or clear the list. Snoozed cards and unconfirmed local sticky reminders survive a restart. Ordinary snoozes overdue by up to a day appear once. Agents have separate timers. Approvals and errors take priority. One source going idle leaves the other sources active.
+
+Choose the system, warm paper or night cat theme. The reminder chime has its own switch. The focus timer offers 25+5, 45+10 and 15+3 minute sessions or custom durations, with stretch and water reminders. The paw menu shows the countdown and lets you pause or stop.
 
 ### Recommended setup for agents
 

@@ -1,5 +1,6 @@
 """Validate the public source tree without a network connection or a window server."""
 from pathlib import Path
+import json
 import re
 import subprocess
 
@@ -89,6 +90,9 @@ def verify():
         sources = list((ROOT / folder).glob("*.swift"))
         require(sources, f"No Swift sources in {folder}")
         names.update(p.relative_to(ROOT).as_posix() for p in sources)
+    # Swift 文件按目录收集，额外检查跨端依赖的模块没有被移出源码包。
+    for module in ("Core/BubbleLayout", "Core/FocusTimer", "Mac/PowerMonitor", "Mac/ShortcutRecorder"):
+        require(f"Sources/{module}.swift" in names, f"Missing public module: {module}")
     if (ROOT / ".git").exists():
         raw = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others",
                                        "--exclude-standard"], cwd=ROOT)
@@ -119,6 +123,16 @@ def verify():
             check_imports(name, text)
         if path.suffix == ".md":
             docs[name] = links(name, text, files)
+
+    labels = json.loads((ROOT / "Resources/Interface.json").read_text(encoding="utf-8"))
+    for key in ("折耳", "短腿", "开启异瞳", "体型", "消息记录", "气泡外观", "提醒提示音",
+                "开始专注", "会议隐身", "恢复默认快捷键", "电池或低电量时省电（30 fps）"):
+        require(labels.get(key), f"Missing shared translation: {key}")
+    for language in ("en", "zh-CN"):
+        name = f"docs/{language}/architecture.md"
+        architecture = (ROOT / name).read_text(encoding="utf-8")
+        require(all(label in architecture for label in ("67", "371", "5,936", "`eye2`")),
+                f"Check shader layout in {name}")
 
     def shared_targets(doc):
         return {link.replace("zh-CN/", "en/").replace(".zh-CN.md", ".md")

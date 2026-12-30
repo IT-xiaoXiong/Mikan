@@ -18,7 +18,7 @@ python3 scripts/verify.py
 
 ## 本地图形测试
 
-在有 Metal 的 Mac 上，执行 `MIKAN_PIXEL_REFERENCE=77ad037 ./test.sh` 可加跑[官方猫逐像素回归](../../Tests/CatalogPixels.swift)。测试会从本地 Git 导出指定版本，使用同一设备和优化选项分别渲染十三只官方猫的 52 种预览，比较三档尺寸、三个时刻共 6,084 帧的 BGRA 数据。
+在有 Metal 的 Mac 上，执行 `MIKAN_PIXEL_REFERENCE=41b4af6 ./test.sh` 可加跑[官方猫逐像素回归](../../Tests/CatalogPixels.swift)。测试会从本地 Git 导出指定版本，使用同一设备和优化选项分别渲染十三只官方猫的 55 种预览，比较三档尺寸、三个时刻共 6,435 帧的 BGRA 数据。
 
 登录 Mac 桌面，在支持 Metal 的图形会话中执行。测试版有独立的应用标识，不写入偏好。每个进程在检查完成后自动退出。
 
@@ -42,11 +42,11 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 "$qa" --preview-ginkgo --navigation-run --english
 ```
 
-- 第一次仅向测试应用自身的事件队列发送左、右、中键和滚轮事件，确认对应动作并载入十九种合成音效。
+- 第一次仅向测试应用自身的事件队列发送左、右、中键和滚轮事件，确认对应动作并载入二十种合成音效。
 - 第二次预热后回放约六秒鼠标轨迹。用同一块屏幕多次比较 `present` 显示间隔。`callback` 是显示回调间隔，`main work` 记录主线程在该次回调里的耗时。后台等候显示缓冲区的时间记在 `drawable wait`，后续编码耗时记在 `encode`。离线 MP4 帧率不能代表桌面实际表现。
 - 第三次检查选猫、暂停和继续。macOS 14.4 以上还会把测试进程自己的窗口截图写到 `.build/`。先检查 `appearance.png`，确认内容后再更新[设置截图](../media/settings.png)。
 - 第四次（macOS 14.4 以上）只检查测试浮层本身，比较模拟指针移入前、悬停时和移开后的像素透明度，不移动真实指针或截取其他应用。
-- 第五次逐项检查两组共三十个顶部菜单动作、三档体型、点击穿透、叫回与禁用状态。macOS 14.4 以上可在 `.build/top-*.png` 检查各场景预览和桌面猫图层。
+- 第五次逐项检查两组共三十五个顶部菜单动作、三档体型、点击穿透、叫回与禁用状态。macOS 14.4 以上可在 `.build/top-*.png` 检查各场景预览和桌面猫图层。
 - 第六次在独立临时偏好域验证配方恢复和容量上限，测试文件和 PNG 拖放取色、回复框焦点、全选和多行粘贴导入、工坊四个 Metal 预览、头像更新、切猫和删除。重新编辑已保存的猫时，连续两次拖动懒度，再连续两次拖动粘人度，并交替切换。检查全部五条滑块在第一次移动时就有反馈，松手才更新草稿。鼠标松开后轨道上不应残留蓝圈，方向键操作时焦点提示应跟着滑块移动。关闭时保留原档案。macOS 14.4 以上可检查 `.build/studio-*.png`。
 - 最后两次在中英文设置窗口内点击四个入口和两对页面切换按钮，验证切回时的选中页、试按键与偏好不变。macOS 14.4 以上可检查 `.build/navigation-*.png`。
 - 第七次检查手势教学页，第八次检查普通动作与声音页。
@@ -90,8 +90,9 @@ python3 Tests/test_mikan_mcp.py
 ./build.sh --offline
 ./build.sh --qa
 .build/Mikan-QA.app/Contents/MacOS/Mikan --preview-ginkgo --reminders-run
+.build/Mikan-QA.app/Contents/MacOS/Mikan --preview-ginkgo --office-run
 python3 Tests/test_mikan_mcp.py --live
-swiftc -swift-version 5 -whole-module-optimization -typecheck Sources/Core/*.swift Sources/Geometry/*.swift Windows/MotionBridge.swift Windows/PropFrames.swift
+swiftc -swift-version 5 -whole-module-optimization -typecheck -I Windows/Bridge Sources/Core/*.swift Sources/Geometry/*.swift Windows/MotionBridge.swift Windows/Workbench.swift Windows/PropFrames.swift
 python3 Windows/shader.py
 python3 scripts/verify.py
 git diff --check

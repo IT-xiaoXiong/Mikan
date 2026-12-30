@@ -39,11 +39,19 @@ flowchart LR
 
 [Windows 捏猫工坊](../../Windows/studio.c)从照片中央取色。两端导入配方都先建立草稿。`tailLength` 可填 `short`、`standard` 或 `long`，省略表示未指定。分享码用配方标志位的第 2、3 位传递选择，零值兼容旧码。内置猫按编号保存各自的尾长偏好，与自定义猫分开。
 
+两端在 `MIKAN1-` 原标志字节的第 4、5 位记录折耳和短腿，第 6、7 位记录体型。只有异瞳配方才在原有 16 字节后附 3 字节右眼 RGB。旧档案缺省使用立耳、标准腿、标准体型与同色双眼。`Options.resolvedTraits` 只为工坊猫调整骨架，保留官方猫的原有参数。
+
 ## 提醒和传话
 
-[调度器与队列](../../Sources/Core/Reminder.swift)接收宿主传入的时间。间隔按经过的分钟计算，指定时刻使用本地日历，星期日为 1。规则编辑保留其余规则的下次时间。唤醒后每条到期规则最多补一次。队列按紧急、强提醒、普通消息排序，同级先进先出。普通卡展示 15 秒，强提醒按展示时间重播，推迟会暂时从队列移出。规则和定位单独存入本地偏好，队列、推迟和 Agent 状态只留在当前进程。
+[调度器与队列](../../Sources/Core/Reminder.swift)接收宿主传入的时间。间隔按经过的分钟计算，指定时刻使用本地日历，星期日为 1。规则编辑保留其余规则的下次时间。唤醒后每条到期规则最多补一次。队列按紧急、强提醒、普通消息排序，同级先进先出。普通卡展示 15 秒，强提醒按展示时间重播，推迟会暂时从队列移出。规则和定位单独存入本地偏好。Agent 状态只在当前进程有效。
 
-[动作剧本](../../Sources/Core/ActionScript.swift)只解码固定的五种数据指令。[传话演出](../../Sources/Core/Delivery.swift)复用姿态、微型键盘、道具和步态。桌面由 Companion 选择避开光标和插入点的位置，顶部由 TopStage 规划刘海两侧的移动。状态有独立的过期时间，回到空闲后交还原有调度。着色器布局保持 370 个向量。
+[消息调度](../../Sources/Core/MessageDirector.swift)按来源分别计算到期时间，优先级依次为审批、出错、工作、思考、完成和空闲，同级取最近更新。Mac 将最近 20 条消息和处理态写入 `mikan.messageHistory.v1`，将推迟项及未确认的本地强提醒写入 `mikan.deferredReminders.v1`。重启或唤醒后，逾期不超过一天的普通推迟项只补一次，强提醒等待确认。查看记录时只有点击允许的链接才会跳转。
+
+[气泡布局](../../Sources/Core/BubbleLayout.swift)接收向上的屏幕坐标、有效体型与含尖角的面板大小。桌面依次尝试上、下、右、左。Mac 顶部跟随在菜单栏下沿留 12 点，与猫咪下沿至少相隔 8 点。仅在四周都放不下时选择相交面积最小的角落。
+
+[专注计时器](../../Sources/Core/FocusTimer.swift)按截止时间计算专注与休息的剩余秒数，暂停时保留进度。Mac 的调度时钟在隐身期间继续运行，恢复后才显示卡片。气泡主题同步应用到卡片与尖角，首次展示和重试可播放独立提示音。
+
+[动作剧本](../../Sources/Core/ActionScript.swift)只解码固定的五种数据指令。[传话演出](../../Sources/Core/Delivery.swift)复用姿态、微型键盘、道具和步态。桌面由 Companion 选择避开光标和插入点的位置，顶部由 TopStage 规划刘海两侧的移动。状态有独立的过期时间，回到空闲后交还原有调度。顶部按演出分别预留空间。跟打按五行键帽、底座和描边计算下沿，炸毛与跳跃另留头顶空间。
 
 [提醒中心](../../Sources/Mac/ReminderCenter.swift)在桌面时钟上更新队列，独立的[贴纸面板](../../Sources/Mac/BubblePanel.swift)接收点击。Overlay 始终点穿，贴纸随当前屏幕可见区域钳制，没有卡片时立即隐藏。[本机服务](../../Sources/Mac/AgentBridge.swift)只在用户开启时启动。URL 和 HTTP 共用[请求解析](../../Sources/Mac/AgentProtocol.swift)，HTTP 须使用 Bearer Token。URL 链接不携带 Token，启用后其他应用也能唤起通知、状态和预览。跳转会话需要用户点击，导入只创建工坊草稿。
 
@@ -61,7 +69,7 @@ flowchart LR
 
 [生物钟与互动](../../Sources/Core/TopCompanionship.swift)随模拟时间更新精力、饱腹和玩心。顶部场景从当前坐标开始，抵达动作位置后再计时。睡醒先原地伸展，进食后可能如厕或洗脸。连续横向折返只在刘海下方的工作区响应。顶部键盘输入仅使用按键计数，在访问编辑器、插入点或字母监听前返回。
 
-[共享动作库](../../Sources/Core/SharedActions.swift)把 24 个桌面预览动作和散步映射到顶部或任务栏。两页可独立预览，点名播放时由 `Motion.onTop` 选择场地，显式指定顶部场景仍使用 `triggerTop`。姿态曲线、时长和音效阈值在两端共用。跟打和跳窗沿保留桌面入口。顶部的生理需求和连续剧情优先，自由选择时优先轮换尚未表演的动作。
+[共享动作库](../../Sources/Core/SharedActions.swift)把 29 个桌面预览动作和散步映射到顶部或任务栏，共 35 个场景。新增动作须映射或在 `desktopOnlyPastimes` 注明桌面几何依赖。两页可独立预览，点名播放时由 `Motion.onTop` 选择场地，显式指定顶部场景仍使用 `triggerTop`。姿态曲线、时长和音效阈值在两端共用。跟打和跳窗沿保留桌面入口。顶部的生理需求和连续剧情优先，自由选择时优先轮换尚未表演的动作。
 
 顶部走跑时尾巴贴背摆动。贴合模式以 3.02 个模型单位为基础，按动作的投影高度和脚底位置预留空间，先向下取整画布，再换算有效尺寸。探头时额外放大 1.12 倍。舒适大号与原尺寸只约束屏幕顶边。动作、道具与音效共用模拟时钟，毛线球撞到刘海或屏幕边缘后按 0.84 的恢复系数反弹。菜单与随机调度都用 `TopPlayOptions.allows` 筛选场景。
 
@@ -94,9 +102,11 @@ flowchart LR
 
 [跨屏](../../Sources/Core/DisplayCrossing.swift)在相邻边缘移交同一只猫的运动和支撑脚坐标。[Mac 办公规则](../../Sources/Mac/DeskRules.swift)和 [Windows 宿主](../../Windows/office.c)分开管理自动隐藏与手动暂停。按前台应用身份匹配名单，按窗口几何判断全屏。两端共用[翻译表](../../Resources/Interface.json)，不会翻译用户设置的昵称。
 
+Mac 的[快捷键录制](../../Sources/Mac/ShortcutRecorder.swift)只在用户主动录制时接收当前窗口按键。[办公护航](../../Sources/Mac/DeskGuard.swift)向 Carbon 注册一个组合键，按运行应用的完整 Bundle ID 检测会议与录屏软件。手动和自动隐身分别记录，生效时隐藏猫与气泡并静音。[电源监听](../../Sources/Mac/PowerMonitor.swift)接收 IOKit 供电来源和系统低电量通知。启用省电时限制目标帧率至 30 fps，保留更低的休眠帧率。
+
 ## 一帧数据怎样显示出来
 
-[Swift 打包代码](../../Sources/Geometry/RigPacking.swift) 和 [Metal 着色器](../../Resources/Mikan.metal) 约定头部有 66 个 `float4`，后面为 56 个胶囊体和 20 个椭球体预留空间，每个形状占 4 个向量。总计 370 个向量，即 5,920 字节。头部记录实际使用的形状数量。[契约测试](../../Tests/Contracts.swift) 检查字段顺序、大小与容量。`notchClip` 仍在索引 62，表示局部 UV 裁切框。其后的 `coatStyle`、`stripe2`、`neckAnchor` 记录花纹和配饰编号、第二斑纹色及自定义标记、胸颈投影和头部滚转角。官方猫这三项全为零，Metal 编译官方猫管线时通过预处理宏移除自定义分支。修改布局时还要同步 [Windows 宿主](../../Windows/pet_host.h)和[转译器](../../Windows/shader.py)。
+[Swift 打包代码](../../Sources/Geometry/RigPacking.swift) 和 [Metal 着色器](../../Resources/Mikan.metal) 约定头部有 67 个 `float4`，后面为 56 个胶囊体和 20 个椭球体预留空间，每个形状占 4 个向量。总计 371 个向量，即 5,936 字节。头部记录实际使用的形状数量。[契约测试](../../Tests/Contracts.swift) 检查字段顺序、大小与容量。`notchClip` 仍在索引 62，表示局部 UV 裁切框。其后的 `coatStyle`、`stripe2`、`neckAnchor` 记录花纹和配饰编号、第二斑纹色及自定义标记、胸颈投影和头部滚转角。索引 66 的 `eye2` 保存右眼 RGB 和启用标志。官方猫这四项全为零，Metal 编译官方猫管线时通过预处理宏移除自定义分支。修改布局时还要同步 [Windows 宿主](../../Windows/pet_host.h)和[转译器](../../Windows/shader.py)。
 
 [PetView](../../Sources/Mac/PetView.swift) 在覆盖当前显示器的透明窗口里，只渲染小猫所在的小图层。后台同一时间只请求一个可绘制表面。等待期间，主线程只保留最新一组姿势、图层位置和道具。三组临时缓冲区在各自的 GPU 命令完成后归还。暂停或切屏时丢弃待画数据，让旧提交失效。只有离线导出工具需要等待 GPU 完成一帧。macOS 14 起通过显示链接最高请求 120 Hz，静止时降低频率。macOS 13 使用定时器。实际显示间隔会受到屏幕和系统负载影响。
 

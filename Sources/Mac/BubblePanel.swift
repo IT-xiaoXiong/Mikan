@@ -73,7 +73,7 @@ private struct BubbleCard: View {
                             }.buttonStyle(.plain).help(callback.absoluteString)
                         } else {
                             Button(tr("跳转会话 ↗")) { NSWorkspace.shared.open(callback) }
-                                .buttonStyle(.borderless).foregroundStyle(teal).help(callback.absoluteString)
+                                .buttonStyle(.borderless).foregroundStyle(palette.dark ? Color.mint : teal).help(callback.absoluteString)
                         }
                     }
                 }.font(.system(size:12,weight:.medium)).controlSize(.small)
