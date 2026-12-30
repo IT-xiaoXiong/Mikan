@@ -175,6 +175,19 @@ struct Options: Codable, Equatable {
         guard let cat = activeCustomCat else { return coat }
         return cat.longHair ? .ginkgo : .apricot
     }
+    var resolvedTraits: CatTraits {
+        guard let cat = activeCustomCat else { return coat.traits }
+        var traits = rigCoat.traits
+        traits.bobtail = cat.tailStyle == .short
+        if cat.earStyle == .folded { traits.fold = 1 }
+        if cat.legStyle == .short { traits.legs = 0.70 }
+        switch cat.bodyBuild {
+        case .slim: traits.width = 0.91; traits.skull.x *= 0.94
+        case .chubby: traits.width = 1.065; traits.skull.x *= 1.065
+        case .standard: break
+        }
+        return traits
+    }
     var isLongHair: Bool { rigCoat.longHair }
     var resolvedPersonality: CatPersonality { activeCustomCat?.personality ?? CatPersonality() }
 
@@ -198,7 +211,7 @@ struct Options: Codable, Equatable {
         get { accessory ?? .none }
         set { accessory = newValue == .none ? nil : newValue }
     }
-    var strideFactor: Float { stepSize.factor * (0.74 + 0.26*rigCoat.traits.legs) }
+    var strideFactor: Float { stepSize.factor * (0.74 + 0.26*resolvedTraits.legs) }
     var unit: Float { size / 3.55 }
     // Points per second. Crossing a larger desktop never increases this cap.
     var topSpeed: Float {

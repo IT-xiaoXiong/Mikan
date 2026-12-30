@@ -21,7 +21,7 @@ def convert(src):
     s, count = re.subn(r"kernel void (\w+)\([^{}]*?\) \{", r"float4 \1(float4 posCS : SV_POSITION) : SV_TARGET {\n    uint2 id = uint2(posCS.xy);", s)
     if count != 4:
         raise ValueError("Check Metal entry points")
-    # The same 370 vectors are bound at b0 for all four programs. Pixel
+    # The same 371 vectors are bound at b0 for all four programs. Pixel
     # centers and top-left texture origins are identical on these two APIs.
     s = re.sub(r",\s*constant CatParams &c", "", s)
     s = re.sub(r",\s*c(?=[,)])", "", s)
@@ -82,8 +82,8 @@ if __name__ == "__main__":
     header = params.split("Cap2D caps")[0]
     names = re.findall(r"float4\s+(\w+)", header)
     header_count = sum(int(n or 1) for n in re.findall(r"float4\s+\w+(?:\[(\d+)\])?;", header))
-    if header_count != 66 or vectors != 370 or names[-6:] != [
-            "traits", "clearance", "notchClip", "coatStyle", "stripe2", "neckAnchor"]:
+    if header_count != 67 or vectors != 371 or names[-7:] != [
+            "traits", "clearance", "notchClip", "coatStyle", "stripe2", "neckAnchor", "eye2"]:
         raise ValueError("Check custom coat vectors after notchClip")
     if not re.search(rf"\bVECTORS\s*=\s*{vectors}\b", host):
         raise ValueError("Check HLSL CatParams against pet_host.h")

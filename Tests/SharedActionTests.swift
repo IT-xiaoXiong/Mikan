@@ -5,11 +5,11 @@ extension Checks {
         let scenes = TopScenario.activities
         let shared = scenes.compactMap(\.pastime)
         let previews = Set(Demo.activities.compactMap(\.pastime))
-        let desktopOnly: Set<Pastime> = [.perch,.keyboard,.yawn,.birdWatch,.flutter,.birdHunt,.sploot,.lounge,.tailTuck]
-        expect(scenes.count == 30 && Set(scenes).count == 30 && shared.count == 25 &&
+        let desktopOnly: Set<Pastime> = [.perch,.keyboard,.birdHunt,.lounge]
+        expect(scenes.count == 35 && Set(scenes).count == 35 && shared.count == 30 &&
                Set(shared) == previews.subtracting(desktopOnly).union([.wander]),
-               "动作库保留桌面跟打与窗沿，24 个预览和散步可在栏上播放")
-        expect(Set(scenes.compactMap(\.desktopDemo)) == Set(Demo.activities).subtracting([.perch,.keyboard,.yawn,.birdWatch,.flutter,.birdHunt,.sploot,.lounge,.tailTuck]) &&
+               "动作库保留桌面跟打与窗沿，29 个预览和散步可在栏上播放")
+        expect(Set(scenes.compactMap(\.desktopDemo)) == Set(Demo.activities).subtracting([.perch,.keyboard,.birdHunt,.lounge]) &&
                Set(Pastime.toys) == Set(shared).union(desktopOnly.subtracting([.keyboard])),"两个预览菜单和逗一逗使用相同的动作映射")
         expect(shared.allSatisfy { $0.topScene?.pastime == $0 } && TopScenario.topPuff.rawValue == 18 &&
                TopScenario.drink.rawValue == 33,"两端共享动作一一对应，旧场景编号不变")
@@ -107,6 +107,11 @@ extension Checks {
                 case .hiss: performed = performed || act.hiss > 0.8
                 case .tail: performed = performed || (act.spin > 0.8 && abs(p.yaw) > 3)
                 case .chase: performed = performed || (act.leap > 0.8 && abs(preview.motion.velocity.x)>1)
+                case .sploot: performed = performed || act.repose.sploot > 0.9
+                case .startle: performed = performed || act.repose.tuck > 0.9
+                case .yawn: performed = performed || act.yawnGap > 0.9
+                case .birdWatch: performed = performed || (act.focused > 0.8 && preview.motion.worldActor?.kind == .bird)
+                case .flutter: performed = performed || (act.focused > 0.8 && preview.motion.worldActor?.kind == .butterfly)
                 case .drink: performed = performed || (act.tongue > 0.8 && preview.motion.worldActor?.kind == .water)
                 default: performed = performed || preview.motion.topStage.scenario == scene
                 }

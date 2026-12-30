@@ -306,10 +306,10 @@ extension Checks {
             for tag in Accessory.allCases {
                 o.decoration=tag
                 let header=Rig(Pose(),coat:cat).uniforms(o,pixels:256)
-                precondition(header[44].w==Float(tag.rawValue) && header.count==370)
+                precondition(header[44].w==Float(tag.rawValue) && header.count==371)
             }
         }
-        expect(o.decoration == .bow && o.coat == .lilac,"accessory ID travels through slot 44 in the 370-vector ABI")
+        expect(o.decoration == .bow && o.coat == .lilac,"accessory ID travels through slot 44 in the 371-vector ABI")
         let p = Pose()
         let short=Rig(p,coat:.toast)
         let regular=Rig(p,coat:.apricot)

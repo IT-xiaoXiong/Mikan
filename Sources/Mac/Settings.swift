@@ -319,7 +319,7 @@ struct SettingsView: View {
                     }
                     if topPreview == nil {
                         Section(tr("桌面专属")) {
-                            ForEach(Demo.activities.filter { $0.pastime?.topScene == nil },id:\.rawValue) { item in
+                            ForEach(Demo.activities.filter { $0.pastime.map(TopScenario.desktopOnlyPastimes.contains) == true },id:\.rawValue) { item in
                                 Button(tr(item.name)) { prefs.demo = item }
                             }
                         }

@@ -467,7 +467,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let entries = topCommands.filter { $0.action == #selector(visitTop(_:)) }
         let actions = toyCommands
         guard let menu = item.menu, let pin = playground.items.first, let toggle = pin.action,
-              playground.items.count == 4, entries.count == 30, actions.map({ $0.tag }) == Pastime.toys.map({ $0.rawValue }),
+              playground.items.count == 4, entries.count == TopScenario.activities.count, actions.map({ $0.tag }) == Pastime.toys.map({ $0.rawValue }),
               NSApp.activationPolicy() == .accessory, NSApp.sendAction(toggle,to:pin.target,from:pin) else { exit(13) }
         menuWillOpen(menu)
         guard pin.state == .on, pet.options.top.scope == .topOnly, pet.passesClicks else { exit(14) }
@@ -501,9 +501,9 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let sample: Double
                 switch scene {
                 case .butterfly: sample = 2.57
-                case .boxHide, .belly: sample = 1.85
+                case .boxHide, .belly, .birdWatch, .flutter: sample = 1.85
                 case .topSleep, .drink: sample = 1.6
-                case .chase, .beg, .pray: sample = 1.08
+                case .chase, .beg, .pray, .sploot, .startle, .yawn: sample = 1.08
                 default: sample = 0.86
                 }
                 DispatchQueue.main.asyncAfter(deadline:.now()+sample) {

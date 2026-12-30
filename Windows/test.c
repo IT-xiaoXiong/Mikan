@@ -476,6 +476,10 @@ static void recipes(void) {
     const char *json="here {not-json} {\"recipe\":{\"name\":\"Daisy\",\"fur\":\"#fca\",\"pattern\":\"shaded\",\"hat\":\"orange\",\"personality\":{\"appetite\":0.95}}}";
     CHECK(cat_import(json,strlen(json),&back));
     CHECK(back.pattern==5 && back.colors[0]==0xffccaa && back.hat==1 && back.traits[0]>.94f);
+    const char *genes="{\"earStyle\":\"fold\",\"legStyle\":\"munchkin\",\"bodyBuild\":\"chubby\",\"eye2\":\"#00aabb\"}";
+    CHECK(cat_import(genes,strlen(genes),&back) && (back.flags&240)==176 && back.eye2==0x100aabb);
+    CHECK(codec_share(&back,own,sizeof(own))>0 && cat_import(own,strlen(own),&back));
+    CHECK((back.flags&240)==176 && back.eye2==0x100aabb);
     const char *tails[]={"{\"pattern\":\"calico\"}","{\"tailLength\":\"short\"}",
                          "{\"tailLength\":\"standard\"}","{\"pattern\":\"calico\",\"tailLength\":\"long\"}"};
     for(int t=0;t<4;t++) {
@@ -579,7 +583,7 @@ static void shelf_and_items(void) {
     event(PLACE,0);
     pet_event(TASKBAR,1,0,48);
     const int scenes[]={0,1,2,5,8,9,10,11,12,13,14,15,16,17,18,
-                        19,20,21,22,23,24,25,26,27,28,29,30,31,32,33};
+                        19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38};
     int objects=0;
     for (unsigned i=0;i<ARRAYSIZE(scenes);++i) {
         int scene=scenes[i];
@@ -667,7 +671,7 @@ static void shelf_and_items(void) {
         }
     }
     pet_stop();
-    puts("PASS taskbar: 30 scenes, upper/lower edge, fullscreen, no bar and seven desktop encounters");
+    puts("PASS taskbar: 35 scenes, upper/lower edge, fullscreen, no bar and seven desktop encounters");
 }
 
 static void guide_and_click(void) {
@@ -760,7 +764,7 @@ int main(int argc, char **argv) {
         paint(tick(0, 0), sheet);
     }
     int props=0;
-    for(int i=0;i<30;i++) {
+    for(int i=0;i<35;i++) {
         int appeared=0;
         for(int j=0;j<150;j++) {
             const PetFrame *f=pet_preview(-1-i,j/30.f,SIDE);
@@ -771,7 +775,7 @@ int main(int argc, char **argv) {
         paint(pet_preview(-1-i,5.0f,SIDE),NULL);
     }
     CHECK(props>=5);
-    printf("PASS 30 taskbar previews, %d with props\n",props);
+    printf("PASS 35 taskbar previews, %d with props\n",props);
     for (int demo = 4; demo <= 9; ++demo) {
         for (int k = 0; k < 105; ++k) tick(demo, k/60.f);
         paint(tick(demo, 1.75f), sheet);

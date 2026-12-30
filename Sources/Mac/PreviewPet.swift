@@ -70,7 +70,7 @@ struct PreviewPet: NSViewRepresentable {
                 switch scene {
                 case .notchPeek: zoom = 4.25; focus = n.x - 4
                 case .vaultJump: zoom = 1.10; focus = 156
-                case .bird, .butterfly:
+                case .bird, .butterfly, .birdWatch, .flutter:
                     let target = actor?.position.x ?? center.x
                     let maxZoom: CGFloat = scene == .butterfly ? 4.25 : 2.65
                     zoom = min(maxZoom,182/CGFloat(abs(center.x-target)+36))

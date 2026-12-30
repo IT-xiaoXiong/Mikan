@@ -3,11 +3,17 @@ import Foundation
 // 一套动作，两套场地。需要走位、刘海裁切或独立道具时，顶部沿用自己的场景。
 extension TopScenario {
     static let daily: [TopScenario] = [.notchPeek,.topEat,.drink,.litter,.topSleep,.topStretch,.topWash,
-                                       .loaf,.nuzzle,.caress,.knead,.shake,.scratch,.blep,.sneeze]
+                                       .loaf,.nuzzle,.caress,.knead,.shake,.scratch,.blep,.sneeze,.sploot,.yawn]
     static let playful: [TopScenario] = [.butterfly,.fish,.boxHide,.bird,.yarn,.topHunt,.topPuff,
-                                         .belly,.beg,.pray,.chase,.tail,.hiss,.tapIcon,.topRoam]
+                                         .belly,.beg,.pray,.chase,.tail,.hiss,.tapIcon,.topRoam,.startle,.birdWatch,.flutter]
     static let groups = [(title:"陪伴与起居",scenes:daily),(title:"玩具与惊喜",scenes:playful)]
     static let activities = daily + playful
+    static let desktopOnlyPastimes: Set<Pastime> = [
+        .aside, .nap,       // 跟随指针的让路与桌面入睡过渡
+        .keyboard,          // 需要键盘与插入点
+        .perch, .lounge,    // 需要真实窗沿及垂爪空间
+        .birdHunt           // 需要纵向腾空的潜行扑鸟路线
+    ]
     static let games: [TopScenario] = [.butterfly,.fish,.bird,.yarn,.boxHide,.tapIcon,.chase,.tail]
 
     var pastime: Pastime? {
@@ -44,6 +50,11 @@ extension TopScenario {
         case .hiss: return .hiss
         case .tail: return .tail
         case .chase: return .chase
+        case .sploot: return .sploot
+        case .startle: return .tailTuck
+        case .yawn: return .yawn
+        case .birdWatch: return .birdWatch
+        case .flutter: return .flutter
         default: return nil
         }
     }
@@ -59,6 +70,7 @@ extension TopScenario {
         case .topSleep: return "打盹"
         case .topStretch: return "伸懒腰"
         case .bird: return "追鸟"
+        case .birdWatch: return "观鸟"
         case .butterfly: return "追蝴蝶"
         case .tapIcon: return "拍爪印图标"
         case .topPuff: return "炸毛喊老吴"
@@ -86,6 +98,9 @@ extension TopScenario {
         case .nuzzle,.hiss: return (1.76,3.36)
         case .caress,.knead,.shake,.scratch,.blep,.sneeze: return (1.60,3.44)
         case .drink: return (1.60,3.25)
+        case .sploot: return (2.10,3.92)
+        case .startle: return (1.85,3.72)
+        case .birdWatch,.flutter,.yawn: return (1.72,3.72)
         default: return (1.51,3.02)
         }
     }

@@ -62,25 +62,28 @@ fn itemIndex(value: Text, keys: []const Text) !i32 {
     return invalid;
 }
 
-fn readStyle(cat: *w.WireCat, style: *const [16]u8) !void {
-    if (style[12] > 5 or style[13] > 4 or style[14] > 3 or style[15] > 15) return invalid;
+fn readStyle(cat: *w.WireCat, style: Text) !void {
+    if (style[12] > 5 or style[13] > 4 or style[14] > 3 or style[15] >= 192) return invalid;
     for (&cat.colors, 0..) |*c, i| c.* = std.mem.readInt(u24, style[3 * i ..][0..3], .big);
     cat.pattern = style[12];
     cat.hat = style[13];
     cat.neck = style[14];
     cat.flags = style[15];
+    cat.eye2 = if (style.len == 19) 0x1000000 | @as(u32, std.mem.readInt(u24, style[16..19], .big)) else 0;
 }
 fn share(a: Alloc, cat: *const w.WireCat, out: []u8) !usize {
     if (out.len < 16) return invalid;
-    var style: [16]u8 = undefined;
+    var style: [19]u8 = undefined;
     for (cat.colors, 0..) |c, i| std.mem.writeInt(u24, style[3 * i ..][0..3], @truncate(c), .big);
     for ([_]i32{ cat.pattern, cat.hat, cat.neck, cat.flags }, 0..) |v, i| {
-        const limits = [_]i32{ 5, 4, 3, 15 };
+        const limits = [_]i32{ 5, 4, 3, 191 };
         if (v < 0 or v > limits[i]) return invalid;
         style[12 + i] = @intCast(v);
     }
-    var encoded: [24]u8 = undefined;
-    const body = try std.json.stringifyAlloc(a, .{ try utf8(a, &cat.name), b64.Encoder.encode(&encoded, &style), cat.traits }, .{});
+    std.mem.writeInt(u24, style[16..19], @truncate(cat.eye2), .big);
+    const len: usize = if (cat.eye2 == 0) 16 else 19;
+    var encoded: [28]u8 = undefined;
+    const body = try std.json.stringifyAlloc(a, .{ try utf8(a, &cat.name), b64.Encoder.encode(&encoded, style[0..len]), cat.traits }, .{});
     var source = std.io.fixedBufferStream(body);
     var storage: [1536]u8 = undefined;
     var compressed = std.io.fixedBufferStream(storage[0 .. storage.len - 4]);
@@ -119,10 +122,11 @@ fn readCode(a: Alloc, data: Text, cat: *w.WireCat) !void {
     const fields = v.array.items;
     try wide(&cat.name, try string(fields[0]));
     const encoded = try string(fields[1]);
-    if (try b64.Decoder.calcSizeForSlice(encoded) != 16) return invalid;
-    var style: [16]u8 = undefined;
-    try b64.Decoder.decode(&style, encoded);
-    try readStyle(cat, &style);
+    const len = try b64.Decoder.calcSizeForSlice(encoded);
+    if (len != 16 and len != 19) return invalid;
+    var style: [19]u8 = undefined;
+    try b64.Decoder.decode(style[0..len], encoded);
+    try readStyle(cat, style[0..len]);
     if (fields[2] != .array or fields[2].array.items.len != 5) return invalid;
     for (fields[2].array.items, 0..) |entry, i| cat.traits[i] = try number(entry);
 }
@@ -130,7 +134,7 @@ fn readCode(a: Alloc, data: Text, cat: *w.WireCat) !void {
 // Only canonicalize syntax here. Pattern aliases, fallback colours,
 // personality presets and name validation come from the shared Swift code.
 fn recipeFields(a: Alloc, obj: Value, out: *w.WireFields) !void {
-    const keys = [_]Text{ "name", "pattern", "fur", "baseColor", "pat1", "stripe", "pat2", "stripe2", "eye", "eyeColor", "longHair", "socks", "hat", "neck", "preset", "personality", "appetite", "playfulness", "laziness", "affection", "shyness", "tailLength" };
+    const keys = [_]Text{ "name", "pattern", "fur", "baseColor", "pat1", "stripe", "pat2", "stripe2", "eye", "eyeColor", "longHair", "socks", "hat", "neck", "preset", "personality", "appetite", "playfulness", "laziness", "affection", "shyness", "tailLength", "eye2", "oddEye", "earStyle", "legStyle", "bodyBuild", "ear", "leg", "build" };
     const personality = member(obj, "personality") orelse obj;
     var count: usize = 0;
     for (keys, 0..) |key, i| {
@@ -147,7 +151,7 @@ fn recipeFields(a: Alloc, obj: Value, out: *w.WireFields) !void {
             .bool => if (v.bool) "true" else "false",
             .float => try std.fmt.allocPrint(a, "{d}", .{v.float}),
             .object => blk: {
-                if (i < 2 or i > 9) continue;
+                if ((i < 2 or i > 9) and i != 22 and i != 23) continue;
                 const rgb = "rgb";
                 var hex: u32 = 0;
                 for (rgb) |ch| {
@@ -312,6 +316,11 @@ test "read the macOS MIKAN1 fixture and round trip" {
     try std.testing.expect(n > 0);
     var back: w.WireCat = undefined;
     try std.testing.expect(codec_cat(&out, @intCast(n), &back, &fields) == 1);
+    try std.testing.expectEqualDeep(cat, back);
+    cat.eye2 = 0x1000000;
+    cat.flags = 191;
+    const extended = codec_share(&cat, &out, out.len);
+    try std.testing.expect(extended > 0 and codec_cat(&out, @intCast(extended), &back, &fields) == 1);
     try std.testing.expectEqualDeep(cat, back);
     out[10] = if (out[10] == 'A') 'B' else 'A';
     try std.testing.expect(codec_cat(&out, @intCast(n), &back, &fields) == 0);

@@ -60,7 +60,6 @@ static WNDPROC editProc;
 static int section,mode,hot,focus,drag,editing,lastCoat=-1,lesson=-1;
 static BOOL showHabits,showAgenda;
 static int barDemo;
-static const int barQuick[]={0,1,3,15};
 static const int sizeOrder[]={0,2,1};
 static BOOL habits_page(void) { return section==INTERACTION_PAGE && showHabits; }
 float ratio;
@@ -419,7 +418,7 @@ static void cats(void) {
     }
     slider(SIZE_ID,L"猫咪大小",297,prefs.size);
     const wchar_t *lengths[]={custom?L"未指定":L"原样",L"短尾",L"标准",L"长尾"};
-    int length=custom?studio_shown()->flags>>2:coat_tail(&prefs);
+    int length=custom?(studio_shown()->flags>>2)&3:coat_tail(&prefs);
     label(L"尾巴长度",L,356,82,31,14,1,0,ink);
     segmented(lengths,TAIL,4,length,L+85,356,RW-85,31,12);
     const wchar_t *accessories[]={L"无",L"小蜜柑",L"蝴蝶结"};
@@ -949,7 +948,7 @@ static LRESULT CALLBACK panel_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         if(panel_qa && wp==1) return prefs.barOff | (prefs.barSize<<8) | (prefs.barAvoid<<12);
         if(panel_qa && wp==2) return studio_count()*100+studio_active()+1;
         if(panel_qa && wp==3) return agenda_count();
-        if(panel_qa && wp==4) return studio_shown()?studio_shown()->flags>>2:coat_tail(&prefs);
+        if(panel_qa && wp==4) return studio_shown()?(studio_shown()->flags>>2)&3:coat_tail(&prefs);
         if(panel_qa && editor_page()>=0) return 8+editor_page();
         if(panel_qa && section==WORK_PAGE && showAgenda) return agent_page()?11:7;
         if(panel_qa) return studio_open()?6:habits_page()?5:section+1;

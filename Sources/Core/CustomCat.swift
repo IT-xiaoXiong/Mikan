@@ -5,6 +5,10 @@ enum CatPattern: Int, Codable, CaseIterable {
     var name: String { ["虎斑","纯色","奶牛双色","三花","重点色","渐层"][rawValue] }
 }
 
+enum CatEarStyle: String, Codable, CaseIterable { case straight, folded }
+enum CatLegStyle: String, Codable, CaseIterable { case standard, short }
+enum CatBuild: String, Codable, CaseIterable { case slim, standard, chubby }
+
 enum CatHat: Int, Codable, CaseIterable {
     case none = 0, orange, bow, crown, headphones
     var name: String { ["无","小橘子","蝴蝶结","皇冠","耳机"][rawValue] }
@@ -108,6 +112,40 @@ struct CustomCatRecipe: Codable, Equatable, Identifiable {
         get { tailLength ?? .original }
         set { tailLength = newValue == .original ? nil : newValue }
     }
+    private(set) var ear: CatEarStyle?
+    private(set) var leg: CatLegStyle?
+    private(set) var build: CatBuild?
+    var eye2: RGBColor?
+    var earStyle: CatEarStyle {
+        get { ear ?? .straight }
+        set { ear = newValue == .straight ? nil : newValue }
+    }
+    var legStyle: CatLegStyle {
+        get { leg ?? .standard }
+        set { leg = newValue == .standard ? nil : newValue }
+    }
+    var bodyBuild: CatBuild {
+        get { build ?? .standard }
+        set { build = newValue == .standard ? nil : newValue }
+    }
+
+    // 两端共享的外观字节。低四位沿用原有白袜、长毛、尾长，高四位为折耳、短腿、体型。
+    var styleFlags: UInt8 {
+        get {
+            var bits = UInt8(tailStyle.index << 2) | (longHair ? 2 : 0) | (socks ? 1 : 0)
+            if earStyle == .folded { bits |= 16 }
+            if legStyle == .short { bits |= 32 }
+            return bits | (bodyBuild == .slim ? 64 : bodyBuild == .chubby ? 128 : 0)
+        }
+        set {
+            socks = newValue & 1 != 0
+            longHair = newValue & 2 != 0
+            tailStyle = TailStyle(index:Int(newValue >> 2 & 3))
+            earStyle = newValue & 16 != 0 ? .folded : .straight
+            legStyle = newValue & 32 != 0 ? .short : .standard
+            bodyBuild = newValue & 64 != 0 ? .slim : newValue & 128 != 0 ? .chubby : .standard
+        }
+    }
     var hat: CatHat = .none
     var neck: CatNeck = .none
     var personality = CatPersonality()
@@ -131,7 +169,10 @@ extension CustomCatRecipe {
         CustomCatRecipe(name:"奶牛猫",pattern:.bicolor,fur:RGBColor(0xFFF8EB),pat1:RGBColor(0x34333C),eye:RGBColor(0xDFBD56)),
         CustomCatRecipe(name:"暹罗",pattern:.colorpoint,fur:RGBColor(0xF2DABB),pat1:RGBColor(0x62443D),eye:RGBColor(0x82C7E4),socks:false),
         CustomCatRecipe(name:"蓝眼布偶",pattern:.colorpoint,fur:RGBColor(0xFFF6EE),pat1:RGBColor(0x958786),eye:RGBColor(0x66B6E5),longHair:true),
-        CustomCatRecipe(name:"金渐层",pattern:.shaded,fur:RGBColor(0xFFF0CF),pat1:RGBColor(0xD0873C),eye:RGBColor(0x7DB89A),longHair:true)
+        CustomCatRecipe(name:"金渐层",pattern:.shaded,fur:RGBColor(0xFFF0CF),pat1:RGBColor(0xD0873C),eye:RGBColor(0x7DB89A),longHair:true),
+        CustomCatRecipe(name:"折耳芋泥风",pattern:.solid,fur:RGBColor(0xB6ACBE),eye:RGBColor(0xEDBC64),socks:false,ear:.folded,build:.chubby),
+        CustomCatRecipe(name:"矮脚橘猫",pattern:.tabby,fur:RGBColor(0xFFBD76),pat1:RGBColor(0xD77737),leg:.short),
+        CustomCatRecipe(name:"异瞳白长毛",pattern:.solid,fur:RGBColor(0xFFFDF6),eye:RGBColor(0x6CB9E1),longHair:true,eye2:RGBColor(0xFFBA48))
     ]
 
     #if os(macOS)
@@ -141,6 +182,8 @@ extension CustomCatRecipe {
     请尽量给出 pattern、fur，每种有花纹的猫还要给 pat1。其他不确定的字段可省略。
     name 为 1–8 字昵称。pattern 取 tabby 虎斑、solid 纯色、bicolor 奶牛双色、calico 三花、colorpoint 重点色、shaded 渐层之一。
     fur 主毛色、pat1 第一斑纹或毛尖、pat2 第二斑纹、eye 瞳色均为 #RRGGBB。longHair 长毛和 socks 白手套与白下巴均为布尔值。
+    earStyle 取 straight 立耳或 folded 折耳，legStyle 取 standard 标准或 short 短腿，bodyBuild 取 slim 苗条、standard 标准或 chubby 圆润。
+    仅当左右眼颜色明确不同时，eye 填画面左眼，eye2 填右眼 #RRGGBB。光线反射或只看到一只眼时省略 eye2。
     tailLength 为可选项。优先采用主人明确说明的尾长。否则，只有能从尾根看清到尾尖且比例可靠时才填写：短尾或绒球尾 short、普通长度 standard、明显长尾 long。
     尾巴被身体挡住、裁出画面、蜷起、正对镜头或只露出一截时，请省略 tailLength。不要凭三花、毛长、品种或毛量推断尾长。
     反复出现条带选 tabby，大块双色选 bicolor，仅白、橘、深色三块都明显时选 calico。双色和三花的 fur 填浅色底毛，三花的 pat1、pat2 分别填橘色块和深色块。
@@ -153,6 +196,8 @@ extension CustomCatRecipe {
       "name":{"type":"string","minLength":1,"maxLength":8},
       "pattern":{"enum":["tabby","solid","bicolor","calico","colorpoint","shaded"]},
       "fur":{"$ref":"#/$defs/rgb"},"pat1":{"$ref":"#/$defs/rgb"},"pat2":{"$ref":"#/$defs/rgb"},"eye":{"$ref":"#/$defs/rgb"},
+      "earStyle":{"enum":["straight","folded"]},"legStyle":{"enum":["standard","short"]},
+      "bodyBuild":{"enum":["slim","standard","chubby"]},"eye2":{"$ref":"#/$defs/rgb"},
       "longHair":{"type":"boolean"},"socks":{"type":"boolean"},"tailLength":{"enum":["short","standard","long"]},
       "hat":{"enum":["none","orange","bow","crown","headphones"]},"neck":{"enum":["none","bell","bowtie","scarf"]},
       "personality":{"type":"object","additionalProperties":false,"properties":{
@@ -160,7 +205,7 @@ extension CustomCatRecipe {
        "appetite":{"$ref":"#/$defs/trait"},"playfulness":{"$ref":"#/$defs/trait"},"laziness":{"$ref":"#/$defs/trait"},
        "affection":{"$ref":"#/$defs/trait"},"shyness":{"$ref":"#/$defs/trait"}}}}}
     示例
-    {"name":"布丁","pattern":"calico","fur":"#FFF4E3","pat1":"#EE923E","pat2":"#453D42","eye":"#A5CE91","longHair":false,"socks":true,"hat":"orange","neck":"bell","personality":{"appetite":0.55,"playfulness":0.65,"laziness":0.4,"affection":0.95,"shyness":0.2}}
+    {"name":"布丁","pattern":"calico","fur":"#FFF4E3","pat1":"#EE923E","pat2":"#453D42","eye":"#A5CE91","eye2":"#FFBA48","earStyle":"folded","legStyle":"short","bodyBuild":"chubby","longHair":false,"socks":true,"hat":"orange","neck":"bell","personality":{"appetite":0.55,"playfulness":0.65,"laziness":0.4,"affection":0.95,"shyness":0.2}}
     """
 
     #endif

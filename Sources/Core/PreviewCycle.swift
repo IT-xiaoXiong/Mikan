@@ -238,6 +238,7 @@ struct PreviewCycle {
                 case .tapIcon: x = 264
                 case .notchPeek: x = 113
                 case .topSleep: x = 280
+                case .birdWatch, .flutter: x = 62
                 default: x = 53
                 }
                 motion.place(at:V2(x - 1.04*preview.unit,64),preview)

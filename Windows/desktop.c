@@ -18,7 +18,7 @@
 
 enum {
     TRAY = WM_APP+1, PAUSE = 101, COME, QUIT, ASK, INK, ROLLS, SHAKE, PLAY, TYPE,
-    MODE = 120, COAT = 200, SIZE_MENU = 300, DEMO = 400, TOY = 500, SCOPE_MENU = 600, BAR_GAME = 610, HELP_CATS = 640, LURE_SELECT = 650, CUSTOM_MENU = 700
+    MODE = 120, COAT = 200, SIZE_MENU = 300, DEMO = 400, TOY = 500, SCOPE_MENU = 600, BAR_GAME = 610, HELP_CATS = 649, LURE_SELECT = 650, CUSTOM_MENU = 700
 };
 static const wchar_t title[] = L"蜜柑 · Mikan for Windows";
 static const wchar_t *windowClass = L"Mikan.Windows.Prototype";

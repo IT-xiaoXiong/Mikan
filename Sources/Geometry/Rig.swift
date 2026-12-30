@@ -69,12 +69,16 @@ struct Rig {
     }
 
     init(_ p: Pose, options: Options) {
-        self.init(p,coat:options.rigCoat,tailStyle:options.resolvedTail)
+        self.init(p,traits:options.resolvedTraits,tailStyle:options.resolvedTail)
     }
 
     init(_ p: Pose, coat: Coat = .apricot, tailStyle: TailStyle = .original) {
+        self.init(p,traits:coat.traits,tailStyle:tailStyle)
+    }
+
+    private init(_ p: Pose, traits: CatTraits, tailStyle: TailStyle) {
         pose = p
-        longHair = coat.longHair
+        longHair = traits.mane > 0
         sprawl = p.sprawl
         let a = p.activity
         var act = a.performance
@@ -168,7 +172,7 @@ struct Rig {
         // Short legs lower the torso and shorten the IK chains together.
         // Keep all planted toe targets and the height of props unchanged.
         let fullReach = max(loaf,reach,curl,p.eating,act.belly,act.beg,act.hide,a.loaf,act.crouch,p.fall)
-        let shortLegs = (1-coat.traits.legs)*(1-fullReach)*(1-0.48*bound)
+        let shortLegs = (1-traits.legs)*(1-fullReach)*(1-0.48*bound)
         let rearY = 0.95 - 0.62*shortLegs + bounce - 0.075 * bound * sin(beat + 0.60) - 0.07 * p.brake
         let rearZ = -0.654 - 0.24 * extend + 0.11 * abs(bend) - 0.08 * attentive
         var hind = V3(-shift + 0.30 * sin(bend), rearY, rearZ)
@@ -673,7 +677,7 @@ struct Rig {
         var point = hind + V3(0, 0.12 - 0.08 * loaf, -0.34 - 0.04 * loaf)
         let seat = p.simulatedTail ? p.tailRest.x : sit
         let side: Float = p.tailSide
-        let short = tailStyle == .short || (tailStyle == .original && coat.traits.bobtail)
+        let short = tailStyle == .short || (tailStyle == .original && traits.bobtail)
         let lowTail = compact && p.sleep < 1
         let segCount = 12
         for i in 0...segCount {

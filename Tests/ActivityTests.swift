@@ -307,11 +307,11 @@ extension Checks {
         let toys = TopPlayOptions(dailyLife:false)
         let tray = TopPlayOptions(freeRoam:false,notchZone:false)
         let lifeScenes: Set<TopScenario> = [.notchPeek,.topRoam,.topSleep,.topEat,.litter,.topWash,.topStretch,
-            .drink,.loaf,.nuzzle,.caress,.knead,.shake,.scratch,.blep,.sneeze]
+            .drink,.loaf,.nuzzle,.caress,.knead,.shake,.scratch,.blep,.sneeze,.sploot,.yawn]
         let playScenes: Set<TopScenario> = [.topRoam,.bird,.yarn,.topHunt,.tapIcon,.butterfly,.fish,.boxHide,.topPuff,
-            .belly,.beg,.pray,.chase,.tail,.hiss]
+            .belly,.beg,.pray,.chase,.tail,.hiss,.startle,.birdWatch,.flutter]
         let trayScenes: Set<TopScenario> = [.topSleep,.topEat,.litter,.topWash,.topHunt,.tapIcon,.topStretch,.fish,
-            .boxHide,.topPuff,.drink,.loaf,.nuzzle,.caress,.knead,.shake,.scratch,.blep,.sneeze,.belly,.beg,.pray,.hiss]
+            .boxHide,.topPuff,.drink,.loaf,.nuzzle,.caress,.knead,.shake,.scratch,.blep,.sneeze,.belly,.beg,.pray,.hiss,.sploot,.yawn,.startle,.birdWatch,.flutter]
         expect(Set(TopScenario.activities.filter(life.allows)) == lifeScenes &&
                Set(TopScenario.activities.filter(toys.allows)) == playScenes &&
                Set(TopScenario.activities.filter(tray.allows)) == trayScenes,

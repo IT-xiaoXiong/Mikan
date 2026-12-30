@@ -1,5 +1,14 @@
 import MikanWire
+#if os(WASI)
 import WASILibc
+#else
+import Foundation
+
+// 允许 macOS 直接检查整条 Swift 桥接链。WASI 使用 WallClock 的等价秒数类型。
+extension Date {
+    init(seconds: Double) { self.init(timeIntervalSince1970:seconds) }
+}
+#endif
 
 // The host copies one checked, pointer-free record at a time. Never let a
 // native pointer outlive a call into Swift: WASM memory can grow on any call.
@@ -23,12 +32,12 @@ private extension WireCat {
     var recipe: CustomCatRecipe? {
         let v = traits
         guard let p = CatPattern(rawValue:Int(pattern)), let h = CatHat(rawValue:Int(hat)),
-              let n = CatNeck(rawValue:Int(neck)), (0...15).contains(flags) else { return nil }
+              let n = CatNeck(rawValue:Int(neck)), (0..<192).contains(flags) else { return nil }
         var cat = CustomCatRecipe(id:"custom",name:readString(name),pattern:p,
             fur:RGBColor(colors.0),pat1:RGBColor(colors.1),pat2:RGBColor(colors.2),eye:RGBColor(colors.3),
-            longHair:flags & 2 != 0,socks:flags & 1 != 0,hat:h,neck:n,
+            eye2:eye2 == 0 ? nil : RGBColor(eye2),hat:h,neck:n,
             personality:CatPersonality(appetite:v.0,playfulness:v.1,laziness:v.2,affection:v.3,shyness:v.4))
-        cat.tailStyle = TailStyle(index:Int(flags >> 2))
+        cat.styleFlags = UInt8(flags)
         return cat
     }
     init(_ r: CustomCatRecipe) {
@@ -36,11 +45,12 @@ private extension WireCat {
         pattern = Int32(r.pattern.rawValue)
         hat = Int32(r.hat.rawValue)
         neck = Int32(r.neck.rawValue)
-        flags = (r.longHair ? 2 : 0) | (r.socks ? 1 : 0) | Int32(r.tailStyle.index << 2)
+        flags = Int32(r.styleFlags)
         func rgb(_ c: RGBColor) -> UInt32 {
             UInt32((c.r*255).rounded()) << 16 | UInt32((c.g*255).rounded()) << 8 | UInt32((c.b*255).rounded())
         }
         colors = (rgb(r.fur),rgb(r.pat1),rgb(r.pat2),rgb(r.eye))
+        eye2 = r.eye2.map { 0x1000000 | rgb($0) } ?? 0
         let p = r.personality
         traits = (p.appetite,p.playfulness,p.laziness,p.affection,p.shyness)
         writeString(r.name,&name)

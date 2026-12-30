@@ -1,3 +1,7 @@
+#if !os(WASI)
+import Foundation
+#endif
+
 // Single-threaded, private to the Win32 message loop. Points use the
 // existing right/up coordinate system. No Windows handles cross this boundary.
 private var motion = Motion()

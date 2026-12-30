@@ -101,14 +101,14 @@ extension Rig {
     // Packed buffer matching CatParams in Resources/Mikan.metal.
     static let capsuleCapacity = 56
     static let ellipsoidCapacity = 20
-    static let headerCount = 58 + KeyBubble.capacity + 3
+    static let headerCount = 58 + KeyBubble.capacity + 4
     static let primitiveStride = 4
     static let uniformCount = headerCount + primitiveStride * (capsuleCapacity + ellipsoidCapacity)
     static let uniformBytes = uniformCount * MemoryLayout<V4>.stride
 
     func pack(_ o: Options, pixels: Float, span: Float = canvasSpan, fieldRes: Float = 192) -> [V4] {
         let pal = o.resolvedPalette
-        let profile = o.rigCoat.traits
+        let profile = o.resolvedTraits
         let skull = profile.skull
         let fluff: Float = profile.mane * (1 - 0.55 * pose.tuck)
         let act = pose.activity.performance
@@ -381,8 +381,9 @@ extension Rig {
                              Float(cat.hat.rawValue),Float(cat.neck.rawValue)))
             header.append(V4(cat.pat2.vector,1))
             header.append(V4(project3D(chestW),atan2(-headUp.x,headUp.y)))
+            header.append(cat.eye2.map { V4($0.vector,1) } ?? .zero)
         } else {
-            header += [V4.zero,.zero,.zero]
+            header += [V4.zero,.zero,.zero,.zero]
         }
         precondition(header.count == Self.headerCount, "CatParams header size mismatch")
         header += caps

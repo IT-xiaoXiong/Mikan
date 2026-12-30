@@ -64,6 +64,7 @@ struct CatParams {
     float4 coatStyle;   // 花纹、白袜、头饰、颈饰
     float4 stripe2;     // 第二斑纹 RGB、自定义标记
     float4 neckAnchor;  // 胸颈投影 u、v、深度、头部滚转角
+    float4 eye2;        // 自定义右眼 RGB、异瞳开关
     Cap2D caps[56];
     Ellip2D ellips[20];
 };
@@ -333,6 +334,7 @@ inline float3 paintFace(float3 base, float3 h, float3 r, float aa, constant CatP
     for (int side = -1; side <= 1; side += 2) {
         float s = float(side);
         float3 eyeCol = (c.traits.x == 10 && s > 0) ? float3(1.0,0.729,0.283) : c.eye.rgb;
+        if (MIKAN_CUSTOM && c.stripe2.w > 0.5 && c.eye2.w > 0.5 && s > 0) eyeCol = c.eye2.rgb;
         float az = s * (silver ? 0.473 : 0.535) + lookX * 0.066;
         float el = 0.045 + lookY * 0.07;
         float3 ec = eyeSurfacePoint(az, el, r);

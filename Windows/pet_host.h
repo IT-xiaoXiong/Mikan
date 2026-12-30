@@ -12,7 +12,7 @@ enum { MODE_SHIFT = 6, HIDE_BUBBLES = 256, NATURE_SHIFT = 9, SPEED_SHIFT = 12, S
        ACCESSORY_SHIFT = 18, HOVER_SHIFT = 20, DELAY_SHIFT = 22, LETTER_BUBBLES = 1<<24, TAIL_SHIFT = 25 };
 enum { HOVER_SOLID, HOVER_ERASER, HOVER_INK };
 enum { DESKTOP_ONLY, BOTH, BAR_ONLY };
-enum { FIELD = 160, VECTORS = 370 };
+enum { FIELD = 160, VECTORS = 371 };
 typedef struct {
     float x, y, fps, independent, walk, run, sleep, stretch;
     float left, right, hop, grip, tuck, dazed, keyboard, invited;

@@ -298,11 +298,13 @@ public static class MikanWindowCheck {
     static void CheckStudio(IntPtr w,string output) {
         IntPtr state;
         OpenPage(w,683,77,6);
-        Click(w,644,115);
-        Click(w,650,241);
-        Click(w,692,281);
+        Click(w,650,220);
+        Click(w,443,263);
+        Click(w,650,263);
+        Click(w,676,298);
+        Click(w,692,334);
         Require(Read(w,4)==3,"long tail in the studio draft");
-        Click(w,648,321);
+        Click(w,648,371);
         Capture(w,output,"windows-studio");
         OpenPage(w,541,73,6);
         Click(w,688,180);

@@ -171,8 +171,8 @@ struct CatStudioView: View {
                 }
             }.padding(4).background(.white.opacity(0.46),in:Capsule())
             Spacer()
-            Text("一键灵感").font(.headline).foregroundStyle(ink).padding(.bottom,12)
-            HStack(spacing:3) {
+            Text(tr("一键灵感")).font(.headline).foregroundStyle(ink).padding(.bottom,6)
+            LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:4),spacing:8) {
                 ForEach(Self.inspirations) { style in
                     Button {
                         var cat = style
@@ -190,13 +190,13 @@ struct CatStudioView: View {
                                 style.pat1.color
                                 if style.pattern == .calico { style.pat2.color }
                                 else { style.eye.color }
-                            }.frame(width:36,height:24).clipShape(Capsule())
+                            }.frame(width:36,height:17).clipShape(Capsule())
                                 .overlay(Capsule().stroke(.white,lineWidth:2))
-                            Text(style.name).font(.system(size:12)).foregroundStyle(ink)
-                        }.frame(width:60).contentShape(Rectangle())
+                            Text(tr(style.name)).font(.system(size:12)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.8)
+                        }.frame(width:76).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
-            }.padding(.bottom,33)
+            }.padding(.horizontal,8).padding(.bottom,16)
         }.frame(width:346)
             .background(LinearGradient(colors:[Color(red:1,green:0.965,blue:0.865),Color(red:1,green:0.85,blue:0.72)],
                                        startPoint:.topLeading,endPoint:.bottomTrailing))
@@ -208,43 +208,63 @@ struct CatStudioView: View {
             rgb.wrappedValue = RGBColor(r:Float(s.redComponent),g:Float(s.greenComponent),b:Float(s.blueComponent))
         })
         return VStack(spacing:6) {
-            Text(label).font(.callout)
+            Text(tr(label)).font(.callout)
             ColorPicker(label,selection:selected,supportsOpacity:false).labelsHidden()
             Text(rgb.wrappedValue.hex).font(.system(size:10,design:.monospaced)).foregroundStyle(.secondary)
         }.frame(maxWidth:.infinity)
     }
 
     private var appearance: some View {
-        VStack(alignment:.leading,spacing:12) {
+        VStack(alignment:.leading,spacing:8) {
             HStack(spacing:12) {
                 Text("名字").font(.headline)
                 TextField("1–8 字昵称",text:$draft.cat.name).textFieldStyle(.roundedBorder)
                 Text("\(draft.cat.name.count) / 8").font(.caption).foregroundStyle(.secondary)
             }
             VStack(alignment:.leading,spacing:6) {
-                Text("毛色花纹").font(.headline)
+                Text(tr("毛色花纹")).font(.headline)
                 Picker("花纹",selection:$draft.cat.pattern) {
-                    ForEach(CatPattern.allCases,id:\.self) { Text($0.name).tag($0) }
+                    ForEach(CatPattern.allCases,id:\.self) { Text(tr($0.name)).tag($0) }
                 }.pickerStyle(.segmented).labelsHidden()
             }
             HStack {
                 swatch("主毛色",$draft.cat.fur)
                 swatch("斑纹 1",$draft.cat.pat1)
                 swatch("斑纹 2",$draft.cat.pat2)
-                swatch("瞳色",$draft.cat.eye)
-            }.padding(.vertical,12).background(.quaternary.opacity(0.5),in:RoundedRectangle(cornerRadius:12))
+                swatch(draft.cat.eye2 == nil ? "瞳色" : "左眼",$draft.cat.eye)
+                if draft.cat.eye2 != nil {
+                    swatch("右眼",Binding(get:{ draft.cat.eye2 ?? draft.cat.eye },set:{ draft.cat.eye2 = $0 }))
+                }
+            }.padding(.vertical,6).background(.quaternary.opacity(0.5),in:RoundedRectangle(cornerRadius:12))
             HStack {
-                Toggle("长毛蓬松",isOn:$draft.cat.longHair)
-                Spacer()
-                Toggle("白手套和白下巴",isOn:$draft.cat.socks)
-            }.toggleStyle(.switch).controlSize(.small)
+                Toggle(tr("长毛蓬松"),isOn:$draft.cat.longHair)
+                Toggle(tr("白手套和白下巴"),isOn:$draft.cat.socks)
+                Toggle(tr("开启异瞳"),isOn:Binding(get:{ draft.cat.eye2 != nil },set:{
+                    draft.cat.eye2 = $0 ? RGBColor(0xFFBA48) : nil
+                }))
+            }.toggleStyle(.checkbox).controlSize(.small)
+            HStack {
+                Picker(tr("耳朵"),selection:$draft.cat.earStyle) {
+                    Text(tr("立耳")).tag(CatEarStyle.straight)
+                    Text(tr("折耳")).tag(CatEarStyle.folded)
+                }
+                Picker(tr("腿长"),selection:$draft.cat.legStyle) {
+                    Text(tr("标准")).tag(CatLegStyle.standard)
+                    Text(tr("短腿")).tag(CatLegStyle.short)
+                }
+            }.pickerStyle(.segmented)
+            Picker(tr("体型"),selection:$draft.cat.bodyBuild) {
+                Text(tr("苗条")).tag(CatBuild.slim)
+                Text(tr("标准")).tag(CatBuild.standard)
+                Text(tr("圆润")).tag(CatBuild.chubby)
+            }.pickerStyle(.segmented)
             TailPicker(selection:$draft.cat.tailStyle,custom:true)
             Divider()
-            Picker("头饰",selection:$draft.cat.hat) {
-                ForEach(CatHat.allCases,id:\.self) { Text($0.name).tag($0) }
+            Picker(tr("头饰"),selection:$draft.cat.hat) {
+                ForEach(CatHat.allCases,id:\.self) { Text(tr($0.name)).tag($0) }
             }.pickerStyle(.segmented)
-            Picker("颈饰",selection:$draft.cat.neck) {
-                ForEach(CatNeck.allCases,id:\.self) { Text($0.name).tag($0) }
+            Picker(tr("颈饰"),selection:$draft.cat.neck) {
+                ForEach(CatNeck.allCases,id:\.self) { Text(tr($0.name)).tag($0) }
             }.pickerStyle(.segmented)
         }
     }
@@ -306,7 +326,7 @@ struct CatStudioView: View {
             HStack(spacing:10) {
                 Text("当前花纹").font(.callout)
                 Picker("当前花纹",selection:$draft.cat.pattern) {
-                    ForEach(CatPattern.allCases,id:\.self) { Text($0.name).tag($0) }
+                    ForEach(CatPattern.allCases,id:\.self) { Text(tr($0.name)).tag($0) }
                 }.labelsHidden().frame(width:114)
                 Spacer()
                 let colors = [draft.cat.fur,draft.cat.pat1,draft.cat.pat2]

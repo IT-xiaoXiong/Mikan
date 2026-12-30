@@ -24,8 +24,24 @@ extension Checks {
         let fields = try JSONSerialization.jsonObject(with:Data(schema.utf8)) as? [String:Any]
         let properties = fields?["properties"] as? [String:Any]
         let tail = properties?["tailLength"] as? [String:Any]
-        expect(properties?.count == 12 && tail?["enum"] as? [String] == ["short","standard","long"] &&
+        expect(properties?.count == 16 && tail?["enum"] as? [String] == ["short","standard","long"] &&
                prompt[0].contains("省略 tailLength"),"识图提示词声明可选尾长，看不清时允许留空")
+        let legacy = try JSONDecoder().decode(CustomCatRecipe.self,from:JSONEncoder().encode(cat))
+        expect(legacy.earStyle == .straight && legacy.legStyle == .standard && legacy.bodyBuild == .standard &&
+               legacy.eye2 == nil,"无基因字段的旧档案使用原有骨架")
+        var genes = try importCat(##"{"earStyle":"fold","legStyle":"munchkin","bodyBuild":"slim","oddEye":"#abc"}"##)
+        expect(genes.earStyle == .folded && genes.legStyle == .short && genes.bodyBuild == .slim &&
+               genes.eye2?.hex == "#AABBCC","识图别名和异瞳简写")
+        for build in CatBuild.allCases {
+            for tail in TailStyle.allCases {
+                genes.bodyBuild = build
+                genes.tailStyle = tail
+                let copy = try importCat(RecipeShareCode.encode(genes))
+                genes.id = copy.id
+                let restored = try JSONDecoder().decode(CustomCatRecipe.self,from:JSONEncoder().encode(genes))
+                expect(copy == genes && restored == genes,"体型、尾长、折耳、矮脚和异瞳无损往返 \(build) \(tail)")
+            }
+        }
         try testTailChoices()
         let example = try importCat(prompt.last!)
         expect(example.name == "布丁" && example.personality == PersonalityPreset.clingy.personality,"识图提示词示例可直接导入")

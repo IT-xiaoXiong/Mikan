@@ -31,6 +31,10 @@ import Foundation
         try rows.write(to:folder.appendingPathComponent("actions.h"),atomically:true,encoding:.utf8)
         let demos = try Demo.desktop.map { try literal($0.name) }.joined(separator:",")
         var preview = "static const wchar_t *demos[]={\(demos)};\n"
+        let quick = [TopScenario.notchPeek,.topEat,.litter,.butterfly].map {
+            String(TopScenario.activities.firstIndex(of:$0)!)
+        }.joined(separator:",")
+        preview += "static const int barQuick[]={\(quick)};\n"
         let shelf = try TopScenario.activities.map { try literal(taskbarLabel($0)) }.joined(separator:",")
         preview += "static const wchar_t *shelfNames[]={\(shelf)};\n"
         preview += "static const struct { const wchar_t *name, *hint; } lessons[]={\n"

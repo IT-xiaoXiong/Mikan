@@ -25,7 +25,7 @@ enum RecipeShareCode {
         return withUnsafeBytes(of:&result) { Data($0) }
     }
 
-    // v1 数组顺序为名字、外观字节串（四个 RGB、花纹、头饰、颈饰、尾长与长毛、白袜位）、五维性格。本机 ID 不随码分享。
+    // v1 数组顺序为名字、外观字节串（四个 RGB、花纹、头饰、颈饰、外观标志和可选的右眼 RGB）、五维性格。本机 ID 不随码分享。
     static func encode(_ cat: CustomCatRecipe) throws -> String {
         guard let name = CustomCatRecipe.validName(cat.name) else { throw Failure.name }
         var style = Data()
@@ -33,7 +33,10 @@ enum RecipeShareCode {
             for channel in [color.r,color.g,color.b] { style.append(UInt8((channel*255).rounded())) }
         }
         style.append(contentsOf:[UInt8(cat.pattern.rawValue),UInt8(cat.hat.rawValue),UInt8(cat.neck.rawValue),
-                                 UInt8(cat.tailStyle.index << 2) | (cat.longHair ? 2 : 0) | (cat.socks ? 1 : 0)])
+                                 cat.styleFlags])
+        if let eye = cat.eye2 {
+            for channel in [eye.r,eye.g,eye.b] { style.append(UInt8((channel*255).rounded())) }
+        }
         let p = cat.personality
         let traits = [p.appetite,p.playfulness,p.laziness,p.affection,p.shyness].map { NSDecimalNumber(string:String($0)) }
         let json = try JSONSerialization.data(withJSONObject:[name,style.base64EncodedString(),traits] as [Any],
@@ -55,9 +58,9 @@ enum RecipeShareCode {
               let json = try? (body as NSData).decompressed(using:.zlib) as Data, json.count <= 4096,
               let fields = try? JSONSerialization.jsonObject(with:json) as? [Any], fields.count == 3,
               let raw = fields[0] as? String, let name = CustomCatRecipe.validName(raw),
-              let text = fields[1] as? String, let style = Data(base64Encoded:text), style.count == 16,
+              let text = fields[1] as? String, let style = Data(base64Encoded:text), style.count == 16 || style.count == 19,
               let pattern = CatPattern(rawValue:Int(style[12])), let hat = CatHat(rawValue:Int(style[13])),
-              let neck = CatNeck(rawValue:Int(style[14])), style[15] <= 15,
+              let neck = CatNeck(rawValue:Int(style[14])), style[15] < 192,
               let p = fields[2] as? [NSNumber], p.count == 5 else { throw Failure.damaged }
         let rgb = stride(from:0,to:12,by:3).map { i in
             RGBColor(r:Float(style[i])/255,g:Float(style[i+1])/255,b:Float(style[i+2])/255)
@@ -65,8 +68,11 @@ enum RecipeShareCode {
         let traits = CatPersonality(appetite:p[0].floatValue,playfulness:p[1].floatValue,laziness:p[2].floatValue,
                                     affection:p[3].floatValue,shyness:p[4].floatValue)
         var cat = CustomCatRecipe(name:name,pattern:pattern,fur:rgb[0],pat1:rgb[1],pat2:rgb[2],eye:rgb[3],
-                                  longHair:style[15] & 2 != 0,socks:style[15] & 1 != 0,hat:hat,neck:neck,personality:traits)
-        cat.tailStyle = TailStyle(index:Int(style[15] >> 2))
+                                  hat:hat,neck:neck,personality:traits)
+        cat.styleFlags = style[15]
+        if style.count == 19 {
+            cat.eye2 = RGBColor(r:Float(style[16])/255,g:Float(style[17])/255,b:Float(style[18])/255)
+        }
         return cat
     }
 
@@ -129,6 +135,7 @@ enum RecipeShareCode {
             return n
         }
         let keys = ["name","pattern","fur","baseColor","pat1","stripe","pat2","stripe2","eye","eyeColor",
+                    "earStyle","legStyle","bodyBuild","eye2","oddEye","ear","leg","build",
                     "longHair","socks","tailLength","hat","neck","preset","personality","appetite","playfulness","laziness","affection","shyness"]
         guard keys.contains(where:{ object[$0] != nil }) else { return nil }
         var cat = CustomCatRecipe()
@@ -163,6 +170,14 @@ enum RecipeShareCode {
         }
         if let second { cat.pat2 = second }
         cat.eye = color(object["eye"] ?? object["eyeColor"]) ?? cat.eye
+        cat.eye2 = color(object["eye2"] ?? object["oddEye"])
+        let ear = string(object["earStyle"] ?? object["ear"]).lowercased()
+        let leg = string(object["legStyle"] ?? object["leg"]).lowercased()
+        let build = string(object["bodyBuild"] ?? object["build"]).lowercased()
+        if ["folded","fold","折耳"].contains(ear) { cat.earStyle = .folded }
+        if ["short","munchkin","短腿","矮脚"].contains(leg) { cat.legStyle = .short }
+        if ["chubby","圆润"].contains(build) { cat.bodyBuild = .chubby }
+        if ["slim","苗条"].contains(build) { cat.bodyBuild = .slim }
         // Omitted, uncertain and unsupported values all stay unconfirmed in the studio.
         let tail = string(object["tailLength"]).lowercased()
         let aliasesForTail: [String:TailStyle] = ["短尾":.short,"bobtail":.short,"标准":.standard,

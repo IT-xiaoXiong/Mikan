@@ -40,6 +40,8 @@ extension Checks {
         keys += Bubbles.allCases.map(\.name) + ChaseSpeed.allCases.map(\.name) + StepSize.allCases.map(\.name)
         keys += TopScenario.activities.map(\.name) + TopScenario.groups.map(\.title)
         keys += ["外观","动作与声音","小心思","顶部乐园","提醒与协同","办公"]
+        keys += CustomCatRecipe.inspirations.map(\.name)
+        keys += ["立耳","折耳","标准","短腿","体型","苗条","圆润","开启异瞳","右眼"]
         let missing = Set(keys.filter { table[$0]?.isEmpty != false })
         expect(missing.isEmpty,"English labels for both platforms, missing \(missing.sorted())")
         expect(Demo.guides.compactMap(\.lesson) == PlayLesson.allCases && Demo.guides.count==8 &&
@@ -52,6 +54,10 @@ extension Checks {
                "Swift 桥接和 WAV 导出保持十九个音效编号")
         expect(Demo.topSleep.rawValue == 13 && Demo.top.map(\.topScene) ==
                [.notchPeek,.topEat,.litter,.butterfly,.fish,.boxHide],"保留蜷睡预览编号并按顺序展示六种精选场景")
+        let mapped = Set(TopScenario.activities.compactMap(\.pastime))
+        let excluded = TopScenario.desktopOnlyPastimes
+        expect(mapped.isDisjoint(with:excluded) && mapped.union(excluded) == Set(Pastime.allCases),
+               "每个桌面动作必须有顶部场景或明确豁免，遗漏 \(Set(Pastime.allCases).subtracting(mapped.union(excluded)))")
         let original: [Coat] = [.apricot, .milkTea, .smoke, .midnight, .rose, .ginkgo, .cloud, .sesame, .roll,
                                 .cocoa, .opal, .toast, .lilac]
         expect(Coat.allCases == original && original.enumerated().allSatisfy { $0.element.rawValue == $0.offset } &&
@@ -85,6 +91,25 @@ extension Checks {
         reopened.select(.roll)
         expect(reopened == official && reopened.nature == .shy,"切回官方猫恢复独立性格")
         let cats = Coat.allCases
+        let genes = try RecipeShareCode.importDraft(from:##"{"earStyle":"folded","legStyle":"short","longHair":true,"tailLength":"short","bodyBuild":"chubby","eye2":"#00AABB"}"##)
+        var trial = Options()
+        trial.activeCustomCat = genes
+        let traits = trial.resolvedTraits
+        let right = Rig(Pose(),options:trial).pack(trial,pixels:112)[66]
+        trial.activeCustomCat?.bodyBuild = .slim
+        for coat in cats {
+            let t = coat.traits
+            let coverage: [(Bool,String,Bool)] = [
+                (t.fold > 0,"earStyle",traits.fold == 1), (t.legs < 0.9,"legStyle",traits.legs == 0.70),
+                (t.mane > 0,"longHair",traits.mane > 0), (t.bobtail,"tailLength",traits.bobtail),
+                (t.pattern == .oddEye,"eye2",right == V4(RGBColor(0x00AABB).vector,1)),
+                (t.width != 1,"bodyBuild",traits.width > 1 && trial.resolvedTraits.width < 1)
+            ]
+            for (present,key,supported) in coverage where present {
+                expect(supported && CustomCatRecipe.aiPromptTemplate.contains("\"\(key)\":"),
+                       "\(coat.name) 的 \(key) 可由工坊和识图配方还原")
+            }
+        }
         expect(Set(cats.map(\.name)).count == cats.count &&
                Set(cats.map(\.englishName)).count == cats.count,
                "unique Chinese and English cat names")
@@ -136,14 +161,14 @@ extension Checks {
             "headInv2", "headFwd", "headUp", "headRight", "backDir", "fxPos0",
             "fxPos1", "spine[5]", "legOut[4]", "shadow[8]", "sAlpha[2]", "tailInfo",
             "earBase[2]", "mouthInfo", "keyboard", "grid", "rows[4]", "strikes", "bubbles[5]",
-            "mood","ball","props","traits","clearance","notchClip","coatStyle","stripe2","neckAnchor"
+            "mood","ball","props","traits","clearance","notchClip","coatStyle","stripe2","neckAnchor","eye2"
         ]
         let shapes = "Cap2Dcaps[\(Rig.capsuleCapacity)];Ellip2Dellips[\(Rig.ellipsoidCapacity)];"
         expect(matches("Cap2D", ["ab","rz","meta","box"]) &&
                matches("Ellip2D", ["c","q","w","box"]) &&
                matches("CatParams", header, shapes), "Metal field order and array capacities")
-        expect(Rig.primitiveStride == 4 && Rig.headerCount == 66 && Rig.uniformCount == 370 &&
-               Rig.uniformBytes == (66 + 4 * (Rig.capsuleCapacity + Rig.ellipsoidCapacity)) * 16,
+        expect(Rig.primitiveStride == 4 && Rig.headerCount == 67 && Rig.uniformCount == 371 &&
+               Rig.uniformBytes == 5936 && Rig.uniformBytes == (67 + 4 * (Rig.capsuleCapacity + Rig.ellipsoidCapacity)) * 16,
                "Swift buffer matches Metal float4 stride")
         var peek = Pose()
         peek.renderSize = 31
@@ -169,7 +194,7 @@ extension Checks {
             diy.activeCustomCat = recipe
             let fromCatalog = Rig(peek,coat:diy.rigCoat).pack(diy,pixels:112)
             expect(fromCatalog == packed && packed[44].w == recipe.palette.innerEar.x && diy.strideFactor == custom.strideFactor,"自定义长毛猫渲染不受上次官方猫影响 \(cat.name)")
-            expect(data.count == Rig.uniformCount && data[0].x == 316 && data[62...65].allSatisfy({ $0 == .zero }) &&
+            expect(data.count == Rig.uniformCount && data[0].x == 316 && data[62...66].allSatisfy({ $0 == .zero }) &&
                    data[1].z == 160 && data[1].w == Float(cat.rawValue) &&
                    data[1].x <= Float(Rig.capsuleCapacity) && data[1].y <= Float(Rig.ellipsoidCapacity),
                    "buffer header and shape limits for \(cat.englishName)")

@@ -43,6 +43,7 @@ enum TopScenario: Int {
 
     // 旧场景编号同时用于 Windows 托盘，新增场景从 19 开始。
     case loaf, nuzzle, caress, knead, belly, beg, pray, shake, scratch, blep, sneeze, hiss, tail, chase, drink
+    case sploot, startle, yawn, birdWatch, flutter
 }
 
 extension TopPlayOptions {
@@ -50,11 +51,11 @@ extension TopPlayOptions {
         switch scene {
         case .notchPeek: return notchZone && dailyLife
         case .topSleep, .topEat, .drink, .litter: return trayZone && dailyLife
-        case .topWash, .loaf, .nuzzle, .caress, .knead, .shake, .scratch, .blep, .sneeze:
+        case .topWash, .loaf, .nuzzle, .caress, .knead, .shake, .scratch, .blep, .sneeze, .sploot, .yawn:
             return (freeRoam || trayZone) && dailyLife
         case .topStretch: return dailyLife && hasZone
         case .bird, .yarn, .butterfly, .chase, .tail: return freeRoam && chaseAndToys
-        case .topHunt, .fish, .boxHide, .beg, .pray, .belly, .hiss: return (freeRoam || trayZone) && chaseAndToys
+        case .topHunt, .fish, .boxHide, .beg, .pray, .belly, .hiss, .startle, .birdWatch, .flutter: return (freeRoam || trayZone) && chaseAndToys
         case .topPuff: return hasZone && chaseAndToys
         case .tapIcon: return trayZone && chaseAndToys
         case .topRoam: return freeRoam
@@ -96,6 +97,7 @@ private struct TopCorridor {
         let headroom: Float
         switch pose {
         case .topStretch: headroom = size < 66 ? 1.75 : 2.4
+        case .sploot, .startle, .yawn, .birdWatch, .flutter: headroom = size < 66 ? 2.0 : 2.4
         case .topPuff: headroom = 2.64
         case .beg, .pray, .chase: headroom = size < 66 ? 2.46 : 2.96
         case .caress, .knead, .belly, .tail, .sneeze, .scratch, .blep, .loaf, .nuzzle, .shake, .hiss, .drink:
@@ -254,10 +256,10 @@ struct TopStage {
         let trait: Float
         switch scene {
         case .topEat, .drink, .litter: trait = p.appetite
-        case .topSleep, .topStretch, .loaf, .belly: trait = p.laziness
+        case .topSleep, .topStretch, .loaf, .belly, .sploot, .yawn: trait = p.laziness
         case .caress, .nuzzle, .knead, .beg, .pray: trait = p.affection
-        case .bird, .fish, .butterfly, .yarn, .tapIcon, .topHunt, .tail, .chase: trait = p.playfulness
-        case .notchPeek, .topPuff, .hiss: trait = p.shyness
+        case .bird, .fish, .butterfly, .yarn, .tapIcon, .topHunt, .tail, .chase, .birdWatch, .flutter: trait = p.playfulness
+        case .notchPeek, .topPuff, .hiss, .startle: trait = p.shyness
         case .boxHide: trait = (p.shyness+p.playfulness)*0.5
         default: return 1
         }
@@ -783,6 +785,14 @@ struct TopStage {
                     let weight = window(age,0,0.24,action.duration-0.24,action.duration)
                     p.activity.play(action,age:age,dt:dt,weight:weight,side:side)
                     p.stagePosture(action,time:age,side:side)
+                    if Wildlife.supports(action) {
+                        let track = Wildlife(kind:action,age:age,weight:weight,side:-side)
+                        let range = lane.ballRange(at:center.x)
+                        let area = V4(range.lowerBound,lane.y-1.5*lane.unit,range.upperBound,lane.y+1.9*lane.unit)
+                        worldActor = track.actor(center:center,unit:lane.unit,bounds:area)
+                        p.look = max(-0.54,min(0.54,track.local.x*0.21))*p.activity.performance.focused
+                        if age >= track.voice && age-dt < track.voice { cue = track.bird ? .chatter : .sneeze }
+                    }
                     if action == .chase {
                         // 追扑只在当前一侧起落，给刘海和屏幕边缘留出整个画布。
                         let left = z.notch != nil && startX >= z.midX ? lane.landing(1) : lane.left
