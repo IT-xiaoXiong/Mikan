@@ -1006,3 +1006,50 @@ func verifyPractice(in window:NSWindow) {
     }
     print("Focused practice Q/A/Z/P/Space/Return, composition and Esc passed")
 }
+
+// 只向当前进程发送组合键样本。用 QA 自己的应用标识触发真实的运行应用匹配。
+@MainActor
+func verifyOffice(_ prefs: Preferences, pet: Desktop, settings: NSWindow, guarding guarder: DeskGuard,
+                  toggle: () -> Void) async {
+    do {
+        func sample(_ code: UInt16, _ modifiers: NSEvent.ModifierFlags) -> ShortcutBinding? {
+            let event = NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:modifiers,timestamp:0,
+                windowNumber:settings.windowNumber,context:nil,characters:"p",charactersIgnoringModifiers:"p",
+                isARepeat:false,keyCode:code)!
+            return ShortcutBinding.recorded(event)
+        }
+        guard sample(35,[]) == nil, sample(53,.command) == nil,
+              let binding = sample(35,[.command,.shift]), binding.keyCode == 35, binding.modifiers == 768 else { exit(150) }
+        prefs.desk.shortcutKey = binding
+        prefs.desk.shortcut = true
+        prefs.desk.lowPowerCap30 = true
+        guard pet.qaRate(120,conserving:true) == 30, pet.qaRate(12,conserving:true) == 12,
+              pet.qaRate(120,conserving:false) >= 60 else { exit(151) }
+        let center = prefs.reminders
+        let card = center.rules[1].message(at:Date())
+        center.notify(card)
+        try await Task.sleep(for:.seconds(1))
+        guard pet.qaVisible, center.panel.isVisible else { exit(152) }
+        if #available(macOS 14.4, *) { try await captureFrames([settings.windowNumber:"v26-office"]) }
+        toggle()
+        guard prefs.meetingManual, prefs.paused, !pet.qaVisible, !center.panel.isVisible else { exit(153) }
+        center.reminderSound = true
+        center.notify(CompanionMessage(source:"QA",title:"会议期间",body:"稍后显示",createdAt:Date()))
+        try await Task.sleep(for:.milliseconds(650))
+        guard !pet.qaVisible, !center.panel.isVisible, center.queue.active == card, center.queue.pending.count == 1 else { exit(154) }
+        if #available(macOS 14.4, *) { try await captureFrames([settings.windowNumber:"v26-meeting"]) }
+        var rules = DeskRules()
+        rules.autoHideInMeeting = true
+        rules.meetingList = [Bundle.main.bundleIdentifier!:"QA"]
+        guard guarder.configure(rules), prefs.meetingAuto else { exit(155) }
+        toggle()
+        guard prefs.paused, !prefs.meetingManual, !pet.qaVisible else { exit(156) }
+        center.reminderSound = false
+        rules.meetingList = [:]
+        guard guarder.configure(rules), !prefs.meetingAuto, !prefs.paused else { exit(157) }
+        try await Task.sleep(for:.seconds(1))
+        guard pet.qaVisible, pet.passesClicks, center.panel.isVisible, center.queue.active == card else { exit(158) }
+        print("verified modified shortcut, Esc and bare key rejection, 30/12/high refresh, manual and automatic privacy, hidden card queue and resume")
+        NSApp.terminate(nil)
+    } catch { print("Office QA",error); exit(159) }
+}

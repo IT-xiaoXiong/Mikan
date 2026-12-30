@@ -666,5 +666,19 @@
   "工作中": "Working",
   "出错": "Error",
   "已完成": "Done",
-  "空闲": "Idle"
+  "空闲": "Idle",
+  "会议隐身": "Meeting privacy",
+  "会议隐身（自动）": "Meeting privacy (auto)",
+  "管理应用…": "Manage apps…",
+  "会议或录屏应用运行时自动隐身": "Hide while meeting or recording apps run",
+  "隐身时隐藏猫咪和气泡，暂停声音。仅检查应用标识，不截屏。": "Hides the cat and bubbles and mutes sounds. Checks app IDs only. No screen capture.",
+  "自动隐身中": "Auto-hidden",
+  "电池或低电量时省电（30 fps）": "Cap at 30 fps on battery or in Low Power Mode",
+  "会议与录屏应用": "Meeting and recording apps",
+  "列表中任一应用在运行时即可触发隐身，包括后台运行。退出应用后自动恢复。": "Mikan hides while any listed app is running, including in the background. Quit these apps to restore it.",
+  "恢复预设": "Restore presets",
+  "需修饰键": "Add modifier",
+  "请按组合键": "Press keys",
+  "点击录制，至少使用一个修饰键，按 Esc 取消。": "Click to record with at least one modifier. Esc cancels.",
+  "恢复默认快捷键": "Reset shortcut"
 }

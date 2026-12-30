@@ -274,6 +274,25 @@ extension Checks {
     static func testOffice() {
         let screens = [V4(0,0,1920,1080),V4(-1512,192,0,1174)]
         var rules = DeskRules()
+        let old = try! JSONDecoder().decode(DeskRules.self,from:Data(#"{"language":0,"shortcut":true,"fullscreen":false,"applications":{}}"#.utf8))
+        expect(old.shortcut && old.shortcutKey == nil && ShortcutBinding.standard.label == "⌃⌥M" &&
+               !old.detectsMeeting(["us.zoom.xos"]) && old.lowPowerCap30 == nil,"旧办公偏好保留默认快捷键，会议和省电默认关闭")
+        var updated = old
+        updated.shortcutKey = ShortcutBinding(keyCode:35,modifiers:768,label:"⇧⌘P")
+        updated.autoHideInMeeting = true
+        updated.lowPowerCap30 = true
+        precondition(updated.detectsMeeting(["us.zoom.xos"]) && !updated.detectsMeeting(["us.zoom.xos.beta"]))
+        updated.meetingList["us.zoom.xos"] = nil
+        updated.meetingList["test.meeting"] = "Meeting"
+        let restored = try! JSONDecoder().decode(DeskRules.self,from:JSONEncoder().encode(updated))
+        expect(restored == updated && restored.detectsMeeting(["test.meeting"]) && !restored.detectsMeeting(["us.zoom.xos"]),
+               "自定义组合键与会议名单增删按完整 Bundle ID 往返")
+        for fps in [12,30,60,120] {
+            precondition(DeskRules.renderRate(fps,cap:true,conserving:true) == min(30,fps))
+            precondition(DeskRules.renderRate(fps,cap:false,conserving:true) == fps)
+            precondition(DeskRules.renderRate(fps,cap:true,conserving:false) == fps)
+        }
+        expect(true,"电池或低电量只降低上限，保留打盹 12 fps，接电后恢复")
         expect(!rules.shouldHide(appID:nil,window:screens[0],displays:screens),"office exclusions default off")
         rules.applications["example.video"] = "Presenter"
         expect(rules.shouldHide(appID:"example.video",window:nil,displays:screens) &&
@@ -286,6 +305,12 @@ extension Checks {
                !rules.shouldHide(appID:nil,window:V4(-1400,192,112,1174),displays:screens),
                "distinguish a fullscreen display from a zoomed or spanning window")
         var pause = PauseState()
+        pause.meetingManual = true
+        pause.meetingAuto = true
+        pause.meetingManual = false
+        precondition(pause.hidden && pause.suppressesBubbles)
+        pause.meetingAuto = false
+        expect(!pause.hidden && !pause.suppressesBubbles,"会议手动和自动隐身互不覆盖，解除后同时恢复气泡")
         pause.manual=true
         pause.automatic=true
         pause.automatic=false

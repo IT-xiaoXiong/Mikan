@@ -533,8 +533,10 @@ struct SettingsView: View {
             .frame(width:320,alignment:.leading).padding(18)
     }
 
+    @State private var editingMeetings = false
+
     private var office: some View {
-        VStack(alignment:.leading,spacing:14) {
+        VStack(alignment:.leading,spacing:9) {
             header(tr("界面语言"))
             Picker(tr("界面语言"),selection:$prefs.desk.language) {
                 ForEach(AppLanguage.allCases,id:\.rawValue) { item in
@@ -546,7 +548,7 @@ struct SettingsView: View {
             HStack {
                 Toggle(tr("快捷键暂停或继续"),isOn:$prefs.desk.shortcut)
                 Spacer()
-                Text("⌃ ⌥ M").font(.system(.body,design:.monospaced)).foregroundStyle(.secondary)
+                ShortcutRecorder(binding:$prefs.desk.shortcutKey)
             }
             if prefs.shortcutUnavailable {
                 Text(tr("快捷键不可用，请检查其他软件的快捷键设置。")).font(.caption).foregroundStyle(accent)
@@ -555,41 +557,80 @@ struct SettingsView: View {
             HStack {
                 Text(tr("使用以下应用时隐藏")).fontWeight(.semibold)
                 Spacer()
-                Button(tr("添加应用…")) {
-                    let picker=NSOpenPanel()
-                    picker.allowedContentTypes = [.application]
-                    picker.directoryURL = FileManager.default.urls(for:.applicationDirectory,in:.localDomainMask).first
-                    picker.allowsMultipleSelection = true
-                    picker.begin { result in
-                        guard result == .OK else { return }
-                        for url in picker.urls {
-                            guard let id=Bundle(url:url)?.bundleIdentifier, id != Bundle.main.bundleIdentifier else { continue }
-                            prefs.desk.applications[id] = url.deletingPathExtension().lastPathComponent
-                        }
-                    }
-                }.controlSize(.small)
+                addApplications($prefs.desk.applications)
             }
-            ScrollView {
-                VStack(spacing:6) {
-                    if prefs.desk.applications.isEmpty {
-                        Text(tr("可添加开会、直播或演示时常用的应用。"))
-                            .frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(.secondary)
-                    }
-                    ForEach(prefs.desk.applications.keys.sorted(),id:\.self) { id in
-                        HStack {
-                            Text(prefs.desk.applications[id] ?? id).lineLimit(1)
-                            Spacer()
-                            Button { prefs.desk.applications[id] = nil } label: {
-                                Image(systemName:"minus.circle")
-                            }.buttonStyle(.plain).accessibilityLabel(tr("移除"))
-                        }
-                    }
-                }.padding(8)
-            }.frame(minHeight:40,maxHeight:88)
-                .background(Color.secondary.opacity(0.07),in:RoundedRectangle(cornerRadius:8))
-            Text(tr("自动隐藏时会暂停动作、声音和跟打。切换到其他应用或退出全屏后恢复，手动暂停仍然有效。"))
+            applicationList($prefs.desk.applications)
+                .frame(height:52)
+            Divider()
+            HStack {
+                Toggle(tr("会议隐身"),isOn:$prefs.meetingManual)
+                if prefs.meetingAuto {
+                    Text(tr("自动隐身中")).font(.caption).foregroundStyle(teal)
+                }
+                Spacer()
+                Button(tr("管理应用…")) { editingMeetings = true }.controlSize(.small)
+            }
+            Toggle(tr("会议或录屏应用运行时自动隐身"),isOn:Binding(
+                get:{ prefs.desk.autoHideInMeeting == true },set:{ prefs.desk.autoHideInMeeting = $0 }))
+            Text(tr("隐身时隐藏猫咪和气泡，暂停声音。仅检查应用标识，不截屏。"))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            Toggle(tr("电池或低电量时省电（30 fps）"),isOn:Binding(
+                get:{ prefs.desk.lowPowerCap30 == true },set:{ prefs.desk.lowPowerCap30 = $0 }))
         }.toggleStyle(.checkbox)
+        .sheet(isPresented:$editingMeetings) {
+            VStack(alignment:.leading,spacing:12) {
+                HStack {
+                    Text(tr("会议与录屏应用")).font(.title2.bold())
+                    Spacer()
+                    Button(tr("完成")) { editingMeetings = false }.keyboardShortcut(.defaultAction)
+                }
+                Text(tr("列表中任一应用在运行时即可触发隐身，包括后台运行。退出应用后自动恢复。"))
+                    .font(.callout).foregroundStyle(.secondary)
+                applicationList($prefs.desk.meetingList,showIDs:true)
+                HStack {
+                    Button(tr("恢复预设")) { prefs.desk.meetingApps = nil }
+                    Spacer()
+                    addApplications($prefs.desk.meetingList)
+                }
+            }.padding(22).frame(width:476,height:410)
+        }
+    }
+
+    private func addApplications(_ list: Binding<[String:String]>) -> some View {
+        Button(tr("添加应用…")) {
+            let picker = NSOpenPanel()
+            picker.allowedContentTypes = [.application]
+            picker.directoryURL = FileManager.default.urls(for:.applicationDirectory,in:.localDomainMask).first
+            picker.allowsMultipleSelection = true
+            picker.begin { result in
+                guard result == .OK else { return }
+                for url in picker.urls {
+                    guard let id = Bundle(url:url)?.bundleIdentifier, id != Bundle.main.bundleIdentifier else { continue }
+                    list.wrappedValue[id] = url.deletingPathExtension().lastPathComponent
+                }
+            }
+        }.controlSize(.small)
+    }
+
+    private func applicationList(_ list: Binding<[String:String]>, showIDs: Bool = false) -> some View {
+        ScrollView {
+            VStack(spacing:6) {
+                if list.wrappedValue.isEmpty {
+                    Text(tr("可添加开会、直播或演示时常用的应用。")).font(.callout)
+                        .frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(.secondary)
+                }
+                ForEach(list.wrappedValue.keys.sorted(),id:\.self) { id in
+                    HStack {
+                        Text(list.wrappedValue[id] ?? id).lineLimit(1)
+                        Spacer()
+                        if showIDs { Text(id).font(.caption).foregroundStyle(.secondary) }
+                        Button { list.wrappedValue[id] = nil } label: {
+                            Image(systemName:"minus.circle")
+                        }.buttonStyle(.plain).accessibilityLabel(tr("移除"))
+                    }
+                }
+            }.padding(8)
+        }.background(Color.secondary.opacity(0.07),in:RoundedRectangle(cornerRadius:8))
     }
 
     private var topPlayground: some View {

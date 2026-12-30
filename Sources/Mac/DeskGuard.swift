@@ -8,9 +8,13 @@ private final class HideShortcut {
     private var key: EventHotKeyRef?
     var action: (() -> Void)?
 
-    func setEnabled(_ enabled: Bool) -> Bool {
-        guard enabled else { clear(); return true }
-        if key != nil { return true }
+    private var registered: ShortcutBinding?
+
+    func set(_ binding: ShortcutBinding?) -> Bool {
+        guard let binding else { clear(); return true }
+        if registered == binding { return true }
+        clear()
+        guard binding.modifiers & UInt32(controlKey|optionKey|shiftKey|cmdKey) != 0 else { return false }
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),eventKind: UInt32(kEventHotKeyPressed))
         let result = InstallEventHandler(GetApplicationEventTarget(), { _, event, ref in
             guard let ref, let event else { return OSStatus(eventNotHandledErr) }
@@ -23,16 +27,18 @@ private final class HideShortcut {
         },1,&type,Unmanaged.passUnretained(self).toOpaque(),&handler)
         guard result == noErr else { clear(); return false }
         let id = EventHotKeyID(signature:0x4D494B4E,id:1)
-        guard RegisterEventHotKey(UInt32(kVK_ANSI_M),UInt32(controlKey|optionKey),id,
+        guard RegisterEventHotKey(binding.keyCode,binding.modifiers,id,
                                   GetApplicationEventTarget(),0,&key) == noErr else {
             clear()
             return false
         }
+        registered = binding
         return true
     }
     func clear() {
         if let key { UnregisterEventHotKey(key) }
         if let handler { RemoveEventHandler(handler) }
+        registered = nil
         key = nil
         handler = nil
     }
@@ -43,21 +49,22 @@ final class DeskGuard: NSObject {
     private let shortcut = HideShortcut()
     private var timer: Timer?
     private var rules: DeskRules?
-    var visibility: ((Bool) -> Void)?
+    var visibility: ((Bool,Bool) -> Void)?
     var toggle: (() -> Void)? { didSet { shortcut.action = toggle } }
     private var listening = false
 
     func configure(_ next: DeskRules) -> Bool {
-        let available = shortcut.setEnabled(next.shortcut)
+        let available = shortcut.set(next.shortcut ? (next.shortcutKey ?? .standard) : nil)
         guard next != rules else { return available }
         rules = next
         timer?.invalidate()
         timer = nil
         let hub = NSWorkspace.shared.notificationCenter
         if listening { hub.removeObserver(self) }
-        listening = next.fullscreen || !next.applications.isEmpty
-        guard listening else { visibility?(false); return available }
+        listening = next.fullscreen || !next.applications.isEmpty || next.autoHideInMeeting == true
+        guard listening else { visibility?(false,false); return available }
         for event in [NSWorkspace.didActivateApplicationNotification,NSWorkspace.activeSpaceDidChangeNotification,
+                      NSWorkspace.didLaunchApplicationNotification,NSWorkspace.didTerminateApplicationNotification,
                       NSWorkspace.didWakeNotification] {
             hub.addObserver(self,selector:#selector(refresh),name:event,object:nil)
         }
@@ -74,15 +81,19 @@ final class DeskGuard: NSObject {
     }
 
     @objc private func refresh() {
-        guard let rules, let front=NSWorkspace.shared.frontmostApplication else { return }
+        guard let rules else { return }
+        let workspace = NSWorkspace.shared
+        let meeting = rules.autoHideInMeeting == true &&
+            rules.detectsMeeting(workspace.runningApplications.compactMap(\.bundleIdentifier))
+        guard let front = workspace.frontmostApplication,
+              front.bundleIdentifier != Bundle.main.bundleIdentifier else { visibility?(false,meeting); return }
         let id = front.bundleIdentifier
-        if id == Bundle.main.bundleIdentifier { visibility?(false); return }
         let window = rules.fullscreen ? DesktopHints.bounds(of:front.processIdentifier) : nil
         let displays = window == nil ? [] : NSScreen.screens.map { screen -> V4 in
             let f=screen.frame
             return V4(Float(f.minX),Float(f.minY),Float(f.maxX),Float(f.maxY))
         }
-        visibility?(rules.shouldHide(appID:id,window:window,displays:displays))
+        visibility?(rules.shouldHide(appID:id,window:window,displays:displays),meeting)
     }
 
     func stop() {

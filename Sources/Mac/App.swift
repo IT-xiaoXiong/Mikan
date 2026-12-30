@@ -5,6 +5,7 @@ import ServiceManagement
 @main
 final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var item: NSStatusItem!
+    private var meetingItem: NSMenuItem!
     private var pauseItem: NSMenuItem!
     private var recallItem: NSMenuItem!
     private var typingItem: NSMenuItem!
@@ -89,7 +90,13 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pet.statusIconFrame = { [weak self] in self?.item.button?.window?.frame }
         if !smoke {
             deskGuard.toggle = { [weak self] in self?.togglePause() }
-            deskGuard.visibility = { [weak self] hidden in self?.setAutomaticPause(hidden) }
+            deskGuard.visibility = { [weak self] hidden,meeting in self?.setAutomaticPause(hidden,meeting:meeting) }
+        }
+        prefs.meetingChanged = { [weak self] enabled in
+            guard let self else { return }
+            let previous = self.paused
+            self.pause.meetingManual = enabled
+            self.updatePause(previous)
         }
         prefs.deskChanged = { [weak self] rules in self?.applyDeskRules(rules) }
         applyDeskRules(prefs.desk)
@@ -137,6 +144,14 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if CommandLine.arguments.contains("--english") { prefs.desk.language = .english }
             showSettings()
             Task { @MainActor in await verifyNavigation(prefs,settings:settings!) }
+        }
+        else if CommandLine.arguments.contains("--office-run") {
+            prefs.page = .general
+            showSettings()
+            deskGuard.visibility = { [weak self] hidden,meeting in self?.setAutomaticPause(hidden,meeting:meeting) }
+            Task { @MainActor in
+                await verifyOffice(prefs,pet:pet,settings:settings!,guarding:deskGuard,toggle:toggleMeeting)
+            }
         }
         else if CommandLine.arguments.contains("--reminders-run") {
             prefs.page = .reminders
@@ -246,6 +261,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         focusItem=add("开始专注","timer",#selector(toggleFocus))
         resetFocusItem=add("停止计时","stop.circle",#selector(resetFocus))
         prefs.reminders.focusChanged = { [weak self] in self?.refreshFocus() }
+        meetingItem=add("会议隐身","eye.slash",#selector(toggleMeeting))
         pauseItem=add("暂停陪伴","pause.fill",#selector(togglePause))
         menu.addItem(.separator())
         loginItem=add("登录时启动","power",#selector(toggleLogin))
@@ -412,13 +428,18 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             updatePause(paused)
         }
+        desktop?.lowPowerCap30 = rules.lowPowerCap30 == true
         if !smoke { prefs.shortcutUnavailable = !deskGuard.configure(rules) }
     }
 
-    private func setAutomaticPause(_ hidden: Bool) {
-        guard pause.automatic != hidden else { return }
+    @objc private func toggleMeeting() { prefs.meetingManual.toggle() }
+
+    private func setAutomaticPause(_ hidden: Bool, meeting: Bool) {
+        guard pause.automatic != hidden || pause.meetingAuto != meeting else { return }
         let previous = paused
         pause.automatic = hidden
+        pause.meetingAuto = meeting
+        prefs.meetingAuto = meeting
         updatePause(previous)
     }
 
@@ -430,8 +451,10 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func updatePause(_ previous: Bool) {
         prefs.paused = paused
+        meetingItem.state = pause.meetingManual ? .on : pause.meetingAuto ? .mixed : .off
+        meetingItem.title = tr(pause.meetingAuto ? "会议隐身（自动）" : "会议隐身")
         if previous != paused { desktop?.setPaused(paused) }
-        pauseItem.title = pause.manual ? tr("继续陪伴") : pause.automatic ? tr("免打扰中 · 保持暂停") : tr("暂停陪伴")
+        pauseItem.title = pause.manual ? tr("继续陪伴") : paused ? tr("免打扰中 · 保持暂停") : tr("暂停陪伴")
         pauseItem.image=NSImage(systemSymbolName:pause.manual ? "play.fill" : "pause.fill",accessibilityDescription:nil)
         item.button?.image=NSImage(systemSymbolName:paused ? "pause.circle" : "pawprint.fill",accessibilityDescription:tr("蜜柑"))
     }

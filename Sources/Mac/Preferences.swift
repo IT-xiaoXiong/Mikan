@@ -55,6 +55,11 @@ final class Preferences: ObservableObject {
         }
     }
     @Published var shortcutUnavailable = false
+    @Published var meetingManual = false {
+        didSet { if oldValue != meetingManual { meetingChanged?(meetingManual) } }
+    }
+    @Published var meetingAuto = false
+    var meetingChanged: ((Bool) -> Void)?
     var deskChanged: ((DeskRules) -> Void)?
     @Published var names: CatNames
     @Published var demo: Demo = .play

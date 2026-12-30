@@ -164,6 +164,10 @@ final class Desktop: NSObject {
     func invite() { motion.invite(!motion.invited) }
     private var motion = Motion()
     private let sounds = Foley()
+    private let power = PowerMonitor()
+    var lowPowerCap30 = false {
+        didSet { if running && lowPowerCap30 != oldValue { schedule(motion.fps) } }
+    }
     private var handlers = [Any]()
     private var clock: Timer?
     private var link: AnyObject?
@@ -183,6 +187,10 @@ final class Desktop: NSObject {
         self.renderer = renderer
         pet = PetView(renderer, onDesktop:true)
         super.init()
+        power.changed = { [weak self] in
+            guard let self, self.running && self.lowPowerCap30 else { return }
+            self.schedule(self.motion.fps)
+        }
         panel.contentView = pet
         typing.beat = { [weak self] point,glyph,shifted in
             guard let self else { return }
@@ -282,7 +290,7 @@ final class Desktop: NSObject {
     @objc private func refresh() { frame() }
     private func schedule(_ targetFps: Int) {
         let maxFps = max(60, min(120, display?.maximumFramesPerSecond ?? 60))
-        let fps = min(targetFps, maxFps)
+        let fps = DeskRules.renderRate(min(targetFps,maxFps),cap:lowPowerCap30,conserving:power.conserving)
         guard tickRate != fps else { return }
         tickRate = fps
         if #available(macOS 14, *) {
@@ -529,6 +537,11 @@ final class Desktop: NSObject {
     var qaCenter: V2 { motion.center }
     var qaKeyboard: Float { motion.pose.activity.keyboard.reveal }
     var qaVisible: Bool { panel.isVisible }
+    func qaRate(_ target: Int, conserving: Bool) -> Int {
+        power.simulate(conserving)
+        schedule(target)
+        return tickRate
+    }
     var passesClicks: Bool { panel.ignoresMouseEvents && !panel.canBecomeKey }
     var checkPatience = false
     private var patienceSteps = [ChaseBreak.Part]()
