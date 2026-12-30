@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = """
 .gitignore .github/workflows/check.yml .github/workflows/gitee.yml .github/ISSUE_TEMPLATE/bug.md
 .github/pull_request_template.md LICENSE README.md README.zh-CN.md
-CONTRIBUTING.md CONTRIBUTING.zh-CN.md CHANGELOG.md
+AGENTS.md CONTRIBUTING.md CONTRIBUTING.zh-CN.md CHANGELOG.md
 build.sh test.sh studio.sh scripts/swift.sh scripts/verify.py scripts/package.py scripts/sparkle.sh scripts/appcast.py scripts/test_update.py scripts/sync.py
 scripts/mirror.py scripts/test_mirror.py scripts/mikan_mcp.py Tests/test_mikan_mcp.py
 scripts/windows_release.py Windows/Readme.txt Windows/Sounds.swift Windows/PropFrames.swift Windows/PropAtlas.swift Windows/settings.h Windows/settings.c
@@ -28,12 +28,15 @@ Resources/Info.plist Resources/Interface.json Resources/Mikan.icns Resources/Cat
 docs/en/architecture.md docs/zh-CN/architecture.md
 docs/en/development.md docs/zh-CN/development.md
 docs/en/updates.md docs/zh-CN/updates.md
+docs/en/feature-sync-checklist.md docs/zh-CN/feature-sync-checklist.md
 docs/specs/top-playground/01-domain-feature-design.md
 docs/specs/top-playground/02-technical-dev-guide.md
 docs/specs/custom-cat-studio/01-domain-feature-design.md
 docs/specs/custom-cat-studio/02-technical-dev-guide.md
 docs/specs/reminders-agent-bridge/01-domain-feature-design.md
 docs/specs/reminders-agent-bridge/02-technical-dev-guide.md
+docs/specs/v26-studio-reminders-office/01-domain-feature-design.md
+docs/specs/v26-studio-reminders-office/02-technical-dev-guide.md
 docs/media/windows-settings.png docs/media/windows-habits.png docs/media/windows.gif docs/media/windows.mp4
 docs/media/windows-studio.png docs/media/windows-weekly-rule.png docs/media/windows-bubble.png docs/media/wheel.gif
 docs/media/repose.png docs/media/sulk.png docs/media/sulk.gif docs/media/bird.png docs/media/bird.gif
@@ -126,7 +129,8 @@ def verify():
                              ("CONTRIBUTING.md", "CONTRIBUTING.zh-CN.md"),
                              ("docs/en/architecture.md", "docs/zh-CN/architecture.md"),
                              ("docs/en/development.md", "docs/zh-CN/development.md"),
-                             ("docs/en/updates.md", "docs/zh-CN/updates.md")]:
+                             ("docs/en/updates.md", "docs/zh-CN/updates.md"),
+                             ("docs/en/feature-sync-checklist.md", "docs/zh-CN/feature-sync-checklist.md")]:
         require(english in docs[chinese] and chinese in docs[english],
                 f"Missing language switch between {english} and {chinese}")
         require(shared_targets(english) == shared_targets(chinese),
