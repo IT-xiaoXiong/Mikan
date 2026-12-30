@@ -2,23 +2,62 @@
 from hashlib import sha256
 from pathlib import Path
 import os
+import posixpath
 import subprocess
 import plistlib
 import base64
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
-from verify import ROOT, require, verify
+from verify import DEMO_MEDIA, DOC_LINK, ROOT, release_root, require, verify
 
 
 def run(folder, *args):
     subprocess.run(args, cwd=folder, check=True)
 
 
+def source_contents():
+    """One projection of the verified tree for packaging and signing."""
+    names = verify()
+    base = release_root()
+    files = {}
+    for name in names:
+        if name in DEMO_MEDIA:
+            continue
+        data = (ROOT / name).read_bytes()
+        if name.endswith(".md"):
+            data = link_demos(name, data.decode("utf-8"), base).encode("utf-8")
+        files[name] = data
+    return files
+
+
+def link_demos(name, text, base):
+    def replace(match):
+        target = match[1] or match[2]
+        path, sep, fragment = target.partition("#")
+        media = posixpath.normpath(posixpath.join(posixpath.dirname(name), path))
+        if media not in DEMO_MEDIA:
+            return match[0]
+        return match[0].replace(target, base + media + sep + fragment)
+
+    return DOC_LINK.sub(replace, text)
+
+
+def check_sources(path, files):
+    with ZipFile(path) as archive:
+        require(sorted(archive.namelist()) == sorted("Mikan/" + name for name in files),
+                "Rebuild the source package")
+        for name, data in files.items():
+            require(archive.read("Mikan/" + name) == data, f"Rebuild after changing {name}")
+
+
 def write_sources(path, files):
-    with ZipFile(path, "w", compression=ZIP_DEFLATED) as archive:
-        for name in files:
-            archive.write(ROOT / name, "Mikan/" + name)
+    with ZipFile(path, "w") as archive:
+        for name, data in files.items():
+            # Preserve executable bits on build and test scripts.
+            entry = ZipInfo.from_file(ROOT / name, "Mikan/" + name)
+            archive.writestr(entry, data, compress_type=ZIP_DEFLATED)
+    check_sources(path, files)
 
 
 def write_sums(path, source_zip, app_zip, *extra):
@@ -27,7 +66,7 @@ def write_sums(path, source_zip, app_zip, *extra):
 
 
 def package():
-    files = verify()
+    files = source_contents()
     build = ROOT / ".build"
     build.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=build, prefix="release-") as work:
@@ -37,8 +76,9 @@ def package():
         write_sources(source_zip, files)
         run(stage, "ditto", "-x", "-k", source_zip, stage)
         src = stage / "Mikan"
-        for name in files:
-            require((src / name).read_bytes() == (ROOT / name).read_bytes(), f"Source differs: {name}")
+        for name, data in files.items():
+            require((src / name).read_bytes() == data, f"Source differs: {name}")
+        run(src, "python3", "scripts/verify.py")
         run(src, "./test.sh")
         env = dict(os.environ, MIKAN_SDK_CACHE=str(build / "sparkle"))
         subprocess.run(["./build.sh"], cwd=src, env=env, check=True)

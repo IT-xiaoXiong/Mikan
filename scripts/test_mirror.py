@@ -1,4 +1,4 @@
-"""Exercise mirror guards using local Git repos and in-memory release files."""
+"""Exercise release packaging and mirror safeguards without credentials."""
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -6,8 +6,46 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 import mirror as m
+import package
+import verify
+
+
+class SourcePackageTests(unittest.TestCase):
+    def test_lightweight_sources(self):
+        files = package.source_contents()
+        public = verify.verify()
+        self.assertEqual(set(files), {n for n in public if not n.startswith("docs/media/")})
+        for name, data in files.items():
+            if not name.endswith(".md"):
+                self.assertEqual(data, (verify.ROOT / name).read_bytes(), name)
+        base = verify.release_root()
+        for readme in ("README.md", "README.zh-CN.md"):
+            for media in verify.DEMO_MEDIA:
+                self.assertIn((base + media).encode(), files[readme])
+        self.assertIn((base + "docs/media/windows-settings.png").encode(), files["Windows/README.md"])
+        self.assertIn(b"](../../scripts/package.py)", files["docs/en/development.md"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / m.SOURCE
+            package.write_sources(path, files)
+            with ZipFile(path) as archive:
+                self.assertTrue(archive.getinfo("Mikan/build.sh").external_attr >> 16 & 0o111)
+                archive.extractall(tmp)
+            with patch.object(verify, "ROOT", Path(tmp).resolve() / "Mikan"):
+                self.assertEqual(verify.verify(), sorted(files))
+                readme = verify.ROOT / "README.md"
+                readme.write_bytes(files["README.md"].replace(base.encode(), b"", 1))
+                with self.assertRaisesRegex(SystemExit, "missing or private link"):
+                    verify.verify()
+            with self.assertRaises(SystemExit):
+                package.check_sources(path, dict(files, LICENSE=b"stale"))
+            with ZipFile(path, "a") as archive:
+                archive.writestr("Mikan/docs/media/cover.gif", b"unexpected")
+            with self.assertRaises(SystemExit):
+                package.check_sources(path, files)
 
 
 class MirrorTests(unittest.TestCase):
@@ -127,12 +165,35 @@ class MirrorTests(unittest.TestCase):
 
             sync()
             sync()
-            self.assertCountEqual(uploaded, set(m.FILES) - {m.APP})
+            self.assertEqual(uploaded, ["SHA256SUMS", "gitee.xml", m.SOURCE])
             stored[m.APP] = b"different"
             del stored[m.SOURCE]
             with self.assertRaises(SystemExit):
                 sync()
             self.assertNotIn(m.SOURCE, stored)
+            # Even a conflict in the last asset must stop the first upload.
+            stored.clear()
+            stored[m.SOURCE] = b"different"
+            with self.assertRaises(SystemExit):
+                sync()
+            self.assertNotIn(m.APP, stored)
+
+    def test_installers_before_portables_and_source_last(self):
+        tail = ("SHA256SUMS", "gitee.xml", m.SOURCE)
+        self.assertEqual(m.mirror_files("v1.7.0"), (m.APP, *tail))
+        self.assertEqual(m.mirror_files("v1.8.0"), (m.APP, *m.WINDOWS, *tail))
+        order = (m.APP, *m.INSTALLERS, *m.WINDOWS, *tail)
+        self.assertEqual(m.mirror_files("v2.6.0"), order)
+        files = {name: name.encode() for name in order}
+        release = json.dumps({"id": 8, "tag_name": "v2.6.0", "prerelease": False})
+
+        def fetch(url):
+            return release if "/tags/" in url else files[url.split("/")[-1]]
+
+        with patch.object(m, "fetch", fetch), patch.object(m, "attachment_names", return_value=[]), \
+             patch.object(m, "upload_missing") as upload:
+            m.attachments(self.root, "v2.6.0", self.meta, files, "dummy")
+            self.assertEqual([c.args[-1].name for c in upload.call_args_list], list(order))
 
     @patch.object(m.subprocess, "run")
     def test_upload_budget_and_secret(self, invoke):

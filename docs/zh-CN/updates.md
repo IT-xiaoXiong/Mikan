@@ -32,7 +32,7 @@ gh secret set GITEE_TOKEN --env gitee-sync --repo IT-xiaoXiong/Mikan
 
 1. 在 [Info.plist](../../Resources/Info.plist) 同时递增版本和构建号，更新记录，在 Mac 上运行 `python3 scripts/test_mirror.py` 和 `python3 scripts/package.py`。打包会从公开源码重建，执行测试和校验。
    在 [Windows 构建环境](../../Windows/README.zh-CN.md)准备好工具和 PD 后，退出正在运行的 Windows 版，再执行 `python3 scripts/windows_release.py`。它编译两个架构、实测窗口和隔离安装向导，生成两份便携 ZIP 和两个当前用户安装包，并分别计算校验值。Windows 暂时手动升级。签名前若输入或归档有变，需要重新打包。
-2. 在签名 Mac 运行 `python3 scripts/appcast.py`。[签名脚本](../../scripts/appcast.py)核对钥匙串中的公钥，为同一应用 ZIP 和两份清单签名并验签。复查并提交 `updates/gitee.xml`，合并到 `main`。核对源码包和提交，仅在检查通过后打带注释的稳定标签。不要改动签名后的附件。
+2. 在签名 Mac 运行 `python3 scripts/appcast.py`。[签名脚本](../../scripts/appcast.py)核对源码包和钥匙串中的公钥，为同一应用 ZIP 和两份清单签名并验签。写入 `updates/gitee.xml` 后，脚本按[相同打包规则](development.md)重建精简源码包并刷新校验值。复查并提交更新清单，合并到 `main`，检查通过后打带注释的稳定标签。不要改动签名后的附件。
 3. 参照下方命令，先检查两个远端。将标签和主分支推到 GitHub，等检查通过，再发布 GitHub 稳定版并附上这九个文件。用本次版本替换示例值。
 
 ```sh
@@ -45,7 +45,7 @@ gh release create "$tag" --verify-tag --latest --title "Mikan $tag" --notes-file
   dist/signed/"$tag"/{Mikan-macOS-arm64.zip,Mikan-Windows-arm64.zip,Mikan-Windows-x64.zip,Mikan-Windows-arm64-Setup.exe,Mikan-Windows-x64-Setup.exe,Mikan-source.zip,SHA256SUMS,appcast.xml,gitee.xml}
 ```
 
-4. 查看 [Sync Gitee](https://github.com/IT-xiaoXiong/Mikan/actions/workflows/gitee.yml)。它核对标签、版本、四个 ZIP 和两个安装包的 SHA-256 和签名清单中的下载地址，上传发行说明、四个 ZIP、两个安装包、`SHA256SUMS` 和 `gitee.xml`，逐个匿名下载比对，最后快进主分支。GitHub 使用最新稳定版的 `appcast.xml`，Gitee 使用 `main` 上的 `updates/gitee.xml`。两个清单都指向相应站点的固定版本。
+4. 查看 [Sync Gitee](https://github.com/IT-xiaoXiong/Mikan/actions/workflows/gitee.yml)。它核对标签、版本、六个包的 SHA-256 和签名清单中的下载地址。同步发行说明后，依次上传 macOS 应用、Windows 安装程序、Windows 便携包、`SHA256SUMS`、`gitee.xml` 和源码包。补发时先核对已有附件。全部附件经匿名下载逐一比对通过后才快进主分支。GitHub 使用最新稳定版的 `appcast.xml`，Gitee 使用 `main` 上的 `updates/gitee.xml`。两个清单都指向相应站点的固定版本。
 5. 若中断，在 GitHub Actions 选择 `Sync Gitee → Run workflow → main`，填同一标签补发。留空只同步普通提交。已有附件内容不符、标签冲突或分支分叉时停止并调查。用 `python3 scripts/mirror.py --tag "$tag"` 在最新主分支只读复查。若 Actions 不可用，可在附件已就绪后用[本地脚本](../../scripts/sync.py)加 `--tag "$tag" --push` 推送两个远端的分支和标签。该命令不上传附件。
 
 [SDK 准备脚本](../../scripts/sparkle.sh)校验指定版本的压缩包。应用包含 `Contents/Resources/Sparkle-LICENSE`。客户端要求已签名且匹配应用标识的清单，解压前验证安装包签名。私钥保留在登录钥匙串的 `local.mikan.cursorpet.sparkle` 账户，单独安全备份，不上传 CI。Sparkle 签名不能替代 Apple Developer ID 签名或公证。自行分发时请使用自己的应用标识、地址、钥匙串账户和公钥，或选择 `--offline`。

@@ -22,7 +22,6 @@ FEED = "updates/gitee.xml"
 APP, SOURCE = "Mikan-macOS-arm64.zip", "Mikan-source.zip"
 WINDOWS = ("Mikan-Windows-arm64.zip", "Mikan-Windows-x64.zip")
 INSTALLERS = ("Mikan-Windows-arm64-Setup.exe", "Mikan-Windows-x64-Setup.exe")
-FILES = (APP, SOURCE, "SHA256SUMS", "gitee.xml")
 
 
 def windows_files(tag):
@@ -30,6 +29,13 @@ def windows_files(tag):
     if version >= (2, 5, 0):
         return WINDOWS + INSTALLERS
     return WINDOWS if version >= (1, 8, 0) else ()
+
+
+def mirror_files(tag):
+    # Give installers priority without changing the historical checksum order.
+    windows = windows_files(tag)
+    apps = (name for name in INSTALLERS + WINDOWS if name in windows)
+    return (APP, *apps, "SHA256SUMS", "gitee.xml", SOURCE)
 
 
 NS = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
@@ -137,7 +143,7 @@ def github(folder, tag):
                                                "name,tagName,body,isDraft,isPrerelease"]))
     require(meta["tagName"] == tag and not meta["isDraft"] and not meta["isPrerelease"],
             "Only published stable releases can be mirrored")
-    names = (*FILES, *windows_files(tag), "appcast.xml")
+    names = (*mirror_files(tag), "appcast.xml")
     patterns = [arg for name in names for arg in ("--pattern", name)]
     subprocess.run([*gh, "download", *args, "--dir", folder, *patterns], check=True)
     files = {name: (folder / name).read_bytes() for name in names}
@@ -180,7 +186,7 @@ def attachments(folder, tag, meta, files, token):
     url = f"{API}/{release['id']}/attach_files"
     existing = attachment_names(url)
     # Check every existing file before adding anything. Never replace an asset.
-    for name in sorted((*FILES, *windows_files(tag)), key=lambda name: name not in existing):
+    for name in sorted(mirror_files(tag), key=lambda name: name not in existing):
         if name not in existing:
             require(token, f"Missing Gitee file: {name}")
             upload_missing(url, token, folder / name)

@@ -131,4 +131,6 @@ python3 scripts/package.py
 (cd dist/public && shasum -a 256 -c SHA256SUMS)
 ```
 
-[打包脚本](../../scripts/package.py)把清单内的文件写入 `Mikan-source.zip`，解压后在新目录里运行测试、构建应用。随后解压 `Mikan-macOS-arm64.zip`，检查架构、签名和随包附带的[许可证](../../LICENSE)。两个压缩包及校验值放在 `dist/public/`。脚本不会上传或公证应用。更新清单由维护者在本机单独签名。[持续集成工作流](../../.github/workflows/check.yml)执行同样的打包检查并编译测试版，不打开窗口。
+[打包脚本](../../scripts/package.py)先检查仓库里的完整清单和双语文档。发行附件 `Mikan-source.zip` 仅省去 `docs/media/` 下的演示素材，保留两端源码、构建资源、测试和[许可证](../../LICENSE)。压缩包内的文档通过当前版本标签在线加载动图、视频和截图。要离线查看这些素材，请克隆完整仓库。仓库里的 README 仍使用相对链接。
+
+脚本解压源码包，在新目录里检查文档、运行测试并构建应用。随后解压 `Mikan-macOS-arm64.zip`，检查架构、签名和随包附带的许可证。两个压缩包及校验值放在 `dist/public/`。脚本不会上传或公证应用。更新清单由维护者在本机单独签名。[持续集成工作流](../../.github/workflows/check.yml)执行同样的打包检查并编译测试版，不打开窗口。

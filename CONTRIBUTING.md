@@ -37,6 +37,6 @@ git switch -c fix/tail-jitter
 - Preserve saved coat IDs and the Swift/Metal frame layout. For a new cat, add art generated from the rig and check the smallest and largest sizes.
 - Whenever adding or modifying cat traits, coats, heterochromia, accessories, or actions, sync Cat Studio and Top Playground using the [feature sync checklist](docs/en/feature-sync-checklist.md) and [AGENTS.md](AGENTS.md), and keep contract tests green.
 - Keep the pet local and click-through. Do not include pointer logs, private reference photos, third-party game assets or signing material.
-- New documents and media go into the public manifest in [verify.py](scripts/verify.py). Use relative links so a downloaded archive works offline.
+- New documents and media go into the public manifest in [verify.py](scripts/verify.py). Keep links relative for offline use in a checkout. The packager rewrites demo links only in the release ZIP.
 
 Only submit material you can share under the [project license](LICENSE). It allows noncommercial modification and distribution with notices retained.

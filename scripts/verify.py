@@ -1,6 +1,7 @@
 """Validate the public source tree without a network connection or a window server."""
 from pathlib import Path
 import json
+import plistlib
 import re
 import subprocess
 
@@ -49,6 +50,13 @@ docs/media/gestures.gif docs/media/gestures.mp4 docs/media/finds.mp4 docs/media/
 """.split()
 SWIFT_DIRS = ("Sources/Core", "Sources/Geometry", "Sources/Rendering", "Sources/Mac", "Tests", "Tools")
 BINARY = {".gif", ".icns", ".png", ".mp4", ".rgba"}
+DEMO_MEDIA = frozenset(name for name in FILES if name.startswith("docs/media/"))
+DOC_LINK = re.compile(r'\]\(([^)\s]+)\)|(?:href|src|srcset)="([^"]+)"')
+
+
+def release_root():
+    version = plistlib.loads((ROOT / "Resources/Info.plist").read_bytes())["CFBundleShortVersionString"]
+    return f"https://raw.githubusercontent.com/IT-xiaoXiong/Mikan/v{version}/"
 
 
 def require(ok, message):
@@ -67,11 +75,15 @@ def check_imports(name, contents):
     require(not extra, f"{name} imports {sorted(extra)} outside its layer")
 
 
-def links(name, contents, files):
-    targets = re.findall(r'\]\(([^)\s]+)\)|(?:href|src|srcset)="([^"]+)"', contents)
+def links(name, contents, files, media_root):
     normalized = set()
-    for markdown, html in targets:
+    for markdown, html in DOC_LINK.findall(contents):
         target = (markdown or html).split("#")[0]
+        if media_root and target.startswith(media_root + "docs/media/"):
+            media = target.removeprefix(media_root)
+            require(media in DEMO_MEDIA, f"{name} links to unknown media: {media}")
+            normalized.add(media)
+            continue
         if not target or target.startswith("https://"):
             continue
         path = (ROOT / name).parent.joinpath(target).resolve()
@@ -82,6 +94,12 @@ def links(name, contents, files):
 
 def verify():
     names = set(FILES)
+    # Checkouts always need every asset. The release ZIP uses tagged URLs
+    # instead. Relative links to omitted files must still fail verification.
+    media_root = None
+    if not (ROOT / ".git").exists() and not (ROOT / "docs/media").exists():
+        names.difference_update(DEMO_MEDIA)
+        media_root = release_root()
     # Created at the first signed dual-host release. Include it in the public
     # checks, source ZIP and Git tree without requiring private keys on forks.
     if (ROOT / "updates/gitee.xml").is_file():
@@ -122,7 +140,7 @@ def verify():
         if path.suffix == ".swift":
             check_imports(name, text)
         if path.suffix == ".md":
-            docs[name] = links(name, text, files)
+            docs[name] = links(name, text, files, media_root)
 
     labels = json.loads((ROOT / "Resources/Interface.json").read_text(encoding="utf-8"))
     for key in ("折耳", "短腿", "开启异瞳", "体型", "消息记录", "气泡外观", "提醒提示音",
@@ -149,7 +167,7 @@ def verify():
                 f"Missing language switch between {english} and {chinese}")
         require(shared_targets(english) == shared_targets(chinese),
                 f"Check links and media parity in {english} and {chinese}")
-    require(set(n for n in names if n.startswith("docs/media/")) <= docs["README.md"],
+    require(DEMO_MEDIA <= docs["README.md"],
             "Some public media are missing from the READMEs")
     print(f"Verified {len(names)} public files, Swift imports and {len(docs)} Markdown documents.")
     return sorted(names)

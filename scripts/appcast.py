@@ -8,9 +8,9 @@ import shutil
 import subprocess
 import zipfile
 
-from package import write_sources, write_sums
+from package import check_sources, source_contents, write_sources, write_sums
 from windows_release import verified_archives
-from verify import ROOT, require, verify
+from verify import ROOT, require
 
 ACCOUNT = "local.mikan.cursorpet.sparkle"
 RELEASES = "https://github.com/IT-xiaoXiong/Mikan/releases"
@@ -54,11 +54,7 @@ def sign():
     require(info["SUFeedURL"] == RELEASES + "/latest/download/appcast.xml", "Unexpected feed URL")
     require(info["MikanGiteeFeedURL"] == GITEE + "/raw/main/updates/gitee.xml", "Unexpected Gitee feed URL")
     # Never sign an archive prepared from another working tree.
-    with zipfile.ZipFile(source / "Mikan-source.zip") as packed:
-        files = verify()
-        require(sorted(packed.namelist()) == ["Mikan/" + f for f in files], "Rebuild the source package")
-        for name in files:
-            require(packed.read("Mikan/" + name) == (ROOT / name).read_bytes(), f"Rebuild after changing {name}")
+    check_sources(source / "Mikan-source.zip", source_contents())
     windows = verified_archives()
     public = tool(sdk / "bin/generate_keys", "--account", ACCOUNT, "-p")
     require(public == info["SUPublicEDKey"], "The signing key does not match this app")
@@ -89,7 +85,7 @@ def sign():
         staged.replace(stable)
         src = archive.with_name("Mikan-source.zip")
         sums = archive.with_name("SHA256SUMS")
-        write_sources(src, verify())
+        write_sources(src, source_contents())
         write_sums(sums, src, archive, *windows)
         for path in windows:
             shutil.copyfile(path, target / path.name)
