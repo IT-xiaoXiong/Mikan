@@ -949,6 +949,12 @@ static LRESULT CALLBACK panel_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         if(panel_qa && wp==2) return studio_count()*100+studio_active()+1;
         if(panel_qa && wp==3) return agenda_count();
         if(panel_qa && wp==4) return studio_shown()?(studio_shown()->flags>>2)&3:coat_tail(&prefs);
+        if(panel_qa && wp==5) {
+            wchar_t text[2048];
+            if(!read_user_text(w,text,ARRAYSIZE(text)) || !wcsstr(text,L"\"mcpServers\"") ||
+               !wcsstr(text,L"\"python3\"") || !wcsstr(text,L"mikan_mcp.py")) return 0;
+            return wcsstr(text,L"mikan_set_status")?2:text[0]==L'{'?1:0;
+        }
         if(panel_qa && editor_page()>=0) return 8+editor_page();
         if(panel_qa && section==WORK_PAGE && showAgenda) return agent_page()?11:7;
         if(panel_qa) return studio_open()?6:habits_page()?5:section+1;

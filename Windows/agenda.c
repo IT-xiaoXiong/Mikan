@@ -127,6 +127,7 @@ void agenda_paint(void) {
     action(LINK_PAGE,L"Agent 协同 ›",L+176,414,174,agent_enabled());
 }
 void agenda_command(int id) {
+    if(id==LINK_TEST) id=TRY_NOTE;
     if(id>=LINK_PAGE) {agent_command(id);return;}
     if(id==FOLLOW_NOTE || id==PIN_NOTE) {
         BOOL value=id==PIN_NOTE;

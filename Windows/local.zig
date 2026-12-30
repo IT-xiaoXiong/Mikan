@@ -115,13 +115,13 @@ export fn local_link(bytes: [*]const u8, n: u32, output: [*]u8, capacity: *u32) 
     defer std.heap.c_allocator.free(copy);
     return link(copy, output[0..capacity.*], capacity) catch 0;
 }
-export fn local_config(path: [*:0]const u16, toml: c_int, text: [*]u16, capacity: u32) c_int {
+export fn local_config(path: [*:0]const u16, text: [*]u16, capacity: u32) c_int {
     var arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
     defer arena.deinit();
     const a = arena.allocator();
     const script = std.unicode.utf16LeToUtf8Alloc(a, mem.span(path)) catch return 0;
     const str = std.json.stringifyAlloc(a, script, .{}) catch return 0;
-    const parts = if (toml != 0) [3]Text{ "[mcp_servers.mikan]\ncommand = \"python\"\nargs = [", str, "]\n" } else [3]Text{ "{\"mcpServers\":{\"mikan\":{\"command\":\"python\",\"args\":[", str, "]}}}" };
+    const parts = [3]Text{ "{\"mcpServers\":{\"mikan\":{\"command\":\"python3\",\"args\":[", str, "]}}}" };
     const data = mem.concat(a, u8, &parts) catch return 0;
     const needed = std.unicode.calcUtf16LeLen(data) catch return 0;
     if (needed >= capacity) return 0;
@@ -154,4 +154,14 @@ test "links restrict operations and convert URL fields" {
         n = output.len;
         try std.testing.expect(local_link(s.ptr, @intCast(s.len), &output, &n) == 0);
     }
+}
+
+test "MCP JSON keeps the exact Windows script path" {
+    const path = std.unicode.utf8ToUtf16LeStringLiteral("Mikan 工坊\\mikan_mcp.py");
+    var out: [1024]u16 = undefined;
+    try std.testing.expect(local_config(path, &out, out.len) == 1);
+    const data = try std.unicode.utf16LeToUtf8Alloc(std.testing.allocator, mem.sliceTo(&out, 0));
+    defer std.testing.allocator.free(data);
+    try std.testing.expectEqualStrings("{\"mcpServers\":{\"mikan\":{\"command\":\"python3\",\"args\":[\"Mikan 工坊\\\\mikan_mcp.py\"]}}}", data);
+    try std.testing.expect(local_config(path, &out, 8) == 0);
 }

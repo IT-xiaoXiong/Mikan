@@ -8,6 +8,30 @@ enum AgentRequest {
     case preview(String)
     case dismiss(String)
 
+    // Windows 构建也从这里导出双语文本。JSON 使用各宿主实际安装路径。
+    static func mcpPrompt(json: String, english: Bool) -> String {
+        if english {
+            return """
+            Please connect the local Mikan MCP server to this client. Merge the configuration below into the existing MCP settings, adapting the format if needed. Keep other servers and preferences intact. Check that all five Mikan tools load and tell me if I need to restart the client.
+
+            ```json
+            \(json)
+            ```
+
+            Use mikan_set_status with working for longer tasks. When I need to decide, use waitingApproval or mikan_remind and wait for my reply in the original chat. Report blockers with error and completion with done or a short mikan_say message. Keep private details out of reminders. If Mikan is unavailable, continue the task.
+            """
+        }
+        return """
+        请帮我把本机蜜柑 MCP 服务接入当前客户端。将下面的配置合并到已有 MCP 设置中，按客户端需要转换格式，保留其他服务和偏好。完成后检查蜜柑的 5 个工具是否可用，如需重启请告诉我。
+
+        ```json
+        \(json)
+        ```
+
+        耗时任务开始时用 mikan_set_status 上报 working。需要我决定时上报 waitingApproval 或调用 mikan_remind，并在原会话等待我回复。遇到阻塞时上报 error，完成时上报 done 或用 mikan_say 简报结果。提醒中请勿包含隐私信息，蜜柑不可用时继续原任务。
+        """
+    }
+
     enum Failure: Int, Error {
         case invalid = 400, unauthorized = 401, missing = 404, tooLarge = 413
     }

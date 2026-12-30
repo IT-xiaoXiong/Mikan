@@ -14,7 +14,8 @@
    - 头部由 `66` 增至 `67`，总向量由 `370` 增至 `371`（`5,936` 字节）；
    - 官方猫的 `eye2` 恒为 `(0,0,0,0)`，Metal 自定义分支由 `MIKAN_CUSTOM` 宏隔离，**保证 13 只官方猫逐像素零差异**；
    - 同步 5 处：`Sources/Geometry/RigPacking.swift`、`Resources/Mikan.metal`、`Tests/Contracts.swift`、`Windows/pet_host.h`、`Windows/shader.py`。
-3. **非 Orca 专属范围**：不改动或新增 Orca 专属 MCP/Hook 逻辑；保持标准 MCP 协议与主流客户端兼容。
+3. **设置焦点**　macOS 14 及以上通过 `focusEffectDisabled()` 关闭导航焦点环。macOS 13 保持兼容。打开设置及切换页面时仅清理设置窗口残留焦点，避开文本编辑和试按键。
+4. **标准 MCP 接入**　Mac 通过 Bundle 定位脚本，Windows 使用程序旁的脚本。两端在 `mcpServers.mikan` 中填入 `python3` 与完整路径，复用中英文提示词。服务仅处理 stdio MCP 的五个工具并识别客户端来源，凭据由本机桥接自动管理。
 
 ---
 
@@ -50,6 +51,7 @@
    - 顶部跟随：`y = min(topLimitY, catBounds.minY - cardSize.y - 10)`（确保大号/原尺寸顶部猫绝不被气泡遮挡）；
    - 桌面跟随：按「正上方 → 正下方 → 右侧 → 左侧」优先挑选与 `catBounds` 零交集且在 `visibleFrame` 内的位置；
    - `BubblePanel.swift` 直接使用该纯函数结果并绘制对应朝向的 `SpeechTail`（上下/隐藏）。
+   - 两端提醒操作区要提供清晰的按钮边界。Mac 面板接收首击，悬停时冻结位置，桌面输入监听跳过面板事件。用 QA 鼠标事件分别验证桌面与顶部推迟及准时恢复。
 2. **多 Agent 并发状态池（`Sources/Core/Reminder.swift` + `Sources/Core/MessageDirector.swift`）**：
    - 新增 `struct AgentPresencePool`：内部维护 `[String: (presence: AgentPresence, end: Date)]`；
    - `update(_ value: AgentPresence, now: Date)` 仅更新 `value.source` 槽位（`value.state == .idle` 时移除该槽位）；`prune(now: Date)` 清理各自到期条目；

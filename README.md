@@ -255,38 +255,15 @@ On Mac, **History** stores the last 20 messages locally, including text and sess
 
 Choose the system, warm paper or night cat theme. The reminder chime has its own switch. The focus timer offers 25+5, 45+10 and 15+3 minute sessions or custom durations, with stretch and water reminders. The paw menu shows the countdown and lets you pause or stop.
 
-### Recommended setup for agents
+### Connect Mikan through your agent
 
-With Python 3.9+ installed, enable local integration in **Work → Alerts & Agent**, choose **接入指引 → 复制一键配置命令**, then paste the command into Terminal and run it. On Windows, use PowerShell and keep `mikan_mcp.py` beside the app. Restart the client or open a new session to load all five tools. For an app in Applications, the command looks like this.
+1. Under **Work → Alerts & Agent**, switch on **Enable local agents** and wait for **Ready**.
+2. Choose **Copy MCP prompt** and send it to an MCP client such as Claude, Codex, Cursor or Antigravity. The prompt includes the installed script path so your agent can merge the settings in the format its client uses.
+3. Reload the client or open a new conversation if prompted. Ask the agent to send a progress update through Mikan. **Test message** previews the bubble locally.
 
-```sh
-python3 '/Applications/Mikan.app/Contents/Resources/mikan_mcp.py' --setup
-```
+**Copy MCP JSON** gives you the complete configuration for manual setup. Copy it again if you move the app. The bundled [MCP server](scripts/mikan_mcp.py) needs Python 3.9 or later. On Windows keep the script beside the executable. Mikan runs locally and leaves other apps’ settings untouched.
 
-Setup detects existing configuration directories for Antigravity, Codex, Claude Desktop, Claude Code and Cursor. It merges the Mikan MCP server, adds approval notification hooks for Codex and Claude Code, and skips missing clients. It keeps one `.mikan.bak` backup beside each existing file it changes. After moving the app, copy and run the command again from the new location to refresh the paths.
-
-- Append `--dry-run` to preview the changes.
-- Replace `--setup` with `--uninstall` to remove only Mikan’s server and hooks. You can preview this with `--dry-run` too.
-- For Orca or more control over individual clients, follow the manual steps below.
-
-### Manual setup and notifications
-
-1. **Enable local agent integration**. It starts off. Once enabled, Mikan listens only on `127.0.0.1` and writes the port and token to `~/.mikan/bridge.json` with mode `0600`. The bundled [mikan-mcp](scripts/mikan_mcp.py) requires Python 3.9+ and reads the token automatically.
-2. **Copy the configuration and start a new session**. Merge the JSON from **复制 MCP 配置 JSON** into Orca’s MCP settings, [Antigravity](https://antigravity.google/docs/mcp/) at `~/.gemini/config/mcp_config.json`, or [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) under Settings → Developer → Edit Config. For [Codex](https://developers.openai.com/codex/mcp/), choose **复制 Codex 配置 TOML** and paste into `~/.codex/config.toml`. Save and start a new session to load the five `mikan_*` tools. Restart Claude Desktop first. If you move `Mikan.app`, copy the configuration again to update its path.
-3. **Receive task updates**. The server provides [built-in instructions](https://modelcontextprotocol.io/specification/2025-11-25/schema#initializeresult) in new sessions. They suggest updates when longer tasks start, need approval, finish or hit a blocker, and skip short chats. The client and agent decide whether to call the tools. If your client ignores the instructions or you prefer an update every turn, choose **复制 Agent 协作提示词** and paste the stronger prompt into `GEMINI.md`, `AGENTS.md` or your system prompt. You can also say “Notify me through Mikan when you finish.” Set `MIKAN_AUTO_NOTIFY=0` in the MCP server’s `env` to disable built-in suggestions and keep manual calls available.
-
-Mikan identifies the MCP client automatically. Set `MIKAN_SOURCE` in the server environment to override it. Announcements disappear after 15 seconds or when you click ×. By default, `mikan_remind` repeats every five minutes until you choose **知道了**. Only local reminders offer completion and snooze controls. Approval cards stay visible by default until you dismiss them with **知道了** or the same source sends another status. Make the permission decision in the original session.
-
-**Manual approval notifications**. The setup command already installs these hooks. For manual setup, add them in [Codex](https://developers.openai.com/codex/hooks/) or [Claude Code](https://code.claude.com/docs/en/hooks). Replace the script path with the first entry in your MCP configuration’s `args` and use the same `--source` for both events in each client.
-
-| Event | Command |
-| --- | --- |
-| `PermissionRequest` | `python3 "/Applications/Mikan.app/Contents/Resources/mikan_mcp.py" --hook approval --source Codex` |
-| `PostToolUse` | `python3 "/Applications/Mikan.app/Contents/Resources/mikan_mcp.py" --hook clear --source Codex` |
-
-The hook can show a short command or filename on the desktop. It never grants or denies permission. If the tool never runs, `PostToolUse` may not fire, so dismiss the card manually. The hook exits silently when Mikan is offline.
-
-Try a link with **复制 mikan:// 示例**, run a limited action sequence or open a cat recipe in Studio for your approval. See [protocol and testing](docs/en/development.md#local-agent-protocol-and-checks).
+The five tools cover announcements, persistent reminders, work status, action sequences and cat previews. Make approval decisions in the original conversation. Dismissing a bubble only closes the card. See [protocol and testing](docs/en/development.md#local-agent-protocol-and-checks).
 
 ## Typing and staying out of the way on Mac
 

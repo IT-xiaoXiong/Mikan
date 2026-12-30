@@ -55,11 +55,9 @@ final class ReminderCenter: ObservableObject {
             changeBridge?(enabled)
         }
     }
-    @Published var port: UInt16?
+    @Published var ready = false
     @Published var feedback = ""
     var changeBridge: ((Bool) -> Void)?
-    var resetToken: (() -> Void)?
-    var readToken: (() -> String?)?
 
     init(defaults: UserDefaults?) {
         self.defaults = defaults
@@ -177,12 +175,12 @@ final class ReminderCenter: ObservableObject {
         if director.advance(&motion,now:now,placement:placement) { synchronize() }
     }
 
-    func layout(_ motion: Motion, screen: NSScreen, hasHat: Bool) {
+    func layout(_ motion: Motion, screen: NSScreen, hasHat: Bool, hovering: Bool) {
         guard !suspended, let card = director.card(motion,now:Date()) else { panel.hide(); return }
         if history.first?.id != director.history.first?.id { synchronize() }
         let pinned = (card.placement ?? placement) == .alwaysTopRight
         panel.display(card,count:queue.pending.count,center:motion.center,size:motion.effectiveSize,hasHat:hasHat,
-                      pinned:pinned,onTop:motion.onTop,screen:screen,theme:theme)
+                      pinned:pinned,onTop:motion.onTop,screen:screen,theme:theme,hovering:hovering)
         if heardRevision != queue.revision {
             heardRevision = queue.revision
             if reminderSound && queue.active != nil { sound.play(.chime,0.48) }

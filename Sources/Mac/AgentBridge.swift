@@ -21,8 +21,6 @@ final class AgentBridge {
         center.changeBridge = { [weak self] enabled in
             if enabled { self?.start() } else { self?.stop() }
         }
-        center.resetToken = { [weak self] in self?.rotate() }
-        center.readToken = { [weak self] in self?.token }
         if center.enabled { start() }
     }
 
@@ -49,23 +47,22 @@ final class AgentBridge {
         }
         self.token = token
         defaults?.set(token,forKey:Self.tokenKey)
-        center.port = port
+        center.ready = true
     }
 
-    private func rotate() {
-        guard let port = center.port else { return }
-        do {
-            try publish(port:port,token:newToken())
-            center.feedback = "已重置 Token，旧凭据已失效。"
-        } catch { center.feedback = "重置失败，请检查本机配置目录权限。" }
+    #if MIKAN_QA
+    func rotateForQA() throws {
+        guard let port = listener?.port else { throw CocoaError(.fileWriteUnknown) }
+        try publish(port:port.rawValue,token:newToken())
     }
+    #endif
 
     func stop() {
         guard let listener else { return }
         listener.cancel()
         self.listener = nil
         token = ""
-        center.port = nil
+        center.ready = false
         center.feedback = ""
         if FileManager.default.fileExists(atPath:discovery.path) {
             do { try FileManager.default.removeItem(at:discovery) }
@@ -93,7 +90,7 @@ final class AgentBridge {
                         do {
                             let secret = try self.defaults?.string(forKey:Self.tokenKey) ?? self.newToken()
                             try self.publish(port:port.rawValue,token:secret)
-                            self.center.feedback = "已连接本机回环地址。请妥善保管 Token。"
+                            self.center.feedback = ""
                         } catch { self.fail() }
                     case let .failed(error):
                         if case .posix(.EADDRINUSE) = error, port != .any { self.start(port:.any) }

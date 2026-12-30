@@ -10,6 +10,39 @@ private struct BubblePalette {
     var border: NSColor { dark ? NSColor(srgbRed:0.36,green:0.34,blue:0.36,alpha:1) : .white }
 }
 
+// 非激活面板由原生按钮直接命中，不要求小猫或设置窗口先获得焦点。
+private struct ReminderButton: NSViewRepresentable {
+    let title: String
+    let snooze: Bool
+    let perform: (Bool) -> Void
+
+    final class Button: NSButton {
+        var respond: (() -> Void)?
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override var acceptsFirstResponder: Bool { false }
+        @objc func pressed() { respond?() }
+    }
+
+    func makeNSView(context: Context) -> Button {
+        let button = Button(title:title,target:nil,action:#selector(Button.pressed))
+        button.target = button
+        button.identifier = NSUserInterfaceItemIdentifier(snooze ? "snooze" : "complete")
+        button.bezelStyle = .rounded
+        button.controlSize = .large
+        button.bezelColor = snooze ? nil : NSColor(teal)
+        return button
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: Button, context: Context) -> CGSize? {
+        CGSize(width:proposal.width ?? nsView.intrinsicContentSize.width,height:32)
+    }
+
+    func updateNSView(_ button: Button, context: Context) {
+        button.title = title
+        button.respond = { perform(snooze) }
+    }
+}
+
 private struct BubbleCard: View {
     let palette: BubblePalette
     let message: CompanionMessage
@@ -58,8 +91,10 @@ private struct BubbleCard: View {
             if kind != .announcement || callback != nil {
                 HStack(spacing:11) {
                     if kind == .reminder {
-                        Button(tr("✓ 已完成")) { perform(false) }.buttonStyle(.borderedProminent).tint(teal)
-                        Button(String(format:tr("%d 分钟后"),message.effectiveSnoozeMinutes)) { perform(true) }.buttonStyle(.borderless)
+                        ReminderButton(title:tr("✓ 已完成"),snooze:false,perform:perform)
+                            .controlSize(.large).frame(width:82,height:32)
+                        ReminderButton(title:String(format:tr("%d 分钟后"),message.effectiveSnoozeMinutes),
+                                       snooze:true,perform:perform).controlSize(.large).frame(width:94,height:32)
                     } else if kind == .notice || kind == .approval {
                         Button(tr("知道了")) { perform(false) }.buttonStyle(.bordered)
                     }
@@ -129,6 +164,7 @@ final class BubblePanel: NSPanel {
         isOpaque = false
         backgroundColor = .clear
         ignoresMouseEvents = false
+        becomesKeyOnlyIfNeeded = true
         isMovable = false
         hidesOnDeactivate = false
         animationBehavior = .none
@@ -149,8 +185,12 @@ final class BubblePanel: NSPanel {
     private(set) var catFrame = NSRect.zero
     private(set) var isDark = false
 
+    func isNear(_ point: NSPoint) -> Bool {
+        isVisible && frame.insetBy(dx:-38,dy:-38).contains(point)
+    }
+
     func display(_ message: CompanionMessage, count: Int, center: V2, size: Float, hasHat: Bool,
-                 pinned: Bool, onTop: Bool, screen: NSScreen, theme: BubbleTheme) {
+                 pinned: Bool, onTop: Bool, screen: NSScreen, theme: BubbleTheme, hovering: Bool) {
         let dark = theme == .dark || (theme == .system &&
             NSApp.effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua)
         let changed = shown != message || pending != count || pinned != pinnedLastTime || dark != isDark
@@ -183,10 +223,9 @@ final class BubblePanel: NSPanel {
                                      topLimitY:Float(upper))
         let cat = layout.catBounds
         catFrame = NSRect(x:CGFloat(cat.x),y:CGFloat(cat.y),width:CGFloat(cat.z-cat.x),height:CGFloat(cat.w-cat.y))
-        // 只在桌面且仍有净空时保留鼠标附近的按钮位置。
-        if !changed && !onTop && !pinned && isVisible && visible.contains(frame) &&
-            !frame.intersects(catFrame.insetBy(dx:-8,dy:-8)) &&
-            frame.insetBy(dx:-38,dy:-38).contains(NSEvent.mouseLocation) { return }
+        // 两个场地都为即将点击的指针固定卡片，换屏或体型改变时仍保留猫咪净空。
+        if hovering && !changed && !pinned && visible.contains(frame) && !frame.intersects(catFrame) &&
+            (!onTop || frame.maxY <= catFrame.minY-8) { return }
         tailAtBottom = layout.tail == .bottom
         tail.isHidden = !(tailAtBottom || layout.tail == .top)
         let y = CGFloat(layout.cardOrigin.y).rounded(tailAtBottom ? .up : .down)

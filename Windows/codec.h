@@ -15,4 +15,4 @@ int codec_response(const WireNote *note, char *data, uint32_t capacity);
 enum { HEALTH_ROUTE=100 };
 int local_request(const char *bytes,uint32_t length,const char token[64],uint32_t *body);
 int local_link(const char *bytes,uint32_t length,char *json,uint32_t *capacity);
-int local_config(const uint16_t *path,int toml,uint16_t *text,uint32_t capacity);
+int local_config(const uint16_t *path,uint16_t *text,uint32_t capacity);

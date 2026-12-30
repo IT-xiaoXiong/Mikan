@@ -121,7 +121,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             verifyLinks(prefs) { self.application(NSApp,open:[$0]) }
             prefs.page = .reminders
             showSettings()
-            verifyBridge(prefs,settings:settings!,directory:directory) { defaults.removePersistentDomain(forName:suite) }
+            verifyBridge(prefs,settings:settings!,directory:directory,bridge:bridge!) { defaults.removePersistentDomain(forName:suite) }
             return
         }
         #else
@@ -475,7 +475,9 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func showSettings() {
         if settings == nil {
-            let view=SettingsView(prefs:prefs,renderer:renderer)
+            let view=SettingsView(prefs:prefs,renderer:renderer) { [weak self] in
+                self?.clearNavigationFocus()
+            }
             let host=NSHostingView(rootView:view)
             let window=NSWindow(contentRect:NSRect(x:0,y:0,width:708,height:SettingsView.height),
                                 styleMask:[.titled,.closable,.fullSizeContentView],backing:.buffered,defer:false)
@@ -496,6 +498,14 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if settings?.isMiniaturized == true { settings?.deminiaturize(nil) }
             settings?.makeKeyAndOrderFront(nil)
         }
+        clearNavigationFocus()
+    }
+
+    private func clearNavigationFocus() {
+        guard let window = settings, window.attachedSheet == nil,
+              let responder = window.firstResponder, responder !== window,
+              !(responder is NSText), !(responder is PracticeButton.Button) else { return }
+        window.makeFirstResponder(nil)
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showSettings()

@@ -47,6 +47,8 @@ import Foundation
             let values = try choices.map(literal).joined(separator:",")
             return "static const wchar_t *\(name)[]={\(values)};\n"
         }
+        let prompts = [false,true].map { AgentRequest.mcpPrompt(json:"%ls",english:$0) }
+        try list("mcpPrompts",prompts).write(to:folder.appendingPathComponent("mcp_prompt.h"),atomically:true,encoding:.utf8)
         var studio = "static const wchar_t *aiPrompt=\(try literal(CustomCatRecipe.aiPromptTemplate));\n"
         studio += try list("patterns",CatPattern.allCases.map(\.name))
         studio += try list("hats",CatHat.allCases.map(\.name))

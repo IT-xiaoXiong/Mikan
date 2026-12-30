@@ -43,7 +43,7 @@ Preferences live in `HKCU\Software\Mikan\Desktop`. Upgrades read `Options1` thro
 
 Go to **Work → Alerts & Agent** to edit an interval, daily or weekly reminder. Preview the speech bubble on the left. A cat on the taskbar hops down before speaking unless limited to the taskbar. Pinned reminders stay in the top right. Confirm or snooze in the bubble.
 
-The local agent bridge is optional and off by default. To connect it, use Python 3.9+, keep `mikan_mcp.py` beside the app and paste the command from the setup guide into PowerShell. Reminders work with the bridge off.
+Local agents are off by default. Under **Work → Alerts & Agent → Agent link**, enable local agents and send **Copy MCP prompt** to your assistant. **Copy MCP JSON** gives you the standard configuration. Keep `mikan_mcp.py` beside the app and make Python 3.9+ available as python3 to your client. Local reminders work independently.
 
 Choose the system language, Simplified Chinese or English under **Work**. Fullscreen hiding, an app list, the `Ctrl + Alt + M` pause shortcut and startup at login are opt-in. If you move the executable, turn login launch off first and re-enable it from its new location.
 

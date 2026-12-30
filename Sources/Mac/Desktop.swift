@@ -163,6 +163,7 @@ final class Desktop: NSObject {
     var invited: Bool { motion.invited }
     func invite() { motion.invite(!motion.invited) }
     private var motion = Motion()
+    private var lastFreePointer: V2?
     private let sounds = Foley()
     private let power = PowerMonitor()
     var lowPowerCap30 = false {
@@ -317,7 +318,7 @@ final class Desktop: NSObject {
     }
 
     private func handle(_ event: NSEvent) {
-        guard running else { return }
+        guard running, event.window !== reminders.panel else { return }
         #if MIKAN_QA
         if simulate || (testPointer != nil && !checkInput) { return }
         let p=testPointer ?? NSEvent.mouseLocation
@@ -451,9 +452,16 @@ final class Desktop: NSObject {
         }
         #endif
         reminders.advance(&motion,now:Date())
-        motion.step(dt,mouse:mouse.vector,bounds:f.edges,options:options,perch:perch)
+        // 面板附近的指针只操作气泡。保留上一次运动输入，避免误触菜单栏引起换边或中断剧本。
+        let hovering = reminders.panel.isNear(mouse)
+        if !hovering { lastFreePointer = mouse.vector }
+        var motionPointer = lastFreePointer ?? mouse.vector
+        if hovering, motion.onTop, let perch {
+            motionPointer.y = min(motionPointer.y,perch.barMinY-38)
+        }
+        motion.step(dt,mouse:motionPointer,bounds:f.edges,options:options,perch:perch)
         let hasHat = options.activeCustomCat.map { $0.hat != .none } ?? (options.decoration != .none)
-        reminders.layout(motion,screen:display,hasHat:hasHat)
+        reminders.layout(motion,screen:display,hasHat:hasHat,hovering:hovering)
         if reportedTop != motion.onTop {
             reportedTop = motion.onTop
             reportTop?(reportedTop)

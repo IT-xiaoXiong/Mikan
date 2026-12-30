@@ -11,6 +11,7 @@
 #include "panel.h"
 #include "companion.h"
 #include "product.h"
+#include "mcp_prompt.h"
 
 enum { MAX_REQUEST=16384+4+65536, MAX_RESPONSE=4096 };
 typedef struct {
@@ -208,64 +209,31 @@ void agent_start(HWND window) {
     }
 }
 
-static BOOL help;
 void agent_paint(void) {
-    if(help) {
-        heading(L"接入指引",L"Python 3.10+",91);
-        label(L"按需复制命令，在 PowerShell 中运行。",L,125,RW,24,13,0,0,muted);
-        label(L"先用 --dry-run 预览，再决定是否配置。",L,149,RW,24,13,0,0,muted);
-        action(LINK_SETUP,L"复制配置命令",L,185,RW,FALSE);
-        action(LINK_JSON,L"复制 MCP 配置 JSON",L,236,170,FALSE);
-        action(LINK_TOML,L"复制 Codex TOML",L+180,236,170,FALSE);
-        action(LINK_SAMPLE,L"复制 mikan:// 示例",L,287,170,FALSE);
-        action(LINK_PROMPT,L"复制协作提示词",L+180,287,170,FALSE);
-        label(L"审批需回原会话。收起气泡不会同意请求。",L,334,RW,28,12,0,0,muted);
-        action(LINK_HELP,L"返回",L,414,RW,FALSE);
-    } else {
-        desk_toggle(LINK_SWITCH,L"启用本机 Agent 协同",94,port!=0);
-        wchar_t endpoint[64];
-        if(port) swprintf(endpoint,64,L"127.0.0.1:%u",(unsigned)port);
-        else wcscpy(endpoint,L"127.0.0.1");
-        raw_label(endpoint,L,129,RW,24,14,1,0,port?accent:muted);
-        label(L"允许本机助手发送提醒、动作和捏猫草稿。",L,158,RW,24,13,0,0,muted);
-        label(L"HTTP 请求需要 Token，请勿分享给他人。",L,182,RW,24,13,0,0,muted);
-        if(port) {
-            action(LINK_COPY,L"复制 Token",L,218,169,FALSE);
-            action(LINK_ROTATE,L"重置 Token",L+178,218,172,FALSE);
-            desk_toggle(LINK_URL,L"允许 mikan:// 链接",270,links);
-            label(L"链接无需 Token。仅支持通知、状态和配方草稿。",L,305,RW,23,12,0,0,muted);
-        }
-        action(LINK_BACK,L"日程提醒",L,414,166,FALSE);
-        action(LINK_HELP,L"接入指引",L+176,414,174,TRUE);
-    }
-    if(feedback) label(feedback,L,366,RW,33,12,0,0,accent);
+    desk_toggle(LINK_SWITCH,L"启用本机 Agent 协同",94,agent_enabled());
+    label(agent_enabled()?L"已就绪":L"未开启",L+207,94,88,32,13,1,1,port?accent:muted);
+    action(LINK_PROMPT,L"复制 MCP 接入提示词",L,150,RW,TRUE);
+    action(LINK_JSON,L"复制 MCP JSON",L,198,170,FALSE);
+    action(LINK_TEST,L"发送测试消息",L+180,198,170,FALSE);
+    label(L"打开开关后，复制接入提示词发给你的 Agent。",L,254,RW,24,13,0,0,muted);
+    label(L"Claude、Codex、Cursor、Antigravity 等都可以。",L,280,RW,24,13,0,0,muted);
+    if(feedback) label(feedback,L,329,RW,33,12,0,0,accent);
+    action(LINK_BACK,L"日程提醒",L,414,RW,FALSE);
 }
+
 static BOOL copy_info(int id) {
-    if(id==LINK_COPY) {
-        if(!port) return FALSE;
-        wchar_t text[65];
-        for(int i=0;i<=64;i++) text[i]=(wchar_t)token[i];
-        BOOL ok=copy_user_text(panel,text);
-        SecureZeroMemory(text,sizeof(text));
-        return ok;
-    }
-    if(id==LINK_SAMPLE)
-        return copy_user_text(panel,L"mikan://notify?title=Mikan&text=Hello&action=water");
-    if(id==LINK_PROMPT)
-        return copy_user_text(panel,tr(L"长任务开始、等待我审批和完成时，请用蜜柑告诉我。请勿发送密码或私密内容，审批由我在原会话完成。"));
-    wchar_t path[MAX_PATH],text[2048];
+    wchar_t path[MAX_PATH],json[1024],text[2048];
     DWORD n=GetModuleFileNameW(NULL,path,ARRAYSIZE(path));
-    if(!n || n>=ARRAYSIZE(path) || !PathRemoveFileSpecW(path) || !PathAppendW(path,L"mikan_mcp.py")) return FALSE;
-    if(id==LINK_SETUP) {
-        if(wcschr(path,L'\'')) return FALSE;
-        if(FAILED(StringCchPrintfW(text,ARRAYSIZE(text),L"python '%ls' --setup",path))) return FALSE;
-    } else if(!local_config(path,id==LINK_TOML,text,ARRAYSIZE(text))) return FALSE;
+    if(!n || n>=ARRAYSIZE(path) || !PathRemoveFileSpecW(path) || !PathAppendW(path,L"mikan_mcp.py") ||
+       !PathFileExistsW(path) || !local_config(path,json,ARRAYSIZE(json))) return FALSE;
+    if(id==LINK_JSON) return copy_user_text(panel,json);
+    if(FAILED(StringCchPrintfW(text,ARRAYSIZE(text),mcpPrompts[in_english()?1:0],json))) return FALSE;
     return copy_user_text(panel,text);
 }
+
 void agent_command(int id) {
     feedback=NULL;
-    if(id==LINK_PAGE || id==LINK_BACK) {page=id==LINK_PAGE;help=FALSE;return;}
-    if(id==LINK_HELP) {help=!help;return;}
+    if(id==LINK_PAGE || id==LINK_BACK) {page=id==LINK_PAGE;return;}
     if(id==LINK_SWITCH) {
         if(port) {
             if(links) agent_urls(FALSE);
@@ -275,14 +243,7 @@ void agent_command(int id) {
         } else if(!listen_local()) feedback=L"无法开启本机协同，请检查网络与配置目录权限。";
         BOOL active=agent_enabled();
         if(!save_data(enabledKey,&active,sizeof(active))) feedback=L"无法保存协同开关。";
-    } else if(id==LINK_URL && port) {
-        if(agent_urls(!links)) {
-            links=!links;
-            if(!save_data(linksKey,&links,sizeof(links))) feedback=L"无法保存协同开关。";
-        } else feedback=L"无法更改链接设置，请检查现有的默认程序。";
-    } else if(id==LINK_ROTATE && port) {
-        if(!panel_qa && MessageBoxW(panel,tr(L"重置后旧 Token 将失效，继续吗？"),L"Mikan",
-                                    MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES) return;
-        feedback=agent_discover(port,TRUE,token)?L"已重置 Token，旧凭据已失效。":L"重置失败，请检查本机配置目录权限。";
-    } else feedback=copy_info(id)?L"已复制到剪贴板。":L"复制失败，请检查安装目录和剪贴板。";
+    } else if(id==LINK_JSON || id==LINK_PROMPT) {
+        feedback=copy_info(id)?L"已复制到剪贴板。":L"复制失败，请检查安装目录和剪贴板。";
+    }
 }

@@ -217,15 +217,19 @@ public static class MikanWindowCheck {
         Request(port,key,"status","{\"state\":\"idle\",\"source\":\"QA\"}",200);
         Wait(delegate{return !IsWindowVisible(card);},"status cleared");
         Request(port,key,"script","{\"steps\":[{\"op\":\"wait\",\"seconds\":0.5}]}",200);
-        Click(w,639,235);
-        Wait(delegate{return File.ReadAllText(file)!=settings;},"rotate private token");
-        Request(port,key,"health","",401);
-        key=Regex.Match(File.ReadAllText(file),"\"token\":\"([0-9a-f]{64})\"").Groups[1].Value;
-        Request(port,key,"health","",200);
+        Click(w,510,167);
+        Wait(delegate{return Read(w,5)==2;},"copy MCP prompt");
+        Click(w,450,218);
+        Wait(delegate{return Read(w,5)==1;},"copy standalone MCP JSON");
+        Require(File.ReadAllText(file)==settings,"copy buttons must leave discovery unchanged");
+        Click(w,635,216);
+        Wait(delegate{return IsWindowVisible(card);},"send test reminder");
+        Click(card,68,(int)(Read(card,2)*96.0/GetDpiForWindow(card))+13);
+        Wait(delegate{return !IsWindowVisible(card);},"dismiss test reminder");
         Click(w,697,112);
         Wait(delegate{return !File.Exists(file);},"remove discovery");
         OpenPage(w,437,432,7);
-        Console.WriteLine("PASS isolated opt-in HTTP, fixed test messages, approval and clear, rotate and stop");
+        Console.WriteLine("PASS isolated opt-in HTTP, fixed test messages, approval and clear, MCP prompt, JSON and stop");
     }
     static void CheckAgenda(IntPtr pet,uint pid,IntPtr w,string output) {
         OpenPage(w,671,66,7);

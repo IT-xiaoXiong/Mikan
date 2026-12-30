@@ -53,6 +53,7 @@ struct SettingsView: View {
     static let height: CGFloat = 592
     @ObservedObject var prefs: Preferences
     let renderer: Renderer
+    let clearNavigationFocus: () -> Void
     private let previewSounds = Foley()
     @State private var editingName = false
     @State private var draftName = ""
@@ -104,6 +105,7 @@ struct SettingsView: View {
         .frame(width:708,height:Self.height)
         .tint(tint)
         .onChange(of:prefs.page) { page in
+            clearNavigationFocus()
             if page == .habits { accessible = AXIsProcessTrusted() }
         }
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in
@@ -146,6 +148,7 @@ struct SettingsView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .navigationFocusStyle()
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
@@ -753,6 +756,13 @@ struct SettingsView: View {
                 Image(systemName:"speaker.wave.3.fill")
             }.foregroundStyle(.secondary)
         }
+    }
+}
+
+private extension View {
+    @ViewBuilder func navigationFocusStyle() -> some View {
+        if #available(macOS 14, *) { focusEffectDisabled() }
+        else { focusable(false) }
     }
 }
 

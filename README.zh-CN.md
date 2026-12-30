@@ -255,38 +255,15 @@ Mac 的「消息记录」保留最近 20 条消息，包括正文与会话链接
 
 选「跟随系统」「浅色暖纸」或「深色夜猫」切换气泡外观。「提醒提示音」独立于互动音效。专注计时提供 25+5、45+10、15+3 分钟和自定义时长。到点小猫会提醒拉伸和喝水。可从爪印菜单查看倒计时、暂停或停止。
 
-### 推荐用一键命令接入 Agent
+### 让 Agent 帮你接入蜜柑
 
-准备好 Python 3.9 或更高版本，在「办公 → 提醒与协同」开启本机协同，点 **接入指引 → 复制一键配置命令**，粘贴到终端运行。Windows 请用 PowerShell，并将 `mikan_mcp.py` 保留在程序旁边。重启客户端或新开会话加载 5 个工具。下面的命令适用于安装在「应用程序」中的蜜柑。
+1. 在「办公 → 提醒与协同」打开 **启用本机 Agent 协同**，等右侧显示「已就绪」。
+2. 点 **复制 MCP 接入提示词**，直接发给 Claude、Codex、Cursor、Antigravity 等支持 MCP 的助手。提示词已包含这台设备上蜜柑脚本的实际位置，助手可以按客户端格式合并配置。
+3. 按助手提示重新加载客户端或新开会话，试着让它「用蜜柑告诉我任务进度」。只想看看气泡效果，可点 **发送测试消息**。
 
-```sh
-python3 '/Applications/Mikan.app/Contents/Resources/mikan_mcp.py' --setup
-```
+需要自行配置时，**复制 MCP JSON** 会给出完整的标准配置。移动应用后请重新复制。随包的 [MCP 服务](scripts/mikan_mcp.py) 需要 Python 3.9 或更高版本，Windows 请保留程序旁的脚本。蜜柑只在本机协同，不会替你修改其他应用的设置。
 
-命令根据现有配置目录识别 Antigravity、Codex、Claude Desktop、Claude Code 和 Cursor，合并蜜柑 MCP，并为 Codex 和 Claude Code 添加审批提醒 Hook。未检测到的客户端会跳过。首次改写已有文件时在同目录保存一份 `.mikan.bak` 备份。移动应用后，从新位置重新复制并运行命令即可更新路径。
-
-- 只看更改计划，可在末尾加 `--dry-run`。
-- 只移除蜜柑的 MCP 和 Hook，可将 `--setup` 换成 `--uninstall`。也可加 `--dry-run` 先预览。
-- Orca 和需要自行选择配置的用户可使用下方手动方式。
-
-### 手动配置与提醒方式
-
-1. **启用本机 Agent 协同**。开关默认关闭。开启后仅监听 `127.0.0.1`，端口和 Token 写入 `~/.mikan/bridge.json`（权限 `0600`）。随包的 [mikan-mcp](scripts/mikan_mcp.py) 需要 Python 3.9+，会自动读取文件，无需手填 Token。
-2. **复制配置并新开会话**。把「复制 MCP 配置 JSON」的内容合并到 Orca 的 MCP 设置、[Antigravity](https://antigravity.google/docs/mcp/) 的 `~/.gemini/config/mcp_config.json` 或 [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) 的「设置 → 开发者 → 编辑配置」。[Codex](https://developers.openai.com/codex/mcp/) 用户点「复制 Codex 配置 TOML」，粘贴到 `~/.codex/config.toml`。保存后新开会话加载 5 个 `mikan_*` 工具，Claude Desktop 需先重启。移动 `Mikan.app` 后请重新复制配置并更新路径。
-3. **让 Agent 主动提醒你**。MCP 服务默认在新会话中提供[协作指令](https://modelcontextprotocol.io/specification/2025-11-25/schema#initializeresult)，建议 Agent 在长任务开始、等待确认、完成或出错时通知你，简短问答不打扰。实际调用由客户端和 Agent 决定。若客户端忽略指令或希望每轮汇报，可点「复制 Agent 协作提示词」，把增强指令粘贴到 `GEMINI.md`、`AGENTS.md` 或系统提示词中。也可直接说「做完用蜜柑提醒我」。在 MCP 配置的 `env` 中设置 `MIKAN_AUTO_NOTIFY=0` 可关闭内置建议，仍能手动调用。
-
-蜜柑会从 MCP 客户端识别来源，也可在服务环境变量中指定 `MIKAN_SOURCE`。普通播报 15 秒后消失，可点右上角 × 提前关闭。`mikan_remind` 默认每五分钟重提，点「知道了」收起。仅本地提醒提供完成和推迟按钮。审批卡默认常驻，点「知道了」仅收起卡片，实际授权请回原会话操作。来自同一来源的新状态会撤回旧审批卡。
-
-**手动接入原生审批提醒**。一键配置已包含这两项，无需重复添加。手动配置时，在 [Codex](https://developers.openai.com/codex/hooks/) 或 [Claude Code](https://code.claude.com/docs/en/hooks) 的命令 Hook 中分别配置以下两条命令。将脚本路径换成 MCP 配置中 `args` 的第一项，为同一个客户端使用相同的 `--source`。
-
-| 事件 | 命令 |
-| --- | --- |
-| `PermissionRequest` | `python3 "/Applications/Mikan.app/Contents/Resources/mikan_mcp.py" --hook approval --source Codex` |
-| `PostToolUse` | `python3 "/Applications/Mikan.app/Contents/Resources/mikan_mcp.py" --hook clear --source Codex` |
-
-Hook 只发送提醒，不做权限决定。命令或文件名摘要可能显示在桌面上。工具未执行时可能没有 `PostToolUse`，可手动收起。蜜柑离线时 Hook 静默退出。
-
-还可用「复制 mikan:// 示例」试用链接，或让 Agent 运行受限动作剧本、将配方送入工坊预览。领养仍需自己确认。详见[协议与测试](docs/zh-CN/development.md#本机协同协议与验收)。
+蜜柑提供五个工具，可播报消息、发送常驻提醒、同步工作状态、表演动作和预览猫咪配方。审批请回原会话处理，点「知道了」只会收起气泡。详见[协议与测试](docs/zh-CN/development.md#本机协同协议与验收)。
 
 ## Mac 上的跟打和避让
 

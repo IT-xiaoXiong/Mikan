@@ -65,15 +65,15 @@ func captureOurWindows(_ windows: [Int:String]) {
 @MainActor
 func verifyLinks(_ prefs: Preferences, open: (URL) -> Void) {
     let center = prefs.reminders
-    let notify = URL(string:"mikan://notify?title=QA&text=hello&source=Orca&id=qa-link")!
+    let notify = URL(string:"mikan://notify?title=QA&text=hello&source=Cursor&id=qa-link")!
     open(notify)
     guard center.queue.active == nil else { exit(87) }
     center.enabled = true
     open(notify)
     guard center.queue.active?.id == "qa-link" else { exit(88) }
     center.dismiss("qa-link")
-    open(URL(string:"mikan://status?state=waitingApproval&source=QA&callback=orca%3A%2F%2Fsession")!)
-    guard center.queue.active?.callbackURL?.scheme == "orca", center.queue.active?.sticky == true else { exit(89) }
+    open(URL(string:"mikan://status?state=waitingApproval&source=QA&callback=cursor%3A%2F%2Fsession")!)
+    guard center.queue.active?.callbackURL?.scheme == "cursor", center.queue.active?.sticky == true else { exit(89) }
     open(URL(string:"mikan://status?state=idle&source=QA")!)
     let cat = CustomCatRecipe(name:"橘子",pattern:.tabby,hat:.orange)
     let code = try! RecipeShareCode.encode(cat)
@@ -89,11 +89,11 @@ func verifyLinks(_ prefs: Preferences, open: (URL) -> Void) {
 
 // Python 回环测试使用一次性目录控制 QA 实例，不读取用户的 Token，也不注册额外的网络路由。
 @MainActor
-func verifyBridge(_ prefs: Preferences, settings: NSWindow, directory: URL, cleanup: @escaping () -> Void) {
+func verifyBridge(_ prefs: Preferences, settings: NSWindow, directory: URL, bridge: AgentBridge, cleanup: @escaping () -> Void) {
     let center = prefs.reminders
     let files = FileManager.default
     let deadline = Date().addingTimeInterval(60)
-    let hook = directory.appendingPathComponent("hook-visible")
+    let approval = directory.appendingPathComponent("approval-visible")
     var sampled = false
     Task { @MainActor in
         do {
@@ -109,16 +109,16 @@ func verifyBridge(_ prefs: Preferences, settings: NSWindow, directory: URL, clea
                     let file = directory.appendingPathComponent(name)
                     guard files.fileExists(atPath:file.path) else { continue }
                     try? files.removeItem(at:file)
-                    if name == "rotate" { center.resetToken?() }
+                    if name == "rotate" { try bridge.rotateForQA() }
                     else { center.enabled = name == "enable" }
                 }
                 if let card = center.queue.active, card.cardKind == .approval, card.source == "Claude",
                    card.body.contains("Edit"), center.panel.isVisible {
-                    if !files.fileExists(atPath:hook.path) { try Data().write(to:hook) }
-                } else if files.fileExists(atPath:hook.path) {
-                    try files.removeItem(at:hook)
+                    if !files.fileExists(atPath:approval.path) { try Data().write(to:approval) }
+                } else if files.fileExists(atPath:approval.path) {
+                    try files.removeItem(at:approval)
                 }
-                if !sampled, let window = prefs.customCats.studio?.window, window.isVisible {
+                if !sampled, center.ready, let window = prefs.customCats.studio?.window, window.isVisible {
                     do {
                         if #available(macOS 14.4, *) {
                             // 等工坊完成首帧提交，截取成功之后才通知客户端继续。
@@ -161,6 +161,7 @@ private func clickWindow(_ window: NSWindow, x: CGFloat, y: CGFloat) {
 // directions of each sibling link. Never send a system-wide mouse event.
 @MainActor
 func verifyNavigation(_ prefs: Preferences, settings: NSWindow) async {
+    settings.makeKey()
     let language = Interface.english ? "en" : "zh"
     let original = prefs.options
     let targets: [(CGFloat,CGFloat,SettingsPage)] = [
@@ -178,6 +179,10 @@ func verifyNavigation(_ prefs: Preferences, settings: NSWindow) async {
                   settings.frame.size == NSSize(width:708,height:SettingsView.height) else {
                 print("Unexpected navigation",x,y,"wanted",page,"found",prefs.page)
                 exit(141)
+            }
+            if page == .playground {
+                guard !(settings.firstResponder is PracticeButton.Button) else { exit(144) }
+                print("playground selected after key practice, responder",String(describing:settings.firstResponder.map { type(of:$0) }))
             }
             if seen.insert(page).inserted {
                 if page == .habits {
@@ -206,7 +211,7 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         reminders.rules[0].schedule = .interval(minutes:1)
         let water = reminders.rules[0].message(at:Date())
         var pill = reminders.rules[1].message(at:Date())
-        pill.callbackURL = URL(string:"orca://session")
+        pill.callbackURL = URL(string:"cursor://session")
         reminders.notify(water)
         reminders.notify(pill)
         try await Task.sleep(nanoseconds:2_500_000_000)
@@ -224,8 +229,21 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
             let offset: CGFloat = window === bubble && y == 24 && bubble.tailAtBottom ? 12 : 0
             clickWindow(window,x:x,y:y+offset)
         }
+        func snoozeRect(_ view: NSView) -> NSRect? {
+            if let button = view as? NSButton, button.identifier?.rawValue == "snooze" {
+                guard button.acceptsFirstMouse(for:nil), button.isEnabled else { exit(145) }
+                return button.convert(button.bounds,to:nil)
+            }
+            for child in view.subviews {
+                if let rect = snoozeRect(child) { return rect }
+            }
+            return nil
+        }
         let pillClick = Date()
-        click(126)
+        guard let pillButton = snoozeRect(bubble.contentView!) else { exit(146) }
+        clickWindow(bubble,x:pillButton.midX,y:pillButton.midY)
+        try await Task.sleep(for:.milliseconds(180))
+        guard reminders.queue.snapshot.deferred.first?.message == pill else { exit(147) }
         reminders.placement = .alwaysTopRight
         try await Task.sleep(nanoseconds:1_600_000_000)
         guard reminders.queue.active == water, bubble.isVisible, !bubble.hasTail, screen.visibleFrame.contains(bubble.frame),
@@ -236,7 +254,8 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
             try await captureFrames([bubble.windowNumber:"reminders-pinned",pet.windowNumber:"reminders-cup"])
         }
         let waterClick = Date()
-        click(126)
+        guard let waterButton = snoozeRect(bubble.contentView!) else { exit(148) }
+        clickWindow(bubble,x:waterButton.midX,y:waterButton.midY)
         try await Task.sleep(nanoseconds:250_000_000)
         // 用真实点击后的队列副本推进时间，不必让窗口测试等待五分钟。
         var queue = reminders.queue
@@ -261,7 +280,7 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         // 即使旧客户端仍传 snoozeMinutes，外部常驻卡在原推迟按钮位置也没有操作。
         for linked in [false,true] {
             let notice = CompanionMessage(source:"Claude",title:"请查看方案",body:"有两处改动需要你确认。",
-                                          sticky:true,snoozeMinutes:10,callbackURL:linked ? URL(string:"orca://session") : nil,
+                                          sticky:true,snoozeMinutes:10,callbackURL:linked ? URL(string:"cursor://session") : nil,
                                           createdAt:Date())
             reminders.notify(notice)
             try await Task.sleep(nanoseconds:350_000_000)
@@ -278,13 +297,53 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         }
         print("verified local completion, sticky notices with acknowledgement only and optional callback")
 
+        reminders.dismiss(water.id)
+        reminders.dismiss(pill.id)
         let left = screen.visibleFrame.minX + screen.visibleFrame.width*0.26
         pet.testPointer = NSPoint(x:left,y:screen.visibleFrame.midY)
         var options = pet.options
-        options.top.scope = .topOnly
         options.top.hideInFullscreen = false
-        pet.configure(options)
         reminders.placement = .followCat
+        for top in [false,true] {
+            options.top.scope = top ? .topOnly : .desktopOnly
+            options.top.sizeMode = .fitNotch
+            pet.configure(options)
+            let ten = ReminderRule.presets[0].message(at:Date())
+            reminders.notify(ten)
+            try await Task.sleep(for:.seconds(1.8))
+            print("snooze target",top,bubble.isVisible,bubble.hasTail,bubble.isKeyWindow,ten.effectiveSnoozeMinutes,
+                  pet.topScene as Any,bubble.contentView.flatMap(snoozeRect) as Any)
+            guard bubble.isVisible, bubble.hasTail, !bubble.isKeyWindow, ten.effectiveSnoozeMinutes == 10,
+                  let button = snoozeRect(bubble.contentView!), button.width >= 80, button.height >= 26,
+                  (pet.topScene != nil) == top else { exit(149) }
+            let frame = bubble.frame, center = pet.qaCenter
+            // 先划过菜单栏避让带，再移入推迟按钮，模拟非激活面板的第一次按下和抬起。
+            pet.testPointer = NSPoint(x:frame.midX,y:frame.maxY-2)
+            try await Task.sleep(for:.milliseconds(400))
+            pet.testPointer = bubble.convertPoint(toScreen:NSPoint(x:button.midX,y:button.midY))
+            try await Task.sleep(for:.milliseconds(300))
+            guard bubble.frame == frame, !bubble.frame.intersects(bubble.catFrame),
+                  !top || abs(pet.qaCenter.x-center.x) < 1 else {
+                print("hover displaced card",frame,bubble.frame,center,pet.qaCenter); exit(160)
+            }
+            if #available(macOS 14.4, *) {
+                try await captureBubblePair(pet,screen:screen,name:top ? "ux-snooze-top" : "ux-snooze-desktop")
+            }
+            let before = Date()
+            clickWindow(bubble,x:button.midX,y:button.midY)
+            try await Task.sleep(for:.milliseconds(200))
+            var after = reminders.queue
+            guard !bubble.isVisible, !bubble.isKeyWindow, after.active == nil,
+                  let item = after.snapshot.deferred.first, item.message == ten,
+                  (600...600.3).contains(item.date.timeIntervalSince(before)) else { exit(161) }
+            after.tick(now:item.date.addingTimeInterval(-0.01))
+            guard after.active == nil else { exit(162) }
+            after.tick(now:item.date)
+            guard after.active == ten && after.snapshot.deferred.isEmpty else { exit(163) }
+            print("verified first click on 10 minute snooze, stationary hover and exact deadline",top ? "top" : "desktop",button)
+            reminders.dismiss(ten.id)
+            pet.testPointer = NSPoint(x:left,y:screen.visibleFrame.midY)
+        }
         let script = try ActionScript(steps:[.move(side:"pointer"),.wait(seconds:8)])
         reminders.notify(CompanionMessage(source:"Codex",title:"测试完成",body:"所有检查均已通过。",createdAt:Date(),script:script))
         try await Task.sleep(nanoseconds:1_800_000_000)
@@ -314,8 +373,8 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         try await Task.sleep(nanoseconds:250_000_000)
         guard !bubble.isVisible, reminders.queue.active == nil, pet.passesClicks else { exit(83) }
         print("verified reminders, priority, snooze, pinned bubble, acknowledgement and click-through",pet.diagnostics)
-        reminders.notify(CompanionMessage(source:"Orca",title:"报告已生成",body:"可以回到会话查看详情。",
-                                         callbackURL:URL(string:"orca://session"),createdAt:Date()))
+        reminders.notify(CompanionMessage(source:"Cursor",title:"报告已生成",body:"可以回到会话查看详情。",
+                                         callbackURL:URL(string:"cursor://session"),createdAt:Date()))
         try await Task.sleep(nanoseconds:350_000_000)
         if #available(macOS 14.4, *) {
             try await captureFrames([bubble.windowNumber:"reminders-announcement-link"])
@@ -324,13 +383,13 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         try await Task.sleep(nanoseconds:200_000_000)
         guard !bubble.isVisible, reminders.queue.active == nil else { exit(120) }
         func status(_ source: String, _ state: String) throws {
-            let url = URL(string:"mikan://status?source=\(source)&state=\(state)&retryMinutes=2&callback=orca%3A%2F%2Fsession")!
+            let url = URL(string:"mikan://status?source=\(source)&state=\(state)&retryMinutes=2&callback=cursor%3A%2F%2Fsession")!
             guard case let .status(value,message) = try AgentRequest.parse(url:url,now:Date()) else { exit(110) }
             reminders.update(value,message:message)
         }
         try status("Codex","waitingApproval")
         try status("Claude","waitingApproval")
-        try status("Orca","working")
+        try status("Cursor","working")
         try await Task.sleep(nanoseconds:400_000_000)
         guard let approval = reminders.queue.active, approval.source == "Codex", approval.cardKind == .approval,
               approval.expiresAt == nil, reminders.queue.pending.map(\.source) == ["Claude"] else { exit(111) }
@@ -362,39 +421,28 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         try await Task.sleep(nanoseconds:250_000_000)
         guard !bubble.isVisible && reminders.queue.active == nil else { exit(115) }
         print("verified announcement close, persistent approval, per-source withdrawal and acknowledgement")
-        click(654,143,in:settings)
-        try await Task.sleep(nanoseconds:700_000_000)
-        guard let sheet = settings.attachedSheet, sheet.isVisible,
-              sheet.frame.width <= settings.frame.width, sheet.frame.height <= settings.frame.height else { exit(103) }
-        if #available(macOS 14.4, *) {
-            try await captureFrames([sheet.windowNumber:"reminders-setup-guide"])
-        }
         let board = ReminderSettings.pasteboard
-        guard let path = Bundle.main.path(forResource:"mikan_mcp",ofType:"py") else { exit(130) }
-        click(sheet.frame.width-105,sheet.frame.height-80,in:sheet)
-        try await Task.sleep(nanoseconds:200_000_000)
-        let quoted = path.replacingOccurrences(of:"'",with:"'\\''")
-        guard board.string(forType:.string) == "python3 '\(quoted)' --setup" else { exit(131) }
-        print("verified one-click setup command with quoted bundle path")
-        click(90,32,in:sheet)
-        try await Task.sleep(nanoseconds:200_000_000)
-        guard let data = board.string(forType:.string)?.data(using:.utf8),
-              let json = try JSONSerialization.jsonObject(with:data) as? [String:[String:[String:Any]]],
-              let server = json["mcpServers"]?["mikan"], server["command"] as? String == "python3",
-              server["args"] as? [String] == [path], server.count == 2 else { exit(104) }
-        click(220,32,in:sheet)
-        try await Task.sleep(nanoseconds:200_000_000)
-        guard let toml = board.string(forType:.string), toml.hasPrefix("[mcp_servers.mikan]\ncommand = \"python3\"\nargs = "),
-              toml.contains(path) else { exit(105) }
-        click(370,32,in:sheet)
-        try await Task.sleep(nanoseconds:200_000_000)
-        guard let prompt = board.string(forType:.string),
-              ["mikan_set_status","working","mikan_say","mikan_remind"].allSatisfy(prompt.contains) else { exit(106) }
+        guard let path = Bundle.main.path(forResource:"mikan_mcp",ofType:"py"),
+              FileManager.default.fileExists(atPath:path) else { exit(130) }
+        click(381,174,in:settings)
+        try await Task.sleep(for:.milliseconds(300))
+        guard let prompt = board.string(forType:.string) else { print("Missing MCP prompt"); exit(131) }
+        click(505,174,in:settings)
+        try await Task.sleep(for:.milliseconds(300))
+        guard let text = board.string(forType:.string),
+              let json = try JSONSerialization.jsonObject(with:Data(text.utf8)) as? [String:[String:[String:Any]]],
+              json.count == 1, json["mcpServers"]?.count == 1, let server = json["mcpServers"]?["mikan"],
+              server["command"] as? String == "python3", server["args"] as? [String] == [path], server.count == 2,
+              prompt.contains(text), prompt == AgentRequest.mcpPrompt(json:text,english:Interface.english) else { exit(104) }
+        for english in [false,true] {
+            let value = AgentRequest.mcpPrompt(json:text,english:english)
+            let instructions = value.replacingOccurrences(of:text,with:"")
+            guard ["mikan_set_status","working","waitingApproval","mikan_say","mikan_remind","done","error"].allSatisfy(instructions.contains),
+                  ["token","127.0.0.1","端口","--setup","terminal","终端","orca"].allSatisfy({ !instructions.lowercased().contains($0) })
+                else { exit(106) }
+        }
         board.releaseGlobally()
-        click(sheet.frame.width-46,sheet.frame.height-34,in:sheet)
-        try await Task.sleep(nanoseconds:600_000_000)
-        guard settings.attachedSheet == nil else { exit(107) }
-        print("verified setup guide, JSON, Codex TOML and Agent prompt")
+        print("verified MCP prompt and plain JSON with current bundle path, both languages, no setup sheet")
         var rule = ReminderRule.presets[0]
         rule.activeHours = 9..<18
         rule.sticky = true
