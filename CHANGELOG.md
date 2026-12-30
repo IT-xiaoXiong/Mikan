@@ -2,6 +2,17 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
+## 2.6.0 · 2026-12-30
+
+- Meet Chestnut, the fourteenth cat. Golden eyes, an M-shaped brow and dark bands on the legs and tail distinguish this Chinese Li Hua. Cat Studio now supports more ear shapes, proportions and different eye colors.
+- 第十四只猫「栗子」来了。金瞳、额头 M 纹、四肢和尾巴上的深色环纹是这只狸花猫的标志。捏猫工坊也能调整耳形、身材和左右眼色。
+- Agent work gets its own visor and code panel. Clean is the default. Partner brings in one helper for brief visits and a high-five, with a random pick for unknown sources. Party shows all four. Completion celebrations end after 3–5 hops.
+- Agent 工作时，小猫戴上科技眼镜、点按光屏。默认纯净，可选一位搭档偶尔探头、扯耳朵和击掌，来源不明时随机选一位。热闹模式保留四人同屏。任务完成后庆祝 3 至 5 跳就回去玩。
+- Both platforms add focus sessions, reminder history, bubble themes, multiple agent sources and more bar activities. Free-roaming cats take longer naps. MCP setup prompts ask before editing global rules.
+- 双端新增专注计时、提醒历史、气泡主题、多来源协同和更多栏上动作。自由模式能睡得更久。MCP 接入提示词会要求助手先征求同意再写全局规则。
+- Actual letter bubbles remain opt-in. Strict recognition limits them to supported fields. Detected password inputs still stop letter bubbles. Keep patterns on when sharing your screen. macOS build 22 may need renewed Accessibility permission.
+- 实际字母仍需主动开启。可选严格识别以限制显示范围。识别到密码框会停止显示字母。共享屏幕时建议使用图案。Mac 构建号 22，升级后可能需要重新授权辅助功能。
+
 ## 2.5.1 · 2026-12-30
 
 This release brings together the 2.2–2.5 development milestones. The Mac build number is 21. Users testing 2.5.0 can upgrade directly.

@@ -21,9 +21,12 @@ Intel 和 AMD 电脑请使用 x64。安装版和便携版都没有数字签名�
 「互动 → 动作与声音」分别调整速度和步幅，或关闭「滚轮互动」。「乐园」选择活动区域，右键「任务栏乐园」点动作。
 用「逗一逗 → 陪它玩」拿出羽毛棒。普通指针连续几秒追不上，小猫会闹一会儿别扭，歇好自己回来。
 「办公」里可切换语言、全屏或指定应用隐藏、启用 Ctrl + Alt + M 暂停快捷键、登录启动和每日更新提醒。默认不检查更新，发现新版后由你下载并运行安装向导，或更换便携版。
-进入「办公 → 提醒与协同」安排提醒，选择让猫咪开口或固定在右上角。Agent 协同默认关闭。
-「互动 → 小心思」默认只显示图案。主动选择「实际字母」后，仅在小键盘展开、识别到普通多行编辑框时显示 A–Z。
-不读取编辑框内容，不保存输入。没认出输入框时只跟节奏，识别到密码框会捂眼。共享屏幕前请切回图案。
+进入「办公 → 提醒与协同」安排提醒，选择让猫咪开口或固定在右上角。Agent 协同默认关闭。点进「Agent 协同」可选纯净、搭档或热闹。搭档模式遇到未知来源时会随机选一位。
+「互动 → 小心思」默认选「可爱气泡」。选「实际字母」后，桌面小猫展开小键盘才会按键位显示 A–Z，空格冒爱心。
+新装默认关闭「严格识别输入框」，可尝试普通单行、多行框、部分网页编辑框和焦点明确的桌面空打。
+打开后仅支持普通原生多行编辑框。旧版已选「实际字母」的用户升级后会保留严格识别。
+不安装键盘钩子，只检查当前仍按住的单键，短按或重叠按键可能漏掉。不读取输入法或编辑框文字，不保存输入。
+焦点不明或超时只跟节奏，识别到密码框会捂眼。部分自绘控件未标记密码框，共享屏幕前请切回图案。
 左侧的「试按键」仅在设置控件有焦点时演示键位，按 Esc 结束。
 偏好保存在当前 Windows 用户的 Software\Mikan\Desktop 下。卸载会保留偏好和提醒。
 项目采用非商业许可。请保留 LICENSE.txt 和 ThirdPartyNotices.txt。
@@ -48,9 +51,13 @@ Use Play → Play guide to learn gestures or pick a toy from Play. Clicks pass t
 In Quiet, the cat changes resting spots along the bottom edge. After a snack it washes its face.
 After using the tray it shakes each back paw, runs a few laps and comes over for a rub.
 Adjust chase speed and stride in Interact → Motion & sound. Choose an area in Play and a scene in Taskbar.
-Typing shows symbols by default. With Letters enabled, A–Z key positions appear only while the toy keyboard is open
-and a supported native multiline editor is focused. Unknown fields use rhythm alone. Recognized password fields
-make the cat cover its eyes. No text is read from the editor or stored. Use symbols when sharing your screen.
+Interact → Habits defaults to Hearts. Choose Letters to show A–Z by key position while the cat’s desktop
+keyboard is open. Space gives a heart. Fresh installs have Strict field detection off. Try ordinary single-line
+and multiline inputs, supported web fields or the desktop itself when Mikan can confirm focus.
+Turn it on to limit letters to native multiline editors. Upgrading with Letters already selected keeps it on.
+Mikan checks for one key still down without a keyboard hook. Quick or overlapping taps can be missed.
+Mikan never reads editor or input method text or saves keystrokes. Unknown focus or a timeout means rhythm only.
+The cat covers its eyes for recognized passwords. Some controls omit that flag. Use Hearts when sharing your screen.
 Try individual keys in the focused Try keys control.
 Press Esc to end practice.
 Preferences are local to the Windows account. Quit the app before replacing it.

@@ -13,7 +13,7 @@ Setup installs to `%LOCALAPPDATA%\Programs\Mikan` for the current user and adds 
 
 ## Try it
 
-In 2.5.1, try **Play → Food & rest → Sploot** or **Window lounge**. If the rim is too short, the cat lounges on the desktop. You can also choose **Play → Expressions → Tail tuck**.
+Since 2.5.1, you can try **Play → Food & rest → Sploot** or **Window lounge**. If the rim is too short, the cat lounges on the desktop. You can also choose **Play → Expressions → Tail tuck**.
 
 - Choose Close, Roam or Quiet from **Companion mode**. Close includes occasional play breaks. In Roam the cat explores the current display, runs, rests and occasionally visits your pointer. Quiet favors both ends of the bottom edge. You can call the cat over in any mode.
 - In **Play**, try **Window** (window), **Please!** (bow), **Yarn** (yarn) or **Hiss** (hiss). With room above a window, the cat faces it, jumps up and chooses an activity. Some Edit and RichEdit controls can also provide a ledge when typing assistance is on and input has paused. A request with no suitable surface becomes a peek from the side. See the [synthetic window demo](../docs/media/ledge.mp4).
@@ -27,23 +27,27 @@ In 2.5.1, try **Play → Food & rest → Sploot** or **Window lounge**. If the r
 - Left and right clicks swat with the corresponding paw. Middle clicks use both. Drag to grip or shake to make the cat dizzy. [Scroll up to see the cat climb away, down to see it reach toward you, or sideways for a profile view](../docs/media/wheel.gif). On vertical scrolls the cat braces its back paws and scratches straight ahead, with a little tail flick. Occasionally it rolls once. Each gesture keeps one action. Dragging, typing along and independent play take priority.
 - Left-click the cat icon in the notification area to pause or resume. Right-click for the menu. Check the hidden tray icons if necessary.
 - Choose **Switch cat → Ginkgo** for the silver longhair, **Preview → Type** for a scripted typing animation, **Type with me next time** to invite the kitten to type along, or **Quit Mikan** to quit.
-- Live typing defaults to rhythm and uses the caret or pointer for positioning. With **Letters** enabled, A–Z key positions appear only while the toy keyboard is out and a supported multiline Edit or RichEdit control has focus. Recognized password fields make the cat cover its eyes. Unknown controls use rhythm alone. The app never reads editor text or stores keystrokes. Some browser and custom fields are unrecognizable. Very brief taps can be missed. Switch to symbols before screen sharing.
+- Live typing uses the caret or pointer to stay clear of your text. **Interact → Habits** defaults to **Hearts**. Choose **Letters** to show A–Z by physical key position while the cat’s desktop keyboard is open. Space gives a heart, including when you select a Pinyin candidate.
+- **Strict field detection** is off on fresh installs. Try ordinary single-line and multiline editors or type with the desktop itself in focus. For native Edit and RichEdit controls Mikan checks the window style. For web inputs it checks focus properties in the background using UI Automation. A web field must identify itself as a non-password Edit control. Turn strict detection on for letters only in supported native multiline editors. Upgrades keep it on if you already used **Letters**.
+- Mikan checks for one key still held down, without a keyboard hook. Brief or overlapping taps may be missed. It never reads editor or input method text or saves keystrokes. Unknown focus or a timeout means rhythm only. A recognized password field makes the cat cover its eyes. Some custom fields omit the password flag. Switch to **Hearts** before screen sharing.
 
 ## Settings
 
 ![Ginkgo in the appearance panel](../docs/media/windows-settings.png)
 
-Right-click the tray icon and select **Mikan settings**, or open the program again. The left panel previews 37 desktop animations. Under the typing preview, click **Try keys** and try Q, A, Z, P, Space and Return. Esc or moving focus ends this local test. Live typing supports symbols, letters or just paw movements. **Cat** offers thirteen cats, two accessories, nicknames, temperament and tail length per cat, size, outline and pointer decorations. **Interact → Motion & sound** controls chase speed, stride length, energy, sleep delay, scroll play, stumbling and sound. The default pairing is **Brisk** (brisk) and **Easy** (open stride). **Interact → Habits** controls independent activities, typing and recall. Enter saves a nickname and Esc cancels. Sound is off by default.
+Right-click the tray icon and select **Mikan settings**, or open the program again. The left panel previews 37 desktop animations. Under the typing preview, click **Try keys** and try Q, A, Z, P, Space and Return. Esc or moving focus ends this local test. Live typing supports symbols, letters or just paw movements. **Cat** offers fourteen cats including Chestnut, the Chinese Li Hua, two accessories, nicknames, temperament and tail length per cat, size, outline and pointer decorations. **Interact → Motion & sound** controls chase speed, stride length, energy, sleep delay, scroll play, stumbling and sound. The default pairing is **Brisk** (brisk) and **Easy** (open stride). **Interact → Habits** controls independent activities, typing and recall. Enter saves a nickname and Esc cancels. Sound is off by default.
 
 Open **Cat → Cat Studio** to create a cat or import a recipe. Choose ears, leg length and build, or enable odd eyes to set the right eye separately. Photo sampling uses colors from the center and leaves the tail alone. Keep the length unspecified or select short, standard or long. Preview JSON or `MIKAN1-` imports before saving.
 
-Preferences live in `HKCU\Software\Mikan\Desktop`. Upgrades read `Options1` through `Options6`. New settings use `Options7`. Closing settings leaves the cat running. Quit from the tray.
+Preferences live in `HKCU\Software\Mikan\Desktop`. Upgrades read `Options1` through `Options8`. `Options9` adds room for Chestnut and preserves nicknames, temperaments, tail lengths and the strict detection preference. Closing settings leaves the cat running. Quit from the tray.
 
 ### Focus and updates
 
 Go to **Work → Alerts & Agent** to edit an interval, daily or weekly reminder. Preview the speech bubble on the left. A cat on the taskbar hops down before speaking unless limited to the taskbar. Pinned reminders stay in the top right. Confirm or snooze in the bubble.
 
 Local agents are off by default. Under **Work → Alerts & Agent → Agent link**, enable local agents and send **Copy MCP prompt** to your assistant. **Copy MCP JSON** gives you the standard configuration. Keep `mikan_mcp.py` beside the app and make Python 3.9+ available as python3 to your client. Local reminders work independently.
+
+When an agent reports `working`, the cat on your desktop or taskbar puts on a translucent visor and taps a floating display. Choose **AI helpers** under **Work → Alerts & Agent → Agent link**. Clean is the default and shows just the cat and display. Partner brings in one helper for quick peeks, ear tugs and high-fives. Unknown sources get a random helper. Party keeps all four passing lights around the display. The animation never reads your editor or keystrokes. A `done` update brings a heart and 3–5 hops, then the cat returns to its routine.
 
 Choose the system language, Simplified Chinese or English under **Work**. Fullscreen hiding, an app list, the `Ctrl + Alt + M` pause shortcut and startup at login are opt-in. If you move the executable, turn login launch off first and re-enable it from its new location.
 
@@ -71,7 +75,7 @@ For an isolated build use `./Windows/build.sh --qa`, then `python3 Windows/guest
 
 Bootstrap verifies pinned Swift Wasm SDK, WABT, Zig and NSIS downloads with SHA-256 and extracts them under `.build/windows/tools`. Override the default `Windows 11` VM with `MIKAN_VM`. Set `MIKAN_WINDOWS_ROOT` to the guest's project path when it cannot be derived from `\\Mac\Home`.
 
-Only build copies of the Swift files have platform imports replaced. A small vector math shim fills the remaining gaps. Swift targets WASI, then wasm2c and Zig compile it ahead of time to machine code. The [shader converter](shader.py) translates [Metal](../Resources/Mikan.metal) into HLSL for the guest's built-in shader compiler. The executable embeds the bytecode. Edit sources, regenerate and check the 371-vector buffer contract after rig changes.
+Only build copies of the Swift files have platform imports replaced. A small vector math shim fills the remaining gaps. Swift targets WASI, then wasm2c and Zig compile it ahead of time to machine code. The [shader converter](shader.py) translates [Metal](../Resources/Mikan.metal) into HLSL for the guest's built-in shader compiler. The executable embeds the bytecode. Edit sources, regenerate and check the 372-vector buffer contract after rig changes.
 
 The `test` command uses synthetic input and the renderer's own pixels. On Windows, passing a new output path to `.build/windows/test-aarch64.exe` exports 15 premultiplied BGRA samples at 320 × 320. The `windows` check runs each build with a dedicated QA window class and mutex. It checks the overlay, tray, practice control and clean exit without touching regular preferences. The `setup-test` command recompiles the wizard with unique test paths and registry keys. It checks fresh installs, upgrades, removal and preservation of unrelated files. Tests send events only to their own windows.
 

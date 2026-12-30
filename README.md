@@ -27,13 +27,13 @@ Mikan is a free **desktop pet for macOS and Windows** inspired by [Cat Cursor](h
 
 The cat follows you across apps. Your clicks pass through to the app underneath. No account or model download is needed. Background update checks are off by default.
 
-> **Mikan 2.5.1**　[Download on GitHub](https://github.com/IT-xiaoXiong/Mikan/releases/latest) · [Download on Gitee](https://gitee.com/it-xiaoxiong/Mikan/releases/latest) · [Choose a build](#choose-a-build) · [Changelog](CHANGELOG.md)
+> **Mikan 2.6.0**　[Download on GitHub](https://github.com/IT-xiaoXiong/Mikan/releases/latest) · [Download on Gitee](https://gitee.com/it-xiaoxiong/Mikan/releases/latest) · [Choose a build](#choose-a-build) · [Changelog](CHANGELOG.md)
 >
-> This branch includes v2.6 features in development. The download links above point to the published stable release.
+> New in 2.6.0 · Meet Chestnut, pick a helper for the code panel and try a focus session.
 >
 > Windows offers an installer and a portable ZIP. To build from source, see the [macOS quick start](#get-started-on-macos) or [Windows guide](Windows/README.md).
 
-## Thirteen cats, three ways to keep you company
+## Fourteen cats, three ways to keep you company
 
 <p align="center">
   <picture>
@@ -42,7 +42,7 @@ The cat follows you across apps. Your clicks pass through to the app underneath.
   </picture>
 </p>
 
-Cloud, a blue bicolor Ragdoll, hides in a box. Sesame, the tuxedo cat, reaches up for a hug. Hanami, a short-tailed calico, chases yarn. **All thirteen cats know these tricks.** Meet four newcomers, too. Cocoa has dark points, Opal has mismatched eyes and a white coat, Toast has short legs, and Lilac has folded ears. Try a tiny mandarin or a bow in **Cat → Accessory**. Give each one a nickname and choose from six temperaments in **Cat** to change how often they pick each game.
+Cloud, a blue bicolor Ragdoll, hides in a box. Sesame, the tuxedo cat, reaches up for a hug. Hanami, a short-tailed calico, chases yarn. **All fourteen cats know these tricks.** Look for Chestnut, the Chinese Li Hua with golden eyes, a striped brow and a black-tipped tail. Cocoa has dark points, Opal has mismatched eyes and a white coat, Toast has short legs, and Lilac has folded ears. Try a tiny mandarin or a bow in **Cat → Accessory**. Give each one a nickname and choose from six temperaments in **Cat** to change how often they pick each game.
 
 | Companion mode | What to expect |
 | --- | --- |
@@ -51,6 +51,8 @@ Cloud, a blue bicolor Ragdoll, hides in a box. Sesame, the tuxedo cat, reaches u
 | Quiet | Picks a spot along the bottom edge, usually near either side. Occasionally changes beds, finds a snack or comes over. Typing avoidance is still available. |
 
 Switch from the menu or **Mikan settings → Interact → Habits**. In Roam or Quiet, choose **Come keep me company** for a brief visit. In Close you can disable independent play with **Play alone when idle**.
+
+In Roam, a short pause is a chance to sit. Before a longer rest, the cat kneads, settles down and occasionally rolls over in its sleep. A catnap lasts 20–45 seconds, a regular sleep 1–3 minutes and an occasional deep sleep 3–5 minutes. Toys and spontaneous visits wait until the cat wakes up. Click the cat or call it back to wake it sooner. Window ledges, the menu bar and the taskbar have their own shorter routines.
 
 For [longer bounds across the screen](docs/media/pursuit.mp4), try **Sprint** and **Long** under **Interact → Motion & sound**. Chase speed and stride length have separate controls. The defaults are **Brisk** and **Easy**.
 
@@ -172,9 +174,13 @@ On Windows, startup at login and daily update reminders are optional. Checks use
 | --- | --- |
 | Click the name to edit it. Preview running, swatting, rolling and napping. | Use **Interact → Habits** to adjust companion mode, typing assistance and bubbles. |
 
-Open **Play** in Settings to choose the desktop, both areas or just the taskbar. The cat walks, plays and naps along the edge of a horizontal taskbar. It returns to the desktop if no usable strip is reserved, including vertical or hidden taskbars. The cat can cover its eyes for standard Windows password boxes. Web and custom controls may not expose the flag.
+Open **Play** in Settings to choose the desktop, both areas or just the taskbar. The cat walks, plays and naps along the edge of a horizontal taskbar. It returns to the desktop if no usable strip is reserved, including vertical or hidden taskbars.
 
-Opening the app again also brings up settings. Live typing shows symbols by default. Opt into **Letters** to show A–Z key positions only when the toy keyboard is open and a supported multiline editor has focus. Unrecognized fields use rhythm alone. The video uses scripted keys and pointer movements. **Try keys** responds only while it has focus.
+Open the app again to bring up Settings. Under **Interact → Habits**, **Hearts** is the default. Choose **Letters** to show A–Z by physical key position while the cat’s desktop keyboard is open. Space gives a heart. Mikan never reads text from your input method. The video uses scripted keys and pointer movements. **Try keys** responds only while it has focus.
+
+Fresh installs have **Strict field detection** turned off. Mikan can recognize single-line and multiline editors, the desktop itself and some web fields that Windows identifies as non-password text inputs. Turn strict detection on to limit letters to supported native multiline editors. Upgrading with **Letters** already selected keeps that stricter behavior.
+
+Mikan checks for one key still held down, without a keyboard hook. Very quick or overlapping taps may be missed. If focus is uncertain or the check times out, the cat follows the rhythm. It covers its eyes when it detects a password field. Some custom controls omit that flag. Switch to **Hearts** before sharing your screen.
 
 | ![Windows Cat Studio with tail options](docs/media/windows-studio.png) | ![Weekly reminder editor and speech preview in Settings](docs/media/windows-weekly-rule.png) |
 | --- | --- |
@@ -203,7 +209,7 @@ The standard build downloads a checksum-pinned copy of [Sparkle](https://sparkle
 
 Mikan appears in the Dock by default. Click its icon or reopen the app to bring up settings. You can hide the icon under **Cat**. If the paw is crowded out of the menu bar, reopen the app and use **Quit Mikan** at the bottom of the window to quit.
 
-Look for the **paw in the menu bar**. Choose a language in **Work → General & focus → Language**, or follow the system setting. Choose **Switch cat** to switch between thirteen catalog cats and your saved cats, **Mikan settings** for settings, **Pause** to pause, **Resume** to resume or **Quit Mikan** to quit.
+Look for the **paw in the menu bar**. Choose a language in **Work → General & focus → Language**, or follow the system setting. Choose **Switch cat** to switch between fourteen catalog cats and your saved cats, **Mikan settings** for settings, **Pause** to pause, **Resume** to resume or **Quit Mikan** to quit.
 
 Open **Mikan settings → Play** to choose desktop only, both places (the default), or the menu bar only. With **Fit notch**, the cat lowers its tail to fill the menu bar. **Cozy** is around 60 pt. **Original** keeps the desktop size. Both larger modes let paws extend below the bar. When you point at its side of the bar, the cat switches sides. Chase it twice and it hides behind the notch. You can switch to fading in place or turn avoidance off. Disabling all three zones pauses visits.
 
@@ -238,7 +244,7 @@ Both editors offer upright or folded ears, regular or short legs, and slim, regu
 
 On Windows, open **Cat → Cat Studio**. Local color sampling uses the center of the photo. Both platforms import recipes and share codes. Here’s how the Mac editor works.
 
-Go to **Mikan settings → Cat → My cats** and click **Create a cat**. Start with eight looks, then pick from six patterns, fur and eye colors, long hair, white paws and chin, four hats and three neck accessories. Watch the 3D preview run, nap, peek and chase a butterfly. Choose one of eight personalities and fine-tune appetite, playfulness, laziness, affection and shyness.
+Go to **Mikan settings → Cat → My cats** and click **Create a cat**. Start with nine looks, then pick from seven patterns including Li Hua, fur and eye colors, long hair, white paws and chin, four hats and three neck accessories. Watch the 3D preview run, nap, peek and chase a butterfly. Choose one of eight personalities and fine-tune appetite, playfulness, laziness, affection and shyness.
 
 - Under **AI 照片与分享**, drag in a photo or click the dashed box to choose one. Mikan estimates a pattern, three coat colors and white socks locally on your Mac. For best results use one cat in even light. Shadows or multiple animals can affect the estimate. Correct the pattern under **当前花纹** and fine-tune colors in **外观**.
 - To include eye color, hair length or accessories, copy the prompt, send it with your photo to an AI tool of your choice, paste the reply with ⌘V or **粘贴**, then click **解析导入**.
@@ -259,9 +265,22 @@ Choose the system, warm paper or night cat theme. The reminder chime has its own
 
 1. Under **Work → Alerts & Agent**, switch on **Enable local agents** and wait for **Ready**.
 2. Choose **Copy MCP prompt** and send it to an MCP client such as Claude, Codex, Cursor or Antigravity. The prompt includes the installed script path so your agent can merge the settings in the format its client uses.
-3. Reload the client or open a new conversation if prompted. Ask the agent to send a progress update through Mikan. **Test message** previews the bubble locally.
+3. After setup, if the agent can locate the client's global rules file (such as `AGENTS.md`) and finds no Mikan rule, the prompt asks it to show the path and ask once about adding occasional reminders across projects. It should append the rule only with your explicit consent. You can skip this step and still use Mikan. Project rules stay unchanged.
+4. Reload the client or open a new conversation if prompted. Ask the agent to send a progress update through Mikan. **Test message** previews the bubble locally.
 
-**Copy MCP JSON** gives you the complete configuration for manual setup. Copy it again if you move the app. The bundled [MCP server](scripts/mikan_mcp.py) needs Python 3.9 or later. On Windows keep the script beside the executable. Mikan runs locally and leaves other apps’ settings untouched.
+**Copy MCP JSON** gives you the complete configuration for manual setup. Long prompts and configurations open in a preview, as does a failed clipboard copy. Select text to copy it manually or choose **Copy all**. Copy it again if you move the app. The bundled [MCP server](scripts/mikan_mcp.py) needs Python 3.9 or later. On Windows keep the script beside the executable. Mikan runs locally and leaves other apps’ settings untouched.
+
+When an agent reports `working` through `mikan_set_status`, the cat puts on a translucent visor and taps a floating display. Strips of color scroll faster with each tap. The animation never reads your editor or keystrokes. Typing along with you, typing reminders and explicit `keyboard` scripts still use the miniature keyboard.
+
+Choose **Work → Alerts & Agent → AI helpers**. On Windows, open **Agent link** within Alerts & Agent.
+
+- **Clean** shows just the cat, visor and code panel. This is the default.
+- **Partner** brings in one helper for a quick peek. She sometimes returns during long tasks, tugs an ear when approval is needed, looks puzzled on errors and high-fives the cat on completion.
+- **Party** keeps all four helpers passing little lights around the display while the cat works.
+
+Partner uses the reported source as a visual hint. Codex, Claude, Antigravity and DeepSeek get the white dragon, orange flower, star cat and blue whale respectively. Other or unnamed sources get a random helper who stays the same for the active task while that source's status remains valid. The animation neither verifies client identity nor connects to additional AI services.
+
+When the agent reports `done`, the cat celebrates with a heart and 3–5 hops. It then returns to its routine, even if the completion status is still active.
 
 The five tools cover announcements, persistent reminders, work status, action sequences and cat previews. Make approval decisions in the original conversation. Dismissing a bubble only closes the card. See [protocol and testing](docs/en/development.md#local-agent-protocol-and-checks).
 
@@ -271,11 +290,12 @@ The five tools cover announcements, persistent reminders, work status, action se
 
 1. Go to **Mikan settings → Interact → Habits → Type → Try keys**. Try Q, A, Z, P, Space and Return. The paws reach across rows and the key lights on contact. The space bar faces the cat. Esc or moving focus ends practice. No global permission is required for this test.
 2. Enable **Move aside or type with me** and choose **Type with me** from the paw menu for a one-time invitation. Type in a multiline editor, wait for the cat to sit down and keep typing. Left to itself, the cat may step away, nap, wander or fetch its keyboard. A passing caret dims the cat. If the caret stays close, the cat packs up, walks clear and resumes typing.
-3. **Hearts** follows the rhythm with hearts, stars and fish. **Paws only** hides the bubbles. **Letters** requires macOS Accessibility access and shows A–Z only in recognized multiline editors. Mikan maps physical US QWERTY positions, including Pinyin keystrokes. Space produces a heart. When only rhythm is available or a multiline editor cannot be verified, the cat can only show symbols. Digits, punctuation, Return, Delete, Tab and arrows have paw targets without displaying their contents. Up to five bubbles rise from the keys and fade.
+3. **Hearts** is the default and shows hearts, stars and fish. **Paws only** hides the bubbles. To use **Letters**, grant macOS Accessibility access. Letters appear only while the desktop cat has its keyboard out. A–Z follow physical US QWERTY positions, even with Pinyin. Mikan never reads candidates or composed text. Space gives a heart. Digits, punctuation, Return, Delete, Tab and arrows have paw targets without displaying their contents. Up to five bubbles rise from the keys and fade.
+4. **Strict field detection** is off on fresh installs. The cat can also type along in recognized single-line fields, including search boxes, or when the desktop itself has focus. Turn it on for letters only in recognized multiline editors. Upgrades keep strict detection on if you already used **Letters**.
 
 [Watch a simulated Pinyin and eye-covering example](docs/media/privacy.mp4)
 
-Settings receives practice keys directly. For live typing, check **Interact → Habits → Last check**. Mikan gives a busy Pinyin editor a moment to respond in the background. If the check times out or focus is uncertain, it falls back to symbols. If one event is missing, Mikan can check once for a single letter still held down. This requires existing permission, the same verified multiline editor, a visible cat keyboard and no secure input. Released keys, ambiguous input and focus changes cannot supply a letter.
+Settings receives practice keys directly. For live typing, check **Interact → Habits → Last check**. Mikan gives a busy Pinyin editor a moment to respond in the background. If the check times out or focus is uncertain, the cat follows the rhythm with symbols. If one event is missing, Mikan can check once for a single letter still held down. This requires existing permission, the same eligible focus, a visible cat keyboard and no secure input. Released keys, ambiguous input and focus changes cannot supply a letter.
 
 Recognized password fields and Secure Event Input suspend typing and clear the bubbles. The desktop cat closes its eyes and raises both paws. Custom controls may omit the password flag. Actual letters are visible on screen. Switch to symbols or paws before entering sensitive information or sharing your screen. Switching apps clears any letters. An ad hoc signature change may require granting access again. Open the help under **Interact → Habits → Letters** for the steps.
 
