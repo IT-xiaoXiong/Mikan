@@ -27,32 +27,47 @@ extension Checks {
             var o = Options(size:184)
             o.top.scope = .topOnly
             o.top.sizeMode = mode
-            for h: Float in [24,32,38] {
-                let z = PerchZones(barMinY:982-h,barMaxY:982,barHeight:h,notch:nil,
-                                   leftZone:V4(0,982-h,760,982),trayZone:V4(760,982-h,1512,982))
+            func checkShelf(_ z: PerchZones, panel: Bool) {
                 var motion = Motion()
-                motion.setPresence(AgentPresence(state:.working))
+                if panel { motion.setPresence(AgentPresence(state:.working)) }
+                else { motion.announce(.report) }
                 for _ in 0..<130 {
                     motion.step(1/60,mouse:V2(560,100),bounds:V4(0,0,1512,982),options:o,perch:z)
                 }
                 let unit = (motion.effectiveSize/3.55*canvasSpan).rounded()/canvasSpan
                 let center = motion.center
-                precondition(motion.onTop && motion.pose.activity.keyboard.reveal > 0.99)
-                let result = place(center,motion.effectiveSize,true,V4(12,12,1500,z.barMinY-12))
-                precondition(result.tail == .top)
-                if mode == .fitNotch {
+                let activity = motion.pose.activity
+                precondition(motion.onTop)
+                precondition(panel ? activity.workPanel.reveal > 0.99 && activity.keyboard.reveal == 0 :
+                                     activity.keyboard.reveal > 0.99 && activity.workPanel.reveal == 0)
+                if !z.taskbar {
+                    let result = place(center,motion.effectiveSize,true,V4(12,12,1500,z.barMinY-12))
+                    precondition(result.tail == .top)
+                    if panel { precondition(center.y+WorkPanel.bottom*unit >= result.catBounds.y) }
+                }
+                if mode == .fitNotch || z.taskbar {
                     let keyboardBottom = KeyLayout.grid.z-2.5*KeyLayout.grid.y-0.093-0.051-0.064
-                    precondition(center.y+(keyboardBottom-0.10)*unit >= z.barMinY)
+                    let bottom = panel ? WorkPanel.bottom : keyboardBottom-0.10
+                    precondition(center.y+bottom*unit >= z.barMinY)
+                }
+                if mode == .fitNotch {
                     let data = Rig(motion.pose,options:o).pack(o,pixels:112)
                     for i in stride(from:Rig.headerCount+3,to:data.count,by:4) where data[i] != .zero {
                         precondition(center.y+(data[i].w-0.55+0.125)*unit <= z.barMaxY)
                     }
-                } else {
+                } else if !panel {
                     precondition(z.barMaxY-center.y <= (motion.effectiveSize < 66 ? 1.31 : 1.61)*unit)
                     if mode == .cozy { precondition(center.y > z.barMinY-2) }
                 }
             }
-            expect(true,"顶部 \(mode) 传话按坐姿对齐，五排键盘及耳尖适配贴合档，尖角避开猫咪")
+            for h: Float in [24,32,38] {
+                let z = PerchZones(barMinY:982-h,barMaxY:982,barHeight:h,notch:nil,
+                                   leftZone:V4(0,982-h,760,982),trayZone:V4(760,982-h,1512,982))
+                checkShelf(z,panel:false)
+                checkShelf(z,panel:true)
+            }
+            checkShelf(PerchZones.taskbar(width:1512,height:982,edge:1,thickness:48)!,panel:true)
+            expect(true,"顶部 \(mode) 五排键盘、工作面板与耳尖适配贴合档，尖角避开猫咪，面板不落入任务栏")
         }
     }
 
@@ -173,7 +188,114 @@ extension Checks {
         expect(queue.active == nil,"知道了只收起卡片并停止重试")
     }
 
+    private static func testCodePanel() {
+        var taps = WorkPanel.Taps(seed:42), sparse = taps, other = WorkPanel.Taps(seed:73)
+        var last = -1, count = 0, rows = Set<Int>(), columns = Set<Int>()
+        var previous = taps.frame(at:0)
+        var landing = V2.zero
+        var lastContact = 0, shortest = Int.max, longest = 0
+        var different = false
+        for i in 1...1800 {
+            let t = Float(i)/60
+            let panel = taps.frame(at:t)
+            if i.isMultiple(of:37) {
+                let sample = sparse.frame(at:t)
+                precondition(sample.phase == panel.phase && sample.focus == panel.focus)
+                if other.frame(at:t).focus != panel.focus { different = true }
+            }
+            for paw in 0...1 {
+                precondition(simd_distance(previous.paw(paw),panel.paw(paw)) < 0.13)
+            }
+            previous = panel
+            let beat = Int(panel.phase), stroke = panel.phase - Float(beat)
+            guard (0.46...0.55).contains(stroke) else { continue }
+            let hit = panel.focus
+            if beat != last {
+                precondition(beat == (last+1)%16)
+                if count > 0 {
+                    shortest = min(shortest,i-lastContact)
+                    longest = max(longest,i-lastContact)
+                }
+                lastContact = i
+                landing = hit
+                last = beat
+                count += 1
+            }
+            let paw = beat%2
+            let y = hit.y+1.09-0.048*hit.x*hit.x
+            precondition(hit == landing && hit.x*(paw == 0 ? 1 : -1) > 0)
+            precondition(abs(hit.x) < 1.21 && abs(y) < 0.25)
+            precondition(simd_distance(panel.paw(paw),hit) < 0.18 && panel.paw(1-paw).y > -0.55)
+            rows.insert(Int((y/0.245).rounded()))
+            columns.insert(Int((hit.x*2).rounded()))
+        }
+        expect(different && rows.count == 3 && columns.count == 5,
+               "编程光屏点按覆盖上中下和左右中部，落点随种子变化且与帧率无关")
+        expect((52...61).contains(count) && shortest <= 31 && longest >= 35,
+               "双爪交替连点并短暂停顿，触屏期间不滑动，30 秒共点按 \(count) 次")
+    }
+
+    private static func testWorkmates() throws {
+        var o = Options(coatIndex:Coat.ginkgo.rawValue)
+        let legacy = try JSONEncoder().encode(o)
+        let restored = try JSONDecoder().decode(Options.self,from:legacy)
+        expect(restored.workmateMode == .clean && restored.coat == .ginkgo,"旧偏好默认纯净，保留已选猫咪")
+        for mode in WorkmateMode.allCases {
+            o.workmateMode = mode
+            let saved = try JSONDecoder().decode(Options.self,from:JSONEncoder().encode(o))
+            expect(saved.workmateMode == mode,"搭档偏好保存 \(mode)")
+        }
+        let now = Date(timeIntervalSince1970:1000)
+        let clients = ["codex_cli_rs","Claude Code","Antigravity-IDE","DeepSeek"]
+        for (index,name) in clients.enumerated() {
+            expect(Workmate(source:name)?.rawValue == index,"客户端提示匹配 \(name)")
+        }
+        var pool = AgentPresencePool()
+        pool.update(.init(state:.working,source:"Unknown"),now:now)
+        let guest = pool.resolved.workmate
+        expect(guest != nil,"未知来源只抽取一位搭档")
+        pool.update(.init(state:.waitingApproval,source:"Codex"),now:now)
+        expect(pool.resolved.workmate == .codex,"审批可以抢占工作")
+        pool.update(.init(state:.idle,source:"Codex"),now:now)
+        for state in [AgentState.working,.waitingApproval,.error,.working,.done] {
+            pool.update(.init(state:state,source:"Unknown"),now:now)
+            expect(pool.resolved.workmate == guest,"同一来源被打断、续期和切换状态不换人")
+        }
+        pool.prune(now:now.addingTimeInterval(61))
+        expect(pool.resolved.workmate == nil,"过期后不再保留搭档")
+
+        func sample(_ state: AgentState, _ t: Float, _ mode: WorkmateMode = .partner) -> Pose {
+            var d = Delivery(), p = Pose()
+            var cue: Cue?
+            d.state = state
+            d.workmateMode = mode
+            d.workmate = .codex
+            d.perform(t,center:.zero,unit:1,pose:&p,cue:&cue)
+            p = Pose()
+            d.perform(0,center:.zero,unit:1,pose:&p,cue:&cue)
+            return p
+        }
+        for state in AgentState.allCases {
+            expect(sample(state,1,.clean).activity.workmates == nil,"纯净模式不出现人物 \(state)")
+            let party = sample(state,1,.lively).activity.workmates
+            expect((party != nil) == (state == .working),"热闹模式只在工作时同屏 \(state)")
+        }
+        expect(sample(.working,1).activity.workmates?.packed == V4(-2,1,1,smooth(0.75,1.14,1)),
+               "从光屏探头")
+        expect(sample(.working,3).activity.workmates == nil && sample(.working,31).activity.workmates == nil &&
+               sample(.working,33).activity.workmates != nil,"长任务偶尔探头")
+        let tug = sample(.waitingApproval,0.87)
+        expect(tug.touchedEar == V2(-1,1) && tug.activity.puff == 0 && tug.sit == 1,"先坐下，再轻轻扯耳朵")
+        let lost = sample(.error,1.2)
+        expect(lost.activity.workmates?.packed == V4(-2,4,1,1) && lost.fall == 0 && lost.look < 0,"歪头看向搭档")
+        let five = sample(.done,1.8)
+        expect(five.activity.workmates?.packed == V4(-2,3,1,1) && five.hop > 0.98 &&
+               sample(.done,3.3).activity.workmates == nil,"只在第二跳击掌")
+    }
+
     static func testDelivery() throws {
+        testCodePanel()
+        try testWorkmates()
         let bounds = V4(0,0,1512,982), mouse = V2(720,420)
         let bar = PerchZones(barMinY:950,barMaxY:982,barHeight:32,notch:V4(660,950,852,982),
                              leftZone:V4(0,950,660,982),trayZone:V4(852,950,1512,982))
@@ -232,9 +354,12 @@ extension Checks {
             m.announce(.stretch)
             frames(60)
             expect(m.pose.stretch > 0.9,"伸懒腰")
-            m.announce(.report)
-            frames(60)
-            expect(m.pose.activity.keyboard.reveal > 0.9,"敲键盘")
+            for reminder in [ReminderAction.report,.weekly,.typing] {
+                m.announce(reminder)
+                frames(60)
+                expect(m.pose.activity.keyboard.reveal > 0.9 && m.pose.activity.workPanel.reveal == 0,
+                       "\(reminder) 仍使用小键盘")
+            }
             for state in AgentState.allCases {
                 m.cancelDelivery()
                 m.setPresence(AgentPresence(state:state,ttl:3))
@@ -244,15 +369,119 @@ extension Checks {
                     switch state {
                     case .idle: seen = !m.delivery.active
                     case .thinking: seen = seen || m.pose.tilt > 0.4
-                    case .working: seen = seen || m.pose.activity.keyboard.reveal > 0.9
+                    case .working:
+                        precondition(m.pose.activity.keyboard.reveal == 0)
+                        seen = seen || m.pose.activity.workPanel.reveal > 0.9
                     case .waitingApproval: seen = seen || m.pose.activity.puff > 0.5
                     case .error: seen = seen || m.pose.fall > 0.5
                     case .done: seen = seen || (m.worldActor?.kind == .heart && m.pose.hop > 0.3)
                     }
                 }
                 frames(22)
-                expect(seen && !m.delivery.active && m.agentPresence.state == .idle,"双场景状态及到期 \(state)")
+                expect(seen && !m.delivery.active && m.agentPresence.state == .idle &&
+                       m.pose.activity.workPanel.reveal == 0,"双场景状态及到期 \(state)")
             }
+            let start = Date(timeIntervalSince1970:100)
+            var visit = MessageDirector(rules:[],now:start)
+            o.workmateMode = .partner
+            let busy = AgentPresence(state:.working,source:"Claude",ttl:45)
+            visit.update(busy,message:nil,now:start)
+            visit.advance(&m,now:start,placement:.followCat)
+            frames(90)
+            let elapsed = m.delivery.age
+            expect(m.pose.activity.workmates?.packed.x == -3 && m.onTop == top,"桌面和顶部使用同一位搭档")
+            visit.update(busy,message:nil,now:start.addingTimeInterval(1.5))
+            visit.advance(&m,now:start.addingTimeInterval(1.5),placement:.followCat)
+            expect(m.delivery.age == elapsed && elapsed > 0.5,"重复 working 不重播探头")
+            o.workmateMode = .lively
+            frames(1)
+            expect(m.pose.activity.workmates?.packed.x == -1,"工作中切换四人同屏")
+            o.workmateMode = .clean
+            frames(1)
+            expect(m.pose.activity.workmates == nil && m.pose.activity.workPanel.reveal > 0.99,"关闭搭档保留工作光屏")
+            o.workmateMode = .partner
+            let request = URL(string:"mikan://status?source=Claude&state=waitingApproval")!
+            guard case let .status(waiting,card?) = try AgentRequest.parse(url:request,now:start) else { fatalError() }
+            visit.update(waiting,message:card,now:start.addingTimeInterval(2))
+            visit.advance(&m,now:start.addingTimeInterval(2),placement:.followCat)
+            var touched = false
+            for _ in 0..<135 {
+                frames(1)
+                if m.pose.touchedEar.y > 0.5 {
+                    touched = m.pose.activity.workmates?.packed.x == -3 && m.pose.touchedEar.x == 1
+                }
+            }
+            expect(touched && m.delivery.action == .alert && visit.queue.active?.id == card.id,
+                   "真实审批卡保留操作与状态搭档")
+            m.cancelDelivery()
+            o.workmateMode = .clean
+            m.setPresence(AgentPresence(state:.working,ttl:30))
+            frames(120)
+            let first = m.pose.activity.workPanel
+            let packed = Rig(m.pose,options:o).pack(o,pixels:112)
+            expect(first.reveal > 0.99 && packed[67].x == first.reveal,"工作面板独立传给着色器")
+            if !top {
+                let layout = BubbleClearance(catCenter:m.center,effectiveSize:m.effectiveSize,hasHat:true,onTop:false,
+                                             pinned:false,cardSize:V2(332,170),visibleFrame:bounds,topLimitY:bounds.w)
+                let bottom = m.center.y + WorkPanel.bottom * o.unit
+                expect(bottom >= max(bounds.y,layout.catBounds.y) && layout.cardOrigin.y >= layout.catBounds.w+8,
+                       "桌面工作面板在屏内且不遮挡跟随气泡")
+            }
+            var gaze: Float = 0, left: Float = 0, right: Float = 0
+            for _ in 0..<300 {
+                frames(1)
+                let panel = m.pose.activity.workPanel
+                precondition(m.pose.activity.keyboard.reveal == 0 && panel.reveal > 0.99)
+                gaze = max(gaze,simd_distance(first.focus,panel.focus))
+                left = max(left,simd_distance(first.paw(0),panel.paw(0)))
+                right = max(right,simd_distance(first.paw(1),panel.paw(1)))
+            }
+            expect(min(gaze,left,right) > 0.05,"工作面板的焦点和双爪持续活动")
+            m.announce(script:try ActionScript(steps:[.pose(kind:"keyboard",duration:2)]))
+            frames(90)
+            expect(m.pose.activity.keyboard.reveal > 0.99 && m.pose.activity.workPanel.reveal == 0,
+                   "显式键盘剧本优先于工作面板")
+            frames(150)
+            expect(m.pose.activity.workPanel.reveal > 0.99 && m.pose.activity.keyboard.reveal == 0,
+                   "剧本结束恢复尚未过期的工作面板")
+            let now = Date(timeIntervalSince1970:1000)
+            var director = MessageDirector(rules:[],now:now)
+            director.update(.init(state:.done,source:"Codex"),message:nil,now:now)
+            var jumps = 0, airborne = false
+            for i in 0..<600 {
+                if i == 140 || i == 550 { director.resume() }
+                director.advance(&m,now:now.addingTimeInterval(Double(i)/60),placement:.followCat)
+                frames(1)
+                if i == 59 {
+                    expect(m.pose.activity.workPanel.reveal == 0 && m.worldActor?.kind == .heart,"工作完成收起面板")
+                }
+                let up = m.worldActor?.kind == .heart && m.pose.hop > 0.1
+                if up && !airborne { jumps += 1 }
+                airborne = up
+            }
+            expect((3...5).contains(jumps) && !m.delivery.active && m.worldActor?.kind != .heart &&
+                   m.agentPresence.state == .done && m.agentPresence.ttl > 49,
+                   "完成只庆祝一轮，恢复自主活动时仍保留来源状态")
+            let later = now.addingTimeInterval(10)
+            director.update(.init(state:.waitingApproval,source:"Other",ttl:1),message:nil,now:later)
+            director.advance(&m,now:later,placement:.followCat)
+            expect(m.delivery.state == .waitingApproval,"其他来源的审批仍然优先")
+            director.advance(&m,now:later.addingTimeInterval(2),placement:.followCat)
+            frames(2)
+            expect(m.agentPresence.state == .done && !m.delivery.active,"审批结束不重播旧庆祝")
+            m.announce(.celebrate)
+            frames(120)
+            expect(m.worldActor?.kind == .heart,"普通庆祝仍然可用")
+            frames(200)
+            expect(!m.delivery.active,"普通庆祝按原时长结束且不重播旧状态")
+            m.setPresence(AgentPresence(state:.done,source:"Codex"))
+            frames(60)
+            precondition(m.worldActor?.kind == .heart)
+            m.announce(.water)
+            frames(335)
+            expect(!m.delivery.active && m.worldActor?.kind != .heart,"中途插入喝水提醒后不从第一跳重播")
+            m.cancelDelivery()
+
             let script = try ActionScript(steps:[.move(side:"right"),.prop(kind:"pill",duration:1),
                                                   .say(text:"到啦",duration:4)])
             m.announce(script:script)

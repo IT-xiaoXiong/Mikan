@@ -25,7 +25,7 @@ mkdir -p "$bundle/Contents/"{MacOS,Resources} "$(dirname "$app")"
 swiftc -target arm64-apple-macosx13.0 "${swift_flags[@]}" "${flags[@]}" \
     "${app_sources[@]}" -o "$bundle/Contents/MacOS/Mikan"
 cp Resources/Info.plist "$bundle/Contents/"
-cp Resources/{Mikan.metal,Mikan.icns,Cats.png,Interface.json} scripts/mikan_mcp.py LICENSE "$bundle/Contents/Resources/"
+cp Resources/{Mikan.metal,Mikan.icns,Cats.png,Interface.json,Workmates.rgba} scripts/mikan_mcp.py LICENSE "$bundle/Contents/Resources/"
 # Newer Xcode installations ship the Metal compiler as a separate component.
 # Probe the actual compiler, since the xcrun shim can exist without the tools.
 if xcrun -sdk macosx metal --version >/dev/null 2>&1; then

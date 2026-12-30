@@ -1,4 +1,4 @@
-"""Bundle compiled shaders and the project's own app icon in a PE."""
+"""Bundle compiled shaders, artwork and sounds in the Windows executables."""
 from pathlib import Path
 import struct
 import plistlib
@@ -62,6 +62,9 @@ def version_record():
 
 sizes = [16, 32, 128, 256]
 group = struct.pack("<HHH", 0, 1, len(sizes))
+workmates = (out.parents[1] / "Resources/Workmates.rgba").read_bytes()
+if len(workmates) != sum(4 * side * side for side in (256, 128, 64, 32, 16)):
+    raise ValueError("Expected five tightly packed RGBA8 levels in Workmates.rgba")
 with (out / "Mikan.res").open("wb") as dst:
     dst.write(resource(0, 0, b""))
     for i, size in enumerate(sizes, 1):
@@ -70,6 +73,7 @@ with (out / "Mikan.res").open("wb") as dst:
         dst.write(resource(3, i, data))
     dst.write(resource(14, 1, group))
     dst.write(resource(16, 1, version_record()))
+    dst.write(resource(10, 1, workmates))  # RT_RCDATA, shared by the app and D3D tests
 
 # Bundle the same table as the macOS app. Keep keys sorted for wcscmp.
 translations = json.loads((out.parents[1] / "Resources/Interface.json").read_text(encoding="utf-8"))

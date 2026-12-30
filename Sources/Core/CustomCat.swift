@@ -1,8 +1,8 @@
 import Foundation
 
 enum CatPattern: Int, Codable, CaseIterable {
-    case tabby = 0, solid, bicolor, calico, colorpoint, shaded
-    var name: String { ["虎斑","纯色","奶牛双色","三花","重点色","渐层"][rawValue] }
+    case tabby = 0, solid, bicolor, calico, colorpoint, shaded, lihua
+    var name: String { ["虎斑","纯色","奶牛双色","三花","重点色","渐层","狸花"][rawValue] }
 }
 
 enum CatEarStyle: String, Codable, CaseIterable { case straight, folded }
@@ -75,6 +75,7 @@ struct RGBColor: Codable, Equatable {
 }
 
 extension RGBColor {
+    init(_ color: V3) { self.init(r:color.x,g:color.y,b:color.z) }
     init(_ rgb: UInt32) {
         self.init(r:Float((rgb >> 16) & 255)/255, g:Float((rgb >> 8) & 255)/255, b:Float(rgb & 255)/255)
     }
@@ -164,6 +165,10 @@ struct CustomCatRecipe: Codable, Equatable, Identifiable {
 }
 
 extension CustomCatRecipe {
+    static let lihua = CustomCatRecipe(name:"中华狸花猫",pattern:.lihua,
+        fur:RGBColor(Coat.lihua.palette.fur),pat1:RGBColor(Coat.lihua.palette.stripe),
+        eye:RGBColor(Coat.lihua.palette.eye),socks:false)
+
     static let inspirations = [
         CustomCatRecipe(name:"三花"),
         CustomCatRecipe(name:"奶牛猫",pattern:.bicolor,fur:RGBColor(0xFFF8EB),pat1:RGBColor(0x34333C),eye:RGBColor(0xDFBD56)),
@@ -172,7 +177,8 @@ extension CustomCatRecipe {
         CustomCatRecipe(name:"金渐层",pattern:.shaded,fur:RGBColor(0xFFF0CF),pat1:RGBColor(0xD0873C),eye:RGBColor(0x7DB89A),longHair:true),
         CustomCatRecipe(name:"折耳芋泥风",pattern:.solid,fur:RGBColor(0xB6ACBE),eye:RGBColor(0xEDBC64),socks:false,ear:.folded,build:.chubby),
         CustomCatRecipe(name:"矮脚橘猫",pattern:.tabby,fur:RGBColor(0xFFBD76),pat1:RGBColor(0xD77737),leg:.short),
-        CustomCatRecipe(name:"异瞳白长毛",pattern:.solid,fur:RGBColor(0xFFFDF6),eye:RGBColor(0x6CB9E1),longHair:true,eye2:RGBColor(0xFFBA48))
+        CustomCatRecipe(name:"异瞳白长毛",pattern:.solid,fur:RGBColor(0xFFFDF6),eye:RGBColor(0x6CB9E1),longHair:true,eye2:RGBColor(0xFFBA48)),
+        lihua
     ]
 
     #if os(macOS)
@@ -180,13 +186,13 @@ extension CustomCatRecipe {
     请根据附图中猫咪的毛色、眼睛和配饰，生成蜜柑 3D 猫配方。只输出一个 JSON 对象，不加解释或代码围栏。
     先观察猫的额头、双耳、背部、四爪和尾巴。忽略背景、项圈反光和投影，按照片中实际可见的颜色填写，勿照搬末尾的配方。
     请尽量给出 pattern、fur，每种有花纹的猫还要给 pat1。其他不确定的字段可省略。
-    name 为 1–8 字昵称。pattern 取 tabby 虎斑、solid 纯色、bicolor 奶牛双色、calico 三花、colorpoint 重点色、shaded 渐层之一。
+    name 为 1–8 字昵称。pattern 取 tabby 虎斑、solid 纯色、bicolor 奶牛双色、calico 三花、colorpoint 重点色、shaded 渐层、lihua 狸花之一。
     fur 主毛色、pat1 第一斑纹或毛尖、pat2 第二斑纹、eye 瞳色均为 #RRGGBB。longHair 长毛和 socks 白手套与白下巴均为布尔值。
     earStyle 取 straight 立耳或 folded 折耳，legStyle 取 standard 标准或 short 短腿，bodyBuild 取 slim 苗条、standard 标准或 chubby 圆润。
     仅当左右眼颜色明确不同时，eye 填画面左眼，eye2 填右眼 #RRGGBB。光线反射或只看到一只眼时省略 eye2。
     tailLength 为可选项。优先采用主人明确说明的尾长。否则，只有能从尾根看清到尾尖且比例可靠时才填写：短尾或绒球尾 short、普通长度 standard、明显长尾 long。
     尾巴被身体挡住、裁出画面、蜷起、正对镜头或只露出一截时，请省略 tailLength。不要凭三花、毛长、品种或毛量推断尾长。
-    反复出现条带选 tabby，大块双色选 bicolor，仅白、橘、深色三块都明显时选 calico。双色和三花的 fur 填浅色底毛，三花的 pat1、pat2 分别填橘色块和深色块。
+    额头有 M 纹、脸颊有双道深纹且身侧有窄条纹时选 lihua，pat1 填深纹色，带白袜可开启 socks。其他反复出现条带选 tabby，大块双色选 bicolor，仅白、橘、深色三块都明显时选 calico。双色和三花的 fur 填浅色底毛，三花的 pat1、pat2 分别填橘色块和深色块。
     脸、耳、爪、尾末端明显更深选 colorpoint，背部毛尖逐渐变深选 shaded，底毛均匀选 solid。不要把阴影当成第二种斑纹。没有白袜或白下巴时 socks 填 false。
     personality 中 appetite 干饭欲、playfulness 爱玩度、laziness 懒度、affection 粘人度、shyness 社恐度均为 0 到 1 的数值，也可只填 preset 模板名。
     JSON Schema
@@ -194,7 +200,7 @@ extension CustomCatRecipe {
      "$defs":{"rgb":{"type":"string","pattern":"^#[0-9a-fA-F]{6}$"},"trait":{"type":"number","minimum":0,"maximum":1}},
      "properties":{
       "name":{"type":"string","minLength":1,"maxLength":8},
-      "pattern":{"enum":["tabby","solid","bicolor","calico","colorpoint","shaded"]},
+      "pattern":{"enum":["tabby","solid","bicolor","calico","colorpoint","shaded","lihua"]},
       "fur":{"$ref":"#/$defs/rgb"},"pat1":{"$ref":"#/$defs/rgb"},"pat2":{"$ref":"#/$defs/rgb"},"eye":{"$ref":"#/$defs/rgb"},
       "earStyle":{"enum":["straight","folded"]},"legStyle":{"enum":["standard","short"]},
       "bodyBuild":{"enum":["slim","standard","chubby"]},"eye2":{"$ref":"#/$defs/rgb"},

@@ -49,7 +49,8 @@ def package():
         run(stage, "codesign", "--verify", "--deep", "--strict", restored)
         run(stage, "lipo", restored / "Contents/MacOS/Mikan", "-verify_arch", "arm64")
         resources = restored / "Contents/Resources"
-        expected = {"Mikan.icns", "Mikan.metal", "Cats.png", "Interface.json", "mikan_mcp.py", "LICENSE", "Sparkle-LICENSE"}
+        expected = {"Mikan.icns", "Mikan.metal", "Cats.png", "Workmates.rgba", "Interface.json",
+                    "mikan_mcp.py", "LICENSE", "Sparkle-LICENSE"}
         compiled = app / "Contents/Resources/Mikan.metallib"
         if compiled.is_file():
             library = (resources / compiled.name).read_bytes()

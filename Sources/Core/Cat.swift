@@ -17,7 +17,7 @@ enum Coat: Int, CaseIterable {
     // IDs are also used by saved options, the Metal shader and the portrait strip.
     case apricot = 0, milkTea = 1, smoke = 2, midnight = 3, rose = 4, ginkgo = 5
     case cloud = 6, sesame = 7, roll = 8
-    case cocoa = 9, opal = 10, toast = 11, lilac = 12
+    case cocoa = 9, opal = 10, toast = 11, lilac = 12, lihua = 13
 
     private var profile: (name: String, english: String, coat: String) {
         switch self {
@@ -34,6 +34,7 @@ enum Coat: Int, CaseIterable {
         case .opal:     return ("雪梨", "Opal", "异瞳白长毛")
         case .toast:    return ("年糕", "Toast", "短腿金虎斑")
         case .lilac:    return ("芋泥", "Lilac", "丁香灰折耳")
+        case .lihua:    return ("栗子", "Chestnut", "中华狸花猫")
         }
     }
 
@@ -132,6 +133,10 @@ enum Coat: Int, CaseIterable {
             return CoatPalette(fur:V3(0.705,0.664,0.752),stripe:V3(0.468,0.422,0.545),
                 rim:V3(0.363,0.299,0.419),eye:V3(0.997,0.716,0.278),pupil:V3(0.139,0.102,0.169),
                 lid:V3(0.228,0.193,0.297),hollowEye:0,mouth:V3(0.433,0.183,0.259),innerEar:V3(0.902,0.648,0.744))
+        case .lihua:
+            return CoatPalette(fur:RGBColor(0x988A76).vector,stripe:RGBColor(0x251F1B).vector,
+                rim:V3(0.205,0.144,0.122),eye:RGBColor(0xF4D66B).vector,pupil:V3(0.092,0.068,0.052),
+                lid:V3(0.124,0.081,0.061),hollowEye:0,mouth:V3(0.353,0.122,0.134),innerEar:V3(0.934,0.652,0.572))
         case .rose:
             return CoatPalette(
                 fur: V3(0.949, 0.604, 0.557),

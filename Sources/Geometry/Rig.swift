@@ -97,7 +97,12 @@ struct Rig {
         let pad = a.keyboard
         let hands = smooth(0.26,0.93,pad.reveal)
         let strike = pad.press, hover = pad.lift
-        let keyLook = pad.gaze * hands
+        let console = a.workPanel
+        let guiding = smooth(0.05,0.94,console.reveal)
+        var keyLook = pad.gaze * hands
+        if guiding > 0 {
+            keyLook = V2(0.55*console.focus.x,0.52-0.32*(console.focus.y+1.08))*guiding
+        }
         let tap = (strike.x - strike.y) * hands
         let dip = (strike.x + strike.y) * hands
         let loading = a.side * (0.13*a.wash + 0.23*a.bat)
@@ -155,7 +160,8 @@ struct Rig {
         let wobble = sin(p.time * 14) * p.dazed * (1 - p.fall)
         // On a tumble/fall, flop sideways onto the flank with face toward viewer and chubby paws kicking!
         let tilt = p.fall * 1.48 + wobble * 0.19 - lean * 0.44
-        transform = rot(p.yaw - 0.661 * flank - 0.17*rollSide*act.belly, Y) * rot(tilt, Z) * rot(p.roll + rake.incline, X)
+        let facing = guiding > 0 ? lerp(p.yaw,0.022*console.focus.x,guiding) : p.yaw
+        transform = rot(facing - 0.661 * flank - 0.17*rollSide*act.belly, Y) * rot(tilt, Z) * rot(p.roll + rake.incline, X)
         let rollLift = (0.27 * (1-cos(p.roll)) + 0.25*sin(p.roll)) * curl
         let floorLift: Float = compact ? 0.05 + 0.30 * nap + rollLift : 0
         let reachUp = act.catchBird*(0.36-0.12*smooth(0,0.54,-cos(p.yaw)))
@@ -384,7 +390,8 @@ struct Rig {
         let restAim = repose.aim(side:rollSide)
         let restingGaze = lerp(lookAt,p.look, max(repose.lounge,repose.listen,repose.sploot))
         let gaze = lerp(restingGaze, 1.02 * p.tailSide, sprawl)+0.078*rake.sway+headTurn-0.144*act.prowl*sin(p.yaw)
-        headBasis = rot(gaze+restAim.x, Y)
+        let tracking = guiding > 0 ? lerp(gaze,0.080*console.focus.x,guiding) : gaze
+        headBasis = rot(tracking+restAim.x, Y)
                   * rot(nod + 0.17 * pat + 0.18 * attentive - sprawl * 0.198 + bow+pitch-chinUp+0.24*shy+aim+restAim.y, X)
                   * rot(cock + 0.105 * attentive + flank * 0.48 + tiltHead+headRoll+0.21*p.tilt - p.peekSide*p.peekTilt+restAim.z, Z)
 
@@ -507,17 +514,26 @@ struct Rig {
                     foot = blend(foot,V3(s*1.60,2.48,0.90),a.bat)
                     footDir = blend(footDir,V3(s*0.45,0.81,0.38),a.bat)
                 }
-                if hands > 0 {
-                    // The keyboard stays in screen space. Undo the cat's yaw,
-                    // breathing and shoulder roll to land on the moving key.
-                    let point = pad.paw(i)
-                    let z = 1.45 - 1.30 * pad.targets[i].y * strike[i] - 0.09 * hover[i]
+                if case let .solo(friend,.highFive,_,reach) = a.workmates, s == friend.side, reach > 0 {
+                    let pivot = V3(0,0.90,0)
+                    let palm = unproject(V2(s*1.07,0.30),depthZ:1.30)
+                    let local = pivot + (transform.transpose * (palm - pivot - root)) / squashVec
+                    foot = blend(foot,local,reach)
+                    footDir = blend(footDir,V3(s*0.64,0.72,0.26),reach)
+                }
+                if hands > 0 || guiding > 0 {
+                    // Undo yaw and breathing so the paw follows the surface
+                    // in screen space. A console swipe leads with the wrist.
+                    let point = guiding > 0 ? console.paw(i) : pad.paw(i)
+                    let z = guiding > 0 ? 1.34 - 0.32*(point.y+0.62) :
+                        1.45 - 1.30 * pad.targets[i].y * strike[i] - 0.09 * hover[i]
                     let world = unproject(point,depthZ:z)
                     let pivot = V3(0,0.90,0)
                     let toe = pivot + (transform.transpose * (world - pivot - root)) / squashVec
-                    let direction = simd_normalize(V3(s*0.08,-0.12 - 0.26*strike[i],1))
-                    foot = blend(foot,toe - direction * 0.05,hands)
-                    footDir = blend(footDir,direction,hands)
+                    let direction = guiding > 0 ? simd_normalize(V3(point.x-0.58*s,-0.39,1)) :
+                        simd_normalize(V3(s*0.08,-0.12 - 0.26*strike[i],1))
+                    foot = blend(foot,toe - direction * 0.05,max(hands,guiding))
+                    footDir = blend(footDir,direction,max(hands,guiding))
                 }
             }
             if sprawl > 0 {
@@ -655,6 +671,9 @@ struct Rig {
                 // Follow a lateral reach with the elbow. The contact itself
                 // remains at the inverse-projected key, even on the far row.
                 knee.x += hands*(0.135*(pad.paw(i).x-s*0.45)+0.067*s*hover[i])
+            }
+            if front && guiding > 0 {
+                knee = blend(knee,(socket+ankle)*0.5+V3(0.118*s,-0.06,-0.106),guiding)
             }
             let toe = ankle + simd_normalize(footDir) * 0.14
             if front && rake.slope > 0 {

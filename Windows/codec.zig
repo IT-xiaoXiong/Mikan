@@ -7,6 +7,7 @@ const Text = []const u8;
 const Alloc = std.mem.Allocator;
 const invalid = error.InvalidPayload;
 const prefix = "MIKAN1-";
+const patterns = [_]Text{ "tabby", "solid", "bicolor", "calico", "colorpoint", "shaded", "lihua" };
 const b64 = std.base64.standard;
 const url = std.base64.url_safe_no_pad;
 const eql = std.mem.eql;
@@ -63,7 +64,7 @@ fn itemIndex(value: Text, keys: []const Text) !i32 {
 }
 
 fn readStyle(cat: *w.WireCat, style: Text) !void {
-    if (style[12] > 5 or style[13] > 4 or style[14] > 3 or style[15] >= 192) return invalid;
+    if (style[12] >= patterns.len or style[13] > 4 or style[14] > 3 or style[15] >= 192) return invalid;
     for (&cat.colors, 0..) |*c, i| c.* = std.mem.readInt(u24, style[3 * i ..][0..3], .big);
     cat.pattern = style[12];
     cat.hat = style[13];
@@ -76,7 +77,7 @@ fn share(a: Alloc, cat: *const w.WireCat, out: []u8) !usize {
     var style: [19]u8 = undefined;
     for (cat.colors, 0..) |c, i| std.mem.writeInt(u24, style[3 * i ..][0..3], @truncate(c), .big);
     for ([_]i32{ cat.pattern, cat.hat, cat.neck, cat.flags }, 0..) |v, i| {
-        const limits = [_]i32{ 5, 4, 3, 191 };
+        const limits = [_]i32{ patterns.len - 1, 4, 3, 191 };
         if (v < 0 or v > limits[i]) return invalid;
         style[12 + i] = @intCast(v);
     }
@@ -143,7 +144,7 @@ fn recipeFields(a: Alloc, obj: Value, out: *w.WireFields) !void {
         const value: Text = switch (v) {
             .string => v.string,
             .integer => blk: {
-                if (i == 1) break :blk ([_]Text{ "tabby", "solid", "bicolor", "calico", "colorpoint", "shaded" })[@intCast(try integer(v, 0, 5))];
+                if (i == 1) break :blk patterns[@intCast(try integer(v, 0, patterns.len - 1))];
                 if (i == 12) break :blk ([_]Text{ "none", "orange", "bow", "crown", "headphones" })[@intCast(try integer(v, 0, 4))];
                 if (i == 13) break :blk ([_]Text{ "none", "bell", "bowtie", "scarf" })[@intCast(try integer(v, 0, 3))];
                 break :blk try std.fmt.allocPrint(a, "{d}", .{v.integer});

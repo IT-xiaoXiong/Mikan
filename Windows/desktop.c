@@ -2,6 +2,7 @@
 #define _UNICODE
 #include "renderer.h"
 #include "settings.h"
+#include "typing_focus.h"
 #include "studio.h"
 #include "companion.h"
 #include "bubble.h"
@@ -102,17 +103,35 @@ static BOOL focused_editor(HWND front, RECT *r) {
     return style && !(style & (ES_PASSWORD|ES_READONLY)) && GetWindowRect(g.hwndFocus,r);
 }
 
-// The default path uses only the last-input timestamp. In opt-in mode,
-// resolve a single still-held toy key only for this beat in a known native
-// multiline editor. Never query text, buffer a sequence or install hooks.
+// Default bubbles only need a timestamp. A pending focus check carries
+// no key. Only a visible toy keyboard can ask for one current paw target.
 static HWND letterEditor;
 static const wchar_t *letterHint;
+static struct {
+    unsigned ticket;
+    double expires;
+    BOOL beat;
+} probe;
 const wchar_t *typing_hint(void) {
-    return letterHint ? letterHint : L"小键盘展开后，在多行编辑区试按字母。";
+    return letterHint ? letterHint : L"小键盘展开后试按字母。";
 }
 static void reset_letters(void) {
+    probe.ticket=0;
     if (letterEditor) pet_event(HIDE_LETTERS,0,0,0);
     letterEditor=NULL;
+}
+
+// Desktop icon view only, never a rename box or a shell dialog.
+static BOOL shell_surface(HWND front, HWND focus) {
+    HWND shell=GetShellWindow();
+    DWORD shellPid=0, pid=0;
+    wchar_t name[32];
+    if (!shell || !GetWindowThreadProcessId(shell,&shellPid) ||
+        !GetWindowThreadProcessId(front,&pid) || pid!=shellPid ||
+        !GetClassNameW(front,name,ARRAYSIZE(name)) ||
+        (front!=shell && lstrcmpiW(name,L"WorkerW"))) return FALSE;
+    HWND view=FindWindowExW(front,NULL,L"SHELLDLL_DefView",NULL);
+    return view && (focus==view || focus==FindWindowExW(view,NULL,L"SysListView32",NULL));
 }
 
 static int held_cap(void) {
@@ -134,45 +153,82 @@ static int held_cap(void) {
 static void typing(double t) {
     static double nextFocus;
     static BOOL covered;
+    static HWND active;
     LASTINPUTINFO info = {.cbSize=sizeof(info)};
     if (!GetLastInputInfo(&info)) { reset_letters(); return; }
     BOOL changed = lastInput != info.dwTime;
     lastInput = info.dwTime;
     BOOL enabled = allows_typing(&prefs);
-    if (!changed && t<nextFocus && enabled && !letterEditor) return;
-    nextFocus=t+.18;
+    BOOL live = enabled && prefs.letters && !prefs.hideBubbles && pet_wants_keys();
+    if (!changed && t<nextFocus && enabled && !letterEditor && !live && !probe.ticket) return;
+    BOOL refresh=t>=nextFocus;
+    if (refresh) nextFocus=t+.18;
     GUITHREADINFO g = {.cbSize=sizeof(g)};
     HWND front = GetForegroundWindow();
     BOOL focused = enabled && front && GetGUIThreadInfo(0,&g);
     LONG_PTR style=focused ? edit_style(front,g.hwndFocus) : 0;
     BOOL password=(style&ES_PASSWORD)!=0;
+    BOOL tap=changed && enabled && t-lastMouse >= .15 && !pressed[0] && !pressed[1] && !pressed[2];
+    DWORD pid=0;
+    BOOL external=focused && g.hwndFocus && g.hwndActive==front && !(g.flags & ~GUI_CARETBLINKING) &&
+        GetWindowThreadProcessId(g.hwndFocus,&pid) && pid!=GetCurrentProcessId() &&
+        GetAncestor(g.hwndFocus,GA_ROOT)==front && IsWindowVisible(g.hwndFocus);
+    BOOL desktop=live && external && !prefs.strictTyping && !style && shell_surface(front,g.hwndFocus);
+    BOOL native=letter_field(style,prefs.strictTyping);
+    // A web view can have one HWND for the entire page. Require a fresh
+    // IsPassword decision for each beat, even if the HWND did not change.
+    BOOL web=external && !style && !desktop && !onBar && (live || covered || probe.ticket ||
+                                                        (tap && prefs.letters));
+    HWND target=external && ((live && (native || desktop)) || web) ? g.hwndFocus : NULL;
+    BOOL stable=target && target==letterEditor && active==front;
+    if (target!=letterEditor || active!=front) {
+        reset_letters();
+        active=front;
+        letterEditor=target;
+    }
+    BOOL approved=live && stable && (native || desktop);
+    if (web) {
+        password=covered && stable;
+        BOOL deferBeat=tap && live && !prefs.strictTyping;
+        if (tap || (!probe.ticket && (refresh || !stable))) {
+            probe.ticket=focus_request(pid);
+            probe.expires=t+.10;
+            probe.beat=deferBeat;
+            if (probe.ticket && deferBeat) tap=FALSE;
+        }
+        FieldKind kind=FIELD_UNKNOWN;
+        if (probe.ticket && (t>=probe.expires || focus_reply(probe.ticket,&kind))) {
+            probe.ticket=0;
+            password=kind==FIELD_PASSWORD || (password && kind==FIELD_UNKNOWN);
+            approved=live && !prefs.strictTyping && kind==FIELD_ORDINARY;
+            if (!approved) pet_event(HIDE_LETTERS,0,0,0);
+            if (probe.beat && live && !changed && t-lastMouse>=.15) tap=TRUE;
+        }
+    } else probe.ticket=0;
     if (covered != password) {
         covered = password;
         pet_event(PROTECT_INPUT,covered,0,0);
     }
-    BOOL live = enabled && prefs.letters && !prefs.hideBubbles && pet_wants_keys();
-    DWORD pid=0;
-    HWND target = live && letter_field(style) && GetWindowThreadProcessId(front,&pid) &&
-        pid!=GetCurrentProcessId() && g.hwndActive==front && !(g.flags & ~GUI_CARETBLINKING) ? g.hwndFocus : NULL;
-    BOOL stable = target && letterEditor==target;
-    if (target!=letterEditor) { reset_letters(); letterEditor=target; }
     if (password) letterHint=L"检测到密码框，已捂眼。";
-    if (!changed || !enabled || password || t-lastMouse < .15 ||
-        pressed[0] || pressed[1] || pressed[2]) return;
+    if (!tap || password || pressed[0] || pressed[1] || pressed[2]) return;
     POINT point = pointer;
     if (focused && g.hwndCaret) {
         POINT caret = {g.rcCaret.left, g.rcCaret.bottom};
         if (ClientToScreen(g.hwndCaret, &caret) && PtInRect(&area, caret)) point = caret;
     }
     int cap=0;
-    if (stable && (DWORD)(GetTickCount()-info.dwTime)<=100) {
+    if (approved && (DWORD)(GetTickCount()-info.dwTime)<=100) {
         cap=held_cap();
         GUITHREADINFO after={.cbSize=sizeof(after)};
         if (GetForegroundWindow()!=front || !GetGUIThreadInfo(0,&after) ||
             after.hwndFocus!=target || after.hwndActive!=front || (after.flags & ~GUI_CARETBLINKING) ||
-            !letter_field(edit_style(front,target))) { reset_letters(); return; }
+            edit_style(front,target)!=style || (desktop && !shell_surface(front,target))) {
+            reset_letters();
+            return;
+        }
     }
-    if (live) letterHint=target ? L"上次检测 · 普通多行编辑框" : L"上次检测 · 焦点不明确，仅跟随节奏";
+    if (live) letterHint=cap ? L"上次检测 · 已识别按键" : approved ?
+        L"上次检测 · 未确认单个按键，仅跟随节奏" : L"上次检测 · 未确认输入区域，仅跟随节奏";
     at(KEY_BEAT,cap,point);
 }
 
@@ -345,8 +401,14 @@ static BOOL draw(double t) {
 }
 
 static void configure(void) {
-    if (!prefs.letters || !allows_typing(&prefs)) {reset_letters(); letterHint=NULL;}
-    topSpeed=pet_config(prefs.size,prefs.coat,motion_flags(&prefs),prefs.wait,prefs.energy/100.f);
+    static int strict;
+    if (!prefs.letters || !allows_typing(&prefs) || strict!=prefs.strictTyping) {
+        reset_letters();
+        letterHint=NULL;
+        strict=prefs.strictTyping;
+    }
+    int flags=motion_flags(&prefs) | (agent_workmates()<<WORKMATE_SHIFT);
+    topSpeed=pet_config(prefs.size,prefs.coat,flags,prefs.wait,prefs.energy/100.f);
     pet_event(BAR_OPTIONS,prefs.barOff,prefs.barSize,prefs.barAvoid);
     swprintf(tray.szTip, ARRAYSIZE(tray.szTip), tr(L"%ls%ls · 右键打开菜单"),
              paused ? tr(L"已暂停 · ") : L"", studio_active()>=0?studio_cat(studio_active())->name:pet_name(prefs.coat));
@@ -690,6 +752,7 @@ static int run(HINSTANCE instance, BOOL showSettings, const wchar_t *url) {
         MsgWaitForMultipleObjectsEx(1, &timer, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
     }
 finished:
+    focus_stop();
     CloseHandle(timer);
     return error;
 }

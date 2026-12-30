@@ -36,6 +36,15 @@ When adding a new action in [Companion.swift](../../Sources/Core/Companion.swift
 
 ---
 
+### 2.1. Typing and letter bubbles
+
+- Check [Mac options](../../Sources/Core/Options.swift) and [Windows preferences](../../Windows/settings.h). New installs default to **Hearts** with **Strict field detection** off. Keep strict detection on for **Letters** when upgrading from versions without a separate switch. Read `Options1`–`Options8` on Windows, preserve explicit choices and write `Options9`.
+- Test live typing separately from **Try keys**. Only **Letters** with the desktop keyboard open may show physical A–Z positions. Test Pinyin and Space (heart) without reading candidates or editor text. Check that the menu bar and taskbar use rhythm only.
+- With strict detection on, check ordinary multiline editors, limited to native controls on Windows. With it off, also check single-line inputs, Mac search fields and confirmed desktop focus. In a browser, [Windows UI Automation](../../Windows/typing_focus.c) must confirm a focused non-password Edit control. Unknown focus and timeouts give rhythm only. A detected password makes the cat cover its eyes.
+- Check [Mac](../../Sources/Mac/Typing.swift) callbacks and the single held-key fallback with existing permissions. On [Windows](../../Windows/desktop.c), keep sampling hook-free. Test short and overlapping taps without guessing a letter when the sample is ambiguous.
+
+---
+
 ## 3. Changing `CatParams` Uniform Layout
 
 If appending a new header `float4` is unavoidable (append after custom fields; never shift existing official fields):

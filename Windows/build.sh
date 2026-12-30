@@ -84,7 +84,7 @@ for arch in aarch64 x86_64; do
             "$b/Mikan.res" -luser32 -lgdi32 -ld3d11 -lbcrypt)
     name=ARM64
     if [[ "$arch" = x86_64 ]]; then name=x64; fi
-    "$zig" cc "${common[@]}" Windows/desktop.c Windows/settings.c Windows/panel.c Windows/studio.c Windows/agenda.c Windows/rule_editor.c Windows/bubble.c Windows/agent.c Windows/discovery.c -lws2_32 -lcrypt32 Windows/office.c Windows/updates.c -lwinhttp -lcomdlg32 -lgdiplus -lshlwapi -lwinmm -ladvapi32 -lole32 -Wl,--subsystem,windows -lshell32 -lshcore -ldwmapi \
+    "$zig" cc "${common[@]}" Windows/desktop.c Windows/typing_focus.c Windows/settings.c Windows/panel.c Windows/studio.c Windows/agenda.c Windows/rule_editor.c Windows/bubble.c Windows/agent.c Windows/discovery.c -lws2_32 -lcrypt32 Windows/office.c Windows/updates.c -lwinhttp -lcomdlg32 -lgdiplus -lshlwapi -lwinmm -ladvapi32 -lole32 -loleaut32 -Wl,--subsystem,windows -lshell32 -lshcore -ldwmapi \
         -o "$out/Mikan-$name.exe"
     "$zig" cc "${common[@]}" Windows/test.c -o "$b/test-$arch.exe"
 done

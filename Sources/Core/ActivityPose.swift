@@ -189,11 +189,69 @@ struct TinyKeyboard {
     }
 }
 
+// The code, gaze and tap ripple share a clock, independent of real input.
+struct WorkPanel {
+    static let bottom: Float = -1.82
+    var reveal: Float = 0
+    var phase: Float = 0 // Tap index and progress drive the scrolling display over sixteen taps.
+    var focus = V2.zero
+    private var target = V2.zero
+
+    struct Taps {
+        private var random: ActivityRandom
+        private var start: Float = 0
+        private var duration: Float = 0
+        private var index = -1
+        private var previous = V2(0,-1.09)
+        private var target = V2(0,-1.09)
+
+        init(seed: UInt64 = 0) { random = ActivityRandom(seed:seed) }
+
+        // Draw once per tap, never per frame. Alternate paws and occasionally
+        // reach out to the margins, leaving enough room for the other wrist.
+        mutating func frame(at age: Float) -> WorkPanel {
+            let elapsed = max(0,age-0.28)
+            while elapsed >= start+duration {
+                index += 1
+                start += duration
+                // Start with a quick pair. Leave a little breathing space at the end of the run.
+                let beat = index % 6
+                duration = random.next(0.45,0.525) + (beat < 2 ? 0 : (beat == 5 ? 0.19 : 0.03))
+                previous = target
+                let side: Float = index.isMultiple(of:2) ? 1 : -1
+                let x = side * random.next(index % 3 == 1 ? 0.99 : 0.16,1.20)
+                let row = floor(random.next(0,3))-1
+                target = V2(x,-1.09 + 0.245*row + 0.048*x*x)
+            }
+            let t = sat((elapsed-start)/duration)
+            let look = previous + (target-previous)*smooth(0,0.43,t)
+            return WorkPanel(reveal:smooth(0,0.47,age),phase:Float(index % 16)+t,
+                             focus:look,target:target)
+        }
+    }
+
+    func paw(_ index: Int) -> V2 {
+        let sign: Float = index == 0 ? 1 : -1
+        let rest = V2(sign*0.49,-0.52 + 0.021*sin(phase*Float.pi + sign))
+        // Lift the next paw as this one releases. The wrist stays continuous
+        // across the handoff and the pad is planted from 46% through 55%.
+        let t = phase - floor(phase)
+        let ready = V2(sign*0.042,0.095)
+        guard sign*target.x > 0 else { return rest + ready*smooth(0.59,0.98,t) }
+        let start = rest + ready*(1-smooth(0.46,0.78,t))
+        let reach = window(t,0,0.46,0.55,1)
+        let touch = target + V2(-sign*0.03,0.17)
+        return start + (touch-start)*reach
+    }
+}
+
 // Weights for the wrists, neck, eyelids and spine. These run on the simulation
 // clock so the desktop, settings previews and offline renderer share timing.
 struct ActivityPose {
     var performance = PlayMotion()
     var keyboard = TinyKeyboard()
+    var workPanel = WorkPanel()
+    var workmates: WorkmateScene?
     var wash: Float = 0
     var lick: Float = 0
     var wipe: Float = 0

@@ -18,7 +18,7 @@ python3 scripts/verify.py
 
 ## 本地图形测试
 
-在有 Metal 的 Mac 上，执行 `MIKAN_PIXEL_REFERENCE=41b4af6 ./test.sh` 可加跑[官方猫逐像素回归](../../Tests/CatalogPixels.swift)。测试会从本地 Git 导出指定版本，使用同一设备和优化选项分别渲染十三只官方猫的 55 种预览，比较三档尺寸、三个时刻共 6,435 帧的 BGRA 数据。
+在有 Metal 的 Mac 上，执行 `MIKAN_PIXEL_REFERENCE=41b4af6 ./test.sh` 可加跑[官方猫逐像素回归](../../Tests/CatalogPixels.swift)。测试会从本地 Git 导出指定版本，使用同一设备和优化选项分别渲染每只官方猫的 55 种预览，覆盖三档尺寸和三个时刻。基准有十三只猫时逐像素比较 6,435 帧 BGRA 数据，另检查新增狸花的 495 帧是否有画面。基准包含栗子时逐像素比较全部 6,930 帧。
 
 登录 Mac 桌面，在支持 Metal 的图形会话中执行。测试版有独立的应用标识，不写入偏好。每个进程在检查完成后自动退出。
 

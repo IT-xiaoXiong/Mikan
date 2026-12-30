@@ -68,11 +68,26 @@ extension Checks {
         let saved = #"{"independent":true,"typing":true,"letters":true}"#
         var settings = try JSONDecoder().decode(CompanionOptions.self,from:Data(saved.utf8))
         expect(settings.bubbles == .letters && settings.mode == .follow,"legacy letter preference survives")
+        expect(settings.strictInput,"旧版已启用字母时保留原来的多行限制")
+        settings.bubbles = .off
+        settings.bubbles = .letters
+        precondition(settings.strictInput)
         settings.bubbles = .off
         settings.mode = .roam
         o.habits = settings
         let roundTrip = try JSONDecoder().decode(Options.self,from:JSONEncoder().encode(o))
         expect(roundTrip == o && !settings.letters,"silent keyboard mode revokes letter input")
+        var fresh = CompanionOptions()
+        expect(fresh.bubbles == .hearts && !fresh.strictInput,"新用户默认显示图案，严格识别默认关闭")
+        fresh.bubbles = .letters
+        precondition(!fresh.strictInput)
+        for strict in [true,false] {
+            fresh.strictInput = strict
+            fresh.bubbles = .hearts
+            fresh.bubbles = .letters
+            let loaded = try JSONDecoder().decode(CompanionOptions.self,from:JSONEncoder().encode(fresh))
+            expect(loaded.strictInput == strict && loaded.bubbles == .letters,"严格识别选择独立持久化 \(strict)")
+        }
         var pet = Motion(companionSeed:88)
         pet.step(dt,mouse:point,bounds:display,options:o)
         let original = pet.center, far = V2(130,155)

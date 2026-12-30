@@ -40,7 +40,7 @@ extension Checks {
         keys += Bubbles.allCases.map(\.name) + ChaseSpeed.allCases.map(\.name) + StepSize.allCases.map(\.name)
         keys += TopScenario.activities.map(\.name) + TopScenario.groups.map(\.title)
         keys += ["外观","动作与声音","小心思","顶部乐园","提醒与协同","办公"]
-        keys += CustomCatRecipe.inspirations.map(\.name)
+        keys += CustomCatRecipe.inspirations.map(\.name) + CatPattern.allCases.map(\.name)
         keys += ["立耳","折耳","标准","短腿","体型","苗条","圆润","开启异瞳","右眼"]
         let missing = Set(keys.filter { table[$0]?.isEmpty != false })
         expect(missing.isEmpty,"English labels for both platforms, missing \(missing.sorted())")
@@ -59,12 +59,18 @@ extension Checks {
         expect(mapped.isDisjoint(with:excluded) && mapped.union(excluded) == Set(Pastime.allCases),
                "每个桌面动作必须有顶部场景或明确豁免，遗漏 \(Set(Pastime.allCases).subtracting(mapped.union(excluded)))")
         let original: [Coat] = [.apricot, .milkTea, .smoke, .midnight, .rose, .ginkgo, .cloud, .sesame, .roll,
-                                .cocoa, .opal, .toast, .lilac]
+                                .cocoa, .opal, .toast, .lilac, .lihua]
         expect(Coat.allCases == original && original.enumerated().allSatisfy { $0.element.rawValue == $0.offset } &&
                Coat.allCases.map(\.rawValue) == Array(Coat.allCases.indices),
                "preserve stored cat IDs and portrait order")
         expect(Options(coatIndex: -1).coat == .apricot && Options(coatIndex: 999).coat == .apricot,
                "unknown ID falls back to Mikan")
+        var chestnut = Options(coatIndex:Coat.lihua.rawValue)
+        chestnut.nature = .reserved
+        chestnut = try JSONDecoder().decode(Options.self,from:JSONEncoder().encode(chestnut))
+        let tabbyFrame = Rig(Pose(),options:chestnut).pack(chestnut,pixels:184)
+        expect(chestnut.coat == .lihua && chestnut.nature == .reserved && !chestnut.isLongHair &&
+               tabbyFrame[60].x == 13 && tabbyFrame[64].w == 0,"栗子保留独立的编号、短毛骨架、性格和狸花纹")
         var combined = Options(coatIndex:Coat.roll.rawValue)
         combined.nature = .shy
         combined.chaseSpeed = .swift
@@ -147,6 +153,40 @@ extension Checks {
         let height = icons[20..<24].reduce(0) { $0 * 256 + Int($1) }
         expect(height > 0 && width == height * cats.count, "one square portrait per cat")
 
+        let atlas = try Data(contentsOf:URL(fileURLWithPath:"Resources/Workmates.rgba"))
+        let sizes = [256,128,64,32,16]
+        expect(atlas.count == sizes.reduce(0) { $0+4*$1*$1 }, "five RGBA8 workmate mip levels")
+        var offset = 0
+        for side in sizes {
+            var coverage = [0,0,0,0]
+            for y in 0..<side {
+                for x in 0..<side {
+                    let i=offset+4*(side*y+x)
+                    let alpha=atlas[i+3]
+                    precondition(max(atlas[i],atlas[i+1],atlas[i+2]) <= alpha)
+                    if alpha>127 { coverage[(y*2/side)*2+x*2/side]+=1 }
+                }
+            }
+            expect(coverage.allSatisfy { $0>side*side/24 && $0<side*side/4 },
+                   "four separate transparent illustrations at \(side) px")
+            offset+=4*side*side
+        }
+
+        // Slot 46 normally carries keyboard pitch. The two workmate forms
+        // only take over while the keyboard is hidden.
+        var guest = Pose()
+        let o = Options()
+        func grid() -> V4 { Rig(guest,options:o).pack(o,pixels:128)[46] }
+        expect(grid() == KeyLayout.grid && grid().x > 0,"ordinary poses keep the original grid")
+        guest.activity.workmates = .party
+        expect(grid() == V4(-1,0,0,0),"party shader tag")
+        for friend in Workmate.allCases {
+            guest.activity.workmates = .solo(friend,.highFive,show:0.9,beat:0.75)
+            expect(grid() == V4(-2-Float(friend.rawValue),3,0.9,0.75),"one workmate and hand contact")
+        }
+        guest.activity.keyboard.advance(0.1,reveal:1)
+        expect(grid() == KeyLayout.grid,"even a partially revealed keyboard owns its grid")
+
         // Verify the Metal declaration too. Equal total byte counts alone miss field swaps.
         let metal = try String(contentsOfFile: "Resources/Mikan.metal", encoding: .utf8)
         let compact = metal.replacingOccurrences(of: #"//[^\n]*|/\*[\s\S]*?\*/|\s+"#,
@@ -161,14 +201,14 @@ extension Checks {
             "headInv2", "headFwd", "headUp", "headRight", "backDir", "fxPos0",
             "fxPos1", "spine[5]", "legOut[4]", "shadow[8]", "sAlpha[2]", "tailInfo",
             "earBase[2]", "mouthInfo", "keyboard", "grid", "rows[4]", "strikes", "bubbles[5]",
-            "mood","ball","props","traits","clearance","notchClip","coatStyle","stripe2","neckAnchor","eye2"
+            "mood","ball","props","traits","clearance","notchClip","coatStyle","stripe2","neckAnchor","eye2","workPanel"
         ]
         let shapes = "Cap2Dcaps[\(Rig.capsuleCapacity)];Ellip2Dellips[\(Rig.ellipsoidCapacity)];"
         expect(matches("Cap2D", ["ab","rz","meta","box"]) &&
                matches("Ellip2D", ["c","q","w","box"]) &&
                matches("CatParams", header, shapes), "Metal field order and array capacities")
-        expect(Rig.primitiveStride == 4 && Rig.headerCount == 67 && Rig.uniformCount == 371 &&
-               Rig.uniformBytes == 5936 && Rig.uniformBytes == (67 + 4 * (Rig.capsuleCapacity + Rig.ellipsoidCapacity)) * 16,
+        expect(Rig.primitiveStride == 4 && Rig.headerCount == 68 && Rig.uniformCount == 372 &&
+               Rig.uniformBytes == 5952 && Rig.uniformBytes == (68 + 4 * (Rig.capsuleCapacity + Rig.ellipsoidCapacity)) * 16,
                "Swift buffer matches Metal float4 stride")
         var peek = Pose()
         peek.renderSize = 31
@@ -194,7 +234,7 @@ extension Checks {
             diy.activeCustomCat = recipe
             let fromCatalog = Rig(peek,coat:diy.rigCoat).pack(diy,pixels:112)
             expect(fromCatalog == packed && packed[44].w == recipe.palette.innerEar.x && diy.strideFactor == custom.strideFactor,"自定义长毛猫渲染不受上次官方猫影响 \(cat.name)")
-            expect(data.count == Rig.uniformCount && data[0].x == 316 && data[62...66].allSatisfy({ $0 == .zero }) &&
+            expect(data.count == Rig.uniformCount && data[0].x == 316 && data[62...67].allSatisfy({ $0 == .zero }) &&
                    data[1].z == 160 && data[1].w == Float(cat.rawValue) &&
                    data[1].x <= Float(Rig.capsuleCapacity) && data[1].y <= Float(Rig.ellipsoidCapacity),
                    "buffer header and shape limits for \(cat.englishName)")

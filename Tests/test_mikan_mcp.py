@@ -105,6 +105,7 @@ def mock(home):
         for offset, expected in [(0, "Codex"), (5, "Antigravity")]:
             assert [body["source"] for _, body in calls[offset:offset+3]] == [expected] * 3
         for info, expected in [({"name": "desktop", "title": "Claude Code"}, "Claude"),
+                               ({"name": "deepseek-chat"}, "DeepSeek"),
                                ({"name": "cursor-mcp"}, "Cursor"), ({"name": "Other IDE"}, "Other IDE"),
                                ({"name": "Windsurf"}, "Windsurf"), ({"name": "猫"*40}, "猫"*32), ({}, "Agent")]:
             exchange(home, config, client=info)

@@ -145,7 +145,8 @@ enum RecipeShareCode {
             "奶牛":.bicolor,"奶牛猫":.bicolor,"双色":.bicolor,"黑白":.bicolor,"黑白猫":.bicolor,"tuxedo":.bicolor,
             "暹罗":.colorpoint,"暹罗重点色":.colorpoint,"布偶":.colorpoint,"siamese":.colorpoint,
             "金渐层":.shaded,"银渐层":.shaded,"三花猫":.calico,"三色":.calico,"tricolor":.calico,
-            "狸花":.tabby,"狸花猫":.tabby,"橘色虎斑":.tabby,"虎斑猫":.tabby,"单色":.solid,"纯色猫":.solid
+            "狸花猫":.lihua,"中华狸花猫":.lihua,"dragonli":.lihua,"chineselihua":.lihua,
+            "橘色虎斑":.tabby,"虎斑猫":.tabby,"单色":.solid,"纯色猫":.solid
         ]
         let fur = color(object["fur"] ?? object["baseColor"])
         let first = color(object["pat1"] ?? object["stripe"])
@@ -155,6 +156,12 @@ enum RecipeShareCode {
         }
         // 缺少花纹时只使用回复中确实给出的颜色，避免补上一整套橘黑三花。
         var stripe = first ?? second
+        if explicit == .lihua {
+            let preset = CustomCatRecipe.lihua
+            cat.fur = preset.fur
+            cat.pat1 = preset.pat1
+            cat.eye = preset.eye
+        }
         if let explicit { cat.pattern = explicit }
         else if let fur {
             let markings = [first,second].compactMap { $0 }.filter { $0 != fur }

@@ -1,6 +1,47 @@
 import Foundation
 import simd
 
+// An outing may end in a short sit. Only a deliberate nap gets the kneading,
+// lying down and wake-up sequence. Use a separate stream from the toy bag.
+struct RoamSleep {
+    private var random: ActivityRandom
+    private var awakeSince: Float = 0
+    private var availableAt: Float = .infinity
+    private(set) var started: Float?
+    private(set) var duration: Float = 0
+    private var period: Float = 0
+    static let settling: Float = 4.8
+
+    init(seed: UInt64) { random = ActivityRandom(seed:seed ^ 0x3afe15cd) }
+
+    mutating func reset(at now: Float, first: Bool = false) {
+        started = nil
+        awakeSince = now
+        availableAt = now + (first ? random.next(35,70) : random.next(75,135))
+    }
+
+    mutating func plan(at now: Float, delay: Float) {
+        // Count unprompted exploration towards longer idle preferences, so
+        // even the five-minute setting never requires sitting still for 5 min.
+        guard started == nil, now >= availableAt, now + Self.settling >= awakeSince + delay else { return }
+        started = now
+        let draw = random.next(0,1)
+        if draw < 0.70 { duration = random.next(20,45) }
+        else if draw < 0.95 { duration = random.next(60,180) }
+        else { duration = random.next(180,300) }
+        period = random.next(38,57)
+    }
+
+    func age(at now: Float) -> Float? { started.map { now - $0 - Self.settling } }
+
+    func side(at now: Float, longHair: Bool) -> Float {
+        guard let age = age(at:now) else { return 0 }
+        let turn = window(max(0,age).truncatingRemainder(dividingBy:period),
+                          12,13.8,period-8,period-6)
+        return longHair ? smooth(0.16,1.32,age)*(1-turn) : turn
+    }
+}
+
 // A plan is sampled once per decision. Neither the display refresh rate nor
 // the number of pointer events should change how often an outing happens.
 struct Exploration {
@@ -63,6 +104,11 @@ struct Exploration {
         if mode == .roam { findAt = time + random.next(25,46) }
         if mode == .quiet { findAt = time + random.next(511,618) }
         visitAt = max(visitAt,time + 12)
+    }
+
+    mutating func resume(after pause: Float) {
+        visitAt += pause
+        findAt += pause
     }
 
     // Draw without replacement so water, meals and quieter activities also

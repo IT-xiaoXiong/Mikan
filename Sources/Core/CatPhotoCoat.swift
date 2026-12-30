@@ -83,8 +83,18 @@ struct CatPhotoCoat: Equatable {
         } else if whiteShare > 0.84 {
             pattern = .solid
         } else if whiteShare < 0.60 && (bands > 0.09 || (bands > 0.065 && orangeShare > 0.4)) {
-            pattern = .tabby
-            base = orangeShare > 0.4 ? mean(ginger,0.55,0.91) : mean(samples,0.49,0.78)
+            // Use the Li Hua pattern only for repeated dark bands over a
+            // brown-grey coat. Orange and low-contrast tabbies keep their style.
+            let brown = highlight.x > highlight.y && highlight.y > highlight.z &&
+                highlight.x-highlight.z > 0.066 && highlight.x-highlight.z < 0.245
+            if brown && hasDark && bands > 0.09 && contrast > 0.24 {
+                pattern = .lihua
+                base = highlight
+                first = mean(dark,0.17,0.68)
+            } else {
+                pattern = .tabby
+                base = orangeShare > 0.4 ? mean(ginger,0.55,0.91) : mean(samples,0.49,0.78)
+            }
         } else if hasWhite && (hasDark || contrast > 0.45) {
             pattern = .bicolor
             base = mean(pale,0.42,0.98)

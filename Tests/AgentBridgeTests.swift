@@ -1,7 +1,30 @@
 import Foundation
 
 extension Checks {
+    private static func testMCPSetupPrompt() {
+        let json = #"{"mcpServers":{"mikan":{"command":"python3","args":["/Applications/Mikan 测试.app/Contents/Resources/mikan_mcp.py"]}}}"#
+        for english in [false, true] {
+            let language = english ? "EN" : "ZH"
+            let prompt = AgentRequest.mcpPrompt(json:json,english:english)
+            let parts = prompt.components(separatedBy:"```json\n\(json)\n```")
+            expect(parts.count == 2 && prompt.components(separatedBy:json).count == 2,
+                   "\(language) 接入提示词原样包含一份独立的本机配置")
+            let consent = english
+                ? ["AGENTS.md","already exists","ask once","explicit consent","Never edit project rules","no reply"]
+                : ["AGENTS.md","已有蜜柑规则","只问一次","明确同意","不修改项目规则","未回复"]
+            expect(consent.allSatisfy(parts[1].contains),"\(language) 接入后仅询问缺失的全局规则并等待明确同意")
+            // Windows 动态插入本机配置并使用 CRLF。当前文案加上最长 JSON 仍能一键复制。
+            let template = AgentRequest.mcpPrompt(json:"%ls",english:english)
+            let windows = template.replacingOccurrences(of:"\n",with:"\r\n")
+            expect(template.components(separatedBy:"%ls").count == 2 &&
+                   template.replacingOccurrences(of:"%ls",with:json) == prompt &&
+                   windows.utf16.count - 3 + 1023 < 2048,
+                   "\(language) Windows 提示词仅替换一处配置且未达预览阈值")
+        }
+    }
+
     static func testAgentBridge() throws {
+        testMCPSetupPrompt()
         let now = Date(timeIntervalSince1970:1000)
         func link(_ path: String) throws -> AgentRequest {
             try AgentRequest.parse(url:URL(string:"mikan://" + path)!,now:now)

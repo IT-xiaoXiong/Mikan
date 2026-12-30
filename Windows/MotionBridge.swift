@@ -43,6 +43,7 @@ public func petConfig(_ size: Float, _ coat: Int32, _ flags: Int32, _ nap: Float
     options.size = size
     options.coatIndex = Int(coat)
     options.coatTail = TailStyle(index:Int((flags >> 25) & 3))
+    options.workmateMode = WorkmateMode(rawValue:Int((flags >> 27) & 3)) ?? .clean
     options.decoration = Accessory(rawValue:Int((flags >> 18) & 3)) ?? .none
     options.hoverStyle = HoverStyle(rawValue:Int((flags >> 20) & 3)) ?? .solid
     options.hoverDelay = HoverDelay(rawValue:Int((flags >> 22) & 3)) ?? .normal

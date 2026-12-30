@@ -321,8 +321,8 @@ extension Checks {
         let data=try! JSONEncoder().encode(rules)
         let read=try! JSONDecoder().decode(DeskRules.self,from:data)
         expect(read == rules,"save only user-selected office preferences")
-        expect(Coat.allCases.count==13 && Coat.allCases.allSatisfy { $0.rawValue == $0.traits.pattern.rawValue },
-               "new coats extend the nine stored pattern IDs")
+        expect(Coat.allCases.count==14 && Coat.allCases.allSatisfy { $0.rawValue == $0.traits.pattern.rawValue },
+               "Li Hua extends the thirteen stored pattern IDs")
         var o=Options()
         let legacy=try! JSONDecoder().decode(Options.self,from:JSONEncoder().encode(o))
         expect(legacy.accessory==nil && legacy.decoration == .none,"old documents open with no accessory")
@@ -331,10 +331,10 @@ extension Checks {
             for tag in Accessory.allCases {
                 o.decoration=tag
                 let header=Rig(Pose(),coat:cat).uniforms(o,pixels:256)
-                precondition(header[44].w==Float(tag.rawValue) && header.count==371)
+                precondition(header[44].w==Float(tag.rawValue) && header.count==372)
             }
         }
-        expect(o.decoration == .bow && o.coat == .lilac,"accessory ID travels through slot 44 in the 371-vector ABI")
+        expect(o.decoration == .bow && o.coat == .lihua && Coat.lilac.rawValue == 12,"accessory ID travels through slot 44 in the 372-vector ABI")
         let p = Pose()
         let short=Rig(p,coat:.toast)
         let regular=Rig(p,coat:.apricot)
@@ -345,7 +345,7 @@ extension Checks {
     static func testBirdHunt() {
         let area=V4(-1512,40,0,1022)
         for hz: Float in [30,60,120] {
-            for coat in [Coat.apricot,.ginkgo,.toast,.lilac] {
+            for coat in [Coat.apricot,.ginkgo,.toast,.lilac,.lihua] {
                 let o=Options(size:coat == .toast ? 56 : coat == .lilac ? 136 : 86,coatIndex:coat.rawValue)
                 let u=o.unit, dt=1/hz
                 let pointer=V2(coat == .apricot || coat == .toast ? -1380 : -134,524)

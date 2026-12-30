@@ -8,7 +8,7 @@ from urllib import request, error
 
 
 AUTO_NOTIFY = os.getenv("MIKAN_AUTO_NOTIFY") != "0"
-CLIENT_NAMES = ("Codex", "Antigravity", "Claude", "Cursor", "Windsurf")
+CLIENT_NAMES = ("Codex", "Antigravity", "Claude", "DeepSeek", "Cursor", "Windsurf")
 client_source = "Agent"
 INSTRUCTIONS = (
     '开始耗时或多步骤任务时，主动调用 mikan_set_status(state="working")。'

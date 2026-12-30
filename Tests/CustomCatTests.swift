@@ -23,6 +23,23 @@ extension Checks {
         let schema = prompt[0].components(separatedBy:"JSON Schema").last!
         let fields = try JSONSerialization.jsonObject(with:Data(schema.utf8)) as? [String:Any]
         let properties = fields?["properties"] as? [String:Any]
+        let patterns = properties?["pattern"] as? [String:Any]
+        expect(patterns?["enum"] as? [String] == CatPattern.allCases.map { String(describing:$0) } &&
+               CatPattern.lihua.rawValue == 6, "识图花纹列表与旧分享码编号保持一致，末尾追加狸花")
+        let classic = CustomCatRecipe.lihua
+        for label in ["狸花","狸花猫","中华狸花猫","Li Hua","lihua","Dragon Li"] {
+            let recipe = try importCat(#"{"pattern":"\#(label)"}"#)
+            let back = try importCat(RecipeShareCode.encode(recipe))
+            expect(recipe.pattern == .lihua && back.pattern == .lihua && back.fur == classic.fur &&
+                   back.pat1 == classic.pat1 && back.eye == classic.eye && !back.socks,
+                   "中英文狸花名称和默认配色经过分享码往返 \(label)")
+        }
+        var o = Options(coatIndex:Coat.roll.rawValue)
+        o.activeCustomCat = try importCat(##"{"pattern":"lihua","longHair":true,"socks":true,"eye2":"#589ADD","pat1":"#241E15"}"##)
+        let packed = Rig(Pose(),options:o).pack(o,pixels:184)
+        expect(o.isLongHair && !o.resolvedTraits.bobtail && o.resolvedTraits.pattern == .lihua &&
+               packed[60].x == 13 && packed[63].x == 6 && packed[63].y == 1 && packed[64].w == 1 &&
+               packed[66].w == 1 && o.activeCustomCat?.pat1.hex == "#241E15","工坊狸花可搭配长毛、白袜、异瞳并保留自选纹色")
         let tail = properties?["tailLength"] as? [String:Any]
         expect(properties?.count == 16 && tail?["enum"] as? [String] == ["short","standard","long"] &&
                prompt[0].contains("省略 tailLength"),"识图提示词声明可选尾长，看不清时允许留空")
@@ -169,8 +186,9 @@ extension Checks {
         let tabby = photo { x,_ in (x/3)%2 == 0 ? orange : orange*0.48 }
         let point = photo { x,y in abs(x-36) < 15 && abs(y-24) < 13 ? dark : cream }
         let shaded = photo { _,y in pale*(0.58 + 0.41*Float(y)/Float(n)) }
-        let photos = [tabby,solid,tuxedo,calico,point,shaded]
-        expect(photos.map(\.pattern) == CatPattern.allCases,"六种颜色分布与条带分别得到对应的花纹")
+        let brown = photo { x,_ in (x/3)%3 == 0 ? Coat.lihua.palette.stripe : Coat.lihua.palette.fur }
+        let photos = [tabby,solid,tuxedo,calico,point,shaded,brown]
+        expect(photos.map(\.pattern) == CatPattern.allCases,"七种颜色分布与条带分别得到对应的花纹")
         expect(solid.fur.hex == "#262127" && !solid.socks && tuxedo.fur.hex == "#F2F1E9" &&
                tuxedo.stripe.hex == "#262127" && tuxedo.socks && calico.stripe.hex == "#EE923E" &&
                calico.stripe2.hex == "#262127","纯色保留底毛，双色与三花分别采集浅底和真实斑块色")

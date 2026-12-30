@@ -227,7 +227,77 @@ extension Checks {
                "preview fits the ears at the apex and keeps the ordinary puff separate")
     }
 
+    static func testRoamSleep() {
+        var plan = RoamSleep(seed:45)
+        var draws = [0,0,0]
+        for i in 0..<1000 {
+            let now = Float(i)*600
+            plan.reset(at:now)
+            plan.plan(at:now+290,delay:300)
+            precondition(plan.started == nil)
+            plan.plan(at:now+300,delay:300)
+            let d = plan.duration
+            precondition((20...45).contains(d) || (60...300).contains(d))
+            draws[d<60 ? 0 : d<180 ? 1 : 2] += 1
+            plan.plan(at:now+301,delay:10)
+            precondition(plan.duration == d && plan.started == now+300)
+        }
+        expect((625...775).contains(draws[0]) && (175...325).contains(draws[1]) && (20...80).contains(draws[2]),
+               "three lengths, one draw per nap, respect a long idle preference")
+
+        let bounds=V4(0,0,1512,982), point=V2(620,490)
+        var o=Options(size:84)
+        o.habits.mode = .roam
+        var cat=Motion(companionSeed:11)
+        for _ in 0..<2400 {
+            cat.step(0.1,mouse:point,bounds:bounds,options:o)
+            if cat.pose.sleep>0.999 { break }
+        }
+        expect(cat.restingInRoam && cat.pose.sleep>0.999 && cat.fps==12 && !cat.independent,
+               "roam goes to sleep at low power without blocking near clicks")
+        let other = cat.center.x<756 ? V2(1400,300) : V2(50,300)
+        let menu = PerchZones(barMinY:950,barMaxY:982,barHeight:32,notch:nil,
+                              leftZone:V4(0,950,756,982),trayZone:V4(756,950,1512,982))
+        var nap=cat, turn=false, stretch=false, resumed=false
+        for i in 0..<3900 {
+            if i<160 && i%4==0 { nap.key(caret:other) }
+            if i==60 {
+                nap.button(0,down:true,at:other)
+                nap.button(0,down:false,at:other)
+                nap.scroll(8,enabled:true)
+            }
+            nap.step(1/12,mouse:other,bounds:bounds,options:o,perch:menu)
+            if i<238 {
+                precondition(nap.detached && nap.restingInRoam && nap.pose.sleep>0.999 && nap.fps==12 &&
+                             !nap.onTop && nap.pastime==nil && nap.worldActor==nil)
+            }
+            turn = turn || nap.pose.sprawl>0.94
+            stretch = stretch || nap.pose.stretch>0.5
+            if stretch && (nap.pastime != nil || !nap.detached || nap.independent) { resumed=true;break }
+        }
+        expect(turn && stretch && resumed,"distant typing, scroll and walks past a sleeper leave time to roll over and wake naturally")
+        for event in 0..<8 {
+            var m=cat, options=o
+            switch event {
+            case 0: m.button(0,down:true,at:m.center);m.button(0,down:false,at:m.center)
+            case 1: m.recall()
+            case 2: m.play(.wash)
+            case 3: m.announce(.alert)
+            case 4: m.protectInput(true)
+            case 5: m.invite(true)
+            case 6: options.habits.mode = .follow
+            default: m.lure(.laser)
+            }
+            for i in 0..<25 {
+                if event==5 && i%5==0 { m.key(caret:other) }
+                m.step(1/30,mouse:other,bounds:bounds,options:options)
+            }
+            expect(!m.restingInRoam && m.pose.sleep<0.05,"direct wake-up event \(event)")
+        }
+    }
+
     static func testModeMix() {
+        testRoamSleep()
         let screen = V4(0,0,1512,982), base = V2(620,490)
         for seed: UInt64 in [11,37,88] {
             for mode in Company.allCases {
@@ -239,10 +309,20 @@ extension Checks {
                 var lo=V2(1512,982), hi=V2.zero, last=V2.zero
                 var longest=0, began=0
                 var detached = mode != .follow
-                for i in 0..<7200 {
+                // Keep twelve minutes of exploration under test, excluding
+                // intentional naps only. A stuck sleep must fail as well.
+                var i=0, slept=0
+                while i<7200 {
                     let t=Float(i)*0.1
                     let mouse=seed==88 ? base+V2(sin(t*1.2)*380,sin(t*2)*120) : base
                     pet.step(0.1,mouse:mouse,bounds:screen,options:o)
+                    if pet.pose.sleep>0.96 {sleeps+=1}
+                    if mode == .roam && pet.restingInRoam {
+                        slept+=1
+                        precondition(slept<36000)
+                        continue
+                    }
+                    defer { i+=1 }
                     if !pet.detached && detached {visits+=1}
                     if pet.detached {away+=1}
                     detached=pet.detached
@@ -262,12 +342,11 @@ extension Checks {
                         if pet.pose.run>0.75 {run+=1}
                         if pet.pose.run<0.25 {walk+=1}
                     }
-                    if pet.pose.sleep>0.96 {sleeps+=1}
                     lo=simd_min(lo,pet.center)
                     hi=simd_max(hi,pet.center)
                 }
                 let span=hi-lo
-                let report="\(mode) seed \(seed) • \(visits) visits, \(games) games, \(items.count) objects in 12 min"
+                let report="\(mode) seed \(seed) • \(visits) visits, \(games) games, \(items.count) objects in 12 min plus \(slept/10)s planned rest"
                 switch mode {
                 case .roam:
                     expect(visits>=5 && away>4900 && span.x>screen.z*0.65 && span.y>screen.w*0.65 &&

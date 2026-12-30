@@ -203,7 +203,14 @@ public static class MikanWindowCheck {
         int port=int.Parse(Regex.Match(settings,"\"port\":([0-9]+)").Groups[1].Value);
         string key=Regex.Match(settings,"\"token\":\"([0-9a-f]{64})\"").Groups[1].Value;
         Require(key.Length==64,"empty QA token");
+        Require(Read(w,6)==0,"clean helpers by default");
+        Click(w,599,156);
+        Wait(delegate{return Read(w,6)==1;},"single helper");
         Capture(w,output,"windows-agent");
+        Click(w,682,156);
+        Wait(delegate{return Read(w,6)==2;},"four helpers");
+        Click(w,513,156);
+        Wait(delegate{return Read(w,6)==0;},"return to clean");
         Request(port,"bad","health","",401);
         Require(Request(port,key,"health","",200),"health");
         Request(port,key,"notify","{\"title\":\"QA\",\"callback\":\"file:/QA/sample\"}",400);
@@ -217,19 +224,19 @@ public static class MikanWindowCheck {
         Request(port,key,"status","{\"state\":\"idle\",\"source\":\"QA\"}",200);
         Wait(delegate{return !IsWindowVisible(card);},"status cleared");
         Request(port,key,"script","{\"steps\":[{\"op\":\"wait\",\"seconds\":0.5}]}",200);
-        Click(w,510,167);
+        Click(w,510,229);
         Wait(delegate{return Read(w,5)==2;},"copy MCP prompt");
-        Click(w,450,218);
+        Click(w,450,278);
         Wait(delegate{return Read(w,5)==1;},"copy standalone MCP JSON");
         Require(File.ReadAllText(file)==settings,"copy buttons must leave discovery unchanged");
-        Click(w,635,216);
+        Click(w,635,278);
         Wait(delegate{return IsWindowVisible(card);},"send test reminder");
         Click(card,68,(int)(Read(card,2)*96.0/GetDpiForWindow(card))+13);
         Wait(delegate{return !IsWindowVisible(card);},"dismiss test reminder");
         Click(w,697,112);
         Wait(delegate{return !File.Exists(file);},"remove discovery");
         OpenPage(w,437,432,7);
-        Console.WriteLine("PASS isolated opt-in HTTP, fixed test messages, approval and clear, MCP prompt, JSON and stop");
+        Console.WriteLine("PASS all helper modes, isolated opt-in HTTP, fixed test messages, approval and clear, MCP prompt, JSON and stop");
     }
     static void CheckAgenda(IntPtr pet,uint pid,IntPtr w,string output) {
         OpenPage(w,671,66,7);

@@ -18,14 +18,14 @@ Windows/README.md Windows/README.zh-CN.md Windows/bootstrap.py Windows/build.sh 
 Windows/InstallerArt.swift Windows/Setup.nsi Windows/SetupCheck.cs
 Windows/Compile.cs Windows/WindowCheck.cs Windows/assets.py Windows/shader.py Windows/notices.py
 Windows/VectorMath.swift Windows/MotionBridge.swift Windows/pet_host.h Windows/pet_host.c
-Windows/renderer.h Windows/renderer.c Windows/desktop.c Windows/test.c
+Windows/renderer.h Windows/renderer.c Windows/desktop.c Windows/typing_focus.c Windows/typing_focus.h Windows/test.c
 Windows/panel.c Windows/panel.h Windows/studio.c Windows/studio.h
 Windows/agenda.h Windows/agenda.c Windows/rule_editor.c Windows/bubble.h Windows/bubble.c
 Windows/Bridge/module.modulemap Windows/Bridge/wire.h Windows/codec.zig Windows/codec.h
 Windows/agent.h Windows/agent.c Windows/discovery.c Windows/local.zig
 Windows/calendar.c Windows/WallClock.swift Windows/Workbench.swift Windows/companion.h
 Windows/office.c Windows/office.h Windows/updates.c Windows/version.h
-Resources/Info.plist Resources/Interface.json Resources/Mikan.icns Resources/Cats.png Resources/Mikan.metal
+Resources/Info.plist Resources/Interface.json Resources/Mikan.icns Resources/Cats.png Resources/Mikan.metal Resources/Workmates.rgba
 docs/en/architecture.md docs/zh-CN/architecture.md
 docs/en/development.md docs/zh-CN/development.md
 docs/en/updates.md docs/zh-CN/updates.md
@@ -48,7 +48,7 @@ docs/media/visits.png docs/media/focus.png docs/media/glance.mp4
 docs/media/gestures.gif docs/media/gestures.mp4 docs/media/finds.mp4 docs/media/finds.png docs/media/privacy.mp4 docs/media/rebound.mp4
 """.split()
 SWIFT_DIRS = ("Sources/Core", "Sources/Geometry", "Sources/Rendering", "Sources/Mac", "Tests", "Tools")
-BINARY = {".gif", ".icns", ".png", ".mp4"}
+BINARY = {".gif", ".icns", ".png", ".mp4", ".rgba"}
 
 
 def require(ok, message):
@@ -131,7 +131,7 @@ def verify():
     for language in ("en", "zh-CN"):
         name = f"docs/{language}/architecture.md"
         architecture = (ROOT / name).read_text(encoding="utf-8")
-        require(all(label in architecture for label in ("67", "371", "5,936", "`eye2`")),
+        require(all(label in architecture for label in ("68", "372", "5,952", "`eye2`", "67", "`workPanel`")),
                 f"Check shader layout in {name}")
 
     def shared_targets(doc):

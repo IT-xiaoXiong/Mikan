@@ -159,7 +159,7 @@ struct CatStudioView: View {
             ZStack {
                 Circle().fill(.white.opacity(0.36)).frame(width:248,height:248)
                 PreviewPet(renderer:store.renderer,options:previewOptions,demo:draft.demo,practice:practice)
-                    .id(draft.demo.topScene != nil).frame(width:314,height:314)
+                    .id(draft.demo.topScene != nil).frame(width:270,height:270)
             }
             HStack(spacing:3) {
                 ForEach([Demo.play,.nap,.topPeek,.topButterfly],id:\.rawValue) { demo in
@@ -172,7 +172,7 @@ struct CatStudioView: View {
             }.padding(4).background(.white.opacity(0.46),in:Capsule())
             Spacer()
             Text(tr("一键灵感")).font(.headline).foregroundStyle(ink).padding(.bottom,6)
-            LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:4),spacing:8) {
+            LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:3),spacing:8) {
                 ForEach(Self.inspirations) { style in
                     Button {
                         var cat = style
@@ -193,7 +193,7 @@ struct CatStudioView: View {
                             }.frame(width:36,height:17).clipShape(Capsule())
                                 .overlay(Capsule().stroke(.white,lineWidth:2))
                             Text(tr(style.name)).font(.system(size:12)).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.8)
-                        }.frame(width:76).contentShape(Rectangle())
+                        }.frame(width:98).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
             }.padding(.horizontal,8).padding(.bottom,16)

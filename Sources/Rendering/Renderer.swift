@@ -45,7 +45,33 @@ final class Renderer {
     private let blurH: MTLComputePipelineState
     private let blurV: MTLComputePipelineState
     private let composite: MTLComputePipelineState
-    private let customComposite: MTLComputePipelineState
+    private let extendedComposite: MTLComputePipelineState
+    private let workmates: MTLTexture
+
+    // Both hosts upload the same premultiplied atlas once. Each quadrant
+    // was downsampled in isolation to keep adjacent colors out of the mips.
+    private static func workmateTexture(_ device: MTLDevice, shader: URL) throws -> MTLTexture {
+        let url = shader.deletingLastPathComponent().appendingPathComponent("Workmates.rgba")
+        let bytes = try Data(contentsOf:url)
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.rgba8Unorm,
+                                                           width:256,height:256,mipmapped:true)
+        desc.mipmapLevelCount = 5
+        desc.usage = .shaderRead
+        desc.storageMode = .shared
+        guard bytes.count == 349184, let texture = device.makeTexture(descriptor:desc) else {
+            throw RenderError.buffer
+        }
+        bytes.withUnsafeBytes { raw in
+            var offset = 0
+            for level in 0..<desc.mipmapLevelCount {
+                let side = desc.width >> level
+                texture.replace(region:MTLRegionMake2D(0,0,side,side),mipmapLevel:level,
+                                withBytes:raw.baseAddress!.advanced(by:offset),bytesPerRow:side*4)
+                offset += side*side*4
+            }
+        }
+        return texture
+    }
 
     init(shader: URL) throws {
         guard let device = MTLCreateSystemDefaultDevice(),
@@ -53,6 +79,7 @@ final class Renderer {
         else { throw RenderError.unavailable }
         self.device = device
         self.queue = queue
+        workmates = try Self.workmateTexture(device,shader:shader)
         // Studio always sees the source under development. A packaged app
         // can use its own precompiled library when this device accepts it.
         let library: MTLLibrary
@@ -63,7 +90,7 @@ final class Renderer {
         } else {
             library = try device.makeLibrary(source:String(contentsOf:shader,encoding:.utf8),options:nil)
         }
-        // Keep the recipe shader separate so custom work never changes catalog pixels.
+        // Keep custom coats and atlas sampling out of the ordinary catalog shader.
         let custom = MTLCompileOptions()
         custom.preprocessorMacros = ["MIKAN_CUSTOM": NSNumber(value:1)]
         let customLibrary = try device.makeLibrary(source:String(contentsOf:shader,encoding:.utf8),options:custom)
@@ -77,7 +104,7 @@ final class Renderer {
         blurH = try device.makeComputePipelineState(function: fBlurH)
         blurV = try device.makeComputePipelineState(function: fBlurV)
         composite = try device.makeComputePipelineState(function:fComp)
-        customComposite = try device.makeComputePipelineState(function:fCustom)
+        extendedComposite = try device.makeComputePipelineState(function:fCustom)
     }
 
     func texture(_ size: Int, shared: Bool = false) -> MTLTexture? {
@@ -135,10 +162,13 @@ final class Renderer {
         }
 
         // Pass 3: Full-resolution Retina composite (sticker outline, flat cel stripes, rims, eyes, shadow, FX).
-        encoder.setComputePipelineState(options.activeCustomCat == nil ? composite : customComposite)
+        let extended = options.activeCustomCat != nil || options.coat == .lihua ||
+            pose.activity.workPanel.reveal > 0.001 || pose.activity.workmates != nil
+        encoder.setComputePipelineState(extended ? extendedComposite : composite)
         encoder.setBuffer(scratch.uniforms, offset: 0, index: 0)
         encoder.setTexture(scratch.fieldA, index: 0)
         encoder.setTexture(target, index: 1)
+        if extended { encoder.setTexture(workmates, index: 2) }
         encoder.dispatchThreads(oGrid, threadsPerThreadgroup: block)
         encoder.endEncoding()
         return cmd

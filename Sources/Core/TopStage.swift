@@ -165,6 +165,7 @@ struct TopStage {
     private var rubAge: Float = 0
     var leavingTray: Bool { scene == .litter && tray.ready && pending == nil && worldActor?.kind == .litter }
     private var visitAge: Float = 0
+    private var allowNap = true
     private var hover = HoverDwell()
     private var peekUntil = Self.peekDuration
     private var peekBreak: Float = 0
@@ -271,7 +272,8 @@ struct TopStage {
     private mutating func choose(_ top: TopPlayOptions) -> TopScenario {
         // Preserve the weighted shuffle while giving the last hideout a rest.
         let available = TopScenario.activities.filter {
-            top.allows($0) && $0 != scene && ($0 != .notchPeek || peekBreak <= 0)
+            top.allows($0) && $0 != scene && ($0 != .notchPeek || peekBreak <= 0) &&
+                ($0 != .topSleep || allowNap)
         }
         if available.isEmpty { return scene.flatMap { top.allows($0) ? $0 : nil } ?? .topRoam }
         if available.allSatisfy(played.contains) { played.removeAll(keepingCapacity:true) }
@@ -685,6 +687,11 @@ struct TopStage {
             return false
         }
         let first = scene == nil
+        // A short visit must leave room to reach the tray, sleep and stretch.
+        // Otherwise pick another scene before heading home.
+        let travelTime = max(0,z.trayZone.z-center.x)/600 + 1
+        allowNap = top.scope != .both || o.habits.mode != .roam ||
+            visitAge + travelTime + (12+2.2)*restScale <= Self.visitLimit
         var next = manual
         if next == nil {
             if let scene {

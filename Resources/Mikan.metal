@@ -65,6 +65,7 @@ struct CatParams {
     float4 stripe2;     // 第二斑纹 RGB、自定义标记
     float4 neckAnchor;  // 胸颈投影 u、v、深度、头部滚转角
     float4 eye2;        // 自定义右眼 RGB、异瞳开关
+    float4 workPanel;   // reveal, tap index + progress, projected focus xy
     Cap2D caps[56];
     Ellip2D ellips[20];
 };
@@ -322,11 +323,13 @@ inline float3 paintFace(float3 base, float3 h, float3 r, float aa, constant CatP
     bool silver = c.tailInfo.w > 0;
     float dizzy = c.fx0.y;
     float lookX = clamp(c.pupil.w, -1.0, 1.0);
+    if (c.workPanel.x > 0.0) lookX = mix(lookX,0.57*c.workPanel.z,c.workPanel.x);
     float lookY = clamp(c.lid.w, -1.0, 1.0);
     float hollow = c.eye.w;
     float3 pupilCol = c.pupil.rgb;
     float3 lidCol = c.lid.rgb;
     float dilation = c.mood.x;
+    bool lihua = MIKAN_CUSTOM && c.traits.x == 13;
     if (c.traits.x == 7 && blink > 0.45) lidCol = float3(0.86,0.93,0.75);
     float3 col = base;
 
@@ -335,7 +338,7 @@ inline float3 paintFace(float3 base, float3 h, float3 r, float aa, constant CatP
         float s = float(side);
         float3 eyeCol = (c.traits.x == 10 && s > 0) ? float3(1.0,0.729,0.283) : c.eye.rgb;
         if (MIKAN_CUSTOM && c.stripe2.w > 0.5 && c.eye2.w > 0.5 && s > 0) eyeCol = c.eye2.rgb;
-        float az = s * (silver ? 0.473 : 0.535) + lookX * 0.066;
+        float az = s * (silver ? 0.473 : lihua ? 0.501 : 0.535) + lookX * 0.066;
         float el = 0.045 + lookY * 0.07;
         float3 ec = eyeSurfacePoint(az, el, r);
         float3 en = normalize(ec / (r * r));
@@ -374,6 +377,31 @@ inline float3 paintFace(float3 base, float3 h, float3 r, float aa, constant CatP
             // Open oval eye, softly squishing with blink.
             float2 eUV = uv / float2(er * 0.98, er * 1.08 * max(0.18, open));
             float dEye = (length(eUV) - 1.0) * er;
+#if MIKAN_CUSTOM
+            if (lihua) {
+                // Separate lid curves meet at pointed corners. Only the
+                // lids tilt with the face, the slit tracks the gaze.
+                float alert = (1.0-saturate(c.fx0.x))*(1.0-0.78*saturate(dilation));
+                float2 v = float2(uv.x,uv.y/max(0.22,open));
+                float rise = alert*s*v.x;
+                float upper = v.y - 0.166 + 0.081*alert - 0.285*rise + 1.85*sq(v.x);
+                float lower = -v.y - 0.134 + 0.197*rise + 2.88*sq(v.x);
+                float edge = max(upper,lower)*open;
+                float2 gaze = v-float2(lookX*0.054,lookY*0.031-0.009);
+                float pupilW = 0.048+0.092*saturate(dilation);
+                float slit = abs(gaze.x)+pupilW*sq(gaze.y/0.157)-pupilW;
+                float honey = smoothstep(-0.08,0.106,-v.y);
+                float3 iris = mix(eyeCol*float3(0.67,0.59,0.44),eyeCol,honey);
+                iris = mix(iris,kSticker,0.38*smoothstep(0.056,0.149,-v.y));
+                float3 fill = mix(iris,pupilCol,mask(slit,aa*0.81));
+                float glint = min(length(gaze+float2(0.052,-0.043))-0.033,
+                                  length(gaze-float2(0.064,-0.054))-0.014);
+                fill = mix(fill,kSticker,mask(glint,aa*0.73)*open);
+                float lineD = max(upper*open-0.041,lower*open-0.022);
+                col = mix(col,lidCol,mask(lineD,aa)*eyeVis);
+                col = mix(col,fill,mask(edge,aa*0.9)*eyeVis);
+            } else
+#endif
             if (silver || c.traits.x == 9) {
                 // Inked upper lid, a narrow olive iris and two points of light.
                 float2 circle = uv / float2(1.0,max(0.14,open));
@@ -423,9 +451,10 @@ inline float3 paintFace(float3 base, float3 h, float3 r, float aa, constant CatP
         float2 m = float2(h.x, h.y + 0.257);
         float2 nose = float2(abs(h.x), h.y + 0.192);
         float tri = max(nose.x - 0.045 - 0.72 * nose.y, max(nose.y - 0.032, -nose.y - 0.046));
-        if (silver) {
+        if (silver || lihua) {
             float noseD = max(nose.x - 0.069 - 0.77*nose.y,max(nose.y-0.035,-nose.y-0.076));
             float3 noseCol = mix(float3(0.305,0.151,0.17),float3(0.642,0.347,0.346),smoothstep(-0.05,0.036,nose.y));
+            if (lihua) noseCol = mix(c.lid.rgb,float3(0.786,0.394,0.286),mask(noseD+0.018,aa));
             col = mix(col,noseCol,mask(noseD,aa*0.84)*mouthVis);
         } else {
             col = mix(col, mix(c.lid.rgb, float3(0.93, 0.39, 0.32), 0.49), mask(tri, aa) * mouthVis);
@@ -465,7 +494,7 @@ inline float3 paintFace(float3 base, float3 h, float3 r, float aa, constant CatP
             float2 q = float2(abs(h.x),h.y);
             float whiskers = min(line2(q,float2(0.337,-0.273),float2(0.758,-0.322)),
                                  line2(q,float2(0.327,-0.327),float2(0.665,-0.473)));
-            float3 ink = c.traits.x==7 || hollow>0.5 ? float3(0.90,0.84,0.79) : c.rim.rgb;
+            float3 ink = c.traits.x==7 || lihua || hollow>0.5 ? float3(0.90,0.84,0.79) : c.rim.rgb;
             col = mix(col,ink,0.64*mask(whiskers-0.011,aa)*mouthVis);
         }
     }
@@ -686,6 +715,110 @@ inline float3 customCoat(int owner, float u, float2 uv, float depth, float aa, c
     }
     return col;
 }
+
+#if MIKAN_CUSTOM
+// Li Hua uses the same local coordinates for the catalog and workshop. Marks
+// travel with the forehead, spine, limbs and tail, even in a curled pose.
+inline float3 lihuaCoat(int owner, float u, float2 uv, float z, float edge, float aa, constant CatParams &c) {
+    float3 fur = c.fur.rgb;
+    float3 ink = c.stripe.rgb;
+    float3 sand = mix(fur,float3(0.995,0.903,0.742),0.76);
+    float3 col = fur;
+    if (owner == 6) {
+        float3 h = toSkullLocal(uv,z,c);
+        float2 q = float2(abs(h.x),h.y);
+        float front = smoothstep(0.05,0.44,h.z);
+        float crown = smoothstep(0.18,0.68,q.y);
+        col = mix(fur,ink,0.46*crown+0.26*(1.0-front));
+        float bridge = length((q+float2(0,0.127))*float2(1.13,0.69));
+        float3 copper = saturate(fur*float3(1.22,0.93,0.70));
+        col = mix(col,copper,front*(1.0-smoothstep(0.082,0.283,bridge)));
+        float brow = length((q-float2(0.408,0.033))*float2(0.94,1.05));
+        col = mix(col,sand,0.84*front*(1.0-smoothstep(0.204,0.326,brow)));
+        // The two branches of the M taper towards the nose and the temples.
+        float fork = abs(q.x-0.12*crown+0.026*sin(9.2*q.y))-0.039*crown-0.018;
+        float tine = abs(q.x-0.164-0.129*crown+0.40*sq(q.y-0.47))-0.006-0.062*crown;
+        float dash = abs(q.x-0.267-0.53*(q.y-0.266))-0.071*crown;
+        float marks = max(mask(fork,aa)*smoothstep(0.116,0.275,q.y),
+                          mask(tine,aa)*smoothstep(0.115,0.284,q.y));
+        marks = max(marks,mask(dash,aa)*smoothstep(0.325,0.474,q.y));
+        float fan = smoothstep(0.46,0.795,q.x);
+        float temple = abs(q.y-0.092-0.076*sin(9.24*(q.x-0.54)))-0.022-0.021*fan;
+        float cheek = abs(q.y+0.139-1.25*sq(q.x-0.49)+0.025*sin(14.0*q.x))-0.039*fan-0.016;
+        float cheek2 = abs(q.y+0.288-0.86*sq(q.x-0.41)+0.018*sin(12.0*q.x))-0.039*fan-0.008;
+        float side = mask(min(temple,min(cheek,cheek2)),aa+0.006)*smoothstep(0.46,0.568,q.x);
+        float browInk = abs(q.y-0.128-0.53*(q.x-0.234)+1.6*sq(q.x-0.335));
+        float lifted = mask(browInk-0.021,aa+0.006)*smoothstep(0.18,0.28,q.x)*(1.0-smoothstep(0.36,0.53,q.x));
+        col = mix(col,ink,max(max(marks,side),lifted*0.49*(1.0-c.fur.w))*smoothstep(-0.24,0.236,h.z));
+        float nape = mask(min(q.x-0.058,abs(q.x-0.195-0.10*q.y)-0.048),aa+0.014);
+        col = mix(col,ink,0.72*nape*smoothstep(-0.35,0.56,q.y)*smoothstep(-0.08,0.46,-h.z));
+        float chin = 1.0-smoothstep(-0.56,-0.31,q.y+0.67*sq(q.x));
+        float snout = length((q-float2(0.123,-0.306))*float2(0.83,1.18));
+        float cream = max(chin,1.0-smoothstep(0.184,0.259,snout));
+        col = mix(col,mix(sand,kPearl,0.31+0.63*chin),cream*front);
+        float dots = min(length(q-float2(0.197,-0.255)),length(q-float2(0.272,-0.29)));
+        col = mix(col,ink,0.72*front*mask(dots-0.018,aa));
+    } else if (owner == 0) {
+        float f = clamp(u*4,0.0,3.999);
+        int k = int(f);
+        float3 mid = mix(c.spine[k].xyz,c.spine[k+1].xyz,fract(f));
+        float back = dot(float3(uv,z)-mid,c.backDir.xyz);
+        float saddle = smoothstep(0.12,0.55,back);
+        col = mix(fur,sand,0.72*(1.0-smoothstep(-0.42,-0.11,back)));
+        col = mix(col,ink,0.52*saddle);
+        // A dark dorsal line fans into narrow, slightly hooked mackerel bars.
+        float bend = u+0.18*back-0.425*sq(back)+0.023*sin(13.0*u+4.3*back);
+        float bands = abs(fract(bend*5.0+0.07)-0.5)*0.20;
+        float bars = mask(bands-0.033-0.023*saddle+0.008*sin(16.3*bend),aa*0.76+0.008);
+        bars *= smoothstep(-0.24,0.13,back)*smoothstep(0.018,0.104,u)*(1.0-smoothstep(0.91,0.99,u));
+        col = mix(col,ink,0.88*bars);
+    } else if (owner >= 1 && owner <= 4) {
+        // Four spine + three neck capsules precede five per leg in RigPacking.
+        // Blend the joint parameter with the 3D shoulder-to-wrist projection
+        // to keep each band rounded where adjacent capsule ends overlap.
+        int start = 7+5*(owner-1);
+        float3 root = float3(c.caps[start].ab.xy,c.caps[start].rz.z);
+        float3 axis = float3(c.caps[start+4].ab.zw,c.caps[start+4].rz.w)-root;
+        float l2 = max(0.001,dot(axis,axis));
+        float projected = dot(float3(uv,z)-root,axis)/l2;
+        float wrap = mix(u,clamp(projected,u-0.18,u+0.18),0.74*smoothstep(0.11,0.52,l2));
+        wrap -= 0.028*smoothstep(-0.03,0.245,-edge);
+        float band = min(abs(wrap-0.485)-0.064,abs(wrap-0.695)-0.052);
+        band = min(band,min(abs(wrap-0.274)-0.059,abs(wrap-0.876)-0.033));
+        col = mix(fur,sand,0.38*smoothstep(0.74,0.99,u));
+        col = mix(col,ink,0.89*mask(band,aa*1.15+0.012)*smoothstep(-0.052,0.041,-edge)*(1.0-smoothstep(0.911,0.993,u)));
+    } else if (owner == 5) {
+        float rings = abs(fract((u+0.16)/2.24)-0.5)*2.24;
+        col = mix(fur,ink,max(0.91*mask(rings-0.47,aa*3.5+0.10),smoothstep(9.42,10.1,u)));
+    } else if (owner == 7 || owner == 8) {
+        float height = toSkullLocal(uv,z,c).y;
+        col = mix(fur,ink,0.29+0.51*smoothstep(0.33,0.925,height));
+    } else if (owner == 9) {
+        col = sand;
+    }
+    // Continue the curved saddle stripes across the haunch. Anchor them
+    // on the pelvis so the hind-leg flexion does not slide them along the flank.
+    if (owner == 0 || owner == 3 || owner == 4) {
+        float3 hip = float3(uv,z)-c.spine[0].xyz;
+        float down = -dot(hip,c.backDir.xyz);
+        float3 along = normalize(c.spine[1].xyz-c.spine[0].xyz+float3(0,0,0.0001));
+        float arc = dot(hip,along)+0.49*sq(down+0.13);
+        float bar = min(abs(arc+0.162)-0.078,abs(arc+0.39)-0.058);
+        float fade = (1.0-smoothstep(0.13,0.49,down))*smoothstep(-0.66,-0.48,down);
+        col = mix(col,ink,0.84*mask(bar,aa+0.024)*fade);
+    }
+    // The neck and the very top of the forelegs share the same collar arcs.
+    if (owner <= 2) {
+        float3 bib = float3(uv,z)-c.headCenter.xyz;
+        float r = length(bib);
+        float collar = mask(min(abs(r-0.873)-0.059,abs(r-1.053)-0.031),aa+0.025);
+        float chest = smoothstep(0.47,0.92,u);
+        if (owner != 0) chest = 1.0-smoothstep(0.24,0.46,u);
+        col = mix(col,ink,0.82*chest*collar);
+    }
+    return col;
+}
+#endif
 
 // Markings are in skull and spine coordinates so they follow head turns,
 // breathing and each bend of the waist, including when the cat rolls over.
@@ -1105,9 +1238,238 @@ inline float4 hoverInk(float edge, float aa) {
     return float4(core*float3(0.22,0.18,0.19)+light*float3(1.0,0.97,0.88),core+light);
 }
 
-inline float4 effects(float2 uv, constant CatParams &c, float aa, float4 body, float visible, float edgeSDF) {
+// Wrap one tinted lens around the skull. A shallow nose cutout keeps
+// the muzzle visible; eye colors, pupils and blinking show through.
+inline float3 workVisor(float3 color, float3 h, float3 r, constant CatParams &c, float aa) {
+    if (h.z < 0.02 || abs(h.y)>0.50) return color;
+    float x = h.x / r.x;
+    float y = h.y - 0.025;
+    float2 p = float2(abs(x)*0.86,y+0.13*x*x);
+    p.y -= 0.138*(1.0-smoothstep(0.0,0.24,p.x))*(1.0-smoothstep(-0.13,0.0,y));
+    float d = roundRect(p,float2(0.797,0.288),0.115);
+    float k = c.workPanel.x;
+    float extend = smoothstep(0.0,0.79,k);
+    float reveal = mask(abs(x)-1.15*extend,aa*2.0)*k;
+    float3 rim = mix(float3(0.12,0.99,0.96),float3(0.62,0.59,1.0),smoothstep(-0.58,0.87,x));
+    float3 dark = float3(0.045,0.12,0.245);
+    float3 lens = mix(dark,rim,0.42+0.38*y);
+    float shade = 0.23+0.23*smoothstep(0.05,0.28,abs(y));
+    float3 glass = mix(color,lens,shade);
+    float reflection = x-0.40*y+0.44-0.14*c.workPanel.z;
+    float streak = max(0.34*mask(abs(reflection)-0.048,aa),
+                       0.20*mask(abs(reflection+0.132)-0.019,aa));
+    glass = mix(glass,float3(0.90,1.0,1.0),streak);
+    // A thin dark gasket and a luminous rail stay legible on pale and dark coats.
+    glass = mix(glass,dark,mask(-d-0.008,aa));
+    glass = mix(glass,rim,mask(abs(d+0.032)-0.021,aa));
+    float tab = roundRect(float2(p.x-0.763,p.y-0.018),float2(0.078,0.114),0.035);
+    glass = mix(glass,dark,mask(tab,aa));
+    glass = mix(glass,rim,mask(tab+0.037,aa));
+    return mix(color,glass,reveal*mask(min(d-0.029,tab),aa));
+}
+
+// Indentation and three run lengths, in editor columns. Only geometry is
+// animated here. There is no font, text buffer or connection to user input.
+constant float4 panelRows[20] = {
+    float4(0,4,8,6), float4(1,3,4,3), float4(1,6,9,5), float4(2,4,3,5),
+    float4(2,2,8,8), float4(1,3,0,0), float4(1,6,6,2), float4(0,2,0,0),
+    float4(0,6,9,7), float4(1,2,6,0), float4(2,4,5,4), float4(2,6,3,7),
+    float4(2,3,0,0), float4(1,4,8,4), float4(0,3,10,8),float4(1,7,5,0),
+    float4(1,3,4,7), float4(2,3,9,3), float4(1,4,4,0), float4(0,6,3,7)
+};
+
+inline float3 scrollingStrips(float3 base, float2 p, float phase, float aa) {
+    // Keep gliding between taps. Accelerate on contact, then coast back
+    // to the same speed at the seam of the sixteen-tap, forty-row loop.
+    float tap = fract(phase);
+    float scroll = 2.5*floor(phase) + 1.8*tap + 0.7*smoothstep(0.43,0.98,tap);
+    float compact = smoothstep(0.022,0.055,aa);
+    float pitch = 0.164 + 0.037*compact;
+    float row = floor(scroll-p.y/pitch+0.5);
+    float y = p.y-(scroll-row)*pitch;
+    uint id = uint(row+40.0) % 40u;
+    float4 runs = panelRows[id % 20u];
+    if (id >= 20u && runs.w > 0.0) runs.yw = runs.wy;
+
+    float3 mint = float3(0.28,1.0,0.86);
+    float3 pink = float3(1.0,0.55,0.75);
+    float3 lilac = float3(0.77,0.65,1.0);
+    float3 sky = float3(0.50,0.80,1.0);
+    float3 gold = float3(1.0,0.82,0.43);
+    float gap = 0.070 + 0.025*compact;
+    float x = p.x+1.31-0.213*runs.x;
+    float width = 0.106*runs.y;
+    float3 ink = (id & 1u) == 0u ? pink : lilac;
+    if (runs.z == 0.0) ink = sky;
+    if (x > width+0.5*gap) {
+        x -= width+gap;
+        width = 0.106*runs.z;
+        ink = (id & 2u) == 0u ? mint : sky;
+        if (x > width+0.5*gap) {
+            x -= width+gap;
+            width = 0.106*runs.w;
+            ink = (id & 1u) == 0u ? gold : mint;
+        } else if (runs.z >= 8.0) {
+            // Break up longer expressions with a short, pale segment.
+            float split = 0.36*width;
+            if (x < split) {
+                width = split-0.5*gap;
+                ink = float3(0.85,0.93,1.0);
+            } else {
+                x -= split+0.5*gap;
+                width -= split+0.5*gap;
+            }
+        }
+    }
+    if (width <= 0.0) return base;
+    float h = 0.033+0.013*compact;
+    float bar = roundRect(float2(x-0.5*width,y),float2(0.5*width,h),h);
+    float fade = 1.0-smoothstep(0.31,0.432,abs(p.y));
+    return mix(base,ink,mask(bar,aa)*fade);
+}
+
+inline float4 workPanelAt(float2 uv, constant CatParams &c, float aa) {
+    float show = c.workPanel.x;
+    if (abs(uv.x)>1.78 || uv.y>0.05 || uv.y< -1.82) return 0;
+    float phase = c.workPanel.y;
+    float2 p = uv+float2(0,1.09);
+    p.y -= 0.048*p.x*p.x;
+    float2 size = float2(1.48,0.52)*float2(0.32+0.68*show,0.08+0.92*show);
+    float d = roundRect(p,size,min(size.y,0.18));
+    float3 mint = float3(0.24,1.0,0.91);
+    float3 accent = mix(mint,float3(0.69,0.61,1.0),smoothstep(-0.9,1.44,p.x));
+    float3 tint = mix(float3(0.055,0.09,0.23),float3(0.085,0.25,0.40),0.5+0.76*p.y);
+    float glow = 1.0-smoothstep(0.0,0.21,abs(d));
+    tint += accent*0.18*glow;
+    if (d < -0.06) tint = scrollingStrips(tint,p,phase,aa);
+    tint = mix(tint,accent,mask(abs(d+0.046)-0.029,aa));
+    float pulse = smoothstep(0.46,0.91,fract(phase));
+    float light = length(uv-c.workPanel.zw);
+    float ring = mask(abs(light-0.09-0.34*pulse)-0.024,aa);
+    tint += accent*(0.60*ring+0.38*(1.0-smoothstep(0.0,0.36,light)))
+            *smoothstep(0.44,0.51,fract(phase))*(1.0-pulse);
+    tint = mix(float3(0.06,0.15,0.25),tint,mask(d,aa));
+    float inside = mask(d-0.024,aa);
+    float alpha = show*(0.91*inside + 0.41*glow*(1.0-inside));
+    return float4(mix(accent,min(tint,1.0),inside)*alpha,alpha);
+}
+
+#if MIKAN_CUSTOM
+inline float4 workmateArt(float2 q, float2 tile, float size, constant CatParams &c, texture2d<float, access::sample> atlas) {
+    float4 art = 0;
+    if (max(abs(q.x-0.5),abs(q.y-0.5))<0.5) {
+        // Workmates.rgba contains five separate mip levels. Restrict the
+        // footprint to this character even on a narrow menu bar.
+        float lod = clamp(log2(128.0*c.view.y/(c.view.x*size)),0.0,4.0);
+        float pad = exp2(ceil(lod))/256.0;
+        float2 atlasUV = 0.5*(tile+clamp(q,pad,1.0-pad));
+        constexpr sampler artwork(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
+        art = atlas.sample(artwork,atlasUV,level(lod));
+    }
+    return art;
+}
+
+// A single visitor uses the projected ear or paw as a moving anchor.
+// grid encodes -(atlas index + 2), gesture, visibility and contact strength.
+inline float4 soloFriend(float2 uv, constant CatParams &c, float aa, texture2d<float, access::sample> atlas) {
+    float index = -c.grid.x-2.0;
+    float2 tile = float2(fract(index*0.5)*2.0,floor(index*0.5));
+    float side = 2.0*tile.x-1.0;
+    float gesture = c.grid.y, show = c.grid.z, beat = c.grid.w;
+    float2 pos;
+    float angle = side*(0.03+0.16*beat);
+    float size = 1.34;
+    float4 detail = 0;
+    if (gesture == 1.0) {
+        // Rise behind the glass, nod toward the code and sink out of sight.
+        pos = float2(side*(1.55-0.05*beat),-1.02+1.12*show-0.086*beat);
+        show *= smoothstep(-0.61,-0.49,uv.y);
+    } else if (gesture == 2.0) {
+        float2 ear = side>0 ? c.earTips.xy : c.earTips.zw;
+        pos = ear+float2(side*(0.56+0.45*(1.0-show)-0.13*beat),-0.20+0.065*beat);
+        pos.x = side*max(1.34,side*pos.x);
+        pos.y = min(1.42,pos.y);
+        angle = -side*(0.045+0.18*beat);
+    } else if (gesture == 3.0) {
+        float2 paw = side>0 ? c.fxPos0.zw : c.fxPos1.xy;
+        float2 touch = paw+float2(side*0.19,0.06);
+        pos = mix(float2(side*(1.82+0.45*(1.0-show)),-0.16),touch+float2(side*0.39,0.02),beat);
+        float2 d = abs(uv-touch);
+        float star = min(d.x+0.27*d.y,d.y+0.27*d.x);
+        float flash = mask(star-0.066,aa)*smoothstep(0.81,1.0,beat);
+        detail = float4(1.0,0.88,0.41,1.0)*flash;
+    } else {
+        pos = float2(side*(1.67+0.41*(1.0-show)),0.07+0.086*beat);
+        float2 d = uv-pos-float2(0,0.93);
+        float2 bend = d-float2(0,0.064);
+        float hook = abs(length(bend)-0.112);
+        if (bend.y<0 && bend.x<0) hook = length(bend+float2(0.112,0));
+        float mark = min(hook,line2(d,float2(0,-0.048),float2(0,-0.103)))-0.035;
+        mark = min(mark,length(d+float2(0,0.211))-0.045);
+        float alpha = mask(mark-0.035,aa)*beat;
+        detail = float4(mix(float3(1.0),float3(0.24,0.14,0.36),mask(mark,aa)),1.0)*alpha;
+    }
+    if (show<=0.001) return 0;
+    float2 axis = float2(cos(angle),sin(angle));
+    float2 p = (uv-pos)/size;
+    float2 q = float2(dot(p,axis),p.x*axis.y-p.y*axis.x)+0.5;
+    float4 art = workmateArt(q,tile,size,c,atlas);
+    return (detail+art*(1.0-detail.a))*show;
+}
+
+// Layout in projected cat units. Four non-overlapping quadrants share one
+// lookup. The clock moves the orbit, the cat's gaze cues the handoff.
+inline float4 workFriends(float2 uv, constant CatParams &c, float aa, texture2d<float, access::sample> atlas) {
+    if (c.grid.x < -1.5) return soloFriend(uv,c,aa,atlas);
+    if (abs(uv.x)<0.97 || abs(uv.x)>2.95 || uv.y>1.78 || uv.y< -1.79) return 0;
+    float side = uv.x<0 ? -1.0 : 1.0;
+    bool upper = uv.y> -0.056;
+    float id = (upper ? 0.0 : 2.0)+(side>0 ? 1.0 : 0.0);
+    float show = smoothstep(0.045+0.106*id,0.74+0.08*id,c.workPanel.x);
+    if (show<=0.001) return 0;
+    float t = c.view.z;
+    float beat = t*(2.34+0.17*id)+id*2.32;
+    float phase = sin(1.63*t+side*1.57);
+    float flight = smoothstep(-0.80,0.80,phase);
+    float reach = smoothstep(0.05,0.94,upper ? phase : -phase);
+    float watch = smoothstep(-0.3,0.95,side*c.workPanel.z);
+    float bounce = 0.059*sin(beat);
+    float x = (upper ? 1.90 : 2.05) + 0.106*cos(beat*0.64)-0.13*reach;
+    float y = (upper ? 0.775 : -0.884) + bounce + (upper ? -0.066 : 0.051)*reach;
+    float angle = 0.069*sin(beat-0.51)+side*(0.049*reach+0.024*watch);
+    float2 axis = float2(cos(angle),sin(angle));
+    float size = 1.39*(0.64+0.36*show);
+    float2 p = (uv-float2(side*(x+0.24*(1.0-show)),y))/size;
+    float2 q = float2(dot(p,axis),p.x*axis.y-p.y*axis.x)+0.5;
+    float2 tile = float2(side>0 ? 1.0 : 0.0,upper ? 0.0 : 1.0);
+    float4 art = workmateArt(q,tile,size,c,atlas);
+    // Two small pulses travel between hands, pausing next to the book and
+    // the star pin. The closest pulse picks up the color of the active paw.
+    float2 spark = uv-float2(side*(1.47-0.21*sin(3.14159*flight)),mix(-0.79,0.62,flight));
+    float light = length(spark);
+    float3 tint = mix(float3(0.17,0.82,1.0),float3(0.85,0.57,1.0),0.5+0.5*side);
+    float flash = (0.68+0.32*watch)*smoothstep(0.69,1.0,c.workPanel.x);
+    float glow = flash*(1.0-smoothstep(0.014,0.192,light));
+    float shine = flash*mask(abs(spark.x)+0.79*abs(spark.y)-0.055,aa);
+    art.rgb = mix(art.rgb,tint*art.a,0.26*glow);
+    art += float4(tint,1.0)*(0.80*glow*(1.0-art.a));
+    return mix(art,float4(0.986,1,1,1),shine)*show;
+}
+#endif
+
+inline float4 effects(float2 uv, constant CatParams &c, float aa, float4 body, float visible, float edgeSDF, float4 friends) {
     float4 board = keyboardAt(uv,c,aa);
-    if (board.a > 0.001 && visible > 0.0) {
+    if (c.workPanel.x > 0.001) {
+        board = workPanelAt(uv,c,aa);
+        // Keep the whole forearm above the pane, even at full extension.
+        float paw = min(line2(uv,c.fxPos0.zw,float2(0.40,-0.24)),
+                        line2(uv,c.fxPos1.xy,float2(-0.40,-0.24)));
+        board *= 1.0-visible*mask(paw-0.275,aa+0.052);
+        // Reflect panel light on the underside of the chin and moving paws.
+        float edge = 1.0-smoothstep(0.06,0.78,abs(uv.y+0.67));
+        float shine = edge*(1.0-smoothstep(0.25,1.63,abs(uv.x)));
+        body.rgb = mix(body.rgb,float3(0.42,0.97,1.0)*body.a,0.21*shine*c.workPanel.x);
+    } else if (board.a > 0.001 && visible > 0.0) {
         // The rear row sits in front of the chest but under the wrists.
         // Keep the body's sticker outline from hiding the space bar.
         float2 a = uv-c.fxPos0.zw, b = uv-c.fxPos1.xy;
@@ -1120,6 +1482,12 @@ inline float4 effects(float2 uv, constant CatParams &c, float aa, float4 body, f
     }
     float4 bubbles = soaps(uv,c,aa);
     float4 under = board + body*(1.0-board.a);
+#if MIKAN_CUSTOM
+    if (c.grid.x < 0.0) {
+        if (c.grid.y == 1.0) friends *= 1.0-board.a;
+        under = friends + under*(1.0-friends.a);
+    }
+#endif
     if (c.props.x+c.ball.w > 0.001) under = propsAt(uv,c,aa,under);
     float4 fx = evalFX(uv,c,aa);
     float4 result = fx + under*(1-fx.a);
@@ -1250,6 +1618,9 @@ inline float4 accessories(float2 uv, float depth, int owner, float aa, constant 
 // 3D-wrapped stripes, depth-tested occlusion rim lines, curved skull eyes, layered shadow & FX.
 kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
                          texture2d<float, access::write> out [[texture(1)]],
+#if MIKAN_CUSTOM
+                         texture2d<float, access::sample> atlas [[texture(2)]],
+#endif
                          constant CatParams &c [[buffer(0)]],
                          uint2 id [[thread_position_in_grid]]) {
     uint W = out.get_width(), H = out.get_height();
@@ -1264,6 +1635,10 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
     constexpr sampler s(coord::normalized, filter::linear, address::clamp_to_edge);
     float2 texUV = (float2(id) + 0.5) / float2(W, H);
     float dBlur = field.sample(s, texUV).x;
+    float4 friends = 0;
+#if MIKAN_CUSTOM
+    if (c.grid.x < 0.0) friends = workFriends(uv,c,aa,atlas);
+#endif
 
     float outlineW = c.fx2.w;
     float stickerM = c.view.w > 0.5 ? mask(dBlur - outlineW, aa) : mask(dBlur, aa);
@@ -1277,7 +1652,7 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
     if (stickerM <= 0.001 && !decorated) {
         float sh = evalShadow(uv, c);
         result = sh * float4(0.14, 0.10, 0.13, 1.0);
-        out.write(effects(uv,c,aa,result,0.0,dBlur),id);
+        out.write(effects(uv,c,aa,result,0.0,dBlur,friends),id);
         return;
     }
 
@@ -1316,7 +1691,7 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
             if (dz.x < dPart[part]) dPart[part] = dz.x;
             if (dz.y > zPart[part]) {
                 zPart[part] = dz.y;
-                if ((custom || c.tailInfo.w > 0) && part >= 1 && part <= 4) auxPart[part] = 1.0;
+                if ((custom || c.tailInfo.w > 0 || (MIKAN_CUSTOM && c.traits.x == 13)) && part >= 1 && part <= 4) auxPart[part] = 1.0;
             }
         }
 
@@ -1347,6 +1722,11 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
         // Clean flat tabby stripes & markings (skip noisy stripes on black cat).
         bool silver = c.tailInfo.w > 0;
         if (custom && silver && owner == 5 && plumeUV.y > 1e-5) auxPart[5] = plumeUV.x / plumeUV.y;
+#if MIKAN_CUSTOM
+        if (c.traits.x == 13) {
+            col = lihuaCoat(owner,auxPart[owner],uv,bestZ,dPart[owner],aa,c);
+        } else
+#endif
         if (custom && c.coatStyle.x > 0.5) {
             if (!inFillet) {
                 if (c.coatStyle.x > 4.5) col = silverCoat(owner,auxPart[owner],uv,bestZ,dPart[owner],aa,c);
@@ -1515,6 +1895,7 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
             float3 r = float3(c.headInv0.w, c.headInv1.w, c.headInv2.w);
             float3 h = toSkullLocal(uv, zPart[6], c);
             col = paintFace(col, h, r, aa, c);
+            if (c.workPanel.x > 0.001) col = workVisor(col,h,r,c,aa);
         }
 
         // Crisp hand-inked self-occlusion rim lines where a front part overlaps another behind it!
@@ -1563,5 +1944,5 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
     }
     float sh = evalShadow(uv, c) * (1.0 - stickerM);
     result = cat + sh * float4(0.14, 0.10, 0.13, 1.0);
-    out.write(effects(uv,c,aa,result,stickerM,dBlur),id);
+    out.write(effects(uv,c,aa,result,stickerM,dBlur,friends),id);
 }

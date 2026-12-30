@@ -445,7 +445,8 @@ final class Desktop: NSObject {
         let habits = options.habits
         let onTop = motion.onTop || options.top.scope == .topOnly
         typing.poll(now:now,enabled:onTop ? habits.typing : habits.canType,
-                    letters:!onTop && habits.bubbles == .letters,showing:!onTop && motion.wantsKeys,beatsOnly:onTop)
+                    letters:!onTop && habits.bubbles == .letters,showing:!onTop && motion.wantsKeys,
+                    beatsOnly:onTop,strictInput:habits.strictInput)
         if !onTop {
             hints.update(&motion.context,now:now,checkWindow:motion.needsWindow(options),
                          bounds:f.edges,options:options,typing:typing)
@@ -544,6 +545,7 @@ final class Desktop: NSObject {
     var topSize: Float { motion.effectiveSize }
     var qaCenter: V2 { motion.center }
     var qaKeyboard: Float { motion.pose.activity.keyboard.reveal }
+    var qaWorkPanel: WorkPanel { motion.pose.activity.workPanel }
     var qaVisible: Bool { panel.isVisible }
     func qaRate(_ target: Int, conserving: Bool) -> Int {
         power.simulate(conserving)

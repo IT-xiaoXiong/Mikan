@@ -15,6 +15,18 @@ typedef struct {
 
 typedef struct {
     int coat, size, flags, energy, wait, volume, marker;
+    wchar_t names[13][26];
+    int company, hideBubbles, nature[13];
+    int speed, stride, scope;
+    int accessory, language, fullScreen, hotKey, checkUpdates;
+    int hoverStyle, hoverDelay;
+    int barSize, barAvoid, barOff, letters;
+    uint32_t tails; // Two bits per built-in cat. Custom tails live in their recipes.
+    int strictTyping;
+} StoredThirteen;
+
+typedef struct {
+    int coat, size, flags, energy, wait, volume, marker;
     wchar_t names[CAT_COUNT][26];
     int company, hideBubbles, nature[CAT_COUNT];
     int speed, stride, scope;
@@ -22,23 +34,43 @@ typedef struct {
     int hoverStyle, hoverDelay;
     int barSize, barAvoid, barOff, letters;
     uint32_t tails; // Two bits per built-in cat. Custom tails live in their recipes.
+    int strictTyping;
 } Preferences;
 
 enum { BAR_WALK=1, BAR_EDGE=2, BAR_TRAY=4, BAR_DAILY=8, BAR_TOYS=16, BAR_HIDE=32, BAR_FULLSCREEN=64 };
-enum { OPTIONS6_BYTES = offsetof(Preferences, tails), OPTIONS5_BYTES = offsetof(Preferences, barSize), OPTIONS4_BYTES = offsetof(Preferences, hoverStyle),
+enum { OPTIONS8_BYTES = sizeof(StoredThirteen),
+       OPTIONS7_BYTES = offsetof(StoredThirteen, strictTyping), OPTIONS6_BYTES = offsetof(StoredThirteen, tails),
+       OPTIONS5_BYTES = offsetof(StoredThirteen, barSize), OPTIONS4_BYTES = offsetof(StoredThirteen, hoverStyle),
        OPTIONS2_BYTES = offsetof(StoredNine, speed), OPTIONS3_BYTES = sizeof(StoredNine),
        LEGACY_BYTES = offsetof(StoredNine, names) + 6 * sizeof(((StoredNine*)0)->names[0]) };
 _Static_assert(LEGACY_BYTES == 340, "Options1 layout changed");
 _Static_assert(OPTIONS2_BYTES==540 && OPTIONS3_BYTES==552, "Options2/3 layout changed");
-_Static_assert(OPTIONS4_BYTES==796 && OPTIONS5_BYTES==804 && OPTIONS6_BYTES==820 && sizeof(Preferences)==824 && CAT_COUNT<=16 &&
-                offsetof(Preferences,names)==offsetof(StoredNine,names),
-               "Introduce a new settings version before extending Options7");
+_Static_assert(OPTIONS4_BYTES==796 && OPTIONS5_BYTES==804 && OPTIONS6_BYTES==820 && OPTIONS7_BYTES==824 &&
+               OPTIONS8_BYTES==828, "Options4-8 layout changed");
+_Static_assert(sizeof(Preferences)==884 && CAT_COUNT<=16 &&
+               offsetof(Preferences,names)==offsetof(StoredNine,names) &&
+               offsetof(Preferences,names)==offsetof(StoredThirteen,names) &&
+               sizeof(Preferences)-offsetof(Preferences,speed)==OPTIONS8_BYTES-offsetof(StoredThirteen,speed),
+               "Introduce a new settings version before extending Options9");
 static inline int bounded(int v,int lo,int hi) {return v<lo ? lo : v>hi ? hi : v;}
 static inline BOOL decode_options(Preferences *target, const void *data, DWORD bytes) {
     Preferences s = {.hoverDelay=1};
-    if (bytes == sizeof(s) || bytes == OPTIONS6_BYTES || bytes == OPTIONS5_BYTES || bytes == OPTIONS4_BYTES) {
+    if (bytes == sizeof(s)) {
         memcpy(&s,data,bytes);
         s.coat = bounded(s.coat,0,CAT_COUNT-1);
+    } else if (bytes == OPTIONS8_BYTES || bytes == OPTIONS7_BYTES || bytes == OPTIONS6_BYTES ||
+               bytes == OPTIONS5_BYTES || bytes == OPTIONS4_BYTES) {
+        // The two growing arrays shift company and speed independently.
+        StoredThirteen old = {.hoverDelay=1};
+        memcpy(&old,data,bytes);
+        memcpy(&s,&old,offsetof(StoredThirteen,company));
+        s.coat = bounded(old.coat,0,12);
+        s.company = old.company;
+        s.hideBubbles = old.hideBubbles;
+        memcpy(s.nature,old.nature,sizeof(old.nature));
+        memcpy((BYTE*)&s+offsetof(Preferences,speed),(BYTE*)&old+offsetof(StoredThirteen,speed),
+               sizeof(old)-offsetof(StoredThirteen,speed));
+        s.tails &= (1u << (2*ARRAYSIZE(old.names)))-1;
     } else {
         if (bytes != LEGACY_BYTES && bytes != OPTIONS2_BYTES && bytes != OPTIONS3_BYTES) return FALSE;
         StoredNine old = {0};
@@ -54,6 +86,8 @@ static inline BOOL decode_options(Preferences *target, const void *data, DWORD b
     }
     if (s.hoverStyle<HOVER_SOLID || s.hoverStyle>HOVER_INK) s.hoverStyle=HOVER_SOLID;
     if (s.hoverDelay<0 || s.hoverDelay>2) s.hoverDelay=1;
+    // Preserve the previous multiline-only consent. An invalid switch also stays strict.
+    s.strictTyping = bytes < OPTIONS8_BYTES ? s.letters == 1 : s.strictTyping != 0;
     s.letters = s.letters==1 && !s.hideBubbles;
     s.barSize = bounded(s.barSize,0,2);
     s.barAvoid = bounded(s.barAvoid,0,2);
@@ -114,8 +148,9 @@ static inline LONG_PTR edit_style(HWND front, HWND focus) {
     return GetWindowLongPtrW(focus,GWL_STYLE);
 }
 
-static inline BOOL letter_field(LONG_PTR style) {
-    return (style & ES_MULTILINE) && !(style & (ES_READONLY|ES_PASSWORD|WS_DISABLED));
+static inline BOOL letter_field(LONG_PTR style, BOOL strict) {
+    return style && (!strict || (style & ES_MULTILINE)) &&
+           !(style & (ES_READONLY|ES_PASSWORD|WS_DISABLED));
 }
 
 // Positions on the shared toy keyboard. Only A-Z have visible glyphs.

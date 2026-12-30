@@ -4,7 +4,7 @@
 #include <windows.h>
 #include <stdio.h>
 #include <shlwapi.h>
-#include <strsafe.h>
+#include <wchar.h>
 #include "agent.h"
 #include "agenda.h"
 #include "studio.h"
@@ -31,6 +31,17 @@ static const wchar_t *feedback;
 static const wchar_t *enabledKey=L"EnableAgent", *linksKey=L"EnableLinks";
 BOOL agent_enabled(void) {return port!=0;}
 BOOL agent_page(void) {return page;}
+
+// Keep Agent preferences separate from the versioned cat profile.
+static const wchar_t *workmateKey=L"WorkmateMode";
+static int workmates=-1;
+int agent_workmates(void) {
+    if(workmates<0) {
+        int mode=0;
+        workmates=load_data(workmateKey,&mode,sizeof(mode)) && mode>=0 && mode<=2 ? mode : 0;
+    }
+    return workmates;
+}
 
 static void drop(Client **slot) {
     if(!*slot) return;
@@ -212,28 +223,115 @@ void agent_start(HWND window) {
 void agent_paint(void) {
     desk_toggle(LINK_SWITCH,L"启用本机 Agent 协同",94,agent_enabled());
     label(agent_enabled()?L"已就绪":L"未开启",L+207,94,88,32,13,1,1,port?accent:muted);
-    action(LINK_PROMPT,L"复制 MCP 接入提示词",L,150,RW,TRUE);
-    action(LINK_JSON,L"复制 MCP JSON",L,198,170,FALSE);
-    action(LINK_TEST,L"发送测试消息",L+180,198,170,FALSE);
-    label(L"打开开关后，复制接入提示词发给你的 Agent。",L,254,RW,24,13,0,0,muted);
-    label(L"Claude、Codex、Cursor、Antigravity 等都可以。",L,280,RW,24,13,0,0,muted);
-    if(feedback) label(feedback,L,329,RW,33,12,0,0,accent);
+    const wchar_t *modes[]={L"纯净",L"搭档",L"热闹"};
+    const wchar_t *hints[]={L"只有小猫、科技眼镜和光屏。",L"搭档会短暂出现，认不出来源时随机选一位。",
+                            L"工作时四位搭档一起传递光点。"};
+    int mode=agent_workmates();
+    label(L"AI 搭档",L,140,86,32,13,1,0,ink);
+    segmented(modes,LINK_CLEAN,3,mode,L+88,140,RW-88,32,13);
+    label(hints[mode],L,175,RW,24,12,0,0,muted);
+    action(LINK_PROMPT,L"复制 MCP 接入提示词",L,212,RW,TRUE);
+    action(LINK_JSON,L"复制 MCP JSON",L,260,170,FALSE);
+    action(LINK_TEST,L"发送测试消息",L+180,260,170,FALSE);
+    label(L"打开开关后，复制接入提示词发给你的 Agent。",L,310,RW,24,13,0,0,muted);
+    label(L"Claude、Codex、Cursor、Antigravity 等都可以。",L,335,RW,24,13,0,0,muted);
+    if(feedback) label(feedback,L,366,RW,33,12,0,0,accent);
     action(LINK_BACK,L"日程提醒",L,414,RW,FALSE);
 }
 
-static BOOL copy_info(int id) {
-    wchar_t path[MAX_PATH],json[1024],text[2048];
+// The preview keeps the original text alive until the modal dialog closes.
+// Dialog units scale the controls with the system font and display DPI.
+enum { COPY_HINT=10, COPY_TEXT, AUTO_COPY_LIMIT=2048 };
+typedef struct {const wchar_t *title,*text;} CopyPreview;
+static HWND preview_control(HWND dialog,int id,const wchar_t *type,const wchar_t *text,
+                            DWORD style,int x,int y,int width,int height) {
+    RECT r={x,y,x+width,y+height};
+    MapDialogRect(dialog,&r);
+    HWND control=CreateWindowExW(id==COPY_TEXT?WS_EX_CLIENTEDGE:0,type,text,WS_CHILD|WS_VISIBLE|style,
+        r.left,r.top,r.right-r.left,r.bottom-r.top,dialog,(HMENU)(INT_PTR)id,GetModuleHandleW(NULL),NULL);
+    if(control) SendMessageW(control,WM_SETFONT,SendMessageW(dialog,WM_GETFONT,0,0),TRUE);
+    return control;
+}
+
+static INT_PTR CALLBACK preview_proc(HWND dialog,UINT msg,WPARAM wp,LPARAM lp) {
+    if(msg==WM_INITDIALOG) {
+        const CopyPreview *info=(const CopyPreview*)lp;
+        SetWindowLongPtrW(dialog,DWLP_USER,lp);
+        SetWindowTextW(dialog,info->title);
+        HWND text=preview_control(dialog,COPY_TEXT,L"EDIT",info->text,
+            WS_TABSTOP|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL,10,25,300,148);
+        if(!text || !preview_control(dialog,COPY_HINT,L"STATIC",tr(L"可选择文字手动复制，或点击「复制全部」。"),0,10,9,300,14) ||
+           !preview_control(dialog,IDOK,L"BUTTON",tr(L"复制全部"),WS_TABSTOP|BS_DEFPUSHBUTTON,168,181,68,18) ||
+           !preview_control(dialog,IDCANCEL,L"BUTTON",tr(L"关闭预览"),WS_TABSTOP,242,181,68,18)) {
+            EndDialog(dialog,-1);
+            return TRUE;
+        }
+        SendMessageW(dialog,DM_SETDEFID,IDOK,0);
+        SetFocus(text);
+        SendMessageW(text,EM_SETSEL,0,-1);
+        return FALSE;
+    }
+    if(msg==WM_COMMAND && LOWORD(wp)==IDOK) {
+        const CopyPreview *info=(const CopyPreview*)GetWindowLongPtrW(dialog,DWLP_USER);
+        if(copy_user_text(dialog,info->text)) EndDialog(dialog,IDOK);
+        else SetDlgItemTextW(dialog,COPY_HINT,tr(L"暂时无法访问剪贴板。"));
+        return TRUE;
+    }
+    if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(wp)==IDCANCEL)) {
+        EndDialog(dialog,IDCANCEL);
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static INT_PTR copy_or_preview(const wchar_t *title,const wchar_t *text) {
+    if(wcslen(text)<AUTO_COPY_LIMIT && copy_user_text(panel,text)) return IDOK;
+    _Alignas(DWORD) static const struct {
+        DLGTEMPLATE dialog;
+        WORD menu,windowClass,caption,points;
+        wchar_t font[9];
+    } layout={
+        .dialog={.style=WS_POPUP|WS_CAPTION|WS_SYSMENU|DS_MODALFRAME|DS_CENTER|DS_SETFONT,.cx=320,.cy=209},
+        .points=9,.font=L"Segoe UI"
+    };
+    CopyPreview info={tr(title),text};
+    return DialogBoxIndirectParamW(GetModuleHandleW(NULL),&layout.dialog,panel,preview_proc,(LPARAM)&info);
+}
+
+static INT_PTR copy_info(int id) {
+    wchar_t path[MAX_PATH],json[1024];
     DWORD n=GetModuleFileNameW(NULL,path,ARRAYSIZE(path));
     if(!n || n>=ARRAYSIZE(path) || !PathRemoveFileSpecW(path) || !PathAppendW(path,L"mikan_mcp.py") ||
-       !PathFileExistsW(path) || !local_config(path,json,ARRAYSIZE(json))) return FALSE;
-    if(id==LINK_JSON) return copy_user_text(panel,json);
-    if(FAILED(StringCchPrintfW(text,ARRAYSIZE(text),mcpPrompts[in_english()?1:0],json))) return FALSE;
-    return copy_user_text(panel,text);
+       !PathFileExistsW(path) || !local_config(path,json,ARRAYSIZE(json))) return -1;
+    if(id==LINK_JSON) return copy_or_preview(L"复制 MCP JSON",json);
+
+    // Insert JSON literally and normalize line endings for the Win32 edit control.
+    const wchar_t *format=mcpPrompts[in_english()?1:0],*slot=wcsstr(format,L"%ls");
+    if(!slot) return -1;
+    size_t count=wcslen(json);
+    wchar_t *text=malloc((2*wcslen(format)+count+1)*sizeof(*text));
+    if(!text) return -1;
+    wchar_t *out=text;
+    for(const wchar_t *p=format;*p;p++) {
+        if(p==slot) {wmemcpy(out,json,count);out+=count;p+=2;continue;}
+        if(*p==L'\n' && (p==format || p[-1]!=L'\r')) *out++=L'\r';
+        *out++=*p;
+    }
+    *out=0;
+    INT_PTR result=copy_or_preview(L"复制 MCP 接入提示词",text);
+    free(text);
+    return result;
 }
 
 void agent_command(int id) {
     feedback=NULL;
     if(id==LINK_PAGE || id==LINK_BACK) {page=id==LINK_PAGE;return;}
+    if(id>=LINK_CLEAN && id<=LINK_PARTY) {
+        workmates=id-LINK_CLEAN;
+        if(!save_data(workmateKey,&workmates,sizeof(workmates))) feedback=L"无法保存搭档偏好。";
+        settings_changed();
+        return;
+    }
     if(id==LINK_SWITCH) {
         if(port) {
             if(links) agent_urls(FALSE);
@@ -244,6 +342,8 @@ void agent_command(int id) {
         BOOL active=agent_enabled();
         if(!save_data(enabledKey,&active,sizeof(active))) feedback=L"无法保存协同开关。";
     } else if(id==LINK_JSON || id==LINK_PROMPT) {
-        feedback=copy_info(id)?L"已复制到剪贴板。":L"复制失败，请检查安装目录和剪贴板。";
+        INT_PTR result=copy_info(id);
+        if(result==IDOK) feedback=L"已复制到剪贴板。";
+        else if(result!=IDCANCEL) feedback=L"复制失败，请检查安装目录和剪贴板。";
     }
 }

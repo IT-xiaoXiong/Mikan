@@ -30,14 +30,23 @@ private extension ReminderRule {
 }
 
 struct ReminderSettings: View {
+    private struct CopyPreview: Identifiable {
+        let id = UUID()
+        let title: String
+        let text: String
+    }
+
     @ObservedObject var center: ReminderCenter
+    @Binding var workmateMode: WorkmateMode
     @State private var editor: ReminderRule?
     @State private var deleting: ReminderRule?
     @State private var editingDuration = false
     @State private var copied = ""
+    @State private var preview: CopyPreview?
+    @State private var clipboardUnavailable = false
 
     var body: some View {
-        VStack(alignment:.leading,spacing:11) {
+        VStack(alignment:.leading,spacing:8) {
             HStack {
                 Label(tr("日程提醒"),systemImage:"bell.badge").font(.headline)
                 Spacer()
@@ -90,6 +99,10 @@ struct ReminderSettings: View {
                 Label(tr(center.ready ? "已就绪" : "未开启"),systemImage:center.ready ? "checkmark.circle.fill" : "circle")
                     .font(.callout).foregroundStyle(center.ready ? teal : Color.secondary)
             }
+            Picker(tr("AI 搭档"),selection:$workmateMode) {
+                ForEach(WorkmateMode.allCases,id:\.self) { Text(tr($0.name)).tag($0) }
+            }.pickerStyle(.segmented)
+            Text(tr(workmateMode.help)).font(.caption).foregroundStyle(.secondary)
             HStack(spacing:6) {
                 Button { copyConfig(prompt:true) } label: {
                     Text(tr("复制 MCP 接入提示词")).fontWeight(.semibold)
@@ -114,6 +127,25 @@ struct ReminderSettings: View {
                 }
         }
         .controlSize(.small)
+        .sheet(item:$preview) { content in
+            VStack(alignment:.leading,spacing:12) {
+                Label(content.title,systemImage:"doc.on.clipboard").font(.title2.bold())
+                Text(tr("可选择文字手动复制，或点击「复制全部」。")).foregroundStyle(.secondary)
+                MCPPreviewText(text:content.text,title:content.title) { _ = writeClipboard($0) }
+                    .frame(height:285).clipShape(RoundedRectangle(cornerRadius:8))
+                    .overlay(RoundedRectangle(cornerRadius:8).stroke(.secondary.opacity(0.24)))
+                HStack {
+                    if clipboardUnavailable {
+                        Text(tr("暂时无法访问剪贴板。")).font(.callout).foregroundStyle(.red)
+                    }
+                    Spacer()
+                    Button(tr("关闭预览"),role:.cancel) { preview = nil }.keyboardShortcut(.cancelAction)
+                    Button(tr("复制全部")) {
+                        if writeClipboard(content.text) { preview = nil }
+                    }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).tint(teal)
+                }
+            }.padding(22).frame(width:550).controlSize(.regular)
+        }
         .sheet(isPresented:$center.showingHistory) { MessageHistoryView(center:center) }
         .sheet(isPresented:$editingDuration) {
             VStack(alignment:.leading,spacing:16) {
@@ -167,10 +199,21 @@ struct ReminderSettings: View {
         }
         let json = #"{"mcpServers":{"mikan":{"command":"python3","args":\#(String(decoding:data,as:UTF8.self))}}}"#
         let value = prompt ? AgentRequest.mcpPrompt(json:json,english:Interface.english) : json
+        copied = ""
+        center.feedback = ""
+        clipboardUnavailable = false
+        // 与 Windows 保持一致。长文本在用户确认前不触碰剪贴板。
+        if value.utf16.count >= 2048 || !writeClipboard(value) {
+            preview = CopyPreview(title:tr(prompt ? "复制 MCP 接入提示词" : "复制 MCP JSON"),text:value)
+        }
+    }
+
+    private func writeClipboard(_ value: String) -> Bool {
         Self.pasteboard.clearContents()
         let success = Self.pasteboard.setString(value,forType:.string)
-        center.feedback = success ? "" : "复制失败，请检查安装目录和剪贴板。"
+        clipboardUnavailable = !success
         copied = success ? "已复制到剪贴板。" : ""
+        return success
     }
 
     #if MIKAN_QA
@@ -178,6 +221,51 @@ struct ReminderSettings: View {
     #else
     private static let pasteboard = NSPasteboard.general
     #endif
+}
+
+private struct MCPPreviewText: NSViewRepresentable {
+    let text: String
+    let title: String
+    let copySelection: (String) -> Void
+
+    // 菜单栏应用没有常驻的编辑菜单。只在此只读文本持有焦点时接管快捷键。
+    final class Editor: NSTextView {
+        var copySelection: ((String) -> Void)?
+
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
+            guard window?.firstResponder === self, flags == .command else {
+                return super.performKeyEquivalent(with:event)
+            }
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "a": selectAll(nil)
+            case "c": copy(nil)
+            default: return super.performKeyEquivalent(with:event)
+            }
+            return true
+        }
+
+        override func copy(_ sender: Any?) {
+            let range = selectedRange()
+            if range.length > 0 { copySelection?((string as NSString).substring(with:range)) }
+        }
+    }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = Editor.scrollableTextView()
+        let editor = scroll.documentView as! Editor
+        editor.isRichText = false
+        editor.isEditable = false
+        editor.isSelectable = true
+        editor.font = .monospacedSystemFont(ofSize:12,weight:.regular)
+        editor.textContainerInset = NSSize(width:8,height:10)
+        editor.setAccessibilityLabel(title)
+        editor.string = text
+        editor.copySelection = copySelection
+        return scroll
+    }
+
+    func updateNSView(_ view: NSScrollView, context: Context) {}
 }
 
 private struct ReminderEditor: View {

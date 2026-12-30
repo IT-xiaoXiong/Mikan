@@ -11,14 +11,14 @@ enum LetterState: String {
     case heldLetter = "已识别按住的字母键"
     case otherKey = "收到空格或其他非字母键"
     case rhythm = "系统只提供了打字节奏"
-    case awaitingKey = "多行编辑区就绪，等待字母键"
+    case awaitingKey = "可显示字母，等待按键"
     case timeout = "编辑区响应超时，仅跟随节奏"
     case noFocus = "当前没有输入焦点，仅跟随节奏"
     case password = "密码框，已暂停跟打"
     case noTrust = "需要辅助功能授权"
     case restricted = "受保护的应用或输入框，仅跟随节奏"
     case secure = "安全输入已暂停跟打"
-    case unsupported = "未识别到多行编辑区，仅跟随节奏"
+    case unsupported = "无法确认输入区域，仅跟随节奏"
     case unavailable = "系统未能启动字母观察，仅跟随节奏"
 }
 
@@ -110,6 +110,7 @@ final class Typing {
         private var checking: Purpose?
         private var next: (purpose: Purpose, expires: CFTimeInterval)?
         var busy: Bool { checking != nil }
+        var hasQueuedStrike: Bool { next != nil }
 
         mutating func submit(_ purpose: Purpose, at now: CFTimeInterval) -> Ticket? {
             let expires = now + Typing.checkLifetime
@@ -152,6 +153,7 @@ final class Typing {
     private var editor: AXUIElement?
     private var checks = FocusChecks()
     private var keyboardActive = false
+    private var strictInput = true
     // One AX lookup may cross an IME update. Reserve time for both role
     // calls without extending the much shorter held-key sampling window.
     static let checkLifetime: CFTimeInterval = 0.15
@@ -165,15 +167,35 @@ final class Typing {
         return value
     }
 
-    // Only the two role attributes are inspected. A failed read is never
-    // permission to show letters. No selection or value is requested here.
-    static func classify(role: String?, subrole: String?, geometryOnly: Bool = false) -> LetterState? {
-        if subrole == kAXSecureTextFieldSubrole { return .password }
+    // Windowless Finder containers require a separate desktop check below.
+    // Never trust a generic window, web area or group as an ordinary editor.
+    private static let containers = [kAXScrollAreaRole,kAXListRole,kAXGridRole,kAXGroupRole]
+    private static let nonEditors = [kAXButtonRole,kAXCheckBoxRole,kAXRadioButtonRole,kAXStaticTextRole,kAXImageRole]
+
+    static func classify(role: String?, subrole: String?, geometryOnly: Bool = false,
+                         strictInput: Bool = true, finderDesktop: Bool = false) -> LetterState? {
+        if subrole == kAXSecureTextFieldSubrole || role == kAXSecureTextFieldSubrole { return .password }
         if role == kAXTextAreaRole || (geometryOnly && role == kAXTextFieldRole) { return nil }
+        guard !strictInput, !geometryOnly, let role else { return .unsupported }
+        if role == kAXTextFieldRole && (subrole == nil || subrole == kAXSearchFieldSubrole) { return nil }
+        if subrole == nil && nonEditors.contains(role) { return nil }
+        if finderDesktop && containers.contains(role) && (subrole == nil || subrole == "AXDesktop") { return nil }
         return .unsupported
     }
 
-    typealias Focus = (field: AXUIElement?, reason: LetterState?)
+    enum Focus {
+        case editor(AXUIElement), surface(AXUIElement), blocked(LetterState)
+        var field: AXUIElement? {
+            switch self {
+            case .editor(let field), .surface(let field): return field
+            case .blocked: return nil
+            }
+        }
+        var reason: LetterState? {
+            if case let .blocked(reason) = self { return reason }
+            return nil
+        }
+    }
 
     private func denied(_ app: NSRunningApplication? = NSWorkspace.shared.frontmostApplication,
                         geometryOnly: Bool = false) -> LetterState? {
@@ -188,40 +210,57 @@ final class Typing {
 
     private func focus(geometryOnly: Bool = false) -> Focus {
         let app = NSWorkspace.shared.frontmostApplication
-        if let reason = denied(app,geometryOnly:geometryOnly) { return (nil,reason) }
-        guard let pid = app?.processIdentifier else { return (nil,.noFocus) }
+        if let reason = denied(app,geometryOnly:geometryOnly) { return .blocked(reason) }
+        guard let pid = app?.processIdentifier else { return .blocked(.noFocus) }
         return Self.readFocus(pid,geometryOnly:geometryOnly,timeout:0.006)
     }
 
     private static func readFocus(_ pid: pid_t, geometryOnly: Bool, timeout: Float,
-                                  until expires: CFTimeInterval? = nil) -> Focus {
+                                  until expires: CFTimeInterval? = nil,
+                                  strictInput: Bool = true, finder: Bool = false) -> Focus {
         let process = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(process,timeout)
         var focused: CFTypeRef?
         let status = AXUIElementCopyAttributeValue(process,kAXFocusedUIElementAttribute as CFString,&focused)
-        if status == .cannotComplete { return (nil,.timeout) }
-        if status == .noValue { return (nil,.noFocus) }
+        if status == .cannotComplete { return .blocked(.timeout) }
+        if status == .noValue { return .blocked(.noFocus) }
         guard status == .success, let raw = focused,
-              CFGetTypeID(raw) == AXUIElementGetTypeID() else { return (nil,.unsupported) }
+              CFGetTypeID(raw) == AXUIElementGetTypeID() else { return .blocked(.unsupported) }
         let field = raw as! AXUIElement
         let remaining = expires.map { Float($0-CACurrentMediaTime()) } ?? timeout
-        guard remaining > 0 else { return (nil,.timeout) }
+        guard remaining > 0 else { return .blocked(.timeout) }
         AXUIElementSetMessagingTimeout(field,min(timeout,remaining))
         // Query both attributes in one round trip, including during IME composition.
         var attributes: CFArray?
         let keys = [kAXRoleAttribute, kAXSubroleAttribute] as CFArray
         let readStatus = AXUIElementCopyMultipleAttributeValues(field,keys,[],&attributes)
-        if readStatus == .cannotComplete { return (nil,.timeout) }
-        guard readStatus == .success, let pair = attributes as? [Any], pair.count == 2 else { return (nil,.unsupported) }
+        if readStatus == .cannotComplete { return .blocked(.timeout) }
+        guard readStatus == .success, let pair = attributes as? [Any], pair.count == 2 else { return .blocked(.unsupported) }
+        let subrole = pair[1] as? String
+        if subrole == kAXSecureTextFieldSubrole { return .blocked(.password) }
         // Combining the requests can return an error in a single slot.
         // An absent optional subrole is normal. A timed-out one is not.
         if let reason = Self.roleFailure(pair[0] as CFTypeRef) ?? Self.roleFailure(pair[1] as CFTypeRef) {
-            return (nil,reason)
+            return .blocked(reason)
         }
-        if let reason = Self.classify(role:pair[0] as? String,subrole:pair[1] as? String,geometryOnly:geometryOnly) {
-            return (nil,reason)
+        guard let role = pair[0] as? String, pair[1] is String || pair[1] is NSNull ||
+              CFGetTypeID(pair[1] as CFTypeRef) == AXValueGetTypeID() else { return .blocked(.unsupported) }
+        var desktop = false
+        if finder && !strictInput && !geometryOnly && containers.contains(role), let expires {
+            // A missing *focus* never grants access. Require a focused Finder
+            // surface and explicit absence of both its window and a focused window.
+            func noWindow(_ element: AXUIElement, _ attribute: String) -> Bool {
+                let budget = Float(expires-CACurrentMediaTime())
+                guard budget > 0 else { return false }
+                AXUIElementSetMessagingTimeout(element,min(budget,timeout))
+                var window: CFTypeRef?
+                return AXUIElementCopyAttributeValue(element,attribute as CFString,&window) == .noValue
+            }
+            desktop = noWindow(field,kAXWindowAttribute) && noWindow(process,kAXFocusedWindowAttribute)
         }
-        return (field,nil)
+        if let reason = classify(role:role,subrole:subrole,geometryOnly:geometryOnly,
+                                 strictInput:strictInput,finderDesktop:desktop) { return .blocked(reason) }
+        return role == kAXTextAreaRole || role == kAXTextFieldRole ? .editor(field) : .surface(field)
     }
 
     static func roleFailure(_ value: CFTypeRef) -> LetterState? {
@@ -294,9 +333,10 @@ final class Typing {
     }
 
     private func reject(_ reason: LetterState) {
+        let hadEditor = editor != nil
         stopLetters()
         caret = nil
-        clear?()
+        if hadEditor { clear?() }
         protectFocus(reason)
         state = reason
     }
@@ -319,17 +359,21 @@ final class Typing {
             let result = read(Float(min(0.090,budget)))
             if result.reason != .timeout || attempt == 1 { return result }
         }
-        return (nil,.timeout)
+        return .blocked(.timeout)
     }
 
     private func verify(_ ticket: FocusChecks.Ticket) {
         guard let pid = front else { checks.cancel(); return }
+        let strict = strictInput
+        let app = NSWorkspace.shared.frontmostApplication
+        let finder = !strict && app?.processIdentifier == pid && app?.bundleIdentifier == "com.apple.finder"
         nextFocus = CACurrentMediaTime() + 0.15
         focusQueue.async { [weak self] in
             let current = Self.verifiedFocus(until:ticket.expires) { limit in
-                guard !IsSecureEventInputEnabled() else { return (nil,.secure) }
-                guard AXIsProcessTrusted() else { return (nil,.noTrust) }
-                return Self.readFocus(pid,geometryOnly:false,timeout:limit,until:ticket.expires)
+                guard !IsSecureEventInputEnabled() else { return .blocked(.secure) }
+                guard AXIsProcessTrusted() else { return .blocked(.noTrust) }
+                return Self.readFocus(pid,geometryOnly:false,timeout:limit,until:ticket.expires,
+                                      strictInput:strict,finder:finder)
             }
             DispatchQueue.main.async { [weak self] in
                 self?.complete(current,ticket:ticket)
@@ -350,9 +394,17 @@ final class Typing {
         }
         if let reason = denied() { reject(reason); return }
         let now = CACurrentMediaTime()
-        guard let field = current.field, now < ticket.expires else {
-            reject(current.reason ?? .timeout)
-            if case .strike = purpose, !protected { beat?(nil,0,false) }
+        guard let field = current.field, now < ticket.expires, observer == nil || Self.sameEditor(editor,field) else {
+            // The global counter may have been consumed before the focus
+            // changed. Keep the rhythm, never the stroke's identity.
+            let anonymous: Bool
+            switch purpose {
+            case .strike: anonymous = true
+            case .missed(let pending,_): anonymous = pendingBeat?.at == pending.at
+            case .refresh: anonymous = checks.hasQueuedStrike
+            }
+            reject(current.reason ?? (now >= ticket.expires ? .timeout : .noFocus))
+            if anonymous && !protected { beat?(nil,0,false) }
             return
         }
         if observer == nil {
@@ -362,24 +414,25 @@ final class Typing {
             callbacks.recovered(at:ProcessInfo.processInfo.systemUptime)
             observer = NSEvent.addGlobalMonitorForEvents(matching:.keyDown) { [weak self] in self?.event($0) }
             if observer == nil { editor = nil; state = .unavailable }
-            else if state == .waiting { state = .awaitingKey }
-            return
-        }
-        guard Self.sameEditor(editor,field) else {
-            reject(.noFocus)
-            nextFocus = 0
+            else { state = .awaitingKey }
             return
         }
         switch purpose {
         case .refresh: return
         case .strike(let key,let shift):
-            if now >= nextLocation {
+            if case .surface = current {
+                caret = nil
+            } else if now >= nextLocation {
                 AXUIElementSetMessagingTimeout(field,0.006)
                 caret = insertionPoint(field)
                 nextLocation = now + 0.44
             }
             if let reason = denied() { reject(reason); return }
-            guard CACurrentMediaTime() < ticket.expires else { return }
+            guard CACurrentMediaTime() < ticket.expires else {
+                reject(.timeout)
+                beat?(nil,0,false)
+                return
+            }
             state = (1...26).contains(key) ? .working : key == 0 ? .rhythm : .otherKey
             beat?(caret,key,shift)
         case .missed(let pending,let total):
@@ -492,17 +545,21 @@ final class Typing {
         endInput?()
     }
 
-    func poll(now: CFTimeInterval, enabled: Bool, letters: Bool, showing: Bool, beatsOnly: Bool = false) {
+    func poll(now: CFTimeInterval, enabled: Bool, letters: Bool, showing: Bool,
+              beatsOnly: Bool = false, strictInput: Bool = true) {
         guard enabled else {
             if count != nil { stop() }
             return
         }
         let active = letters && showing && !beatsOnly
-        if active != keyboardActive {
+        if active != keyboardActive || self.strictInput != strictInput {
+            if keyboardActive { stopLetters(); clear?() }
+            self.strictInput = strictInput
             keyboardActive = active
             nextFocus = 0
             nextSample = 0
-            if !active { stopLetters(); clear?() }
+            nextLocation = 0
+            caret = nil
         }
         guard now >= nextSample else { return }
         nextSample = now + (letters && showing ? 0.014 : 0.046)
@@ -546,6 +603,9 @@ final class Typing {
             if tapped && observer != nil {
                 pendingBeat = PendingBeat(at:now,previous:previous,total:total,field:editor,
                                           flags:NSEvent.modifierFlags)
+                if pendingBeat == nil && NSEvent.modifierFlags.intersection(Self.shortcuts).isEmpty {
+                    callbacks.deferRhythm(at:now,total:total)
+                }
             } else if let pending = pendingBeat {
                 if now-pending.at >= 0.095 {
                     pendingBeat = nil

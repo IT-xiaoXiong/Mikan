@@ -8,7 +8,15 @@ import Metal
         let folder = URL(fileURLWithPath:CommandLine.arguments[2])
         let renderer = try Renderer(shader:URL(fileURLWithPath:"Resources/Mikan.metal"))
         guard let scratch = renderer.scratch() else { throw RenderError.buffer }
-        var frames = 0, differences = 0
+        // A baseline may predate the appended Li Hua. A missing file for
+        // any baseline cat must still fail the run, never count as a new cat.
+        let manifest = folder.appendingPathComponent("catalog.json")
+        let catalog = Coat.allCases.map { "\($0.rawValue)-\($0)" }
+        if reference { try JSONEncoder().encode(catalog).write(to:manifest) }
+        let baseline = try JSONDecoder().decode([String].self,from:Data(contentsOf:manifest))
+        guard catalog.starts(with:baseline), [13,14].contains(baseline.count),
+              reference || (catalog.count == 14 && catalog.last == "13-lihua") else { exit(1) }
+        var frames = 0, differences = 0, added = 0
         for coat in Coat.allCases {
             for size: Float in [56,86,184] {
                 let options = Options(size:size,coatIndex:coat.rawValue)
@@ -35,6 +43,12 @@ import Metal
                             }
                             if reference {
                                 try (data as NSData).compressed(using:.lzfse).write(to:file)
+                            } else if coat.rawValue >= baseline.count {
+                                guard data.contains(where:{ $0 != 0 }) else {
+                                    print("新猫帧为空",coat.name,demo.name,name)
+                                    exit(1)
+                                }
+                                added += 1
                             } else if try (NSData(contentsOf:file,options:[]).decompressed(using:.lzfse) as Data) != data {
                                 print("像素差异",coat.name,demo.name,name)
                                 differences += 1
@@ -45,8 +59,9 @@ import Metal
                 }
             }
         }
-        print(reference ? "记录基准" : "比较完成",Coat.allCases.count,"只官方猫",frames,"帧",differences,"帧不同")
+        print(reference ? "记录基准" : "比较完成",baseline.count,"只官方猫",frames-added,"帧",differences,"帧不同，新增",added,"帧")
         let expected = Coat.allCases.count * 3 * Demo.allCases.count * 3
-        guard differences == 0, frames == expected, expected == 13 * 55 * 3 * 3 else { exit(1) }
+        guard differences == 0, frames == expected, Demo.allCases.count == 55,
+              frames-added == baseline.count * 55 * 3 * 3 else { exit(1) }
     }
 }

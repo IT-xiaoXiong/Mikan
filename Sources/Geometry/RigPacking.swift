@@ -101,7 +101,7 @@ extension Rig {
     // Packed buffer matching CatParams in Resources/Mikan.metal.
     static let capsuleCapacity = 56
     static let ellipsoidCapacity = 20
-    static let headerCount = 58 + KeyBubble.capacity + 4
+    static let headerCount = 58 + KeyBubble.capacity + 5
     static let primitiveStride = 4
     static let uniformCount = headerCount + primitiveStride * (capsuleCapacity + ellipsoidCapacity)
     static let uniformBytes = uniformCount * MemoryLayout<V4>.stride
@@ -227,8 +227,11 @@ extension Rig {
             let ctrl = l.bend * 1.65 - (start + l.ankle) * 0.325
             let lifted = !l.front && l.side != pose.tailSide ? sprawl : 0
             let turned = l.front ? act.rollChest : act.rollHip
-            let r0 = (l.front ? 0.278 : lerp(0.318, 0.445, loaf)) + fluff * 0.043 - 0.115 * lifted - 0.028*turned
-            let r1 = (l.front ? 0.229 : lerp(0.265, 0.36, loaf)) + fluff * 0.028 - 0.201 * lifted - 0.047*turned
+            // A little more forearm above the Li Hua wrist. Keep the pads
+            // and ankle contact points fixed for typing, walking and batting.
+            let forearm: Float = l.front && profile.pattern == .lihua ? 0.038 : 0
+            let r0 = (l.front ? 0.278 + forearm : lerp(0.318, 0.445, loaf)) + fluff * 0.043 - 0.115 * lifted - 0.028*turned
+            let r1 = (l.front ? 0.229 + forearm*0.74 : lerp(0.265, 0.36, loaf)) + fluff * 0.028 - 0.201 * lifted - 0.047*turned
             let typing = l.front ? pose.activity.keyboard.reveal : 0
             let stretch: Float = l.front ? pose.wheelPaw.slope : 0
             let r2: Float = 0.193 - 0.043 * lifted - 0.042*typing - 0.016*stretch
@@ -362,7 +365,10 @@ extension Rig {
         header.append(V4(pal.mouth,o.activeCustomCat == nil ? Float(o.decoration.rawValue) : pal.innerEar.x))
         let pad = pose.activity.keyboard
         header.append(V4(pad.reveal,pad.light.x,pad.light.y,pose.opacity))
-        header.append(KeyLayout.grid)
+        // Slot 46 is a union. A keyboard always has positive pitch.
+        // Only an Agent performance without keys can use a negative sprite tag.
+        let scene = pad.reveal > 0 ? nil : pose.activity.workmates
+        header.append(scene?.packed ?? KeyLayout.grid)
         header += KeyLayout.runs
         header.append(V4(pad.targets[0].x,pad.targets[0].y,pad.targets[1].x,pad.targets[1].y))
         for bubble in pad.bubbles { header.append(bubble.packed) }
@@ -385,6 +391,8 @@ extension Rig {
         } else {
             header += [V4.zero,.zero,.zero,.zero]
         }
+        let panel = pose.activity.workPanel
+        header.append(V4(panel.reveal,panel.phase,panel.focus.x,panel.focus.y)) // 67: workPanel
         precondition(header.count == Self.headerCount, "CatParams header size mismatch")
         header += caps
         header += ellips

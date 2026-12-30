@@ -18,7 +18,7 @@ To try Ginkgo on launch, quit any running copy of Mikan and run `open dist/publi
 
 ## Local graphical checks
 
-On a Mac with Metal, run `MIKAN_PIXEL_REFERENCE=41b4af6 ./test.sh` to include the [catalog pixel regression](../../Tests/CatalogPixels.swift). It exports the specified local Git revision and uses the same GPU and optimization settings for both versions. It compares 6,435 BGRA frames across thirteen cats, 55 previews, three sizes and three sample times.
+On a Mac with Metal, run `MIKAN_PIXEL_REFERENCE=41b4af6 ./test.sh` to include the [catalog pixel regression](../../Tests/CatalogPixels.swift). It exports the specified local Git revision and uses the same GPU and optimization settings for both versions. With a thirteen-cat reference it compares 6,435 BGRA frames and checks 495 new Li Hua frames for visible output. A fourteen-cat reference compares all 6,930 frames across 55 previews, three sizes and three sample times.
 
 Use a logged-in graphical session with Metal. The QA bundle has its own identifier and does not save preferences. Each process exits after its check.
 

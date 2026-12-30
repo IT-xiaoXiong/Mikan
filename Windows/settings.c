@@ -23,21 +23,21 @@
 // All coordinates below are device-independent pixels. Only this ordinary
 // top-level window takes focus. The pet and pointer decoration stay passive.
 enum { W=762, H=510, R=350, NAME=1, SIZE_ID, ENERGY, VOLUME, LISTEN, INVITE_ID,
-       CALL, RESET_NAME, MORE, NATURE, TRY_KEYS, SWITCH_INTERACTION, TAB=20, CAT=30, SHOW=50, TOGGLE=70, WAIT=140,
+       CALL, RESET_NAME, MORE, NATURE, TRY_KEYS, SWITCH_INTERACTION, STRICT_TYPING, TAB=20, CAT=30, SHOW=50, TOGGLE=70, WAIT=140,
        MARKER=160, COMPANY=170, BUBBLES=180, SPEED=190, STRIDE=200, SCOPE=210, LESSON=220, GUIDE_OPEN=230, GUIDE_BACK=231, ACCESSORY=240,
        LANG=250, SHORTCUT=260, FULLSCREEN, EXCLUSIONS, START_UP, UPDATE_AUTO, UPDATE_MANUAL, GITHUB, GITEE,
        HOVER_STYLE=270, HOVER_DELAY=280, BAR_SIZE=290, BAR_AVOID=300, BAR_OPTION=310, PERFORM=320, SHUFFLE, TAIL=330 };
-static const wchar_t *names[]={L"蜜柑",L"奶茶",L"银灰",L"小黑",L"桃酥",L"银杏",L"云朵",L"芝麻糊",L"花卷",L"可可",L"雪梨",L"年糕",L"芋泥"};
+static const wchar_t *names[]={L"蜜柑",L"奶茶",L"银灰",L"小黑",L"桃酥",L"银杏",L"云朵",L"芝麻糊",L"花卷",L"可可",L"雪梨",L"年糕",L"芋泥",L"栗子"};
 static const wchar_t *english[]={L"M I K A N",L"M I L K   T E A",L"S M O K E",L"M I D N I G H T",L"P E A C H",L"G I N K G O",
-    L"C L O U D",L"S E S A M E",L"H A N A M I",L"C O C O A",L"O P A L",L"T O A S T",L"L I L A C"};
-static const wchar_t *fur[]={L"橘白虎斑",L"奶茶色",L"银灰色",L"黑色",L"蜜桃色",L"长毛银渐层",L"蓝双色布偶",L"黑白燕尾服",L"三花短尾",L"暹罗重点色",L"异瞳白长毛",L"短腿金虎斑",L"丁香灰折耳"};
+    L"C L O U D",L"S E S A M E",L"H A N A M I",L"C O C O A",L"O P A L",L"T O A S T",L"L I L A C",L"C H E S T N U T"};
+static const wchar_t *fur[]={L"橘白虎斑",L"奶茶色",L"银灰色",L"黑色",L"蜜桃色",L"长毛银渐层",L"蓝双色布偶",L"黑白燕尾服",L"三花短尾",L"暹罗重点色",L"异瞳白长毛",L"短腿金虎斑",L"丁香灰折耳",L"中华狸花猫"};
 static const int waits[]={10,20,45,60,120,300};
 static const wchar_t *key=L"Software\\Mikan\\Desktop";
 enum { CAT_PAGE, INTERACTION_PAGE, PLAY_PAGE, WORK_PAGE, SECTION_COUNT };
 static const wchar_t *tabs[SECTION_COUNT]={L"猫咪",L"互动",L"乐园",L"办公"};
 #include "demos.h"
 static const wchar_t *characters[]={L"默认",L"黏人",L"调皮",L"胆小",L"慵懒",L"好奇",L"高冷"};
-static const int defaults[]={5,4,6,3,1,4,1,2,5,1,6,2,4};
+static const int defaults[]={5,4,6,3,1,4,1,2,5,1,6,2,4,2};
 static const int quick[]={4,13,12,7};
 static const wchar_t *companies[]={L"黏人",L"自由",L"安静"};
 static const wchar_t *tips[]={L"跟着指针跑，偶尔自己逛逛、吃饭或玩玩具。",L"满屏散步、奔跑和休息，偶尔来找你。",L"常在屏幕底边两侧休息，偶尔换个位置或来找你。"};
@@ -45,8 +45,8 @@ _Static_assert(ARRAYSIZE(demos)==DEMO_COUNT && ARRAYSIZE(lessons)==LESSON_COUNT 
     ARRAYSIZE(defaults)==CAT_COUNT && ARRAYSIZE(english)==CAT_COUNT && ARRAYSIZE(fur)==CAT_COUNT,
     "Windows catalog is out of date");
 const ARGB ink=0xff302e2b, muted=0xff716e69, white=0xffffffff, track=0xffefefeb;
-static const ARGB accents[]={0xffba561f,0xff995630,0xff416b8c,0xff565175,0xffb94e55,0xff087e73,0xff4160a1,0xff514878,0xff9a451d,0xff75443a,0xff597890,0xff995022,0xff745b86};
-static const ARGB pastels[]={0xffffd4ab,0xffead1b9,0xffc9dbea,0xffd8d5eb,0xffffd1cf,0xffc0e2da,0xffc1d9f0,0xffd4cfeb,0xffffd6b8,0xffffe1ca,0xffcbdeef,0xffffd397,0xffe1ceed};
+static const ARGB accents[]={0xffba561f,0xff995630,0xff416b8c,0xff565175,0xffb94e55,0xff087e73,0xff4160a1,0xff514878,0xff9a451d,0xff75443a,0xff597890,0xff995022,0xff745b86,0xff764126};
+static const ARGB pastels[]={0xffffd4ab,0xffead1b9,0xffc9dbea,0xffd8d5eb,0xffffd1cf,0xffc0e2da,0xffc1d9f0,0xffd4cfeb,0xffffd6b8,0xffffe1ca,0xffcbdeef,0xffffd397,0xffe1ceed,0xffebd3b7};
 _Static_assert(ARRAYSIZE(accents)==CAT_COUNT && ARRAYSIZE(pastels)==CAT_COUNT,"Missing palette");
 static ULONG_PTR gdi;
 static GpImage *strip;
@@ -91,8 +91,8 @@ void settings_load(void) {
     panel_qa = GetEnvironmentVariableW(L"MIKAN_WINDOW_TEST",NULL,0)>0;
     if (panel_qa) { prefs.language=1; return; }
     Preferences stored={0};
-    const wchar_t *versions[]={L"Options7",L"Options6",L"Options5",L"Options4",L"Options3",L"Options2",L"Options1"};
-    const DWORD sizes[]={sizeof(stored),OPTIONS6_BYTES,OPTIONS5_BYTES,OPTIONS4_BYTES,OPTIONS3_BYTES,OPTIONS2_BYTES,LEGACY_BYTES};
+    const wchar_t *versions[]={L"Options9",L"Options8",L"Options7",L"Options6",L"Options5",L"Options4",L"Options3",L"Options2",L"Options1"};
+    const DWORD sizes[]={sizeof(stored),OPTIONS8_BYTES,OPTIONS7_BYTES,OPTIONS6_BYTES,OPTIONS5_BYTES,OPTIONS4_BYTES,OPTIONS3_BYTES,OPTIONS2_BYTES,LEGACY_BYTES};
     for (unsigned i=0;i<ARRAYSIZE(versions);++i) {
         DWORD bytes=sizes[i];
         LSTATUS result=RegGetValueW(HKEY_CURRENT_USER,key,versions[i],RRF_RT_REG_BINARY,NULL,&stored,&bytes);
@@ -107,7 +107,7 @@ void settings_save(void) {
     HKEY storage;
     if (RegCreateKeyExW(HKEY_CURRENT_USER,key,0,NULL,REG_OPTION_NON_VOLATILE,KEY_SET_VALUE,
                         NULL,&storage,NULL)==ERROR_SUCCESS) {
-        RegSetValueExW(storage,L"Options7",0,REG_BINARY,(const BYTE*)&prefs,sizeof(prefs));
+        RegSetValueExW(storage,L"Options9",0,REG_BINARY,(const BYTE*)&prefs,sizeof(prefs));
         RegCloseKey(storage);
     }
 }
@@ -464,14 +464,22 @@ static void habits(void) {
     segmented(companies,COMPANY,3,prefs.company,L,121,RW,38,14);
     label(tips[prefs.company],L,166,RW,25,14,0,0,muted);
     if (prefs.company==FOLLOW) toggle(L"空闲时自己玩",L,199,RW,HABITS);
-    box(L,242,RW,1,0,track);
-    toggle(prefs.company==QUIET?L"打字时让路":L"打字时让路或跟打",L,254,RW,TYPING);
+    box(L,236,RW,1,0,track);
+    toggle(prefs.company==QUIET?L"打字时让路":L"打字时让路或跟打",L,242,RW,TYPING);
     const wchar_t *bubbles[]={L"可爱气泡",L"实际字母",L"只敲键盘"};
-    segmented(bubbles,BUBBLES,3,prefs.hideBubbles?2:prefs.letters,L,296,RW,38,14);
-    label(prefs.letters?L"仅普通多行编辑框显示 A–Z。共享屏幕前请切回图案。":L"跨应用只跟节奏，识别到密码框时会捂眼。",L,342,RW,24,12,0,0,muted);
-    label(prefs.letters?typing_hint():L"在左侧点「试按键」体验字母、空格和回车。",L,366,RW,24,13,0,0,muted);
-    action(INVITE_ID,L"下次一起打字",L,407,166,TRUE);
-    action(CALL,L"叫来陪我",L+178,407,RW-178,FALSE);
+    segmented(bubbles,BUBBLES,3,prefs.hideBubbles?2:prefs.letters,L,280,RW,38,14);
+    if(prefs.letters) {
+        desk_toggle(STRICT_TYPING,L"严格识别输入框",323,prefs.strictTyping);
+        label(prefs.strictTyping?L"仅普通多行框显示 A–Z，部分窗口只冒爱心。":L"支持单行和桌面空打，敏感框漏判可能显示字母。",
+              L,356,RW,20,12,0,0,muted);
+        label(L"识别到密码框会捂眼。共享屏幕前请选「可爱气泡」。",L,376,RW,20,12,0,0,muted);
+        label(typing_hint(),L,396,RW,20,12,0,0,muted);
+    } else {
+        label(L"跨应用只跟节奏，识别到密码框时会捂眼。",L,342,RW,24,12,0,0,muted);
+        label(L"在左侧点「试按键」体验字母、空格和回车。",L,366,RW,24,13,0,0,muted);
+    }
+    action(INVITE_ID,L"下次一起打字",L,422,166,TRUE);
+    action(CALL,L"叫来陪我",L+178,422,RW-178,FALSE);
 }
 
 static void bar_check(int i,const wchar_t *name,int x,int y,int w,BOOL enabled) {
@@ -850,6 +858,7 @@ static void activate(int id) {
         prefs.letters=id==BUBBLES+1;
         mode=4; start=0;
     }
+    if(id==STRICT_TYPING && prefs.letters) prefs.strictTyping=!prefs.strictTyping;
     if(id>=CAT && id<CAT+CAT_COUNT) {if(studio_select(-1)) prefs.coat=id-CAT;}
     if(id>=TAIL && id<TAIL+4) {
         if(studio_active()>=0) studio_tail(id-TAIL);
@@ -949,6 +958,7 @@ static LRESULT CALLBACK panel_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         if(panel_qa && wp==2) return studio_count()*100+studio_active()+1;
         if(panel_qa && wp==3) return agenda_count();
         if(panel_qa && wp==4) return studio_shown()?(studio_shown()->flags>>2)&3:coat_tail(&prefs);
+        if(panel_qa && wp==6) return agent_workmates();
         if(panel_qa && wp==5) {
             wchar_t text[2048];
             if(!read_user_text(w,text,ARRAYSIZE(text)) || !wcsstr(text,L"\"mcpServers\"") ||

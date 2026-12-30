@@ -20,7 +20,7 @@ enum Temperament: Int, Codable, CaseIterable {
 
 enum Marking: Int {
     case tabby, cream, blue, ink, peach, silver, ragdoll, tuxedo, calico
-    case point, oddEye, golden, lilac
+    case point, oddEye, golden, lilac, lihua
 }
 
 // Wire values are shared with the Windows settings and bits 2–3 of MIKAN1.
@@ -55,7 +55,7 @@ enum TailStyle: String, Codable, CaseIterable {
 }
 
 struct CatTraits {
-    let pattern: Marking
+    var pattern: Marking
     let nature: Temperament
     var mane: Float = 0
     var skull = V3(0.864,0.688,0.732)
@@ -82,6 +82,7 @@ extension Coat {
         case .opal: return CatTraits(pattern:.oddEye,nature:.reserved,mane:0.82,skull:V3(0.845,0.691,0.744),ears:1.055,width:0.975)
         case .toast: return CatTraits(pattern:.golden,nature:.playful,skull:V3(0.873,0.705,0.739),ears:0.956,width:1.02,legs:0.70)
         case .lilac: return CatTraits(pattern:.lilac,nature:.sleepy,skull:V3(0.922,0.718,0.743),ears:0.99,width:1.065,fold:1)
+        case .lihua: return CatTraits(pattern:.lihua,nature:.playful,skull:V3(0.904,0.697,0.752),ears:0.965,width:1.065)
         }
     }
 }

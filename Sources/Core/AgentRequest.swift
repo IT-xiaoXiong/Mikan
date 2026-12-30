@@ -12,24 +12,31 @@ enum AgentRequest {
     static func mcpPrompt(json: String, english: Bool) -> String {
         if english {
             return """
-            Please connect the local Mikan MCP server to this client. Merge the configuration below into the existing MCP settings, adapting the format if needed. Keep other servers and preferences intact. Check that all five Mikan tools load and tell me if I need to restart the client.
+            Connect the local Mikan MCP server to this client. Merge these settings in its format, preserving other servers and preferences. Check all five Mikan tools and tell me if a restart is needed.
 
             ```json
             \(json)
             ```
 
-            Use mikan_set_status with working for longer tasks. When I need to decide, use waitingApproval or mikan_remind and wait for my reply in the original chat. Report blockers with error and completion with done or a short mikan_say message. Keep private details out of reminders. If Mikan is unavailable, continue the task.
+            After setup, check this client's global rules (e.g. AGENTS.md). Skip if unsupported, the path is unclear or a Mikan rule already exists. Otherwise show the path and ask once in this chat whether to add the rule below for all projects. Append only that rule with my explicit consent. Never edit project rules. A refusal or no reply leaves MCP setup intact.
+
+            Mikan reminders
+            Stay quiet for chat, quick tasks, progress and retries. For long tasks, only the main agent reports working once via mikan_set_status, then done or one mikan_say. If my decision is essential, use waitingApproval or mikan_remind once and wait in the original chat. Use error only for blockers. Omit private details. Continue if Mikan is unavailable.
+            """
+        } else {
+            return """
+            请帮我把本机蜜柑 MCP 服务接入当前客户端。将下面的配置合并到已有 MCP 设置中，按客户端需要转换格式，保留其他服务和偏好。完成后检查蜜柑的 5 个工具是否可用，如需重启请告诉我。
+
+            ```json
+            \(json)
+            ```
+
+            接入后，检查当前客户端的用户级全局规则（如 AGENTS.md）。不支持全局规则、无法确认路径或已有蜜柑规则就跳过。否则请说明目标路径，在本次对话中只问一次「要把下面的蜜柑提醒规则加到全局，让所有项目都用吗？」只有我明确同意后，才追加下方规则，保留原文，不修改项目规则。拒绝或未回复都不影响 MCP 接入。
+
+            蜜柑提醒
+            闲聊、简单问题、短操作、中间进度和重试不提醒。耗时任务只由主会话用 mikan_set_status 上报一次 working，完成时上报 done 或用 mikan_say 简报一次。确实需要我决定时，用 waitingApproval 或 mikan_remind 提醒一次，在原会话等我回复。仅在无法继续时上报 error。提醒不含隐私，蜜柑不可用时继续原任务。
             """
         }
-        return """
-        请帮我把本机蜜柑 MCP 服务接入当前客户端。将下面的配置合并到已有 MCP 设置中，按客户端需要转换格式，保留其他服务和偏好。完成后检查蜜柑的 5 个工具是否可用，如需重启请告诉我。
-
-        ```json
-        \(json)
-        ```
-
-        耗时任务开始时用 mikan_set_status 上报 working。需要我决定时上报 waitingApproval 或调用 mikan_remind，并在原会话等待我回复。遇到阻塞时上报 error，完成时上报 done 或用 mikan_say 简报结果。提醒中请勿包含隐私信息，蜜柑不可用时继续原任务。
-        """
     }
 
     enum Failure: Int, Error {

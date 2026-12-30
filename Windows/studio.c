@@ -242,7 +242,7 @@ void studio_command(int id) {
         memcpy(sample.traits,draft.traits,sizeof(draft.traits));
         memcpy(sample.name,draft.name,sizeof(draft.name));
         draft=sample;
-    } else if(id>=STUDIO_PATTERN && id<STUDIO_PATTERN+6) draft.pattern=id-STUDIO_PATTERN;
+    } else if(id>=STUDIO_PATTERN && id<STUDIO_PATTERN+(int)ARRAYSIZE(patterns)) draft.pattern=id-STUDIO_PATTERN;
     else if(id>=STUDIO_HAT && id<STUDIO_HAT+5) draft.hat=id-STUDIO_HAT;
     else if(id>=STUDIO_NECK && id<STUDIO_NECK+4) draft.neck=id-STUDIO_NECK;
     else if(id>=STUDIO_TAIL && id<STUDIO_TAIL+4) draft.flags=(draft.flags&~12)|((id-STUDIO_TAIL)<<2);
@@ -261,9 +261,9 @@ void studio_command(int id) {
 static void appearance(void) {
     action(STUDIO_STYLE,L"灵感预设 ▾",L,95,169,FALSE);
     action(STUDIO_PHOTO,L"从照片取色",L+178,95,172,FALSE);
-    const wchar_t *tiles[6];
-    for(int i=0;i<6;i++) tiles[i]=(i==2 && !in_english())?L"双色":patterns[i];
-    segmented(tiles,STUDIO_PATTERN,6,draft.pattern,L,135,RW,29,12);
+    const wchar_t *tiles[ARRAYSIZE(patterns)];
+    for(unsigned i=0;i<ARRAYSIZE(tiles);i++) tiles[i]=(i==2 && !in_english())?L"双色":patterns[i];
+    segmented(tiles,STUDIO_PATTERN,ARRAYSIZE(tiles),draft.pattern,L,135,RW,29,in_english()?11:12);
     const wchar_t *names[]={L"底色",L"花纹",L"点缀",draft.eye2?L"左眼":L"眼睛",L"右眼"};
     int count=draft.eye2?5:4, width=RW/count;
     for(int i=0;i<count;i++) {

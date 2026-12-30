@@ -15,7 +15,7 @@ if [[ -n "${MIKAN_PIXEL_REFERENCE:-}" ]]; then
     trap 'rm -rf "$pixel_dir"' EXIT
     mkdir "$pixel_dir/base" "$pixel_dir/frames"
     ref=$(git rev-parse --verify --end-of-options "$MIKAN_PIXEL_REFERENCE^{commit}")
-    git archive "$ref" Sources/Core Sources/Geometry Sources/Rendering Resources/Mikan.metal |
+    git archive "$ref" Sources/Core Sources/Geometry Sources/Rendering Resources |
         tar -x -C "$pixel_dir/base"
     pixel_test="$PWD/Tests/CatalogPixels.swift"
     check_catalog_pixels() (

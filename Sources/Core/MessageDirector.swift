@@ -91,12 +91,18 @@ struct MessageDirector {
         motion.followingMessage = queue.active.map { ($0.placement ?? placement) == .followCat } ?? false
         if presenceChanged {
             pool.prune(now:now)
-            motion.setPresence(pool.current(now:now))
+            motion.setPresence(pool.takeCurrent(now:now))
             presenceChanged = false
         }
         if revision != queue.revision {
             revision = queue.revision
-            if let message = queue.active, message.cardKind == .approval || !message.id.hasPrefix("status-") {
+            // An approval status already has a performance. Its default alert
+            // must not replace it or restart it on a heartbeat from that client.
+            if let message = queue.active, message.cardKind == .approval, message.action == .alert,
+               message.script == nil, motion.agentPresence.state == .waitingApproval,
+               message.id == "status-" + motion.agentPresence.source {
+                motion.announceApproval()
+            } else if let message = queue.active, message.cardKind == .approval || !message.id.hasPrefix("status-") {
                 motion.announce(message.action,script:message.script)
             } else if motion.delivery.action != nil || motion.delivery.scripted {
                 motion.announce()

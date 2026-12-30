@@ -7,6 +7,7 @@ OUT = ROOT / ".build/windows"
 PREFIX = """#define MIKAN_CUSTOM 1
 cbuffer Uniforms : register(b0) { CatParams c; };
 Texture2D<float4> sourceTex : register(t0);
+Texture2D<float4> atlas : register(t1);
 SamplerState clamped : register(s0);
 float4 triangleVS(uint vid : SV_VertexID) : SV_POSITION {
     return float4(vid == 1 ? 3.0 : -1.0, vid == 2 ? -3.0 : 1.0, 0, 1);
@@ -21,7 +22,7 @@ def convert(src):
     s, count = re.subn(r"kernel void (\w+)\([^{}]*?\) \{", r"float4 \1(float4 posCS : SV_POSITION) : SV_TARGET {\n    uint2 id = uint2(posCS.xy);", s)
     if count != 4:
         raise ValueError("Check Metal entry points")
-    # The same 371 vectors are bound at b0 for all four programs. Pixel
+    # The same 372 vectors are bound at b0 for all four programs. Pixel
     # centers and top-left texture origins are identical on these two APIs.
     s = re.sub(r",\s*constant CatParams &c", "", s)
     s = re.sub(r",\s*c(?=[,)])", "", s)
@@ -33,6 +34,8 @@ def convert(src):
     s = s.replace("uint w = src.get_width(), h = src.get_height();", "uint w = uint(c.counts.z), h = w;")
     s = re.sub(r"    constexpr sampler .*?;", "", s)
     s = s.replace("field.sample(s, texUV)", "sourceTex.SampleLevel(clamped, texUV, 0)")
+    s = s.replace(", texture2d<float, access::sample> atlas", "").replace(",atlas)", ")")
+    s = s.replace("atlas.sample(artwork,atlasUV,level(lod))", "atlas.SampleLevel(clamped,atlasUV,lod)")
     s = re.sub(r"src\.read\((uint2\([^)]*\)|id)\)", r"sourceTex[\1]", s)
     s = re.sub(r"out\.write\((.*?),\s*id\);\s*(?:return;)?", r"return \1;" + "\n", s)
     s = re.sub(r"dst\.write\((.*?), id\);", r"return \1;", s)
@@ -46,7 +49,7 @@ def convert(src):
     # A soft edge may cover a pixel outside every hard-part box.
     s = s.replace("float bestD = 10.0;", "float bestD = 11.0;")
     # Give FXC an explicit initialized return value through nested branches.
-    for vector, name in [("float4", "expressions"), ("float3", "silverCoat")]:
+    for vector, name in [("float4", "expressions"), ("float3", "silverCoat"), ("float4", "workFriends")]:
         start = s.index("{", s.index(f"inline {vector} {name}(")) + 1
         end = s.index("\n}", start)
         body = s[start:end]
@@ -82,8 +85,8 @@ if __name__ == "__main__":
     header = params.split("Cap2D caps")[0]
     names = re.findall(r"float4\s+(\w+)", header)
     header_count = sum(int(n or 1) for n in re.findall(r"float4\s+\w+(?:\[(\d+)\])?;", header))
-    if header_count != 67 or vectors != 371 or names[-7:] != [
-            "traits", "clearance", "notchClip", "coatStyle", "stripe2", "neckAnchor", "eye2"]:
+    if header_count != 68 or vectors != 372 or names[-8:] != [
+            "traits", "clearance", "notchClip", "coatStyle", "stripe2", "neckAnchor", "eye2", "workPanel"]:
         raise ValueError("Check custom coat vectors after notchClip")
     if not re.search(rf"\bVECTORS\s*=\s*{vectors}\b", host):
         raise ValueError("Check HLSL CatParams against pet_host.h")

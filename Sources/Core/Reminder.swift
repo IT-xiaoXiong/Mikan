@@ -25,6 +25,19 @@ struct AgentPresence: Equatable {
     var state: AgentState = .idle
     var source = ""
     var ttl: Float = 60
+    var celebrated = false
+    private(set) var workmate: Workmate?
+
+    // Keep the choice in the source slot, including while a higher-priority
+    // client has the stage. A client name is a cosmetic hint, not an identity.
+    mutating func selectWorkmate(after previous: AgentPresence?) {
+        guard state != .idle, workmate == nil else { return }
+        if let previous, previous.source == source, previous.state != .done || state == .done {
+            workmate = previous.workmate
+        }
+        if workmate == nil { workmate = Workmate(source:source) ?? Workmate.allCases.randomElement() }
+    }
+    var deliveryState: AgentState { state == .done && celebrated ? .idle : state }
 
     mutating func advance(_ seconds: Float) {
         guard state != .idle else { return }
@@ -35,7 +48,7 @@ struct AgentPresence: Equatable {
 
 struct AgentPresencePool {
     private struct Slot {
-        let value: AgentPresence
+        var value: AgentPresence
         let end: Date
         let order: Int
     }
@@ -56,6 +69,8 @@ struct AgentPresencePool {
     mutating func update(_ value: AgentPresence, now: Date) {
         prune(now:now)
         order += 1
+        var value = value
+        value.selectWorkmate(after:slots[value.source]?.value)
         slots[value.source] = value.state == .idle ? nil :
             Slot(value:value,end:now.addingTimeInterval(Double(value.ttl)),order:order)
     }
@@ -64,9 +79,11 @@ struct AgentPresencePool {
         slots = slots.filter { $0.value.end > now }
     }
 
-    func current(now: Date) -> AgentPresence {
+    mutating func takeCurrent(now: Date) -> AgentPresence {
         guard let first = ranked.first else { return AgentPresence() }
         var value = first.value
+        // 只把庆祝交给动画一次。暂停恢复或高优先级来源离开时，仍保留原状态与到期时间。
+        if value.state == .done { slots[value.source]?.value.celebrated = true }
         value.ttl = Float(first.end.timeIntervalSince(now))
         return value
     }

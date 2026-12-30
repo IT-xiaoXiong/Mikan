@@ -424,10 +424,17 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         let board = ReminderSettings.pasteboard
         guard let path = Bundle.main.path(forResource:"mikan_mcp",ofType:"py"),
               FileManager.default.fileExists(atPath:path) else { exit(130) }
-        click(381,174,in:settings)
+        guard pet.options.workmateMode == .clean else { exit(167) }
+        for (x,mode) in [(438,WorkmateMode.partner),(480,.lively),(396,.clean)] {
+            click(CGFloat(x),195,in:settings)
+            try await Task.sleep(for:.milliseconds(200))
+            guard pet.options.workmateMode == mode else { print("Missing helper mode",mode); exit(168) }
+        }
+        print("verified helper picker and live desktop settings")
+        click(381,143,in:settings)
         try await Task.sleep(for:.milliseconds(300))
         guard let prompt = board.string(forType:.string) else { print("Missing MCP prompt"); exit(131) }
-        click(505,174,in:settings)
+        click(505,143,in:settings)
         try await Task.sleep(for:.milliseconds(300))
         guard let text = board.string(forType:.string),
               let json = try JSONSerialization.jsonObject(with:Data(text.utf8)) as? [String:[String:[String:Any]]],
@@ -490,25 +497,44 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         reminders.placement = .followCat
         reminders.theme = .dark
         reminders.toggleFocus()
-        reminders.update(AgentPresence(state:.working,source:"Codex",ttl:180),message:
-            CompanionMessage(id:"status-Codex",source:"Codex",title:"正在工作",body:"正在整理今天的测试记录。",
-                             callbackURL:URL(string:"https://example.com/session"),createdAt:Date()))
-        reminders.update(AgentPresence(state:.thinking,source:"Claude",ttl:180),message:nil)
-        for mode in [TopSizeMode.fitNotch,.cozy,.keepSize] {
-            options.top.sizeMode = mode
-            options.size = 122
-            pet.configure(options)
-            try await Task.sleep(for:.seconds(1.7))
-            let bottom = CGFloat(pet.qaCenter.y)-0.72*CGFloat(pet.topSize)
-            print("top working",mode,"center",pet.qaCenter,"size",pet.topSize,"keyboard",pet.qaKeyboard,
-                  "bubble",bubble.frame,"limit",min(upper,bottom-8))
-            guard bubble.isVisible, bubble.isDark, pet.qaKeyboard > 0.99,
-                  bubble.frame.maxY <= min(upper,bottom-8)+0.6, !bubble.frame.intersects(bubble.catFrame) else { exit(136) }
-            if #available(macOS 14.4, *) {
-                try await captureBubblePair(pet,screen:screen,name:"v26-keyboard-\(mode)")
-                if mode == .cozy {
-                    try await captureFrames([settings.windowNumber:"v26-focus",bubble.windowNumber:"v26-dark"])
+        for working in [false,true] {
+            let scene = working ? "work-panel" : "keyboard"
+            if working {
+                reminders.update(AgentPresence(state:.working,source:"Codex",ttl:180),message:
+                    CompanionMessage(id:"status-Codex",source:"Codex",title:"正在工作",body:"正在整理今天的测试记录。",
+                                     callbackURL:URL(string:"https://example.com/session"),createdAt:Date()))
+                reminders.update(AgentPresence(state:.thinking,source:"Claude",ttl:180),message:nil)
+            }
+            for mode in [TopSizeMode.fitNotch,.cozy,.keepSize] {
+                if !working {
+                    // 日报动作只播放一次，每个尺寸单独触发。
+                    reminders.notify(CompanionMessage(id:"qa-report",source:"蜜柑",title:"写日报",
+                                                       body:"记录今天的工作。",action:.report,createdAt:Date()))
                 }
+                options.top.sizeMode = mode
+                options.size = 122
+                pet.configure(options)
+                try await Task.sleep(for:.seconds(1.7))
+                let bottom = CGFloat(pet.qaCenter.y)-0.72*CGFloat(pet.topSize)
+                let panel = pet.qaWorkPanel
+                print("top",scene,mode,"center",pet.qaCenter,"size",pet.topSize,"keyboard",pet.qaKeyboard,
+                      "work panel",panel.reveal,"bubble",bubble.frame,"limit",min(upper,bottom-8))
+                guard bubble.isVisible, bubble.isDark,
+                      bubble.frame.maxY <= min(upper,bottom-8)+0.6, !bubble.frame.intersects(bubble.catFrame) else { exit(136) }
+                if working {
+                    guard panel.reveal > 0.99, pet.qaKeyboard == 0, reminders.queue.active?.id == "status-Codex" else { exit(136) }
+                    try await Task.sleep(for:.milliseconds(200))
+                    guard pet.qaWorkPanel.phase != panel.phase else { exit(136) }
+                } else {
+                    guard pet.qaKeyboard > 0.99, panel.reveal == 0 else { exit(136) }
+                }
+                if #available(macOS 14.4, *) {
+                    try await captureBubblePair(pet,screen:screen,name:"v26-\(scene)-\(mode)")
+                    if working && mode == .cozy {
+                        try await captureFrames([settings.windowNumber:"v26-focus",bubble.windowNumber:"v26-dark"])
+                    }
+                }
+                if !working { reminders.dismiss("qa-report") }
             }
         }
         reminders.toggleFocus()
@@ -539,7 +565,7 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         second.panel.respond?(pill,false)
         let third = ReminderCenter(defaults:defaults)
         guard third.history.isEmpty, third.queue.active == nil else { exit(141) }
-        print("verified history, callbacks, theme, sound, persisted sticky and snoozed cards, timer and keyboard clearance")
+        print("verified history, callbacks, theme, sound, persisted sticky and snoozed cards, timer, keyboard and work panel clearance")
         NSApp.terminate(nil)
     } catch { print("Reminder QA",error); exit(84) }
 }
@@ -707,6 +733,24 @@ func verifyEvents(_ pet:Desktop) {
         precondition(Typing.classify(role:kAXTextFieldRole,subrole:kAXSecureTextFieldSubrole,geometryOnly:true) == .password)
         precondition(Typing.classify(role:kAXTextFieldRole,subrole:nil) == .unsupported)
         precondition(Typing.classify(role:nil,subrole:nil) == .unsupported)
+        for strict in [false,true] {
+            func decision(_ role: String?, _ subrole: String? = nil, desktop: Bool = false) -> LetterState? {
+                Typing.classify(role:role,subrole:subrole,strictInput:strict,finderDesktop:desktop)
+            }
+            let ordinary: LetterState? = strict ? .unsupported : nil
+            precondition(decision(kAXTextAreaRole) == nil)
+            precondition(decision(kAXTextFieldRole) == ordinary)
+            precondition(decision(kAXTextFieldRole,kAXSearchFieldSubrole) == ordinary)
+            precondition(decision(kAXButtonRole) == ordinary && decision(kAXStaticTextRole) == ordinary)
+            precondition(decision(kAXScrollAreaRole,desktop:true) == ordinary)
+            precondition(decision(kAXScrollAreaRole) == .unsupported)
+            precondition(decision(kAXTextFieldRole,kAXUnknownSubrole) == .unsupported)
+            precondition(decision(nil,desktop:true) == .unsupported && decision(kAXWindowRole) == .unsupported)
+            for role in [kAXTextAreaRole,kAXTextFieldRole,kAXButtonRole,kAXScrollAreaRole] {
+                precondition(decision(role,kAXSecureTextFieldSubrole,desktop:true) == .password)
+            }
+        }
+        print("Strict and ordinary editor, desktop, unknown focus and secure-field decisions passed")
         for (code,id) in Typing.physical {
             precondition(Typing.singleHeldLetter(flags:[],isDown:{ $0==code })==id)
         }
@@ -780,11 +824,14 @@ private func verifyCompositionChecks(_ editor: AXUIElement) {
 
     let refresh = checks.submit(.refresh,at:12)!
     precondition(checks.submit(.strike(1,false),at:12.001) == nil)
+    precondition(checks.hasQueuedStrike)
     guard case .refresh? = checks.take(refresh) else { preconditionFailure() }
     precondition(checks.resume(at:12.16) == nil && !checks.busy)
+    precondition(!checks.hasQueuedStrike)
     let old = checks.submit(.strike(15,false),at:13)!
     precondition(checks.submit(.strike(9,false),at:13.05) == nil)
     checks.cancel()
+    precondition(!checks.hasQueuedStrike)
     let fresh = checks.submit(.refresh,at:13.06)!
     precondition(checks.take(old) == nil && checks.busy)
     guard case .refresh? = checks.take(fresh) else { preconditionFailure() }
@@ -796,17 +843,17 @@ private func verifyCompositionChecks(_ editor: AXUIElement) {
         if tries == 1 {
             precondition(abs(budget-0.09) < 0.0001)
             time += 0.091
-            return (nil,.timeout)
+            return .blocked(.timeout)
         }
         precondition(budget > 0 && budget <= 0.0591)
-        return (editor,nil)
+        return .editor(editor)
     }
     precondition(tries == 2 && Typing.sameEditor(reply.field,editor))
     for reason: LetterState in [.secure,.password,.noTrust,.restricted,.unsupported,.noFocus,.timeout] {
         tries = 0
         let denied = Typing.verifiedFocus(until:0.15,clock:{ 0 }) { _ in
             tries += 1
-            return (nil,reason)
+            return .blocked(reason)
         }
         precondition(tries == (reason == .timeout ? 2 : 1) && denied.field == nil && denied.reason == reason)
     }

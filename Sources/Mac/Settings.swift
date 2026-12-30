@@ -80,7 +80,7 @@ struct SettingsView: View {
                     case .habits: companionship
                     case .playground: topPlayground
                     case .general: office
-                    case .reminders: ReminderSettings(center:prefs.reminders)
+                    case .reminders: ReminderSettings(center:prefs.reminders,workmateMode:$prefs.options.workmateMode)
                     }
                 }
                 Spacer(minLength:0)
@@ -485,7 +485,10 @@ struct SettingsView: View {
                 }
             }.pickerStyle(.segmented).labelsHidden().disabled(!habits.canType)
             if habits.bubbles == .letters && habits.canType {
-                Text(tr("多行编辑区按实体键显示 A–Z，拼音也可以。空格冒爱心，识别到密码框会捂眼。共享屏幕或输入敏感信息前请关闭。"))
+                Toggle(tr("严格识别输入框"),isOn:$prefs.options.habits.strictInput)
+                Text(tr("开启后仅多行编辑区显示字母，部分窗口只冒爱心。关闭后也支持普通单行框、搜索框和可确认的空打，未识别的敏感框可能显示字母。"))
+                    .font(.system(size:11.5)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                Text(tr("拼音也按实体键显示 A–Z，空格冒爱心。识别到密码框会捂眼。共享屏幕或输入敏感信息前请关闭实际字母。"))
                     .font(.system(size:11.5)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 HStack(spacing:6) {
                     if accessible {
@@ -520,7 +523,7 @@ struct SettingsView: View {
             if prefs.letterState == .rhythm || prefs.letterState == .unavailable {
                 Text(tr("系统只提供了打字节奏。如果已授权且多行编辑区仍收不到字母，可再检查「输入监控」。"))
             }
-            Text(tr("在普通多行编辑区试按字母。单行框、受保护的输入或焦点不明确时会隐藏字母。"))
+            Text(tr("先在普通多行编辑区试按字母。开启严格识别后，部分窗口只能看到爱心。"))
                 .foregroundStyle(.secondary)
             HStack {
                 Button(tr("在访达定位当前应用")) {

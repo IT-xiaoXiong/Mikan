@@ -32,9 +32,13 @@ static void native_fields(void) {
     CHECK(plain && secret && edit_style(panel,plain) && !(edit_style(panel,plain)&ES_PASSWORD));
     CHECK((edit_style(panel,secret)&ES_PASSWORD) && !edit_style(panel,panel) && !edit_style(NULL,secret));
     HWND multi=CreateWindowExW(0,L"Edit",L"",WS_CHILD|WS_VISIBLE|ES_MULTILINE,0,60,110,20,panel,NULL,NULL,NULL);
-    CHECK(multi && letter_field(edit_style(panel,multi)) && !letter_field(edit_style(panel,plain)));
-    CHECK(!letter_field(edit_style(panel,secret)) && !letter_field(edit_style(NULL,multi)));
-    CHECK(!letter_field(ES_MULTILINE|ES_READONLY) && !letter_field(ES_MULTILINE|ES_PASSWORD));
+    for (int strict=0;strict<=1;strict++) {
+        CHECK(multi && letter_field(edit_style(panel,multi),strict));
+        CHECK(letter_field(edit_style(panel,plain),strict)==!strict);
+        CHECK(!letter_field(edit_style(panel,secret),strict) && !letter_field(edit_style(NULL,multi),strict));
+        CHECK(!letter_field(ES_MULTILINE|ES_READONLY,strict) && !letter_field(ES_MULTILINE|ES_PASSWORD,strict));
+        CHECK(!letter_field(WS_DISABLED|ES_MULTILINE,strict) && !letter_field(ES_PASSWORD,strict));
+    }
     for(int i=0;i<26;i++) CHECK(toy_key('A'+i)==1+i);
     CHECK(toy_key(VK_RETURN)==28 && toy_key(VK_SPACE)==27 && toy_key(VK_OEM_4)=='[' && !toy_key(VK_ESCAPE));
     DestroyWindow(panel);
@@ -82,6 +86,7 @@ static void migration(void) {
     Preferences current;
     CHECK(!decode_options(&current,&legacy,LEGACY_BYTES-1));
     CHECK(decode_options(&current,&legacy,LEGACY_BYTES));
+    CHECK(!current.letters && !current.strictTyping);
     CHECK(current.coat==5 && wcscmp(current.names[5],L"Luna")==0 && !current.names[6][0]);
     CHECK(current.company==FOLLOW && current.speed==1 && current.stride==1 && current.scope==BOTH && current.volume==71);
     CHECK(motion_flags(&current)==(63 | (1<<DELAY_SHIFT) | (1<<SCOPE_SHIFT) | (1<<SPEED_SHIFT) | (1<<STRIDE_SHIFT)));
@@ -98,35 +103,66 @@ static void migration(void) {
     CHECK(current.coat==8 && current.nature[8]==6 && !wcscmp(current.names[8],L"星星"));
     CHECK(current.speed==2 && current.stride==1 && current.scope==BAR_ONLY);
     CHECK(!current.names[9][0] && !current.nature[9] && current.accessory==0 && !current.fullScreen);
-    current.coat=12; current.accessory=2; current.language=2;
-    wcscpy(current.names[12],L"Lilac");
+    StoredThirteen prior={.hoverDelay=current.hoverDelay,.company=current.company,.hideBubbles=current.hideBubbles};
+    memcpy(prior.nature,current.nature,sizeof(prior.nature));
+    prior.coat=12; prior.accessory=2; prior.language=2;
+    wcscpy(prior.names[12],L"Lilac");
     Preferences saved;
-    CHECK(current.hoverStyle==HOVER_SOLID && current.hoverDelay==1);
-    current.hoverStyle=HOVER_INK; current.hoverDelay=2;
-    CHECK(decode_options(&saved,&current,OPTIONS4_BYTES));
+    CHECK(prior.hoverStyle==HOVER_SOLID && prior.hoverDelay==1);
+    prior.hoverStyle=HOVER_INK; prior.hoverDelay=2;
+    CHECK(decode_options(&saved,&prior,OPTIONS4_BYTES));
     CHECK(saved.hoverStyle==HOVER_SOLID && saved.hoverDelay==1 && saved.coat==12 &&
           !wcscmp(saved.names[12],L"Lilac") && saved.accessory==2);
-    CHECK(decode_options(&saved,&current,sizeof(current)));
+    CHECK(decode_options(&saved,&prior,sizeof(prior)));
     CHECK(saved.hoverStyle==HOVER_INK && saved.hoverDelay==2);
     CHECK(((motion_flags(&saved)>>HOVER_SHIFT)&3)==HOVER_INK && (motion_flags(&saved)>>DELAY_SHIFT)==2);
     CHECK(saved.coat==12 && saved.language==2 && !wcscmp(saved.names[12],L"Lilac"));
     CHECK(((motion_flags(&saved)>>ACCESSORY_SHIFT)&3)==2 && saved.nature[8]==6);
-    CHECK(!decode_options(&saved,&current,sizeof(current)-1));
-    current.letters=1;
-    current.barSize=2; current.barOff=BAR_DAILY; current.barAvoid=1; current.hideBubbles=0;
-    CHECK(decode_options(&saved,&current,OPTIONS5_BYTES));
+    CHECK(!decode_options(&saved,&prior,sizeof(prior)-1));
+    prior.letters=1;
+    prior.barSize=2; prior.barOff=BAR_DAILY; prior.barAvoid=1; prior.hideBubbles=0;
+    CHECK(decode_options(&saved,&prior,OPTIONS5_BYTES));
     CHECK(saved.barOff==0 && !saved.letters && !saved.barSize && !saved.barAvoid && saved.hoverStyle==HOVER_INK);
-    CHECK(decode_options(&saved,&current,sizeof(current)));
+    CHECK(!saved.strictTyping);
+    CHECK(decode_options(&saved,&prior,sizeof(prior)));
     CHECK(saved.barOff==BAR_DAILY && saved.letters && (motion_flags(&saved)&LETTER_BUBBLES) && saved.barSize==2 && saved.barAvoid==1);
-    set_coat_tail(&current,3);
-    CHECK(decode_options(&saved,&current,OPTIONS6_BYTES) && coat_tail(&saved)==0 && saved.letters);
-    CHECK(decode_options(&saved,&current,sizeof(current)) && coat_tail(&saved)==3 && (motion_flags(&saved)>>TAIL_SHIFT)==3);
+    prior.tails=3u<<(2*prior.coat);
+    CHECK(decode_options(&saved,&prior,OPTIONS6_BYTES) && coat_tail(&saved)==0 && saved.letters);
+    CHECK(saved.strictTyping);
+    CHECK(decode_options(&saved,&prior,OPTIONS7_BYTES) && coat_tail(&saved)==3 && saved.letters && saved.strictTyping);
+    CHECK(decode_options(&saved,&prior,sizeof(prior)) && coat_tail(&saved)==3 && (motion_flags(&saved)>>TAIL_SHIFT)==3);
+    CHECK(saved.letters && !saved.strictTyping);
     int lastCoat=saved.coat;
     saved.coat=4;CHECK(coat_tail(&saved)==0);
     set_coat_tail(&saved,1);CHECK(coat_tail(&saved)==1);
     saved.coat=lastCoat;CHECK(coat_tail(&saved)==3);
-    current.letters=2; current.barOff=-1; current.barSize=42; current.barAvoid=-5;
-    CHECK(decode_options(&saved,&current,sizeof(current)) && !saved.letters && saved.barOff==127 && saved.barSize==2 && !saved.barAvoid);
+    prior.strictTyping=1;
+    CHECK(decode_options(&saved,&prior,sizeof(prior)) && saved.letters && saved.strictTyping);
+    prior.letters=0;
+    CHECK(decode_options(&saved,&prior,OPTIONS7_BYTES) && !saved.letters && !saved.strictTyping);
+    CHECK(decode_options(&saved,&prior,sizeof(prior)) && !saved.letters && saved.strictTyping);
+    prior.letters=1;
+    prior.strictTyping=-1;
+    CHECK(decode_options(&saved,&prior,sizeof(prior)) && saved.strictTyping==1);
+    prior.strictTyping=2;
+    CHECK(decode_options(&saved,&prior,sizeof(prior)) && saved.strictTyping==1);
+    prior.letters=2; prior.barOff=-1; prior.barSize=42; prior.barAvoid=-5;
+    CHECK(decode_options(&saved,&prior,sizeof(prior)) && !saved.letters && saved.barOff==127 && saved.barSize==2 && !saved.barAvoid);
+    prior.letters=1; prior.strictTyping=0; prior.nature[12]=2;
+    prior.tails|=3u<<26; // unused bits in Options8 must not set the new cat's tail
+    CHECK(decode_options(&saved,&prior,OPTIONS8_BYTES));
+    CHECK(saved.nature[12]==2 && !saved.names[13][0] && !saved.nature[13] && !saved.strictTyping);
+    saved.coat=13;
+    CHECK(coat_tail(&saved)==0);
+    wcscpy(saved.names[13],L"栗子");
+    saved.nature[13]=5;
+    set_coat_tail(&saved,2);
+    CHECK(decode_options(&current,&saved,sizeof(saved)));
+    CHECK(current.coat==13 && current.nature[13]==5 && current.letters && !current.strictTyping &&
+          coat_tail(&current)==2 && !wcscmp(current.names[13],L"栗子"));
+    current.coat=12;
+    CHECK(coat_tail(&current)==3 && !wcscmp(current.names[12],L"Lilac"));
+    CHECK(!decode_options(&current,&saved,sizeof(saved)-1));
 }
 
 static void screen_crossing(void) {
@@ -228,6 +264,35 @@ static void pursuit(void) {
     CHECK(yowls==1);
     pet_stop();
     x=560; y=400;
+}
+
+static void roam_sleep(void) {
+    CHECK(pet_start(10));
+    pet_config(84,5,31|(ROAM<<MODE_SHIFT),10,.85f);
+    event(PLACE,0);
+    const PetFrame *p=NULL;
+    for(int i=0;i<7200;i++) {
+        p=pet_frame(.1f,x,y,1440,900,SIDE,0,0);
+        if(p->sleep>.999f) break;
+    }
+    CHECK(p && p->sleep>.999f && p->fps==12);
+    // At the sleeping frame rate the shortest nap must still last 20 s,
+    // allowing for the fraction of a second before our first sample.
+    for(int i=0;i<238;i++) {
+        p=pet_frame(1.f/12,x,y,1440,900,SIDE,0,0);
+        CHECK(p->sleep>.999f && p->fps==12 && p->item<0 && p->pastime<0);
+    }
+    float cx=p->x,cy=p->y;
+    pet_event(BUTTON_DOWN,0,cx,cy);
+    pet_event(BUTTON_UP,0,cx,cy);
+    int stretched=0;
+    for(int i=0;i<90;i++) {
+        p=pet_frame(1.f/60,cx,cy,1440,900,SIDE,0,0);
+        if(p->stretch>.6f) stretched=1;
+    }
+    CHECK(stretched && p->sleep<.01f);
+    pet_stop();
+    puts("PASS uninterrupted roam sleep at 12 FPS and click-to-wake stretch");
 }
 
 // Hit the reaction picker on both sides of 2^31. The Swift core runs
@@ -480,6 +545,13 @@ static void recipes(void) {
     CHECK(cat_import(genes,strlen(genes),&back) && (back.flags&240)==176 && back.eye2==0x100aabb);
     CHECK(codec_share(&back,own,sizeof(own))>0 && cat_import(own,strlen(own),&back));
     CHECK((back.flags&240)==176 && back.eye2==0x100aabb);
+    WireCat tabby={0};
+    CHECK(cat_change(CAT_PRESET,8,&tabby) && tabby.pattern==6 && !(tabby.flags&3));
+    CHECK(codec_share(&tabby,own,sizeof(own))>0 && cat_import(own,strlen(own),&back));
+    CHECK(back.pattern==6 && back.colors[0]==tabby.colors[0] && back.colors[1]==tabby.colors[1]);
+    const char *lihua="{\"pattern\":\"Li Hua\",\"socks\":true}";
+    CHECK(cat_import(lihua,strlen(lihua),&back) && back.pattern==6 && (back.flags&1));
+    CHECK(back.colors[0]==tabby.colors[0] && back.colors[1]==tabby.colors[1]);
     const char *tails[]={"{\"pattern\":\"calico\"}","{\"tailLength\":\"short\"}",
                          "{\"tailLength\":\"standard\"}","{\"pattern\":\"calico\",\"tailLength\":\"long\"}"};
     for(int t=0;t<4;t++) {
@@ -499,20 +571,21 @@ static void recipes(void) {
         CHECK(cat_change(CAT_PRESET,10+i,&back));
         CHECK(back.traits[1]>0 && back.traits[2]>0);
     }
-    for(int i=0;i<6;i++) {
+    for(int i=0;i<7;i++) {
         cat.pattern=i;
         CHECK(exchange(CAT_DRAFT,1,&cat,sizeof(cat)));
         const PetFrame *p=pet_preview(0,0,SIDE);
+        if(i==6) CHECK(p->uniforms[60*4]==13);
         CHECK(p->uniforms[63*4]==i && p->uniforms[63*4+2]==4 && p->uniforms[64*4+3]==1);
         paint(p,NULL);
         CHECK(tick(0,0)->uniforms[64*4+3]==0);
     }
     CHECK(exchange(CAT_DRAFT,0,NULL,0));
     CHECK(exchange(CAT_USE,1,&cat,sizeof(cat)));
-    CHECK(tick(0,0)->uniforms[64*4+3]==1 && pet_preview(0,0,SIDE)->uniforms[63*4]==5);
+    CHECK(tick(0,0)->uniforms[64*4+3]==1 && pet_preview(0,0,SIDE)->uniforms[63*4]==6);
     CHECK(exchange(CAT_USE,0,NULL,0));
     CHECK(tick(0,0)->uniforms[64*4+3]==0);
-    puts("PASS shared studio presets, draft isolation, 6 D3D styles, photo palette and MIKAN1");
+    puts("PASS shared studio presets, draft isolation, 7 D3D styles, photo palette and MIKAN1");
 }
 static const PetFrame *card_frame(void) {
     const PetFrame *f=pet_frame(1.f/60,x,y,1440,900,SIDE,0,0);
@@ -523,6 +596,173 @@ static int view_card(double t,WireCard *out) {
     pet_exchange(NOTE_SYNC,0,t,NULL,0,NULL,0);
     card_frame();
     return pet_exchange(NOTE_VIEW,0,t,NULL,0,out,sizeof(*out));
+}
+static void scrolling_panel(PetFrame frame) {
+    // Freeze the paws and sample between taps, before any contact ripples.
+    // At 1.8 rows per beat the strips travel about two pixels in this interval.
+    int shift=(int)roundf(.14f*1.8f*.164f*SIDE/frame.uniforms[1]);
+    CHECK(shift>0 && shift<SIDE/2);
+    int mint=0, warm=0, up[2]={0}, still[2]={0}, down[2]={0};
+    for(int beat=0;beat<16;beat+=4) {
+        frame.uniforms[67*4+1]=beat+.12f;
+        const unsigned char *before=render_preview(&frame,SIDE);
+        CHECK(before);
+        frame.uniforms[67*4+1]=beat+.26f;
+        paint(&frame,NULL);
+        const unsigned char *after=pixels();
+        for(int j=shift;j<SIDE-shift;j++) for(int k=0;k<SIDE;k++) {
+            float u=((k+.5f)/SIDE-.5f)*frame.uniforms[1];
+            float v=(.5f-(j+.5f)/SIDE)*frame.uniforms[1];
+            if(fabsf(u)>1.28f || fabsf(v+1.09f-.048f*u*u)>.30f) continue;
+            int i=4*(j*SIDE+k);
+            const unsigned char *ink=after+i;
+            if(ink[1]>155 && ink[0]>145 && ink[1]>ink[2]+35) mint++;
+            if(ink[2]>155 && (ink[2]>ink[1]+25 || ink[2]>ink[0]+35)) warm++;
+            // Check the former icon area separately. In the earlier BGRA
+            // surface the same strip should be lower (larger screen Y).
+            int region=u<-.65f ? 0 : 1;
+            for(int c=0;c<3;c++) {
+                up[region]+=abs(ink[c]-before[i+c+4*SIDE*shift]);
+                still[region]+=abs(ink[c]-before[i+c]);
+                down[region]+=abs(ink[c]-before[i+c-4*SIDE*shift]);
+            }
+        }
+    }
+    CHECK(mint>30 && warm>30);
+    for(int r=0;r<2;r++) CHECK(up[r]<still[r] && up[r]<down[r]);
+}
+static void work_friends(PetFrame frame) {
+    CHECK(frame.uniforms[46*4]==-1);
+    // Freeze the rig and advance only the simulation clock. Check for a
+    // moving companion in each corner, outside the keyboard and visor.
+    const unsigned char *a=render_preview(&frame,SIDE);
+    CHECK(a);
+    frame.uniforms[2]+=1.1f;
+    paint(&frame,NULL);
+    const unsigned char *b=pixels();
+    int moved[4]={0};
+    for(int j=0;j<SIDE;j++) for(int k=0;k<SIDE;k++) {
+        float u=((k+.5f)/SIDE-.5f)*frame.uniforms[1];
+        float v=(.5f-(j+.5f)/SIDE)*frame.uniforms[1];
+        if(fabsf(u)<1.74f || fabsf(u)>2.53f || fabsf(v)<.22f || fabsf(v)>1.35f) continue;
+        int i=4*(j*SIDE+k);
+        if(abs(a[i]-b[i])+abs(a[i+1]-b[i+1])+abs(a[i+2]-b[i+2])>70)
+            moved[(u>0)+2*(v>0)]++;
+    }
+    for(int i=0;i<4;i++) CHECK(moved[i]>50);
+}
+static void solo_pixels(PetFrame frame,int slot) {
+    // Compare exactly the same rig and console with the visitor hidden.
+    float tag=frame.uniforms[46*4];
+    frame.uniforms[46*4]=.18f;
+    const unsigned char *before=render_preview(&frame,SIDE);
+    CHECK(before);
+    frame.uniforms[46*4]=tag;
+    paint(&frame,NULL);
+    const unsigned char *after=pixels();
+    int changed[2]={0};
+    for(int j=0;j<SIDE;j++) for(int k=0;k<SIDE;k++) {
+        int i=4*(j*SIDE+k);
+        if(abs(after[i]-before[i])+abs(after[i+1]-before[i+1])+abs(after[i+2]-before[i+2])>60)
+            changed[k>=SIDE/2]++;
+    }
+    CHECK(changed[slot%2]>80 && changed[1-slot%2]==0);
+}
+static void workmate_modes(void) {
+    const char *sources[]={"Codex","Claude Code","Antigravity","DeepSeek","Agent"};
+    for(int slot=0;slot<5;slot++) {
+        double now=1780963220+slot*10;
+        char json[128];
+        WireNote note;
+        pet_config(86,4,31,10,.85f);
+        event(PLACE,0);
+        snprintf(json,sizeof(json),"{\"state\":\"working\",\"source\":\"%s\"}",sources[slot]);
+        CHECK(parse_note(json,strlen(json),NOTE_STATE,&note,now));
+        int stage=0;
+        for(int i=0;i<270;i++) {
+            pet_exchange(NOTE_SYNC,0,now+i/60.,NULL,0,NULL,0);
+            const PetFrame *f=card_frame();
+            const float *scene=f->uniforms+46*4;
+            if(!stage && f->uniforms[67*4]>.99f) {
+                CHECK(scene[0]>0);
+                pet_config(86,4,31|(1<<WORKMATE_SHIFT),10,.85f);
+                stage=1;
+            } else if(stage==1 && scene[0]<-1 && scene[2]>.99f) {
+                int picked=-(int)scene[0]-2;
+                CHECK(scene[1]==1 && picked>=0 && picked<4 && (slot==4 || picked==slot));
+                solo_pixels(*f,picked);
+                stage=2;
+            } else if(stage==2 && scene[0]>0) {
+                CHECK(f->uniforms[67*4]>.99f);
+                stage=3;
+            }
+        }
+        CHECK(stage==3);
+        snprintf(json,sizeof(json),"{\"state\":\"idle\",\"source\":\"%s\"}",sources[slot]);
+        CHECK(parse_note(json,strlen(json),NOTE_STATE,&note,now+5));
+        pet_exchange(NOTE_SYNC,0,now+5,NULL,0,NULL,0);
+        CHECK(card_frame()->uniforms[46*4]>0);
+    }
+    pet_config(86,4,31,10,.85f);
+    printf("PASS D3D11 clean, single helper for four sources and unknown fallback, quiet after visit\n");
+}
+static void work_panel(void) {
+    const double now=1780963200;
+    const char *busy="{\"state\":\"working\",\"source\":\"QA\",\"ttl\":10}";
+    const char *idle="{\"state\":\"idle\",\"source\":\"QA\"}";
+    WireNote note;
+    pet_config(86,4,31|(2<<WORKMATE_SHIFT),10,.85f);
+    event(PLACE,0);
+    CHECK(parse_note(busy,strlen(busy),NOTE_STATE,&note,now));
+    int sides=0, taps=0, last=-1;
+    for(int i=0;i<480;i++) {
+        pet_exchange(NOTE_SYNC,0,now+i/60.,NULL,0,NULL,0);
+        const PetFrame *f=card_frame();
+        const float *panel=f->uniforms+67*4;
+        CHECK(f->keyboard==0 && f->uniforms[45*4]==0);
+        int beat=(int)panel[1];
+        float stroke=panel[1]-beat;
+        if(panel[0]>.99f && stroke>=.46f && stroke<.55f && beat!=last) {
+            int side=panel[2]>0 ? 1 : 2;
+            CHECK(beat==(last+1)%16 && side==(beat%2 ? 2 : 1));
+            CHECK(fabsf(panel[2])<=1.21f && fabsf(panel[3]+1.09f-.048f*panel[2]*panel[2])<.25f);
+            paint(f,NULL);
+            if(!taps) {
+                scrolling_panel(*f);
+                work_friends(*f);
+            }
+            if(fabsf(panel[2])>.95f) sides|=side;
+            last=beat;
+            taps++;
+        }
+    }
+    CHECK(sides==3 && taps>=13 && taps<=16 && parse_note(idle,strlen(idle),NOTE_STATE,&note,now+8));
+    pet_exchange(NOTE_SYNC,0,now+8,NULL,0,NULL,0);
+    const float *cleared=card_frame()->uniforms+67*4;
+    CHECK(cleared[0]==0 && cleared[1]==0 && cleared[2]==0 && cleared[3]==0);
+    printf("PASS D3D code panel, colored rows scroll up, %d alternating taps without keyboard, clear on idle\n",taps);
+}
+static void completion_hops(void) {
+    const double t=1780963200;
+    const char *done="{\"state\":\"done\",\"source\":\"QA\"}";
+    CHECK(pet_start(10));
+    pet_config(84,5,31,10,.85f);
+    event(PLACE,0);
+    WireNote note;
+    CHECK(parse_note(done,strlen(done),NOTE_STATE,&note,t));
+    int jumps=0,airborne=0;
+    for(int i=0;i<900;i++) {
+        if(i==100 || i==600) pet_exchange(NOTE_RESUME,0,t+i/60.,NULL,0,NULL,0);
+        pet_exchange(NOTE_SYNC,0,t+i/60.,NULL,0,NULL,0);
+        const PetFrame *p=card_frame();
+        int up=p->hop>.1f && p->item>=0;
+        if(up && !airborne) jumps++;
+        airborne=up;
+        if(i>550) CHECK(p->item<0 && !p->independent);
+    }
+    CHECK(jumps>=3 && jumps<=5);
+    pet_stop();
+    printf("PASS %d completion hops, no replay on resume\n",jumps);
 }
 static void reminders(void) {
     CHECK(pet_start(17));
@@ -736,13 +976,15 @@ int main(int argc, char **argv) {
     CHECK(release_windows("{\"tag_name\":\"v2.5.1\"," HAS_X64 "}","2.5.0",setup,name)==1);
     CHECK(release_windows("{\"tag_name\":\"v2.5.1\",\"body\":\"Mikan-Windows-x64-Setup.exe\"}","2.5.0",setup,name)==-1);
     #undef HAS_X64
-    puts("PASS Options1-7, per-cat tails, DND, display rates and release metadata");
+    puts("PASS Options1-8, typing privacy, per-cat tails, DND, display rates and release metadata");
     native_fields();
     typing_modes();
     reminders();
     screen_crossing();
     shelf_and_items();
     pursuit();
+    roam_sleep();
+    completion_hops();
     patience();
     hover();
     ledges();
@@ -753,6 +995,8 @@ int main(int argc, char **argv) {
     printf("D3D11 %s HRESULT %08lx\n", using_warp() ? "WARP" : "hardware", hr);
     CHECK(SUCCEEDED(hr));
     recipes();
+    work_panel();
+    workmate_modes();
     hotspot();
     guide_and_click();
     FILE *sheet = NULL;

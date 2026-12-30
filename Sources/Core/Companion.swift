@@ -155,6 +155,7 @@ struct Companion {
     private var isRequest = false
     private var mode = Company.follow
     private var quietRest: QuietRest
+    private(set) var roamSleep: RoamSleep
     private var visitUntil: Float = -1
     private var bubbleMode = Bubbles.hearts
     private var returnSpot = RestSpot.classic(-0.67)
@@ -166,7 +167,7 @@ struct Companion {
     func needsWindow(at now: Float, automatic: Bool) -> Bool {
         if requested == .perch || requested == .lounge { return true }
         if action == .perch { return stage != .finish && stage != .dismount && stage != .home }
-        return automatic && !busy && !typing && !summoned && now >= nextGame-0.65
+        return automatic && roamSleep.started == nil && !busy && !typing && !summoned && now >= nextGame-0.65
     }
     private var lastGame: Pastime?
     private var lastTrick: Pastime?
@@ -223,15 +224,26 @@ struct Companion {
         tour = Exploration(seed:seed)
         runBreak = RunBreak(seed:seed)
         quietRest = QuietRest(seed:seed)
+        roamSleep = RoamSleep(seed:seed)
         nextGame = 0
         nextGame = random.next(48,94)
     }
 
     // Prefer invitations, typing and already planned outings to a bar visit.
     mutating func wantsTopVisit(now: Float, idle: Float) -> Bool {
-        mayVisitBar && readyForGesture && !invited && !summoned && now-lastKey > 2.7 && idle > 3.4 && now >= nextGame &&
+        roamSleep.started == nil && mayVisitBar && readyForGesture && !invited && !summoned && now-lastKey > 2.7 && idle > 3.4 && now >= nextGame &&
             now < min(tour.findAt,tour.visitAt) && (mode == .follow || (mode == .roam && tour.trips > 0)) &&
             random.next(0,1) >= (mode == .roam ? 0.88 : 0.5)
+    }
+
+    mutating func endRoamSleep(at now: Float) {
+        guard let start = roamSleep.started else { return }
+        // Keep the time left on each plan. Don't fire a backlog of objects,
+        // visits and games the instant the paws come back down.
+        let pause = now - start
+        tour.resume(after:pause)
+        nextGame += pause
+        roamSleep.reset(at:now)
     }
 
     mutating func afterChaseBreak(at now: Float) {
@@ -377,6 +389,7 @@ struct Companion {
 
     mutating func relocate(at now: Float) {
         // Keep timers, invitations and cooldowns when switching Spaces.
+        endRoamSleep(at:now)
         runBreak.cancel()
         action = nil
         wand = nil
@@ -615,6 +628,7 @@ struct Companion {
         if mode != habits.mode {
             mode = habits.mode
             quietRest.reset()
+            if mode == .roam { roamSleep.reset(at:now,first:true) }
             summoned = false
             visitUntil = -1
             if busy { recalled = true }
@@ -650,7 +664,7 @@ struct Companion {
             }
             recalled = true
         }
-        let automaticVisit = !covering && detached && now >= tour.visitAt && now-lastKey > 3.6 &&
+        let automaticVisit = roamSleep.started == nil && !covering && detached && now >= tour.visitAt && now-lastKey > 3.6 &&
             readyForGesture && canRespond && !invited && offered == nil && context.pointer == .arrow &&
             mouse.x >= bounds.x && mouse.x <= bounds.z && mouse.y >= bounds.y && mouse.y <= bounds.w
         if !covering && (pendingVisit || automaticVisit) {
@@ -690,6 +704,21 @@ struct Companion {
         opacity += (targetOpacity-opacity)*damp(coveringText ? 18 : 9,dt)
 
         if !habits.canType { invited = false }
+        if mode == .roam && detached && !busy {
+            if idle >= 5.2 && canRespond && readyForGesture && !invited && offered == nil &&
+                now-lastKey > 2.7 && now < min(nextGame,tour.visitAt,tour.findAt) {
+                roamSleep.plan(at:now,delay:o.sleepDelay)
+            }
+            if let age = roamSleep.age(at:now) {
+                // Keep observing the caret and typing timeout, but don't roll
+                // a fresh typing trick for activity elsewhere on the screen.
+                if age >= roamSleep.duration || (typing && (invited || obscures)) {
+                    endRoamSleep(at:now)
+                    return Excursion(goal:center,heading:yaw)
+                }
+                return Excursion(goal:center,heading:yaw,rest:idle)
+            }
+        }
         let longRest = resting && !recalled && age > 48 && now-lastKey > 48 && !waking
         // A new object can interrupt a casual outing. Keep both hands off
         // explicit requests, typing, active visits, jumps and landings.

@@ -16,6 +16,12 @@ struct Motion {
     }
 
     mutating func announce(_ action: ReminderAction? = nil, script: ActionScript? = nil) {
+        wakeRoamer()
+        // A reminder can take the stage halfway through a celebration.
+        // Returning to the same status must not start the first hop again.
+        if (action != nil || script != nil) && delivery.state == .done && delivery.age > 0 {
+            agentPresence.celebrated = true
+        }
         if !onTop { stopApproach() }
         leaveBreak()
         if delivery.active { pose.activity = ActivityPose() }
@@ -23,12 +29,41 @@ struct Motion {
         delivery = Delivery()
         if let script { delivery.runner.play(script) }
         else if let action { delivery.action = action }
-        else { delivery.state = agentPresence.state }
+        else {
+            delivery.state = agentPresence.deliveryState
+            delivery.workmate = agentPresence.workmate
+            if delivery.state == .done {
+                var random = ActivityRandom(seed:UInt64(time.bitPattern))
+                delivery.completionHops = 3 + Int(random.next(0,3))
+            }
+            if delivery.state == .working { delivery.codeTaps = .init(seed:UInt64(time.bitPattern)) }
+        }
+    }
+
+    mutating func announceApproval() {
+        if delivery.state != .waitingApproval || delivery.workmate != agentPresence.workmate { announce() }
+        // Keep the card's alert lifetime independent of the status TTL.
+        // Binding it to the existing performance preserves the visit clock.
+        delivery.action = .alert
     }
 
     mutating func setPresence(_ value: AgentPresence) {
+        if value.celebrated && agentPresence.state == .done && agentPresence.source == value.source {
+            // 恢复同一次庆祝时只同步剩余时间，保留已经完成的跳数。
+            agentPresence.ttl = value.ttl
+            return
+        }
+        var value = value
+        value.selectWorkmate(after:agentPresence)
+        // Renewing the same status must not replay an entrance or reset the tapping rhythm.
+        if value.state != .done, value.source == agentPresence.source, value.state == agentPresence.state,
+           value.workmate == agentPresence.workmate,
+           delivery.state == value.state, delivery.active, delivery.action == nil, !delivery.scripted {
+            agentPresence = value
+            return
+        }
         agentPresence = value
-        if !delivery.scripted && delivery.action == nil && (delivery.active || value.state != .idle) { announce() }
+        if !delivery.scripted && delivery.action == nil && (delivery.active || value.deliveryState != .idle) { announce() }
     }
 
     mutating func cancelDelivery() {
@@ -123,11 +158,15 @@ struct Motion {
     mutating func lure(_ kind: Lure?) {
         guard !covering else { return }
         stopApproach()
-        if kind != nil { leaveBreak() }
+        if kind != nil { wakeRoamer(); leaveBreak() }
         if onTop && kind != nil { topStage.reset() }
         companion?.lure(kind)
     }
     var detached: Bool { mode != .follow && companion?.visiting != true }
+    var restingInRoam: Bool { companion?.roamSleep.started != nil }
+    private mutating func wakeRoamer() {
+        if restingInRoam { arouse() }
+    }
     mutating func triggerTop(_ scenario: TopScenario) {
         chaseBreak = nil
         patience.reset()
@@ -159,6 +198,7 @@ struct Motion {
         guard enabled != protectedInput else { return }
         protectedInput = enabled
         guard enabled else { return }
+        wakeRoamer()
         leaveBreak()
         stopApproach()
         held = 0
@@ -170,6 +210,7 @@ struct Motion {
         pose.activity.keyboard.clearBubbles()
     }
     mutating func recall() {
+        wakeRoamer()
         if delivery.active { cancelDelivery() }
         leaveBreak()
         stopApproach()
@@ -177,6 +218,7 @@ struct Motion {
         companion?.recall()
     }
     mutating func play(_ action: Pastime) {
+        wakeRoamer()
         leaveBreak()
         if onTop {
             if let scene = action.topScene { topStage.trigger(scene) }
@@ -324,6 +366,7 @@ struct Motion {
     }
 
     mutating func arouse() {
+        companion?.endRoamSleep(at:time)
         if pose.sleep > 0.35 && idle > 1 && !waking {
             wakeAt = time
             wakeDepth = pose.sleep
@@ -453,6 +496,7 @@ struct Motion {
         idle += dt
         let unit = o.unit
         nearRadius = 2.48 * unit
+        if o.habits.mode != .roam { wakeRoamer() }
         mode = o.habits.mode
         if !o.rolls || independent || detached || context.pointer.needsSpace {
             wheel.cancel(at:time)
@@ -482,16 +526,20 @@ struct Motion {
             trip?.forMessage = true
         }
         if !delivery.active && delivery.age > 0 {
+            if delivery.state == .done { agentPresence.celebrated = true }
             delivery = Delivery()
             pose.activity = ActivityPose()
         }
         agentPresence.advance(dt)
         if delivery.scripted && ((onTop && perch?.protects(mouse) == true) ||
             (!onTop && moved && simd_distance(center,mouse) < 2.15*unit)) { cancelDelivery() }
-        if !delivery.scripted && delivery.action == nil && delivery.state != agentPresence.state {
+        if !delivery.scripted && delivery.action == nil && delivery.state != agentPresence.deliveryState {
             announce()
         }
-        if delivery.active { delivery.prepare(dt) }
+        if delivery.active {
+            delivery.workmateMode = o.workmateMode
+            delivery.prepare(dt)
+        }
         if !delivery.active, !followingMessage, canVisit, let perch, !covering, !onTop, !topStage.requested, trip == nil,
            safe || (detached && canRespond && speed < 0.38),
            companion?.wantsTopVisit(now:time,idle:idle) == true {
@@ -833,9 +881,13 @@ struct Motion {
         let hopLand = window(hopT, 0.78, 0.86, 0.90, 1.0)
         let ready = (1 - dazed) * (1 - tuck)
         let rest = smooth(1.84, 2.44, idle)
-        let lay = smooth(o.sleepDelay - 1.7, o.sleepDelay, idle)
+        // In free mode a short pause or a temporary visit is just a sit.
+        // Explicit typing and window scenes have their own sleep timelines.
+        let planned = mode == .roam && companion != nil && pastime != .nap && ledgeActivity != .nap
+        let bedtime = planned ? (companion?.roamSleep.age(at:time) ?? -10) : idle-o.sleepDelay
+        let lay = smooth(-1.7, 0, bedtime)
         pose.sleep = max(lay, pose.sleep * exp(-dt * (waking ? 12 : 6.8)))
-        let beforeSleep = window(idle,o.sleepDelay-4.8,o.sleepDelay-4.16,o.sleepDelay-2.23,o.sleepDelay-1.74)
+        let beforeSleep = window(bedtime,-4.8,-4.16,-2.23,-1.74)
         let biscuits = !independent && o.habits.canPlay && o.sleepDelay > 7 ? beforeSleep : 0
         pose.bedtime += (biscuits-pose.bedtime)*damp(12,dt)
         pose.slowBlink = window(idle,3.6,3.96,4.10,4.57)*(1-pose.sleep)
@@ -856,12 +908,18 @@ struct Motion {
         pose.tailCurl = wakeDepth * ready
         // Relax onto one side only after dozing off. A wake-up midway through
         // the roll starts at that exact pose and gathers the legs before launch.
-        if o.isLongHair || ledgeActivity == .nap || (waking && wakeSprawl>0) {
+        if restingInRoam || o.isLongHair || ledgeActivity == .nap || (waking && wakeSprawl>0) {
             // The visit clock pauses through a wake-up. A stale turnover
             // cue must not put an already awake cat back on her side.
             let asleep = smooth(0.71,0.98,pose.sleep)
-            let relax = ledgeActivity == .nap ? (waking ? 0 : asleep*pose.activity.performance.turnOver) :
-                (o.isLongHair ? smooth(o.sleepDelay + 0.16, o.sleepDelay + 1.32, idle) : 0)
+            let relax: Float
+            if restingInRoam {
+                relax = companion?.roamSleep.side(at:time,longHair:o.isLongHair) ?? 0
+            } else if ledgeActivity == .nap {
+                relax = waking ? 0 : asleep*pose.activity.performance.turnOver
+            } else {
+                relax = o.isLongHair ? smooth(0.16,1.32,bedtime) : 0
+            }
             pose.sprawl = max(relax, wakeSprawl * (1 - smooth(0, 0.32, wakeAge))) * ready
         } else {
             pose.sprawl = 0

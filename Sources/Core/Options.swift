@@ -24,13 +24,23 @@ struct CompanionOptions: Codable, Equatable {
     // Optional storage decodes the original three-flag document unchanged.
     private(set) var hideBubbles: Bool?
     private(set) var company: Company?
+    private(set) var strictInputChoice: Bool?
+    var strictInput: Bool {
+        // Existing opt-ins covered multiline editors only.
+        get { strictInputChoice ?? letters }
+        set { strictInputChoice = newValue }
+    }
     var mode: Company {
         get { company ?? .follow }
         set { company = newValue }
     }
     var bubbles: Bubbles {
         get { hideBubbles == true ? .off : letters ? .letters : .hearts }
-        set { letters = newValue == .letters; hideBubbles = newValue == .off }
+        set {
+            if strictInputChoice == nil { strictInputChoice = letters }
+            letters = newValue == .letters
+            hideBubbles = newValue == .off
+        }
     }
     var canPlay: Bool { mode == .roam || (mode == .follow && independent) }
     var canType: Bool { typing && (mode != .follow || independent) }
@@ -91,6 +101,24 @@ enum Accessory: Int, Codable, CaseIterable {
     var name: String { ["无","小蜜柑","蝴蝶结"][rawValue] }
 }
 
+enum WorkmateMode: Int, Codable, CaseIterable {
+    case clean, partner, lively
+    var name: String {
+        switch self {
+        case .clean: return "纯净"
+        case .partner: return "搭档"
+        case .lively: return "热闹"
+        }
+    }
+    var help: String {
+        switch self {
+        case .clean: return "只有小猫、科技眼镜和光屏。"
+        case .partner: return "搭档会短暂出现，认不出来源时随机选一位。"
+        case .lively: return "工作时四位搭档一起传递光点。"
+        }
+    }
+}
+
 struct Options: Codable, Equatable {
     var size: Float = 86
     var coatIndex = 0
@@ -148,6 +176,11 @@ struct Options: Codable, Equatable {
         get { dockIcon ?? true }
         set { dockIcon = newValue }
     }
+    private(set) var savedWorkmates: WorkmateMode?
+    var workmateMode: WorkmateMode {
+        get { savedWorkmates ?? .clean }
+        set { savedWorkmates = newValue == .clean ? nil : newValue }
+    }
     private(set) var savedSpeed: ChaseSpeed?
     private(set) var savedStride: StepSize?
     var chaseSpeed: ChaseSpeed {
@@ -163,7 +196,7 @@ struct Options: Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case size, coatIndex, cursor, energy, sleepDelay, rolls, stumbles, outline, sounds, volume
         case companion, personalities, topPlay, dockIcon, savedSpeed, savedStride, customCatID
-        case savedHoverStyle, savedHoverDelay, accessory, tailChoices
+        case savedHoverStyle, savedHoverDelay, accessory, tailChoices, savedWorkmates
     }
     private(set) var customCatID: String?
     var activeCustomCat: CustomCatRecipe? {
@@ -173,11 +206,13 @@ struct Options: Codable, Equatable {
     // 自定义猫沿用基础短毛或长毛骨架，避免继承上次官方猫的短尾、耳高及专属花纹。
     var rigCoat: Coat {
         guard let cat = activeCustomCat else { return coat }
-        return cat.longHair ? .ginkgo : .apricot
+        if cat.longHair { return .ginkgo }
+        return cat.pattern == .lihua ? .lihua : .apricot
     }
     var resolvedTraits: CatTraits {
         guard let cat = activeCustomCat else { return coat.traits }
         var traits = rigCoat.traits
+        if cat.pattern == .lihua { traits.pattern = .lihua }
         traits.bobtail = cat.tailStyle == .short
         if cat.earStyle == .folded { traits.fold = 1 }
         if cat.legStyle == .short { traits.legs = 0.70 }
