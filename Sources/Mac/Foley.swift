@@ -43,6 +43,7 @@ final class Foley {
         case .chatter: duration=1.22
         case .yawn: duration=0.97
         case .huff: duration=0.29
+        case .chime: duration=0.64
         }
         let rate = 24000, count=Int(Float(rate)*duration)
         var data=Data()
@@ -64,6 +65,16 @@ final class Foley {
             noise += 0.24*(Float(seed)/2147483648-1-noise)
             let f:Float
             switch cue {
+            case .chime:
+                // 两个带轻微泛音的短铃，第二声稍迟并自然衰减。
+                let t = Float(i)/Float(rate)
+                func bell(_ age: Float, _ hz: Float) -> Float {
+                    guard age > 0 else { return 0 }
+                    let a = tau*hz*age
+                    return (sin(a)+0.17*sin(2.01*a))*smooth(0,0.008,age)*exp(-10*age)
+                }
+                append(Int16((bell(t,880)+0.72*bell(t-0.14,1175))*(1-smooth(0.54,0.64,t))*10500))
+                continue
             case .yowl:
                 let v = u < 0.57 ? u / 0.57 : (u - 0.57) / 0.43
                 f = 282 + 191*sin(min(1,v*1.19)*Float.pi) - 68*v + 9*sin(39*v) + (u < 0.57 ? 0 : 28)

@@ -4,7 +4,7 @@ import simd
 // Windows 桥接和 WAV 资源共用编号，新增音效只在末尾追加。
 enum Cue: Int32, CaseIterable {
     case pat = 1, hop, rumble, dazed, wake, yowl, munch, scratch, chirp, purr, click, toy, hiss
-    case lap, sneeze, rustle, chatter, yawn, huff
+    case lap, sneeze, rustle, chatter, yawn, huff, chime
 
     // Retune vocalizations only. The environment (keyboard, toy, etc.)
     // sounds the same for every coat. Windows patches the same WAV fields.

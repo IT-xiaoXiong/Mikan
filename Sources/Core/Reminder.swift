@@ -33,6 +33,56 @@ struct AgentPresence: Equatable {
     }
 }
 
+struct AgentPresencePool {
+    private struct Slot {
+        let value: AgentPresence
+        let end: Date
+        let order: Int
+    }
+    private var slots: [String:Slot] = [:]
+    private var order = 0
+    private static let priority: [AgentState:Int] = [
+        .idle:0, .done:1, .thinking:2, .working:3, .error:4, .waitingApproval:5
+    ]
+    private var ranked: [Slot] {
+        slots.values.sorted {
+            let a = Self.priority[$0.value.state]!, b = Self.priority[$1.value.state]!
+            return a == b ? $0.order > $1.order : a > b
+        }
+    }
+    var resolved: AgentPresence { ranked.first?.value ?? AgentPresence() }
+    var activeSources: [(source:String,state:AgentState)] { ranked.map { ($0.value.source,$0.value.state) } }
+
+    mutating func update(_ value: AgentPresence, now: Date) {
+        prune(now:now)
+        order += 1
+        slots[value.source] = value.state == .idle ? nil :
+            Slot(value:value,end:now.addingTimeInterval(Double(value.ttl)),order:order)
+    }
+
+    mutating func prune(now: Date) {
+        slots = slots.filter { $0.value.end > now }
+    }
+
+    func current(now: Date) -> AgentPresence {
+        guard let first = ranked.first else { return AgentPresence() }
+        var value = first.value
+        value.ttl = Float(first.end.timeIntervalSince(now))
+        return value
+    }
+}
+
+enum BubbleTheme: String, Codable, CaseIterable {
+    case system, light, dark
+    var name: String {
+        switch self {
+        case .system: return "跟随系统"
+        case .light: return "浅色暖纸"
+        case .dark: return "深色夜猫"
+        }
+    }
+}
+
 enum BubblePlacement: String, Codable, CaseIterable { case followCat, alwaysTopRight }
 
 enum ReminderSchedule: Codable, Equatable {
@@ -169,27 +219,57 @@ struct ReminderScheduler {
     }
 }
 
+struct MessageHistoryEntry: Codable, Equatable, Identifiable {
+    enum Status: String, Codable {
+        case received = "已接收", snoozed = "已推迟", acknowledged = "已确认", dismissed = "已撤回"
+    }
+    var id = UUID().uuidString
+    var message: CompanionMessage
+    var status = Status.received
+}
+
+struct QueueSnapshot: Codable, Equatable {
+    struct Deferred: Codable, Equatable {
+        let date: Date
+        let message: CompanionMessage
+    }
+    var deferred: [Deferred] = []
+    var sticky: [CompanionMessage] = []
+}
+
 struct MessageQueue {
     private(set) var active: CompanionMessage?
     private(set) var pending: [CompanionMessage] = []
-    private var deferred: [(date: Date, message: CompanionMessage)] = []
+    private var deferred: [QueueSnapshot.Deferred] = []
+    var snapshot: QueueSnapshot {
+        let cards = [active].compactMap { $0 } + pending
+        return QueueSnapshot(deferred:deferred,sticky:cards.filter { $0.sticky && $0.cardKind == .reminder })
+    }
+
+    mutating func restore(_ saved: QueueSnapshot, now: Date) {
+        deferred = saved.deferred
+        for message in saved.sticky { enqueue(message,now:now) }
+        tick(now:now)
+    }
+
     private var shownAt = Date.distantPast
     // 只有切换卡片和强提醒重试才重播动作。
     private(set) var revision = 0
 
-    mutating func enqueue(_ message: CompanionMessage, now: Date) {
+    @discardableResult mutating func enqueue(_ message: CompanionMessage, now: Date) -> Bool {
         guard !deferred.contains(where:{ $0.message.id == message.id }),
-              (message.expiresAt ?? .distantFuture) > now else { return }
+              (message.expiresAt ?? .distantFuture) > now else { return false }
         pending.removeAll { $0.id == message.id }
         if let current = active, current.id != message.id {
             if current.priority >= message.priority {
                 let i = pending.firstIndex { $0.priority < message.priority } ?? pending.count
                 pending.insert(message,at:i)
-                return
+                return true
             }
             pending.insert(current,at:0)
         }
         show(message,now:now)
+        return true
     }
 
     private mutating func show(_ message: CompanionMessage?, now: Date) {
@@ -214,10 +294,11 @@ struct MessageQueue {
     mutating func snooze(_ id: String, minutes: Int? = nil, now: Date) {
         guard let message = active?.id == id ? active : pending.first(where:{ $0.id == id }) else { return }
         dismiss(id,now:now)
-        deferred.append((now.addingTimeInterval(Double(minutes ?? message.effectiveSnoozeMinutes)*60),message))
+        deferred.append(.init(date:now.addingTimeInterval(Double(minutes ?? message.effectiveSnoozeMinutes)*60),message:message))
     }
 
-    mutating func tick(now: Date) {
+    mutating func tick(now: Date, suspended: Bool = false) {
+        if suspended { markVisible(now:now) }
         pending.removeAll { ($0.expiresAt ?? .distantFuture) <= now }
         if let message = active {
             let age = now.timeIntervalSince(shownAt)
@@ -229,6 +310,9 @@ struct MessageQueue {
         }
         let due = deferred.filter { $0.date <= now }
         deferred.removeAll { $0.date <= now }
-        for item in due { enqueue(item.message,now:now) }
+        // 普通推迟项仅补最近一天；未确认的本地强提醒保留至用户处理。
+        for item in due where item.message.sticky || now.timeIntervalSince(item.date) <= 86400 {
+            enqueue(item.message,now:now)
+        }
     }
 }

@@ -81,7 +81,7 @@ with (out / "translations.h").open("w", encoding="utf-8") as dst:
 
 with (out / "extras.h").open("w", encoding="ascii") as dst:
     items = {"faces": out.parents[1] / "Resources/Cats.png", "itemFrames": out / "items.png"}
-    items.update({f"cue{i}": out / f"cue{i}.wav" for i in range(1, 20)})
+    items.update({f"cue{i}": out / f"cue{i}.wav" for i in range(1, 21)})
     for name, path in items.items():
         data = path.read_bytes()
         dst.write(f"static const unsigned char {name}[] = {{\n")

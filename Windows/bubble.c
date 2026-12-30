@@ -247,7 +247,10 @@ void bubble_layout(HMONITOR monitor,POINT center,int side,float scale,BOOL onBar
     BOOL changed=next!=revision || scale!=density;
     if(!GetWindowRect(popup,&frame)) return;
     BOOL pinned=card.note.placement==2;
-    if(!changed && frame.left>=work.left && frame.right<=work.right &&
+    float size=side*3.55f/6.4f;
+    RECT cat={center.x-(int)ceilf(size*.78f),center.y-(int)ceilf(size*.92f),
+              center.x+(int)ceilf(size*.78f),center.y+(int)ceilf(size*.72f)},cross;
+    if(!changed && !onBar && !IntersectRect(&cross,&frame,&cat) && frame.left>=work.left && frame.right<=work.right &&
        frame.top>=work.top && frame.bottom<=work.bottom && IsWindowVisible(popup)) {
         RECT hoverZone=frame;
         InflateRect(&hoverZone,px(38),px(38));
@@ -259,14 +262,14 @@ void bubble_layout(HMONITOR monitor,POINT center,int side,float scale,BOOL onBar
     }
     InflateRect(&work,-px(12),-px(12));
     drawn=(SIZE){px(CARD_W),px(height+(pinned?0:TAIL))};
-    int right=work.right-drawn.cx;
-    int anchor=center.x+(onBar?0:(int)lroundf(side*.34f*3.55f/6.4f));
-    int x=pinned?right:bounded(anchor-px(onBar?CARD_W/2:48),work.left,right);
-    int above=center.y-(int)lroundf(side*.34f)-px(4)-drawn.cy;
-    int below=center.y+(int)lroundf(side*.32f)+px(4);
-    int dir=pinned?0:above>=work.top || below+drawn.cy>work.bottom?-1:1;
-    int y=pinned?work.top:bounded(dir<0?above:below,work.top,work.bottom-drawn.cy);
-    int offset=pinned?0:bounded((int)lroundf((anchor-x)/density),32,CARD_W-34);
+    // Win32 向下为正。换成逻辑点后沿用 Core 的猫咪净空与停靠顺序。
+    WireBubble box={.x=center.x/density,.y=-center.y/density,.size=size/density,
+        .width=drawn.cx/density,.height=drawn.cy/density,.left=work.left/density,
+        .right=work.right/density,.bottom=-work.bottom/density,.top=-work.top/density,
+        .onTop=onBar && center.y<(work.top+work.bottom)/2,.pinned=pinned};
+    if(!pet_exchange(NOTE_LAYOUT,0,0,&box,sizeof(box),&box,sizeof(box))) {bubble_hide();return;}
+    int x=px(box.x),y=px(-box.y)-drawn.cy,dir=box.direction;
+    int offset=dir?bounded((int)lroundf(box.tip),32,CARD_W-34):0;
     if(changed || direction!=dir || tip!=offset) {
         direction=dir; tip=offset;
         if(!paint(FALSE) || !place((POINT){x,y})) {bubble_hide();return;}

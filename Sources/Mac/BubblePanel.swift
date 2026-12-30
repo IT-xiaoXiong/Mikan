@@ -1,12 +1,24 @@
 import AppKit
 import SwiftUI
 
+private struct BubblePalette {
+    let dark: Bool
+    var paper: NSColor {
+        dark ? NSColor(srgbRed:0.145,green:0.142,blue:0.158,alpha:1) :
+            NSColor(srgbRed:1,green:0.971,blue:0.9,alpha:1)
+    }
+    var border: NSColor { dark ? NSColor(srgbRed:0.36,green:0.34,blue:0.36,alpha:1) : .white }
+}
+
 private struct BubbleCard: View {
+    let palette: BubblePalette
     let message: CompanionMessage
     let count: Int
     let perform: (Bool) -> Void
 
     var body: some View {
+        let textColor = palette.dark ? Color(red:1,green:0.95,blue:0.88) : ink
+        let badge = palette.dark ? (message.sticky ? Color.orange : Color.mint) : (message.sticky ? accent : teal)
         let kind = message.cardKind
         let callback = message.callbackURL.flatMap { CompanionMessage.allowedCallback($0) ? $0 : nil }
         let approvalColor = Color(red:0.80,green:0.25,blue:0.10)
@@ -14,22 +26,22 @@ private struct BubbleCard: View {
             HStack(spacing:6) {
                 Label(message.source,systemImage:message.sticky ? "bell.fill" : "pawprint.fill")
                     .font(.system(size:11,weight:.semibold)).lineLimit(1)
-                    .foregroundStyle(message.sticky ? accent : teal)
+                    .foregroundStyle(badge)
                     .padding(.horizontal,9).padding(.vertical,4)
-                    .background((message.sticky ? accent : teal).opacity(0.11),in:Capsule())
+                    .background(badge.opacity(0.11),in:Capsule())
                 if kind == .approval {
-                    Text("等待审批").font(.system(size:11,weight:.bold)).fixedSize()
+                    Text(tr("等待审批")).font(.system(size:11,weight:.bold)).fixedSize()
                         .foregroundStyle(.white).padding(.horizontal,9).padding(.vertical,4)
                         .background(approvalColor,in:Capsule())
                 }
                 Spacer(minLength:4)
                 if count > 0 {
-                    Text("还有 \(count) 条").font(.caption).foregroundStyle(ink.opacity(0.66)).fixedSize()
+                    Text(String(format:tr("还有 %d 条"),count)).font(.caption).foregroundStyle(textColor.opacity(0.66)).fixedSize()
                 }
                 if kind == .announcement {
                     Button { perform(false) } label: {
                         Image(systemName:"xmark").font(.system(size:11,weight:.semibold))
-                            .frame(width:22,height:22).background(ink.opacity(0.07),in:Circle())
+                            .frame(width:22,height:22).background(textColor.opacity(0.07),in:Circle())
                     }.buttonStyle(.plain).accessibilityLabel("关闭").help("关闭")
                 }
             }
@@ -46,21 +58,21 @@ private struct BubbleCard: View {
             if kind != .announcement || callback != nil {
                 HStack(spacing:11) {
                     if kind == .reminder {
-                        Button("✓ 已完成") { perform(false) }.buttonStyle(.borderedProminent).tint(teal)
-                        Button("\(message.effectiveSnoozeMinutes) 分钟后") { perform(true) }.buttonStyle(.borderless)
+                        Button(tr("✓ 已完成")) { perform(false) }.buttonStyle(.borderedProminent).tint(teal)
+                        Button(String(format:tr("%d 分钟后"),message.effectiveSnoozeMinutes)) { perform(true) }.buttonStyle(.borderless)
                     } else if kind == .notice || kind == .approval {
-                        Button("知道了") { perform(false) }.buttonStyle(.bordered)
+                        Button(tr("知道了")) { perform(false) }.buttonStyle(.bordered)
                     }
                     Spacer(minLength:0)
                     if let callback {
                         if kind == .approval {
                             Button { NSWorkspace.shared.open(callback) } label: {
-                                Text("去审批 ↗").fontWeight(.semibold).foregroundStyle(.white)
+                                Text(tr("去审批 ↗")).fontWeight(.semibold).foregroundStyle(.white)
                                     .padding(.horizontal,10).padding(.vertical,4)
                                     .background(approvalColor,in:RoundedRectangle(cornerRadius:7))
                             }.buttonStyle(.plain).help(callback.absoluteString)
                         } else {
-                            Button("跳转会话 ↗") { NSWorkspace.shared.open(callback) }
+                            Button(tr("跳转会话 ↗")) { NSWorkspace.shared.open(callback) }
                                 .buttonStyle(.borderless).foregroundStyle(teal).help(callback.absoluteString)
                         }
                     }
@@ -68,10 +80,10 @@ private struct BubbleCard: View {
             }
         }
         .padding(.horizontal,17).padding(.vertical,14).frame(width:332,alignment:.leading)
-        .foregroundStyle(ink)
-        .background(RoundedRectangle(cornerRadius:19).fill(Color(red:1,green:0.971,blue:0.9)))
-        .overlay(RoundedRectangle(cornerRadius:19).strokeBorder(.white,lineWidth:3))
-        .environment(\.colorScheme,.light)
+        .foregroundStyle(textColor)
+        .background(RoundedRectangle(cornerRadius:19).fill(Color(nsColor:palette.paper)))
+        .overlay(RoundedRectangle(cornerRadius:19).strokeBorder(Color(nsColor:palette.border),lineWidth:3))
+        .environment(\.colorScheme,palette.dark ? .dark : .light)
     }
 }
 
@@ -79,6 +91,7 @@ private struct BubbleCard: View {
 // never replaces a button while the user is trying to click it.
 private final class SpeechTail: NSView {
     static let height: CGFloat = 12
+    var palette = BubblePalette(dark:false) { didSet { needsDisplay = true } }
     var pointsUp = false { didSet { if oldValue != pointsUp { needsDisplay = true } } }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func draw(_ dirtyRect: NSRect) {
@@ -87,9 +100,9 @@ private final class SpeechTail: NSView {
         path.move(to:p(2,14.5))
         path.curve(to:p(12,2),controlPoint1:p(9,12),controlPoint2:p(11,6))
         path.curve(to:p(32,14.5),controlPoint1:p(21,4),controlPoint2:p(26,8))
-        NSColor(srgbRed:1,green:0.971,blue:0.9,alpha:1).setFill()
+        palette.paper.setFill()
         path.fill()
-        NSColor.white.setStroke()
+        palette.border.setStroke()
         path.lineWidth = 3
         path.lineJoinStyle = .round
         path.stroke()
@@ -133,13 +146,21 @@ final class BubblePanel: NSPanel {
         shown = nil
     }
 
-    func display(_ message: CompanionMessage, count: Int, at anchor: V2, below: Float, pinned: Bool, onTop: Bool, screen: NSScreen) {
-        let changed = shown != message || pending != count || pinned != pinnedLastTime
+    private(set) var catFrame = NSRect.zero
+    private(set) var isDark = false
+
+    func display(_ message: CompanionMessage, count: Int, center: V2, size: Float, hasHat: Bool,
+                 pinned: Bool, onTop: Bool, screen: NSScreen, theme: BubbleTheme) {
+        let dark = theme == .dark || (theme == .system &&
+            NSApp.effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua)
+        let changed = shown != message || pending != count || pinned != pinnedLastTime || dark != isDark
         if changed {
+            isDark = dark
+            tail.palette = BubblePalette(dark:dark)
             pinnedLastTime = pinned
             shown = message
             pending = count
-            let view = BubbleHost(rootView:BubbleCard(message:message,count:count) { [weak self] snooze in
+            let view = BubbleHost(rootView:BubbleCard(palette:tail.palette,message:message,count:count) { [weak self] snooze in
                 self?.respond?(message,snooze)
             })
             let size = view.fittingSize
@@ -156,24 +177,25 @@ final class BubblePanel: NSPanel {
             setContentSize(panelSize)
         }
         let visible = screen.visibleFrame.insetBy(dx:12,dy:12)
-        // 桌面跟随时，指针接近按钮就暂时固定卡片，避免猫把按钮带走。
-        if !changed && !pinned && isVisible && visible.contains(frame) &&
+        let upper = min(visible.maxY,screen.frame.maxY-screen.safeAreaInsets.top-12)
+        let layout = BubbleClearance(catCenter:center,effectiveSize:size,hasHat:hasHat,onTop:onTop,pinned:pinned,
+                                     cardSize:V2(Float(frame.width),Float(frame.height)),visibleFrame:visible.edges,
+                                     topLimitY:Float(upper))
+        let cat = layout.catBounds
+        catFrame = NSRect(x:CGFloat(cat.x),y:CGFloat(cat.y),width:CGFloat(cat.z-cat.x),height:CGFloat(cat.w-cat.y))
+        // 只在桌面且仍有净空时保留鼠标附近的按钮位置。
+        if !changed && !onTop && !pinned && isVisible && visible.contains(frame) &&
+            !frame.intersects(catFrame.insetBy(dx:-8,dy:-8)) &&
             frame.insetBy(dx:-38,dy:-38).contains(NSEvent.mouseLocation) { return }
-        let right = visible.maxX - frame.width
-        let upper = min(visible.maxY,screen.frame.maxY-screen.safeAreaInsets.top-12) - frame.height
-        let x = pinned ? right : CGFloat(anchor.x) - (onTop ? frame.width/2 : 48)
-        let pointX = max(visible.minX,min(x,right))
-        let aboveY = CGFloat(anchor.y) + 4
-        let belowY = CGFloat(below) - frame.height - 4
-        tailAtBottom = !pinned && !onTop && (aboveY <= upper || belowY < visible.minY)
-        let y = pinned || onTop ? upper : tailAtBottom ? aboveY : belowY
-        let point = NSPoint(x:pointX,y:max(visible.minY,min(y,upper)))
+        tailAtBottom = layout.tail == .bottom
+        tail.isHidden = !(tailAtBottom || layout.tail == .top)
+        let y = CGFloat(layout.cardOrigin.y).rounded(tailAtBottom ? .up : .down)
+        let point = NSPoint(x:CGFloat(layout.cardOrigin.x),y:y)
         let offset = tailAtBottom ? SpeechTail.height : 0
         if cardView?.frame.minY != offset { cardView?.setFrameOrigin(NSPoint(x:0,y:offset)) }
-        if !pinned {
+        if !tail.isHidden {
             tail.pointsUp = !tailAtBottom
-            let tip = max(28,min(frame.width-36,CGFloat(anchor.x)-pointX))
-            let tailRect = NSRect(x:tip-12,y:tailAtBottom ? 0 : frame.height-18,width:36,height:18)
+            let tailRect = NSRect(x:CGFloat(layout.tip)-12,y:tailAtBottom ? 0 : frame.height-18,width:36,height:18)
             if tail.frame != tailRect { tail.frame = tailRect }
         }
         if frame.origin != point { setFrameOrigin(point) }

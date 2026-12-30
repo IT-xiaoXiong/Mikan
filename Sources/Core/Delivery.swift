@@ -32,7 +32,7 @@ struct Delivery {
         }
     }
 
-    mutating func perform(_ dt: Float, center: V2, unit: Float, pose p: inout Pose, cue: inout Cue?) {
+    private var performance: (String,WorldActorKind?) {
         var kind = "sit"
         var prop: WorldActorKind?
         if let step = runner.current {
@@ -67,6 +67,25 @@ struct Delivery {
             case .idle: break
             }
         }
+        return (kind,prop)
+    }
+
+    // 传话与表演共用同一个姿势判定，剧本切换步骤时同步改变栏上净空。
+    var topFit: (floor:Float, height:Float, headroom:Float) {
+        switch performance.0 {
+        case "keyboard":
+            // 与 keyboardAt 共享五行键帽高度，另加底座、描边和抗锯齿余量。
+            let bottom = -KeyLayout.grid.z + 2.5*KeyLayout.grid.y + 0.093 + 0.051 + 0.064 + 0.15
+            return (bottom,bottom+1.82,1.62)
+        case "hop","puff": return (1.51,4.18,2.64)
+        case "stretch": return (1.68,3.52,1.75)
+        case "roll","dazed": return (2.15,4.0,1.85)
+        default: return (1.60,3.42,1.62)
+        }
+    }
+
+    mutating func perform(_ dt: Float, center: V2, unit: Float, pose p: inout Pose, cue: inout Cue?) {
+        let (kind,prop) = performance
         let t = scripted ? runner.elapsed : age
         let beat = t.truncatingRemainder(dividingBy:4.5)
         let weight = smooth(0,0.22,t)

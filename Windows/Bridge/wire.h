@@ -8,7 +8,7 @@ enum {
     CAT_USE=1, CAT_DRAFT, CAT_PRESET, CAT_PHOTO, CAT_FORMAT, CAT_FIELDS,
     RULES_START, RULES_ADD, RULES_APPLY, RULE_DEMO, RULE_DEFAULT,
     NOTE_PUSH, NOTE_STATE, NOTE_SCRIPT, NOTE_DISMISS, NOTE_RESPOND, NOTE_SYNC,
-    NOTE_VIEW, NOTE_RESUME, SCRIPT_CHECK, CLOCK_TEST, SCRIPT_PREVIEW
+    NOTE_VIEW, NOTE_RESUME, SCRIPT_CHECK, CLOCK_TEST, SCRIPT_PREVIEW, NOTE_LAYOUT
 };
 typedef struct {
     uint32_t colors[4]; // fur, marking, accent, eyes (0xRRGGBB)
@@ -38,6 +38,10 @@ typedef struct {
     int32_t action, state, sticky, urgent, ttl, retry, snooze, placement;
     uint16_t id[256], source[129], title[256], body[CARD_BODY], callback[2048];
 } WireNote;
+typedef struct {
+    float x, y, size, width, height, left, bottom, right, top, tip;
+    int32_t onTop, pinned, direction;
+} WireBubble;
 typedef struct {
     WireNote note;
     int32_t kind, pending, revision;

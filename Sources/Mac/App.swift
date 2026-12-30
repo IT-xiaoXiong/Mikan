@@ -8,6 +8,8 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var pauseItem: NSMenuItem!
     private var recallItem: NSMenuItem!
     private var typingItem: NSMenuItem!
+    private var focusItem: NSMenuItem!
+    private var resetFocusItem: NSMenuItem!
     private var loginItem: NSMenuItem!
     private let cats = NSMenu(title:"切换猫咪")
     private let modes = NSMenu(title:"陪伴模式")
@@ -240,6 +242,10 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(top)
         typingItem=add("下次一起打字","keyboard",#selector(invite))
         recallItem=add("叫回来","hand.wave",#selector(callBack))
+        _=add("消息记录","clock.arrow.circlepath",#selector(showHistory))
+        focusItem=add("开始专注","timer",#selector(toggleFocus))
+        resetFocusItem=add("停止计时","stop.circle",#selector(resetFocus))
+        prefs.reminders.focusChanged = { [weak self] in self?.refreshFocus() }
         pauseItem=add("暂停陪伴","pause.fill",#selector(togglePause))
         menu.addItem(.separator())
         loginItem=add("登录时启动","power",#selector(toggleLogin))
@@ -283,7 +289,26 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         playground.items.compactMap { $0.submenu }.flatMap { $0.items }
     }
 
+    @objc private func showHistory() {
+        prefs.finishLesson()
+        prefs.page = .reminders
+        showSettings()
+        prefs.reminders.showingHistory = true
+    }
+
+    @objc private func toggleFocus() { prefs.reminders.toggleFocus() }
+    @objc private func resetFocus() { prefs.reminders.resetFocus() }
+
+    private func refreshFocus() {
+        let center = prefs.reminders
+        let idle = center.focus.phase == .idle
+        let action = center.focus.phase == .paused ? tr("继续") : tr("暂停")
+        focusItem.title = center.focusLabel + (idle ? "" : " · " + action)
+        resetFocusItem.isHidden = idle
+    }
+
     func menuWillOpen(_ menu:NSMenu) {
+        refreshFocus()
         while cats.numberOfItems > Coat.allCases.count { cats.removeItem(at:cats.numberOfItems-1) }
         for entry in cats.items {
             guard let coat = Coat(rawValue: entry.tag) else { continue }

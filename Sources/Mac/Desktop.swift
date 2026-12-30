@@ -108,7 +108,7 @@ private extension NSPoint {
     var vector: V2 { V2(Float(x),Float(y)) }
 }
 
-private extension NSRect {
+extension NSRect {
     var edges: V4 { V4(Float(minX),Float(minY),Float(maxX),Float(maxY)) }
 }
 
@@ -263,7 +263,7 @@ final class Desktop: NSObject {
     }
 
     func stop() {
-        reminders.panel.hide()
+        reminders.suspend()
         retireSeam()
         typing.stop()
         pointer.reset()
@@ -395,7 +395,7 @@ final class Desktop: NSObject {
         if simulate, let f=display?.frame {
             let elapsed = now - testStart
             if checkPatience {
-                let t = elapsed*Double.pi
+                let t = CGFloat(elapsed)*CGFloat.pi
                 mouse=NSPoint(x:f.midX+min(f.width*0.38,562)*cos(t),y:f.midY+min(f.height*0.36,348)*sin(t))
             } else {
                 mouse=NSPoint(x:f.midX+280*sin(elapsed*2.1),y:f.midY+112*cos(elapsed*2.96))
@@ -444,7 +444,8 @@ final class Desktop: NSObject {
         #endif
         reminders.advance(&motion,now:Date())
         motion.step(dt,mouse:mouse.vector,bounds:f.edges,options:options,perch:perch)
-        reminders.layout(motion,screen:display)
+        let hasHat = options.activeCustomCat.map { $0.hat != .none } ?? (options.decoration != .none)
+        reminders.layout(motion,screen:display,hasHat:hasHat)
         if reportedTop != motion.onTop {
             reportedTop = motion.onTop
             reportTop?(reportedTop)
@@ -525,6 +526,9 @@ final class Desktop: NSObject {
     var topScene: TopScenario? { motion.topStage.scene }
     var topScenario: TopScenario? { motion.topStage.scenario }
     var topSize: Float { motion.effectiveSize }
+    var qaCenter: V2 { motion.center }
+    var qaKeyboard: Float { motion.pose.activity.keyboard.reveal }
+    var qaVisible: Bool { panel.isVisible }
     var passesClicks: Bool { panel.ignoresMouseEvents && !panel.canBecomeKey }
     var checkPatience = false
     private var patienceSteps = [ChaseBreak.Part]()

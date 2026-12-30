@@ -87,13 +87,14 @@ private struct TopCorridor {
         return x < zones.midX ? left...max(left,n.x-0.66*unit) : min(right,n.z+0.66*unit)...right
     }
 
-    init(_ zones: PerchZones, size: Float, top: TopPlayOptions, pose: TopScenario?) {
+    init(_ zones: PerchZones, size: Float, top: TopPlayOptions, pose: TopScenario?,
+         delivery: (floor:Float,height:Float,headroom:Float)? = nil) {
         self.zones = zones
         self.top = top
         self.size = size
         // 按实际取整的画布对齐脚底。大号只对齐顶边，允许脚掌探出菜单栏。
         let scale = (size / 3.55 * canvasSpan).rounded() / canvasSpan
-        let offset = pose?.fit.floor ?? 1.51
+        let offset = delivery?.floor ?? pose?.fit.floor ?? 1.51
         let headroom: Float
         switch pose {
         case .topStretch: headroom = size < 66 ? 1.75 : 2.4
@@ -105,8 +106,9 @@ private struct TopCorridor {
         case .notchPeek: headroom = size < 66 ? 1.54 : 1.75
         default: headroom = size < 66 ? 1.54 : 2.31
         }
+        let clearance = delivery.map { max($0.headroom,size < 66 ? 1.62 : 2.05) } ?? headroom
         y = zones.taskbar || top.sizeMode == .fitNotch ? zones.barMinY + offset * scale :
-            zones.barMaxY - headroom * scale
+            zones.barMaxY - clearance * scale
     }
 
     func peekX(side: Float, extend: Float) -> Float {
@@ -589,10 +591,11 @@ struct TopStage {
         visitAge += dt
         age = 0
         fps = 60
-        // 给跳跃和炸毛留出头顶空间。
+        let fit = delivery.topFit
         let regular = effectiveSize(options:o,perch:z)
-        let size = o.top.sizeMode == .fitNotch ? min(regular,z.corridorHeight*3.55/TopScenario.topPuff.fit.height) : regular
-        let lane = TopCorridor(z,size:size,top:o.top,pose:.topPuff)
+        let fitted = floor(z.corridorHeight*canvasSpan/fit.height)/canvasSpan*3.55
+        let size = o.top.sizeMode == .fitNotch ? min(regular,fitted) : regular
+        let lane = TopCorridor(z,size:size,top:o.top,pose:nil,delivery:fit)
         center.y = lane.y
         p = Pose()
         p.renderSize = size
@@ -615,6 +618,12 @@ struct TopStage {
         } else {
             p.yaw = center.x < z.midX ? 0.24 : -0.24
             delivery.perform(dt,center:center,unit:lane.unit,pose:&p,cue:&cue)
+            // 落座后头部随键盘展开而降低。只在顶边对齐时补回净空，走动和头饰保留原余量。
+            let reveal = p.activity.keyboard.reveal
+            if reveal > 0 && !z.taskbar && o.top.sizeMode != .fitNotch &&
+                (o.activeCustomCat.map { $0.hat == .none } ?? (o.decoration == .none)) {
+                center.y += (size < 66 ? 0.32 : 0.45)*lane.unit*reveal
+            }
         }
         phase = (phase + dt*p.walk*3.1).truncatingRemainder(dividingBy:1)
         p.phase = phase

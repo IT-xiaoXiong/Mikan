@@ -119,8 +119,8 @@ BOOL settings_has_pointer(POINT point) {
 }
 
 void play_cue(int id) {
-    static const BYTE *clips[]={cue1,cue2,cue3,cue4,cue5,cue6,cue7,cue8,cue9,cue10,cue11,cue12,cue13,cue14,cue15,cue16,cue17,cue18,cue19};
-    static const size_t bytes[]={sizeof(cue1),sizeof(cue2),sizeof(cue3),sizeof(cue4),sizeof(cue5),sizeof(cue6),sizeof(cue7),sizeof(cue8),sizeof(cue9),sizeof(cue10),sizeof(cue11),sizeof(cue12),sizeof(cue13),sizeof(cue14),sizeof(cue15),sizeof(cue16),sizeof(cue17),sizeof(cue18),sizeof(cue19)};
+    static const BYTE *clips[]={cue1,cue2,cue3,cue4,cue5,cue6,cue7,cue8,cue9,cue10,cue11,cue12,cue13,cue14,cue15,cue16,cue17,cue18,cue19,cue20};
+    static const size_t bytes[]={sizeof(cue1),sizeof(cue2),sizeof(cue3),sizeof(cue4),sizeof(cue5),sizeof(cue6),sizeof(cue7),sizeof(cue8),sizeof(cue9),sizeof(cue10),sizeof(cue11),sizeof(cue12),sizeof(cue13),sizeof(cue14),sizeof(cue15),sizeof(cue16),sizeof(cue17),sizeof(cue18),sizeof(cue19),sizeof(cue20)};
     if (id<=0 || id>(int)ARRAYSIZE(clips) || GetTickCount64()-soundAt<105 || !prefs.volume) return;
     soundAt=GetTickCount64();
     int n=(int)bytes[id-1];

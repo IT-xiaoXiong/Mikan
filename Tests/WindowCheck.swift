@@ -185,8 +185,9 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
               bubble.styleMask.contains(.nonactivatingPanel), bubble.level.rawValue == NSWindow.Level.statusBar.rawValue+3,
               screen.visibleFrame.contains(bubble.frame), reminders.queue.active == pill, reminders.queue.pending == [water],
               settings.frame.size == NSSize(width:708,height:SettingsView.height) else { exit(81) }
-        guard bubble.hasTail, pill.effectiveSnoozeMinutes == 5 else { exit(93) }
+        guard bubble.hasTail, !bubble.frame.intersects(bubble.catFrame), pill.effectiveSnoozeMinutes == 5 else { exit(93) }
         if #available(macOS 14.4, *) {
+            try await captureBubblePair(pet,screen:screen,name:"v26-desktop")
             try await captureFrames([settings.windowNumber:"reminders-settings",bubble.windowNumber:"reminders-bubble",
                                      pet.windowNumber:"reminders-pill"])
         }
@@ -260,7 +261,7 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         try await Task.sleep(nanoseconds:1_800_000_000)
         let upper = min(screen.visibleFrame.maxY,screen.frame.maxY-screen.safeAreaInsets.top)-12
         guard pet.topScene == .topRoam, bubble.hasTail, !bubble.tailAtBottom, screen.visibleFrame.contains(bubble.frame),
-              abs(bubble.frame.midX-left) < 1, abs(bubble.frame.maxY-upper) < 1 else {
+              abs(bubble.frame.midX-left) < 1, abs(bubble.frame.maxY-min(upper,bubble.catFrame.minY-8)) < 1 else {
             print("顶部跟随失败",bubble.frame,left,upper); exit(100)
         }
         print("top follow",bubble.frame,"cat x",left)
@@ -332,7 +333,7 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         try await Task.sleep(nanoseconds:250_000_000)
         guard !bubble.isVisible && reminders.queue.active == nil else { exit(115) }
         print("verified announcement close, persistent approval, per-source withdrawal and acknowledgement")
-        click(654,129,in:settings)
+        click(654,143,in:settings)
         try await Task.sleep(nanoseconds:700_000_000)
         guard let sheet = settings.attachedSheet, sheet.isVisible,
               sheet.frame.width <= settings.frame.width, sheet.frame.height <= settings.frame.height else { exit(103) }
@@ -407,8 +408,99 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         guard settings.attachedSheet == nil, edited.schedule == .interval(minutes:1),
               edited.activeHours == 0..<24, edited.retryMinutes == 15 else { exit(119) }
         print("verified numeric editing, rejected decimal, reversed hours, end 25 and retry 0, saved 1 min, 0-24 and retry 15")
+        reminders.dismiss(water.id)
+        reminders.dismiss(pill.id)
+        reminders.placement = .followCat
+        reminders.theme = .dark
+        reminders.toggleFocus()
+        reminders.update(AgentPresence(state:.working,source:"Codex",ttl:180),message:
+            CompanionMessage(id:"status-Codex",source:"Codex",title:"正在工作",body:"正在整理今天的测试记录。",
+                             callbackURL:URL(string:"https://example.com/session"),createdAt:Date()))
+        reminders.update(AgentPresence(state:.thinking,source:"Claude",ttl:180),message:nil)
+        for mode in [TopSizeMode.fitNotch,.cozy,.keepSize] {
+            options.top.sizeMode = mode
+            options.size = 122
+            pet.configure(options)
+            try await Task.sleep(for:.seconds(1.7))
+            let bottom = CGFloat(pet.qaCenter.y)-0.72*CGFloat(pet.topSize)
+            print("top working",mode,"center",pet.qaCenter,"size",pet.topSize,"keyboard",pet.qaKeyboard,
+                  "bubble",bubble.frame,"limit",min(upper,bottom-8))
+            guard bubble.isVisible, bubble.isDark, pet.qaKeyboard > 0.99,
+                  bubble.frame.maxY <= min(upper,bottom-8)+0.6, !bubble.frame.intersects(bubble.catFrame) else { exit(136) }
+            if #available(macOS 14.4, *) {
+                try await captureBubblePair(pet,screen:screen,name:"v26-keyboard-\(mode)")
+                if mode == .cozy {
+                    try await captureFrames([settings.windowNumber:"v26-focus",bubble.windowNumber:"v26-dark"])
+                }
+            }
+        }
+        reminders.toggleFocus()
+        guard reminders.focus.phase == .paused, reminders.activeSources.count >= 2 else { exit(137) }
+        reminders.showingHistory = true
+        try await Task.sleep(for:.milliseconds(700))
+        guard let history = settings.attachedSheet, history.isVisible, !reminders.history.isEmpty else { exit(138) }
+        if #available(macOS 14.4, *) { try await captureFrames([history.windowNumber:"v26-history"]) }
+        reminders.showingHistory = false
+        try await Task.sleep(for:.milliseconds(650))
+        guard settings.attachedSheet == nil else { exit(142) }
+        reminders.resetFocus()
+        let suite = "mikan.qa.records.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName:suite)!
+        defer { defaults.removePersistentDomain(forName:suite) }
+        let first = ReminderCenter(defaults:defaults)
+        first.theme = .dark
+        first.reminderSound = true
+        first.notify(water)
+        first.panel.respond?(water,true)
+        first.notify(pill)
+        let second = ReminderCenter(defaults:defaults)
+        guard second.history.count == 2, second.theme == .dark, second.reminderSound,
+              second.queue.active == pill, second.queue.snapshot.deferred.first?.message == water else { exit(139) }
+        second.removeHistory(second.history[0].id)
+        guard second.history.count == 1, second.queue.active == pill else { exit(140) }
+        second.removeHistory()
+        second.panel.respond?(pill,false)
+        let third = ReminderCenter(defaults:defaults)
+        guard third.history.isEmpty, third.queue.active == nil else { exit(141) }
+        print("verified history, callbacks, theme, sound, persisted sticky and snoozed cards, timer and keyboard clearance")
         NSApp.terminate(nil)
     } catch { print("Reminder QA",error); exit(84) }
+}
+
+// 只合成本进程的两个透明图层，保留它们的真实屏幕间距，绝不读取桌面背景。
+@available(macOS 14.4, *)
+@MainActor private func captureBubblePair(_ pet: Desktop, screen: NSScreen, name: String) async throws {
+    let panel = pet.reminders.panel
+    let region = panel.frame.union(panel.catFrame).insetBy(dx:-20,dy:-16).intersection(screen.frame)
+    let content = try await SCShareableContent.currentProcess
+    let bitmap = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:Int(region.width*2),pixelsHigh:Int(region.height*2),
+        bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
+    bitmap.size = region.size
+    let context = NSGraphicsContext(bitmapImageRep:bitmap)!
+    for (number,frame) in [(pet.windowNumber,screen.frame),(panel.windowNumber,panel.frame)] {
+        guard let window = content.windows.first(where:{ Int($0.windowID) == number &&
+            $0.owningApplication?.processID == getpid() }) else { throw RenderError.buffer }
+        let config = SCStreamConfiguration()
+        config.width = Int(frame.width*2)
+        config.height = Int(frame.height*2)
+        config.showsCursor = false
+        config.ignoreShadowsSingleWindow = true
+        let shot = try await SCScreenshotManager.captureImage(contentFilter:SCContentFilter(desktopIndependentWindow:window),
+                                                              configuration:config)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        if number == pet.windowNumber {
+            NSColor(srgbRed:0.35,green:0.41,blue:0.46,alpha:1).setFill()
+            NSRect(origin:.zero,size:region.size).fill()
+            NSColor(srgbRed:0.25,green:0.30,blue:0.35,alpha:1).setFill()
+            NSRect(x:0,y:screen.visibleFrame.maxY-region.minY,width:region.width,height:region.height).fill()
+        }
+        NSImage(cgImage:shot,size:frame.size).draw(in:frame.offsetBy(dx:-region.minX,dy:-region.minY))
+        NSGraphicsContext.restoreGraphicsState()
+    }
+    guard let png = bitmap.representation(using:.png,properties:[:]) else { throw RenderError.buffer }
+    try png.write(to:URL(fileURLWithPath:".build/\(name).png"))
+    print("sampled",name,"clearance",panel.frame,"cat",panel.catFrame)
 }
 
 // Verify the displayed overlay in screen coordinates. The desktop, other

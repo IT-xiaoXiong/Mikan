@@ -49,9 +49,9 @@ extension Checks {
                Demo.desktop[33] == .birdHunt && Demo.guideStroke.rawValue == 44 &&
                Demo.desktop.suffix(3).map(\.pastime) == [.sploot,.lounge,.tailTuck],
                "shared Windows IDs and Mac guide entries cover eight lessons, 37 previews and 33 games")
-        let cues: [Cue] = [.pat,.hop,.rumble,.dazed,.wake,.yowl,.munch,.scratch,.chirp,.purr,.click,.toy,.hiss,.lap,.sneeze,.rustle,.chatter,.yawn,.huff]
-        expect(Cue.allCases == cues && cues.map(\.rawValue) == Array(1...19),
-               "Swift 桥接和 WAV 导出保持十九个音效编号")
+        let cues: [Cue] = [.pat,.hop,.rumble,.dazed,.wake,.yowl,.munch,.scratch,.chirp,.purr,.click,.toy,.hiss,.lap,.sneeze,.rustle,.chatter,.yawn,.huff,.chime]
+        expect(Cue.allCases == cues && cues.map(\.rawValue) == Array(1...20),
+               "Swift 桥接和 WAV 导出保留十九个音效编号，末尾追加轻提醒")
         expect(Demo.topSleep.rawValue == 13 && Demo.top.map(\.topScene) ==
                [.notchPeek,.topEat,.litter,.butterfly,.fish,.boxHide],"保留蜷睡预览编号并按顺序展示六种精选场景")
         let mapped = Set(TopScenario.activities.compactMap(\.pastime))

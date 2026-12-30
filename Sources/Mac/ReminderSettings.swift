@@ -35,6 +35,7 @@ struct ReminderSettings: View {
     @State private var deleting: ReminderRule?
     @State private var resetting = false
     @State private var showingGuide = false
+    @State private var editingDuration = false
 
     private static let agentPrompt = """
     开始长任务时调用 mikan_set_status(state="working")。每轮回复前用 mikan_say 简报结果，完成任务时用 action="celebrate"。若需我确认或审批，改用 mikan_remind 简述需要决定的事项并等待我回复。遇到阻塞时用 mikan_set_status(state="error") 简述原因。气泡中不要包含敏感信息，蜜柑不可用时静默跳过。
@@ -45,6 +46,7 @@ struct ReminderSettings: View {
             HStack {
                 Label(tr("日程提醒"),systemImage:"bell.badge").font(.headline)
                 Spacer()
+                Button(tr("消息记录") + " (\(center.history.count))") { center.showingHistory = true }
                 Button(tr("＋ 新建")) {
                     editor = ReminderRule(title:"",body:"",schedule:.interval(minutes:30),action:.water,enabled:true)
                 }
@@ -73,11 +75,19 @@ struct ReminderSettings: View {
                     if center.rules.isEmpty { Text(tr("新建提醒，让小猫按时来找你。")).padding() }
                 }
             }
-            .frame(height:201).background(.secondary.opacity(0.07),in:RoundedRectangle(cornerRadius:10))
+            .frame(height:119).background(.secondary.opacity(0.07),in:RoundedRectangle(cornerRadius:10))
             Picker(tr("出现位置"),selection:$center.placement) {
                 Text(tr("跟随猫咪")).tag(BubblePlacement.followCat)
                 Text(tr("始终右上角")).tag(BubblePlacement.alwaysTopRight)
             }.pickerStyle(.segmented)
+            HStack {
+                Picker(tr("气泡外观"),selection:$center.theme) {
+                    ForEach(BubbleTheme.allCases,id:\.self) { Text(tr($0.name)).tag($0) }
+                }.frame(maxWidth:202,alignment:.leading)
+                Spacer()
+                Toggle(tr("提醒提示音"),isOn:$center.reminderSound)
+            }
+            focusControls
             Divider()
             HStack {
                 Toggle(tr("启用本机 Agent 协同"),isOn:$center.enabled).font(.headline).toggleStyle(.switch)
@@ -106,6 +116,15 @@ struct ReminderSettings: View {
                 .font(.caption).foregroundStyle(.secondary).lineLimit(2)
         }
         .controlSize(.small)
+        .sheet(isPresented:$center.showingHistory) { MessageHistoryView(center:center) }
+        .sheet(isPresented:$editingDuration) {
+            VStack(alignment:.leading,spacing:16) {
+                Text(tr("自定义专注时长")).font(.headline)
+                Stepper(tr("专注") + "  \(center.customFocus) min",value:$center.customFocus,in:1...180)
+                Stepper(tr("休息") + "  \(center.customRest) min",value:$center.customRest,in:1...60)
+                Button(tr("完成")) { editingDuration = false }.keyboardShortcut(.defaultAction)
+            }.padding(24).frame(width:280)
+        }
         .sheet(isPresented:$showingGuide) { setupGuide }
         .sheet(item:$editor) { rule in
             ReminderEditor(original:rule) { result in
@@ -121,6 +140,30 @@ struct ReminderSettings: View {
             Button(tr("取消"),role:.cancel) {}
             Button(tr("重置"),role:.destructive) { center.resetToken?() }
         }
+    }
+
+    private var focusControls: some View {
+        HStack(spacing:8) {
+            Image(systemName:"timer").foregroundStyle(teal)
+            if center.focus.phase == .idle {
+                Picker(tr("专注计时"),selection:$center.preset) {
+                    ForEach(FocusTimer.Preset.allCases,id:\.self) { preset in
+                        let (work,rest) = preset == .custom ? (center.customFocus,center.customRest) : preset.minutes
+                        Text(tr(preset.rawValue) + "  \(work) + \(rest)").tag(preset)
+                    }
+                }.labelsHidden()
+                if center.preset == .custom {
+                    Button { editingDuration = true } label: { Image(systemName:"pencil") }.help(tr("自定义专注时长"))
+                }
+            } else {
+                Text(center.focusLabel).monospacedDigit().fontWeight(.semibold)
+            }
+            Spacer(minLength:0)
+            Button(tr(center.focus.phase == .idle ? "开始专注" : center.focus.phase == .paused ? "继续" : "暂停")) {
+                center.toggleFocus()
+            }.buttonStyle(.borderedProminent).tint(teal)
+            if center.focus.phase != .idle { Button(tr("重置")) { center.resetFocus() } }
+        }.frame(height:26)
     }
 
     private var setupGuide: some View {
@@ -364,5 +407,58 @@ private struct ReminderEditor: View {
         }
         save(value)
         dismiss()
+    }
+}
+
+private struct MessageHistoryView: View {
+    @ObservedObject var center: ReminderCenter
+
+    private var sources: String {
+        let states: [AgentState:String] = [.thinking:"思考中",.working:"工作中",.error:"出错",.done:"已完成",.waitingApproval:"等待审批"]
+        return center.activeSources.map { $0.source + " · " + tr(states[$0.state] ?? "空闲") }.joined(separator:"    ")
+    }
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:14) {
+            HStack {
+                Label(tr("消息记录"),systemImage:"clock.arrow.circlepath").font(.title2.bold())
+                Spacer()
+                Button(tr("清空记录"),role:.destructive) { center.removeHistory() }.disabled(center.history.isEmpty)
+                Button(tr("完成")) { center.showingHistory = false }.keyboardShortcut(.defaultAction)
+            }
+            if !sources.isEmpty {
+                ScrollView(.horizontal,showsIndicators:false) {
+                    Text(sources).font(.callout.weight(.semibold)).foregroundStyle(teal).padding(8)
+                }.background(teal.opacity(0.09),in:RoundedRectangle(cornerRadius:8))
+            }
+            Text(tr("仅在本机保留最近 20 条消息，删除记录不会取消待办。"))
+                .font(.caption).foregroundStyle(.secondary)
+            ScrollView {
+                LazyVStack(spacing:10) {
+                    if center.history.isEmpty { Text(tr("暂无消息")).foregroundStyle(.secondary).padding(.top,80) }
+                    ForEach(center.history) { entry in
+                        let message = entry.message
+                        VStack(alignment:.leading,spacing:7) {
+                            HStack {
+                                Text(message.source).font(.caption.bold()).padding(.horizontal,8).padding(.vertical,3)
+                                    .background(teal.opacity(0.14),in:Capsule()).lineLimit(1)
+                                Text(message.createdAt,style:.relative).foregroundStyle(.secondary).font(.caption)
+                                Spacer()
+                                Text(tr(entry.status.rawValue)).font(.caption).foregroundStyle(.secondary)
+                                Button { center.removeHistory(entry.id) } label: { Image(systemName:"trash") }
+                                    .buttonStyle(.borderless).help(tr("删除"))
+                            }
+                            Text(message.title).font(.headline)
+                            if !message.body.isEmpty { Text(message.body).textSelection(.enabled) }
+                            if let url = message.callbackURL, CompanionMessage.allowedCallback(url) {
+                                Button(tr("跳转会话 ↗")) { NSWorkspace.shared.open(url) }
+                                    .buttonStyle(.borderless).help(url.absoluteString)
+                            }
+                        }.padding(12).frame(maxWidth:.infinity,alignment:.leading)
+                            .background(.secondary.opacity(0.07),in:RoundedRectangle(cornerRadius:12))
+                    }
+                }
+            }
+        }.padding(22).frame(width:536,height:476)
     }
 }

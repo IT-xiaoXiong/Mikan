@@ -2,7 +2,122 @@ import Foundation
 import simd
 
 extension Checks {
+    static func testBubbleClearance() {
+        let card = V2(332,170)
+        let frame = V4(-1428,40,-12,948)
+        func place(_ center: V2, _ size: Float, _ top: Bool, _ area: V4) -> BubbleClearance {
+            let result = BubbleClearance(catCenter:center,effectiveSize:size,hasHat:true,onTop:top,
+                                         pinned:false,cardSize:card,visibleFrame:area,topLimitY:area.w)
+            let lo = result.cardOrigin, hi = lo+card, cat = result.catBounds
+            precondition(lo.x >= area.x && hi.x <= area.z && lo.y >= area.y && hi.y <= area.w)
+            precondition(hi.x <= cat.x || lo.x >= cat.z || hi.y <= cat.y || lo.y >= cat.w)
+            if top { precondition(hi.y <= min(area.w,cat.y-8)+0.001) }
+            return result
+        }
+        for x: Float in [-1428,-720,-12] {
+            for y: Float in [40,494,948] {
+                let result = place(V2(x,y),184,false,frame)
+                precondition(result.tail == (y == 948 ? .top : .bottom))
+            }
+        }
+        let narrow = V4(0,0,1000,340)
+        expect(place(V2(188,170),132,false,narrow).tail == .left &&
+               place(V2(812,170),132,false,narrow).tail == .right,"桌面四角、负坐标与左右侧移均在屏内且不碰头饰或脚掌")
+        for mode in TopSizeMode.allCases {
+            var o = Options(size:184)
+            o.top.scope = .topOnly
+            o.top.sizeMode = mode
+            for h: Float in [24,32,38] {
+                let z = PerchZones(barMinY:982-h,barMaxY:982,barHeight:h,notch:nil,
+                                   leftZone:V4(0,982-h,760,982),trayZone:V4(760,982-h,1512,982))
+                var motion = Motion()
+                motion.setPresence(AgentPresence(state:.working))
+                for _ in 0..<130 {
+                    motion.step(1/60,mouse:V2(560,100),bounds:V4(0,0,1512,982),options:o,perch:z)
+                }
+                let unit = (motion.effectiveSize/3.55*canvasSpan).rounded()/canvasSpan
+                let center = motion.center
+                precondition(motion.onTop && motion.pose.activity.keyboard.reveal > 0.99)
+                let result = place(center,motion.effectiveSize,true,V4(12,12,1500,z.barMinY-12))
+                precondition(result.tail == .top)
+                if mode == .fitNotch {
+                    let keyboardBottom = KeyLayout.grid.z-2.5*KeyLayout.grid.y-0.093-0.051-0.064
+                    precondition(center.y+(keyboardBottom-0.10)*unit >= z.barMinY)
+                    let data = Rig(motion.pose,options:o).pack(o,pixels:112)
+                    for i in stride(from:Rig.headerCount+3,to:data.count,by:4) where data[i] != .zero {
+                        precondition(center.y+(data[i].w-0.55+0.125)*unit <= z.barMaxY)
+                    }
+                } else {
+                    precondition(z.barMaxY-center.y <= (motion.effectiveSize < 66 ? 1.31 : 1.61)*unit)
+                    if mode == .cozy { precondition(center.y > z.barMinY-2) }
+                }
+            }
+            expect(true,"顶部 \(mode) 传话按坐姿对齐，五排键盘及耳尖适配贴合档，尖角避开猫咪")
+        }
+    }
+
+    static func testReminderUpgrade() throws {
+        testBubbleClearance()
+        let now = Date(timeIntervalSince1970:1000)
+        func at(_ seconds: Double) -> Date { now.addingTimeInterval(seconds) }
+        var d = MessageDirector(rules:[],now:now)
+        var motion = Motion()
+        let states: [AgentState] = [.done,.thinking,.working,.error,.waitingApproval]
+        for (i,state) in states.enumerated() {
+            d.update(.init(state:state,source:state.rawValue,ttl:Float(10-i)),message:nil,now:now)
+            precondition(d.pool.resolved.state == state)
+        }
+        d.update(.init(state:.waitingApproval,source:"new"),message:nil,now:now)
+        precondition(d.pool.resolved.source == "new")
+        d.update(.init(state:.idle,source:"new"),message:nil,now:now)
+        for s in 5...10 {
+            d.advance(&motion,now:at(Double(s)),placement:.followCat)
+            precondition(motion.agentPresence.state == (s == 10 ? .idle : states[9-s]))
+        }
+        expect(d.pool.activeSources.isEmpty,"各来源独立 TTL，审批优先、同级取最近，单个空闲不抹除其他来源")
+        for i in 0..<24 {
+            d.notify(CompanionMessage(source:"A",title:String(i),body:"",createdAt:now),now:now)
+        }
+        expect(d.history.count == 20 && d.history.first?.message.title == "23" && d.history.last?.message.title == "4",
+               "消息历史按入队顺序保留最近二十条")
+        d.removeHistory(d.history[1].id)
+        precondition(d.history.count == 19 && d.queue.pending.count == 23)
+        d.removeHistory()
+        precondition(d.history.isEmpty)
+        d = MessageDirector(rules:[],now:now)
+        let water = ReminderRule.presets[0].message(at:now), pill = ReminderRule.presets[1].message(at:now)
+        d.notify(water,now:now)
+        d.respond(water,snooze:true,now:now)
+        d.notify(pill,now:now)
+        d.notify(.init(source:"Agent",title:"test",body:"",sticky:true,createdAt:now),now:now)
+        let data = try JSONEncoder().encode(d.queue.snapshot)
+        let saved = try JSONDecoder().decode(QueueSnapshot.self,from:data)
+        var reopened = MessageDirector(rules:[],now:at(601),history:d.history,snapshot:saved)
+        reopened.tick(now:at(602))
+        expect(reopened.queue.active == pill && reopened.queue.pending == [water] && reopened.queue.snapshot.deferred.isEmpty &&
+               reopened.history.count == 3,"仅恢复本地强提醒，过期推迟项只补发一次且不重复记录")
+        reopened.respond(pill,snooze:false,now:at(603))
+        expect(reopened.queue.snapshot.sticky.isEmpty && reopened.history[1].status == .acknowledged,
+               "确认同步清理恢复队列和处理态")
+        var focus = FocusTimer()
+        for preset in FocusTimer.Preset.allCases {
+            let (work,rest) = preset == .custom ? (2,1) : preset.minutes
+            focus.start(focus:work,rest:rest,now:now)
+            focus.pause(now:at(10))
+            precondition(focus.tick(now:at(6000)) == nil && focus.remaining == work*60-10)
+            focus.resume(now:at(100))
+            let end = Double(work*60+90)
+            precondition(focus.tick(now:at(end)) == .stretch && focus.phase == .breaking)
+            precondition(focus.tick(now:at(end+Double(rest*60))) == .water && focus.phase == .idle)
+            precondition(focus.tick(now:at(9999)) == nil)
+        }
+        focus.start(focus:2,rest:1,now:now)
+        focus.reset()
+        expect(focus == FocusTimer(),"专注暂停、恢复、休息、重置与到点单次提醒")
+    }
+
     static func testAgentCards() throws {
+        try testReminderUpgrade()
         let now = Date(timeIntervalSince1970:1000)
         var queue = MessageQueue()
         var notice = CompanionMessage(source:"Codex",title:"完成",body:"检查通过",createdAt:now)

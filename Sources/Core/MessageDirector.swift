@@ -8,14 +8,30 @@ struct MessageDirector {
     private var nextTick = Date.distantPast
     private var revision = 0
     private var displayed = 0
-    private var presence = AgentPresence()
-    private var presenceEnd = Date.distantPast
+    private(set) var pool = AgentPresencePool()
+    private(set) var history: [MessageHistoryEntry] = []
     private var presenceChanged = false
     private var script: ActionScript?
     private var speech: CompanionMessage?
 
-    init(rules: [ReminderRule], now: Date) {
+    init(rules: [ReminderRule], now: Date, history: [MessageHistoryEntry] = [], snapshot: QueueSnapshot = QueueSnapshot()) {
         scheduler = ReminderScheduler(rules:rules,now:now)
+        self.history = Array(history.prefix(20))
+        queue.restore(snapshot,now:now)
+    }
+
+    mutating func removeHistory(_ id: String? = nil) {
+        history.removeAll { id == nil || $0.id == id }
+    }
+
+    private mutating func record(_ message: CompanionMessage) {
+        history.insert(MessageHistoryEntry(message:message),at:0)
+        if history.count > 20 { history.removeLast() }
+    }
+
+    private mutating func mark(_ id: String, as status: MessageHistoryEntry.Status) {
+        if let i = history.firstIndex(where:{ $0.message.id == id }),
+           history[i].status != .acknowledged { history[i].status = status }
     }
 
     mutating func replace(_ rules: [ReminderRule], now: Date) {
@@ -25,6 +41,7 @@ struct MessageDirector {
 
     mutating func respond(_ target: CompanionMessage, snooze: Bool, now: Date) {
         guard (queue.active ?? speech)?.id == target.id else { return }
+        mark(target.id,as:snooze ? .snoozed : .acknowledged)
         if speech?.id == target.id {
             if snooze { queue.enqueue(target,now:now) }
             speech = nil
@@ -34,18 +51,21 @@ struct MessageDirector {
         else { queue.acknowledge(target.id,now:now) }
     }
 
-    mutating func notify(_ message: CompanionMessage, now: Date) { queue.enqueue(message,now:now) }
+    mutating func notify(_ message: CompanionMessage, now: Date) {
+        if queue.enqueue(message,now:now) { record(message) }
+    }
     mutating func run(_ value: ActionScript) { script = value }
     mutating func dismiss(_ id: String, now: Date) {
+        if queue.active?.id == id || queue.pending.contains(where:{ $0.id == id }) ||
+            queue.snapshot.deferred.contains(where:{ $0.message.id == id }) { mark(id,as:.dismissed) }
         queue.dismiss(id,now:now)
     }
 
     mutating func update(_ value: AgentPresence, message: CompanionMessage?, now: Date) {
         dismiss("status-" + value.source,now:now)
-        // 审批演出由卡片首次展示和重试触发，避免等待期间持续炸毛。
-        presence = value.state == .waitingApproval ? AgentPresence() : value
-        presenceEnd = now.addingTimeInterval(Double(value.ttl))
-        presenceChanged = true
+        let previous = pool.resolved
+        pool.update(value,now:now)
+        presenceChanged = presenceChanged || previous != pool.resolved || value.source == pool.resolved.source
         if let message { notify(message,now:now) }
     }
 
@@ -55,21 +75,23 @@ struct MessageDirector {
         nextTick = .distantPast
     }
 
-    mutating func advance(_ motion: inout Motion, now: Date, placement: BubblePlacement) {
-        if now >= nextTick {
-            nextTick = now.addingTimeInterval(0.5)
-            queue.tick(now:now)
-            for message in scheduler.tick(now:now) { queue.enqueue(message,now:now) }
-            if presence.state != .idle && now >= presenceEnd {
-                presence = AgentPresence()
-                presenceChanged = true
-            }
-        }
+    @discardableResult mutating func tick(now: Date, suspended: Bool = false) -> Bool {
+        guard now >= nextTick else { return false }
+        nextTick = now.addingTimeInterval(0.5)
+        queue.tick(now:now,suspended:suspended)
+        for message in scheduler.tick(now:now) { notify(message,now:now) }
+        let previous = pool.resolved
+        pool.prune(now:now)
+        if previous != pool.resolved { presenceChanged = true }
+        return true
+    }
+
+    @discardableResult mutating func advance(_ motion: inout Motion, now: Date, placement: BubblePlacement) -> Bool {
+        let refreshed = tick(now:now)
         motion.followingMessage = queue.active.map { ($0.placement ?? placement) == .followCat } ?? false
         if presenceChanged {
-            var current = presence
-            current.ttl = Float(presenceEnd.timeIntervalSince(now))
-            motion.setPresence(current)
+            pool.prune(now:now)
+            motion.setPresence(pool.current(now:now))
             presenceChanged = false
         }
         if revision != queue.revision {
@@ -85,6 +107,7 @@ struct MessageDirector {
             motion.announce(script:script)
             self.script = nil
         }
+        return refreshed
     }
 
     mutating func card(_ motion: Motion, now: Date) -> CompanionMessage? {
@@ -95,7 +118,9 @@ struct MessageDirector {
         }
         if let text = motion.delivery.speech {
             if speech?.body != text {
-                speech = CompanionMessage(source:"蜜柑",title:"小猫传话",body:text,createdAt:now)
+                let card = CompanionMessage(source:"蜜柑",title:"小猫传话",body:text,createdAt:now)
+                speech = card
+                if queue.active == nil { record(card) }
             }
         } else { speech = nil }
         guard var card = queue.active ?? speech else { return nil }
