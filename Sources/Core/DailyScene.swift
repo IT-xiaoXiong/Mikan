@@ -37,7 +37,7 @@ struct DailyScene {
     private var touchedAt: Float?
     private var sunFade: (start: Float, light: Float)?
 
-    init(_ kind: Everyday, space s: PlaySpace, hour: Int, ball: WorldActor? = nil, corner: Int = 0) {
+    init(_ kind: Everyday, space s: PlaySpace, hour: Int, ball: WorldActor? = nil, corner: Int = 0, demonstrate: Bool = false) {
         self.kind = kind
         startHour = hour
         sunDuration = 3*60
@@ -46,7 +46,7 @@ struct DailyScene {
         seat = s.safe(s.mouse-V2(side*3.24,-1.12)*s.unit)
         mark = seat
         switch kind {
-        case .statue: statue = StatueGame()
+        case .statue: statue = StatueGame(demonstrate:demonstrate)
         case .yarn,.paper,.cuddle:
             fetch = FetchGame(paper:kind == .paper,space:s,ball:ball,cuddle:kind == .cuddle)
         case .gift,.leaf:
@@ -72,6 +72,16 @@ struct DailyScene {
             seat = s.center
             origin = seat+V2(0,-0.80)*s.unit
         case .greet: break
+        }
+    }
+
+    // Once picked up, the ball is a regular rally even while the box
+    // fades. The box is scenery and should never be parked as a toy.
+    var resumable: (kind: Everyday, ball: WorldActor?)? {
+        switch kind {
+        case .statue,.paper,.yarn: return (kind,primary)
+        case .boxBall where fetch != nil: return (.yarn,secondary)
+        default: return nil
         }
     }
 
@@ -220,28 +230,71 @@ struct DailyScene {
         return s.walk(to:seat,speed:6*s.style.pace,facing:side*0.42)
     }
 
-    private mutating func ambush(_ s: PlaySpace) -> Excursion {
-        let t = age
-        let u = s.unit
-        let inside = window(t,0.27,0.98,4.72,5.62)
+    // The body and paws finish the same pose while the ball starts moving.
+    // Re-evaluate the contact frame, so a sweep in either direction can
+    // interrupt even the middle of a reach without dropping the paw.
+    private mutating func boxPose(at t: Float, inside: Float, weight: Float) {
         let wobble = window(t,1.99,2.34,2.87,3.33)
-        let shake = 0.087*wobble*sin(t*26)
+        let focus = window(t,0.48,0.98,1.68,2.08)+window(t,3.12,3.55,4.15,4.77)
+        let first = window(t,0.85,1.23,1.36,1.87)
+        let reach = window(t,3.17,3.75,3.84,4.44)
+        let doze = window(t,4.18,4.71,5.12,5.72)
+        art.performance.hide = inside*weight
+        art.performance.focused = lerp(art.performance.focused,focus,weight)
+        art.performance.content = doze*weight
+        face.paw = side*(first-reach)*weight
+        face.reach = (first+0.72*reach)*weight
+        face.tip = 0.41*wobble*cos(15*t)*weight
+        face.head = -side*0.42*window(t,2.58,2.91,3.32,3.75)*weight
+        face.nod = 0.29*doze*weight
+    }
+
+    private mutating func ambush(_ s: PlaySpace) -> Excursion {
+        let t = touchedAt ?? age
+        let inside = window(t,0.27,0.98,4.72,5.62)
+        let reveal = window(t,0,0.31,5.72,6.21)
+        art.performance.external = true
+        if var game = fetch, let touchedAt {
+            let exit = age-touchedAt
+            let path = game.advance(s,art:&art,face:&face)
+            secondary = game.actor
+            if exit < 0.32 {
+                boxPose(at:t,inside:inside,weight:1-smooth(0,0.32,exit))
+            }
+            art.performance.leap = window(exit,0.075,0.34,0.36,0.68)
+            primary?.progress = inside*(1-smooth(0,0.41,exit))
+            primary?.reveal = reveal*(1-smooth(0.35,0.84,exit))
+            if exit > 0.84 { primary = nil }
+            cue = game.cue
+            finished = game.finished
+            resting = game.stage == .curl
+            fetch = game
+            return path
+        }
+        let u = s.unit
+        let shake = 0.087*window(t,1.99,2.34,2.87,3.33)*sin(t*26)
         let roll = smooth(0.17,1.84,t)
         let out = smooth(3.15,4.74,t)
         let x = side*(4.28*(1-roll)-1.76*out)
         let point = origin+V2(x,0.21*sin(.pi*out))*u
-        let reveal = window(t,0,0.31,5.72,6.21)
         primary = WorldActor(kind:.box,position:origin+V2(shake*u,0),reveal:reveal,progress:inside,scale:u)
         secondary = WorldActor(kind:.yarn,position:point,facing:-side,
                                reveal:reveal*(1-window(t,1.37,1.89,3.17,3.68)),phase:x/0.61,scale:u*0.83)
         art.side = side
-        art.performance.external = true
-        art.performance.hide = inside
-        art.performance.focused = window(t,0.48,0.98,1.68,2.08)+window(t,3.12,3.55,4.15,4.77)
-        face.paw = side*window(t,0.85,1.23,1.36,1.87)
-        face.reach = abs(face.paw)
-        face.tip = 0.41*wobble*cos(15*t)
+        boxPose(at:t,inside:inside,weight:1)
         if t >= 1.62 && t-s.dt < 1.62 { cue = .rustle }
+        // The thread vanishes, then moves at the opposite corner. A hand
+        // can save the same ball before it goes in or as it rolls out.
+        if let ball = secondary, ball.reveal > 0.77, t < 5.42,
+           let dir = s.sweep(at:ball.position,radius:0.73,minimum:2.4) {
+            var game = FetchGame(paper:false,space:s,ball:ball)
+            game.rescue(s,direction:dir)
+            fetch = game
+            touchedAt = age
+            responded = true
+            cue = .toy
+        }
+        resting = art.performance.content > 0.5
         finished = t > 6.26
         return Excursion(goal:s.center,heading:side*0.26,rest:2.89,look:side*(0.52-roll*0.88))
     }

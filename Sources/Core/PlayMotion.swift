@@ -79,6 +79,8 @@ struct PlayMotion {
     // Time within a particular pursuit. The ordinary gait may change its
     // camera-facing side during a turn, but a chase owns one anatomical side.
     var pursuit: Float?
+    var ending: TailFinish?
+    var cup: Float = 0       // muzzle (+), tucked between forepaws (-)
     var tongue: Float = 0
     var yawnGap: Float = 0
     var sneeze: Float = 0

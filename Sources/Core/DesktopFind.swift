@@ -27,6 +27,7 @@ struct DesktopFind {
     private var rolled: Float = 0
     private var rally: YarnRally?
     private var ambush: BoxAmbush?
+    private var boxEffort: Float?
     private var liveAge: Float = 0
     var poseAge: Float { t }
     var strikesFromBox: Int { ambush?.strikes ?? 0 }
@@ -111,6 +112,16 @@ struct DesktopFind {
         }
         let bowl = shape == .bowl || shape == .water
         actor = WorldActor(kind:shape,position:origin,facing:d,progress:bowl ? 1 : 0,scale:bowl ? 0.90*u : u)
+    }
+
+    mutating func fitBox(to cat: ResolvedAppearance) {
+        guard ambush != nil else { return }
+        // Retain a little clearance for the upper lip and both paws.
+        let effort = BoxAmbush.effort(cat)
+        boxEffort = effort
+        let size = 0.94 - 0.046*effort
+        actor.scale = unit*size
+        actor.position.y = origin.y-(1-size)*0.62*unit
     }
 
     // Separate the time since the item appeared from the performance clock.
@@ -404,7 +415,17 @@ struct DesktopFind {
         case .box:
             p.boxDepth = weight*depth
             if let options, let play = ambush {
-                play.pose(&p,weight:p.boxDepth,cat:options.resolvedAppearance,style:PerformanceProfile(options.nature))
+                let cat = options.resolvedAppearance
+                play.pose(&p,weight:p.boxDepth,cat:cat,style:PerformanceProfile(options.nature))
+                // The paws are already on the rim. A broad rump needs
+                // a second push. Never move either of the jump endpoints.
+                guard let strain = boxEffort else { return }
+                let press = weight*window(t,0.86,1.12,1.19+strain*0.24,1.67+strain*0.21)
+                p.expression.rest.squeeze = press*(0.58+strain*0.42)
+                p.expression.rest.shimmy = press*sin((t-0.96)*21)*(0.04+0.16*strain)
+                p.expression.nod += 0.27*press
+                p.expression.ear.y += 0.37*press
+                p.squash -= 0.068*press
             }
         case .fish: p.look += direction*0.34*Self.fishKick(t)*weight
         default: break

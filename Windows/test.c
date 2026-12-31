@@ -1056,6 +1056,15 @@ static void visiting_cat(void) {
     event(PLACE,0);
     CHECK(!pet_guest(SIDE) && !exchange(VISIT_START,0,&v,sizeof(v)));
     CHECK(exchange(VISIT_START,5,&v,sizeof(v)));
+    // A slow display, WARP or an open menu can split one host tick into
+    // eight small steps. A second motor must still fit on the WASI stack.
+    const float delays[]={1.f/30,1.f/24,.109f,.12f,.45f};
+    for(unsigned i=0;i<sizeof(delays)/sizeof(delays[0]);i++) {
+        const PetFrame *resident=pet_frame(delays[i],x,y,1440,900,SIDE,0,0);
+        CHECK(resident && isfinite(resident->x) && isfinite(resident->y));
+        const PetFrame *other=pet_guest(SIDE);
+        CHECK(other && isfinite(other->x) && isfinite(other->y));
+    }
     for(int i=0;i<80;i++) tick(0,0);
     const PetFrame *friend=pet_guest(SIDE);
     CHECK(friend && friend->side==SIDE && friend->uniforms[64*4+3]==0);
@@ -1102,18 +1111,23 @@ static void tail_pursuit(void) {
         pet_config(86,0,31|(style<<TAIL_SHIFT),10,.85f);
         event(PLACE,0);
         event(TRICK,20);
-        int frames=0;
+        int frames=0,finished=0;
         float prevX=0,prevY=0,peak=0,lo=10,hi=-10;
-        for (int i=0; i<360; i++) {
+        // Include the seated ending and the turn home. The last link
+        // used to snap upright after the old six-second sample ended.
+        for (int i=0; i<720; i++) {
             const PetFrame *f=tick(0,0);
-            if(f->pastime!=20) { if(frames) break; continue; }
+            if(f->pastime!=20) {
+                if(frames) { finished=1; break; }
+                continue;
+            }
             const float *tip=f->uniforms+41*4;
             if(frames) peak=fmaxf(peak,hypotf(tip[0]-prevX,tip[1]-prevY));
             prevX=tip[0]; prevY=tip[1];
             lo=fminf(lo,tip[0]); hi=fmaxf(hi,tip[0]);
             frames++;
         }
-        CHECK(frames>220 && peak<.45f);
+        CHECK(finished && frames>330 && peak<.45f);
         if(style==3) CHECK(hi-lo>3);
         // The preview for a custom skit must honor the selected tail too.
         // A bobtail checks its other shoulder during the second half.
@@ -1135,6 +1149,87 @@ static void tail_pursuit(void) {
     CHECK(pet_preview(21,2.65f,SIDE)->uniforms[6*4+3]<-.5f);
     pet_stop();
     puts("PASS smooth tail pursuit across all three tail lengths and live settings");
+
+    // Change the live mailbox during a spin. The panel takes over after
+    // releasing the old pose, without teleporting its tip on the first tick.
+    CHECK(pet_start(1));
+    pet_config(86,0,31|(3<<TAIL_SHIFT),10,.85f);
+    event(PLACE,0);
+    event(TRICK,20);
+    const PetFrame *chasing=NULL;
+    for(int i=0;i<181;i++) chasing=tick(0,0);
+    CHECK(chasing->pastime==20);
+    float tipX=chasing->uniforms[41*4], tipY=chasing->uniforms[41*4+1];
+    const char *work="{\"source\":\"Codex\",\"task_id\":\"tail\",\"state\":\"working\"}";
+    const double now=1780963500;
+    WireNote note;
+    CHECK(parse_note(work,strlen(work),NOTE_STATE,&note,now));
+    int visible=0;
+    for(int i=0;i<200;i++) {
+        pet_exchange(NOTE_SYNC,0,now+i/60.,NULL,0,NULL,0);
+        const PetFrame *f=card_frame();
+        const float *tip=f->uniforms+41*4;
+        if(i<12) CHECK(hypotf(tip[0]-tipX,tip[1]-tipY)<.30f);
+        tipX=tip[0]; tipY=tip[1];
+        if(f->uniforms[67*4]>.94f) {
+            CHECK(f->pastime!=20);
+            visible=1;
+        }
+    }
+    CHECK(visible);
+    pet_stop();
+    puts("PASS hand a live tail chase to the working panel");
+}
+
+static void office_handoff(void) {
+    // Follow one job through the real status bridge. Resume while the
+    // beetle is still visible and verify that the exact same sprite runs off.
+    CHECK(pet_start(62));
+    x=736; y=482;
+    pet_config(86,0,31|(1<<WORKMATE_SHIFT),10,.85f);
+    event(PLACE,0);
+    const char *failure="{\"source\":\"Codex\",\"task_id\":\"panel\",\"state\":\"error\"}";
+    const char *work="{\"source\":\"Codex\",\"task_id\":\"panel\",\"state\":\"working\"}";
+    const char *done="{\"source\":\"Codex\",\"task_id\":\"panel\",\"state\":\"done\"}";
+    const double start=1780963550;
+    WireNote note;
+    CHECK(parse_note(failure,strlen(failure),NOTE_STATE,&note,start));
+    int hits=0, restart=-1, airborne=0, jumps=0, removed=0;
+    float fromX=0, fromY=0, run=0;
+    for(int i=0;i<1150;i++) {
+        const double t=start+i/60.;
+        if(i==restart && restart>0) CHECK(parse_note(work,strlen(work),NOTE_STATE,&note,t));
+        if(restart>0 && i==restart+150) CHECK(parse_note(done,strlen(done),NOTE_STATE,&note,t));
+        pet_exchange(NOTE_SYNC,0,t,NULL,0,NULL,0);
+        const PetFrame *f=card_frame();
+        const float *p=f->uniforms+67*4;
+        int bug=f->item>=368 && f->item<384;
+        if(restart<0) {
+            if(!bug || p[0]<.97f) continue;
+            if(p[1]>=.46f && p[1]<=.55f) hits|=1;
+            if(p[1]>=1.46f && p[1]<=1.55f) {
+                hits|=2;
+                fromX=f->itemX; fromY=f->itemY;
+                restart=i+1;
+            }
+        } else if(i<restart+150) {
+            if(bug) {
+                float distance=hypotf(f->itemX-fromX,f->itemY-fromY);
+                if(i==restart) CHECK(distance<1);
+                run=fmaxf(run,distance);
+            }
+            if(i>=restart+75) CHECK(!bug && p[0]>.99f);
+        } else {
+            if(p[0]>.15f && p[0]<.97f) removed=1;
+            int up=f->hop>.1f && f->item>=0;
+            if(up && !airborne) jumps++;
+            airborne=up;
+            if(i>restart+720 && !f->independent) break;
+        }
+    }
+    CHECK(hits==3 && restart>0 && run>30 && removed && jumps>=3 && jumps<=5);
+    pet_stop();
+    puts("PASS two repair taps, same-task beetle escape, screen fade and one celebration");
 }
 
 static void shared_life(void) {
@@ -1238,6 +1333,7 @@ int main(int argc, char **argv) {
     if (trap) { fprintf(stderr, "%s\n", wasm_rt_strerror(trap)); return 2; }
     migration();
     tail_pursuit();
+    office_handoff();
     shared_life();
     CHECK(monitor_rate(120,144,0)==120 && monitor_rate(120,75,0)==75 &&
           monitor_rate(120,0,0)==60 && monitor_rate(120,120,1)==30 && monitor_rate(12,120,0)==12);

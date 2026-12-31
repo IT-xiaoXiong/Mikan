@@ -5,6 +5,10 @@ import simd
 // of either jump still runs on the original clock, including a recall.
 struct BoxAmbush {
     static let pause: Float = 4.4
+    static func effort(_ cat: ResolvedAppearance) -> Float {
+        let a = cat.anatomy
+        return sat(5.8*(a.width-0.97)+1.66*(1-a.legs)+0.22*a.mane)
+    }
     static func clock(_ t: Float, top: Bool) -> Float {
         let a: Float = top ? 1.27 : 1.78
         let b: Float = top ? 2.35 : 3.72

@@ -224,6 +224,7 @@ struct Companion {
     private var startMouse = V2.zero
     private var destination = V2.zero
     private var trailEnd: V2?
+    private var zoomReturn: V2?
     private var context = DesktopContext()
     private var screen = V4.zero
     private var ledge: DesktopContext.Ledge?
@@ -238,6 +239,7 @@ struct Companion {
     private var keptSeat = false
     private var side: Float = 1
     private var finalYaw: Float = 0
+    private var tailRepertoire: TailRepertoire
     private var playAge: Float = 0
     // On interruption, skip the playful wind-up but keep the same launch,
     // airborne arc and landing. The pose and root must use the same clock.
@@ -249,6 +251,7 @@ struct Companion {
     private(set) var opacity: Float = 1
     private(set) var ignoreWheelUntil: Float = 0
     var busy: Bool { action != nil }
+    private(set) var yieldingTail = false
 
     func dress(_ pose: inout Pose, cue: inout Cue?, options: Options) {
         pose.eating = 0
@@ -269,6 +272,7 @@ struct Companion {
     private let live: Bool
     init(seed: UInt64, live: Bool = false) {
         self.live = live
+        tailRepertoire = TailRepertoire(seed:seed)
         if live { day = CatDay(seed:seed) }
         random = ActivityRandom(seed:seed)
         tour = Exploration(seed:seed)
@@ -388,9 +392,21 @@ struct Companion {
     mutating func startDelivery(at now: Float, work: Bool = false) {
         let caret = workPoint
         let toy = discovery?.actor
+        let finish = live && action == .tail && playAge > 0 && (stage == .play || stage == .finish)
+        let elapsed = stage == .finish ? age : 0
         day?.interrupt(now:now,work:work,ball:toy,bounds:screen,manual:isRequest)
         relocate(at:now,keepIntent:true)
         workPoint = caret
+        // Release the current spin or chin hold through the ordinary finish.
+        // The new status owns the stage immediately, but it cannot teleport
+        // a wrapped tail or a planted paw. Repeated updates keep the clock.
+        if finish {
+            yieldingTail = true
+            action = .tail
+            recalled = true
+            enter(.finish)
+            age = elapsed
+        }
     }
 
     static func deliveryGuide(_ delivery: inout Delivery, mouse: V2, caret: V2?, center: V2,
@@ -445,6 +461,7 @@ struct Companion {
         // Keep timers, invitations and cooldowns when switching Spaces.
         endRoamSleep(at:now)
         runBreak.cancel()
+        yieldingTail = false
         action = nil
         // Discard in-flight toy coordinates, but keep the last unplayed
         // menu choice through initial placement, landing or a reminder.
@@ -532,6 +549,7 @@ struct Companion {
         side = center.x > mouse.x ? 1 : -1
         destination = center
         trailEnd = nil
+        zoomReturn = nil
         outingPace = nil
         discovery = nil
         sprint = nil
@@ -554,6 +572,14 @@ struct Companion {
             destination = path.sniff
             trailEnd = path.goal
             outingPace = path.pace
+            if live && path.pace > 16 && simd_distance(path.goal,path.sniff) > unit*6 &&
+                simd_distance(mouse,path.sniff) > unit*4 && (nature == .playful || tour.trips%4 == 2) {
+                // A little burst out and back on the same safe stretch.
+                // Both stops still go through the normal brake and turn.
+                let delta = path.goal-path.sniff
+                trailEnd = path.sniff + delta*(min(8*unit,simd_length(delta))/simd_length(delta))
+                zoomReturn = path.sniff
+            }
         } else if choice == .wander {
             var dir: Float = random.next(0,1) < 0.5 ? 1 : -1
             if (dir > 0 ? high.x-center.x : center.x-low.x) < unit * 12 { dir = -dir }
@@ -665,7 +691,7 @@ struct Companion {
                         bounds: V4, options o: Options, idle: Float, safe: Bool,
                         sleeping: Bool, waking: Bool, home: RestSpot = .classic(-0.67),
                         context: DesktopContext = DesktopContext(), canRespond: Bool = true, covering: Bool = false,
-                        brush: Brush? = nil, running: Bool = false) -> Excursion? {
+                        brush: Brush? = nil, engaged: Bool = false, running: Bool = false) -> Excursion? {
         let u = o.unit
         self.context = context
         screen = bounds
@@ -720,6 +746,9 @@ struct Companion {
             }
             recalled = true
         }
+        // A hand game has the floor until its response ends. Keep all
+        // automatic timers running, and let typing and explicit requests in.
+        if engaged && readyForGesture && !invited && !covering && canRespond { return nil }
         let automaticVisit = roamSleep.started == nil && !covering && detached && now >= tour.visitAt && now-lastKey > 3.6 &&
             readyForGesture && canRespond && !invited && offered == nil && context.pointer == .arrow &&
             mouse.x >= bounds.x && mouse.x <= bounds.z && mouse.y >= bounds.y && mouse.y <= bounds.w
@@ -914,6 +943,7 @@ struct Companion {
         }
         if discovery != nil {
             let fade: Float = stage == .finish ? 1-smooth(0,0.38,age) : stage == .home ? 0 : 1
+            if kind == .box && live && !context.isLesson { discovery?.fitBox(to:o.resolvedAppearance) }
             discovery?.update(dt,playAge:playAge,weight:stage == .finish ? fade*smooth(0,0.24,playAge) : amount,
                               fade:fade,mouse:mouse)
         }
@@ -947,7 +977,11 @@ struct Companion {
             guide = walk(to:destination,rate:rate,backwards:walkBack)
             if simd_distance(destination,center) < u*0.082 ||
                     (outingPace == nil && discovery == nil && age > (far ? 24 : 9)) {
-                enter(trailEnd == nil ? .turn : .sniff)
+                if let back = zoomReturn, trailEnd == nil {
+                    zoomReturn = nil
+                    destination = simd_clamp(back,lo,hi)
+                    enter(.travel)
+                } else { enter(trailEnd == nil ? .turn : .sniff) }
             }
         case .sniff:
             if let end = trailEnd {
@@ -964,6 +998,7 @@ struct Companion {
             guide.heading = finalYaw
             if abs(wrap(yaw-finalYaw)) < 0.065 && age > 0.24 {
                 launchPoint = center
+                if live && kind == .tail { tailRepertoire.begin(o.resolvedAppearance,nature:nature) }
                 enter(.play)
             }
         case .play:
@@ -1026,6 +1061,12 @@ struct Companion {
                 let cat = o.resolvedAppearance
                 guide.heading = wrap(finalYaw+cat.tailTurn(playAge,side:side))
                 guide.look = cat.tailLook(playAge,side:side)
+                if live {
+                    if !tailRepertoire.matches(cat) { tailRepertoire.begin(cat,nature:nature) }
+                    let t = playAge-duration
+                    duration += tailRepertoire.selected.duration
+                    if t > 0 { guide.rest = 1.78+t }
+                }
             case .caress,.beg:
                 guide.look = max(-0.42,min(0.42,(mouse.x-center.x)/u*0.37))
             default: break
@@ -1040,7 +1081,9 @@ struct Companion {
         case .finish:
             // Leave room to fold the feet back under the body. Preserve
             // the quick exit while walking or catching a moving edge.
-            let release: Float = kind == .perch && recalled && !visit.lying(at:playAge) ? 0.18 : 0.40
+            let rising = kind == .tail && live && !covering && playAge >= kind.duration
+            let quick = kind == .perch && recalled && !visit.lying(at:playAge)
+            let release: Float = rising ? (recalled ? 0.66 : 0.78) : (quick ? 0.18 : 0.40)
             amount = smooth(0,0.24,playAge)*(1 - smooth(0,release,age))
             if playAge > 0 && !kind.standing &&
                 (kind != .perch || (playAge > 4.8 && !recalled && !visit.naps(at:playAge))) {
@@ -1050,6 +1093,13 @@ struct Companion {
                 guide.rest = 2.9
             }
             if kind == .birdHunt && playAge>=2.92 { guide.rest=2.9 }
+            if kind == .tail && live && playAge >= kind.duration {
+                // Rise while facing the same way, before turning home.
+                // Otherwise the curled plume snaps upright during the turn.
+                let rest = min(2.9,1.78+playAge-kind.duration)
+                guide.rest = rising ? lerp(min(2.44,rest),1.84,sat(age/release))
+                                    : min(2.9,rest+age)
+            }
             let stepOff = kind == .perch && playAge >= 1.35
             if stepOff {
                 let leaveField = ledge?.field == true && now-lastKey<3.6
@@ -1060,7 +1110,12 @@ struct Companion {
                 guide.heading = finalYaw
             }
             if age >= release+0.02 && (!stepOff || abs(wrap(yaw-finalYaw))<0.87) {
-                if kind == .perch && playAge >= 1.35 {
+                if yieldingTail {
+                    yieldingTail = false
+                    recalled = false
+                    action = nil
+                    enter(.notice)
+                } else if kind == .perch && playAge >= 1.35 {
                     // The ledge may have moved or disappeared. Keep the
                     // take-off point fixed and land on the original display.
                     launchPoint = center
@@ -1185,7 +1240,13 @@ struct Companion {
                           active:typing && now-lastKey < 0.84)
             if night.resting { art.keyboard.clearBubbles() }
         }
-        if kind == .tail && amount > 0 { o.resolvedAppearance.chasingTail(&art,t:playAge,weight:amount) }
+        if kind == .tail && amount > 0 {
+            if live && playAge >= kind.duration {
+                if tailRepertoire.matches(o.resolvedAppearance) {
+                    tailRepertoire.selected.perform(&art,age:playAge-kind.duration,weight:amount)
+                }
+            } else { o.resolvedAppearance.chasingTail(&art,t:playAge,weight:amount) }
+        }
         sprint?.style(&art,weight:amount)
         return guide
     }

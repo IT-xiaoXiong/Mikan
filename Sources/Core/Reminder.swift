@@ -55,6 +55,7 @@ struct AgentPresence: Equatable {
     var heartbeat = false
     var task: AgentTask { AgentTask(source:source,id:taskID) }
     var workingMask = 0
+    var parallelWork = false
     var celebrated = false
     private(set) var workmate: Workmate?
     // 同一次上报在逐帧同步和暂停恢复时保持不变，续期则获得新编号。
@@ -106,16 +107,19 @@ struct AgentPresencePool {
             return a == b ? $0.order < $1.order : a < b
         }
     }
-    private var workingMask: Int {
-        var mask = 0
+    // A client can have two jobs but still has only one avatar.
+    private func crew(_ value: inout AgentPresence) {
+        var mask = 0, count = 0
         for slot in slots.values where slot.value.state == .working {
+            count += 1
             if let friend = slot.value.workmate { mask |= 1 << friend.rawValue }
         }
-        return mask
+        value.parallelWork = count > 1
+        value.workingMask = mask
     }
     var resolved: AgentPresence {
         var value = leading(approval:nil)?.value ?? AgentPresence()
-        value.workingMask = workingMask
+        crew(&value)
         return value
     }
     var activeSources: [(source:String,state:AgentState)] { ranked.map { ($0.value.task.label,$0.value.state) } }
@@ -147,7 +151,7 @@ struct AgentPresencePool {
         guard let first = leading(approval:approval) else { return AgentPresence() }
         var value = first.value
         value.updateID = first.order
-        value.workingMask = workingMask
+        crew(&value)
         value.ttl = Float(first.end.timeIntervalSince(now))
         return value
     }

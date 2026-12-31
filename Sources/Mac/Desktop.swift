@@ -297,7 +297,7 @@ final class Desktop: NSObject {
         guard !running && !asleep && !paused else { return }
         previous = CACurrentMediaTime() - 1.0/60
         reminders.resume()
-        motion = Motion(companionSeed:UInt64.random(in:0...UInt64.max),live:true)
+        motion = Motion(companionSeed:UInt64.random(in:0...UInt64.max),live:true,projectTail:Rig.projectTail)
         lifeID = ""
         display = nil
         let events: NSEvent.EventTypeMask = [.leftMouseDown,.leftMouseUp,.rightMouseDown,.rightMouseUp,

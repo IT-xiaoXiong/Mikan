@@ -89,6 +89,7 @@ struct LessonPlayer {
         if lesson == .pass || live { o.size = 86 }
         if previous != lesson || target < frame || size != o.size {
             cat = Motion(companionSeed:5,live:live)
+            cat.context.isLesson = true
             previous = lesson
             pointer = V2(750,510)
             for _ in 0..<40 { cat.step(0.1,mouse:pointer,bounds:area,options:o) }

@@ -5,6 +5,11 @@ import simd
 struct Motion {
     private var companion: Companion?
     private var living: LivingMotion?
+    private var handGames = PointerGames()
+    private var tailIdentity: TailIdentity?
+    private let projectTail: ((Pose,Options) -> TailSample)?
+    var mirrorMove: MirrorGame.Move? { handGames.mirror.move }
+    var tailTouches: Int { handGames.tail.count }
     private var visiting: GuestVisit?
     private var guestRole = false
     var guestFrame: VisitFrame? { visiting?.frame }
@@ -94,6 +99,7 @@ struct Motion {
         }
         if !onTop { stopApproach() }
         leaveBreak()
+        let previous = delivery, panel = pose.activity.workPanel
         if delivery.active { pose.activity = ActivityPose() }
         companion?.startDelivery(at:time,work:agentPresence.state == .working && action == nil && script == nil)
         delivery = Delivery()
@@ -102,12 +108,14 @@ struct Motion {
         else {
             delivery.state = agentPresence.deliveryState
             delivery.workmate = agentPresence.workmate
+            delivery.office.begin(agentPresence,from:previous,panel:panel)
             if delivery.state == .done {
                 var random = ActivityRandom(seed:UInt64(time.bitPattern))
                 delivery.completionHops = 3 + Int(random.next(0,3))
             }
             if delivery.state == .working { delivery.codeTaps = .init(seed:UInt64(time.bitPattern)) }
         }
+        if delivery.active && !onTop && pose.sleep > 0.35 && !waking { arouse() }
     }
 
     mutating func announceApproval() {
@@ -140,6 +148,7 @@ struct Motion {
            delivery.state == value.state, delivery.active, delivery.action == nil, !delivery.scripted {
             agentPresence = value
             delivery.workmate = value.workmate
+            delivery.office.follow(value.task)
             return
         }
         let newApproval = !same && value.state == .waitingApproval &&
@@ -175,7 +184,8 @@ struct Motion {
     private var nextClick: Float = 0
     private var chatterAfter: Float = 0
     var context = DesktopContext()
-    init(companionSeed: UInt64? = nil, live: Bool = false) {
+    init(companionSeed: UInt64? = nil, live: Bool = false, projectTail: ((Pose,Options) -> TailSample)? = nil) {
+        self.projectTail = live ? projectTail : nil
         companion = companionSeed.map { Companion(seed:$0, live:live) }
         if live { living = LivingMotion(seed:companionSeed ?? 1) }
         wheel = WheelPlay(seed:companionSeed ?? 0)
@@ -298,7 +308,10 @@ struct Motion {
         protectedInput = enabled
         guard enabled else { return }
         endVisit()
-        wakeRoamer()
+        // Lock input immediately, but gather the legs from the pose that
+        // was on screen before the paws take over to cover the eyes.
+        if !onTop && pose.sleep > 0.35 && !waking { arouse() }
+        else { wakeRoamer() }
         leaveBreak()
         stopApproach()
         held = 0
@@ -312,6 +325,7 @@ struct Motion {
         pose.activity.keyboard.clearBubbles()
     }
     mutating func recall() {
+        living?.called()
         endVisit()
         companion?.cancelStory(at:time)
         wakeRoamer()
@@ -377,11 +391,13 @@ struct Motion {
     private var wakeAt: Float = -20
     private var wakeDepth: Float = 0
     private var wakeSprawl: Float = 0
+    private var sleepPosture = RestDetails()
     private var riseUntil: Float = -20
     private var wakeOrigin = V2.zero
     private var pendingPawSound: Float?
-    private static let wakeLength: Float = 0.96
-    private var waking: Bool { time < wakeAt + Self.wakeLength }
+    private var quietWake = false
+    private var wakeLength: Float { quietWake ? 0.34 : 0.96 }
+    private var waking: Bool { time < wakeAt + wakeLength }
     private var wheel: WheelPlay
     private var speed: Float = 0
     private var yawSpeed: Float = 0
@@ -426,6 +442,9 @@ struct Motion {
     }
 
     mutating func place(at mouse: V2, _ opts: Options) {
+        handGames = PointerGames()
+        pose.expression = Expression()
+        sleepPosture = RestDetails()
         wheel.cancel(at:time,immediate:true)
         pose.wheelPaw = WheelPaw()
         crossing=nil
@@ -486,10 +505,11 @@ struct Motion {
         if pose.sleep > 0.35 && idle > 1 && !waking {
             wakeAt = time
             wakeDepth = pose.sleep
-            wakeSprawl = pose.sprawl
+            wakeSprawl = max(pose.sprawl,sleepPosture.side)
             wakeOrigin = lastMouse ?? center
-            riseUntil = time + Self.wakeLength
-            cue = .wake
+            quietWake = protectedInput
+            riseUntil = time + wakeLength
+            if !quietWake { cue = .wake }
             changes.removeAll()
             shakePath = 0
             lastDirection = .zero
@@ -523,7 +543,7 @@ struct Motion {
                 aim = yaw
             }
             held |= mask
-            let when = max(time, wakeAt + Self.wakeLength)
+            let when = max(time, wakeAt + wakeLength)
             if n != 1 { leftAt = when }
             if n != 0 { rightAt = when }
             if n == 2 {
@@ -554,10 +574,10 @@ struct Motion {
     }
 
     // Measure reversals rather than absolute cursor speed so a one-way fling never trips her.
-    private mutating func sense(_ delta: V2, dt: Float, enabled: Bool) {
+    private mutating func sense(_ delta: V2, dt: Float, enabled: Bool, seated: Bool = false) {
         let len = simd_length(delta)
         guard len > 0.25 else { return }
-        arouse()
+        if !seated { arouse() }
         guard enabled, !waking, held == 0, time >= nextShake, len < 540 else {
             changes.removeAll(); lastDirection = .zero; shakePath = 0
             return
@@ -584,22 +604,48 @@ struct Motion {
 
     mutating func step(_ seconds: Float, mouse: V2, bounds: V4, options o: Options, perch: PerchZones? = nil,
                        partner: VisitBeat? = nil, guestPressed: Bool = false) {
+        if projectTail != nil {
+            let identity = TailIdentity(o.resolvedAppearance)
+            if identity != tailIdentity {
+                tailIdentity = identity
+                handGames = PointerGames()
+                pose.expression.guardTail = .zero
+                pose.expression.offered = 0
+                pose.expression.release = nil
+            }
+        }
         if seconds > 1.0 / 38 {
             let total = min(seconds, 0.12)
             visiting?.tick(seconds-total)
-            if seconds > total { companion?.day?.skip(seconds-total) }
+            if seconds > total {
+                companion?.day?.skip(seconds-total)
+                // Interpolate locomotion, but never manufacture a stroke
+                // out of the two samples on either side of a long pause.
+                brushAfter = max(brushAfter,time+total+0.001)
+            }
             let n = Int(ceil(total * 60))
             // 顶部剧本首次移动会锁定指针。长帧拆步时使用真实采样，避免锁到两帧之间的虚拟坐标。
             let topScript = delivery.scripted && (onTop || o.top.scope == .topOnly)
             let start = topScript ? mouse : lastMouse ?? mouse
             for i in 1...n {
-                step(total / Float(n), mouse: start + (mouse - start) * (Float(i) / Float(n)),
-                     bounds:bounds,options:o,perch:perch,partner:partner,guestPressed:guestPressed)
+                stepOnce(total/Float(n),mouse:start+(mouse-start)*(Float(i)/Float(n)),
+                         bounds:bounds,options:o,perch:perch,partner:partner,guestPressed:guestPressed)
             }
             return
         }
+        stepOnce(seconds,mouse:mouse,bounds:bounds,options:o,perch:perch,partner:partner,guestPressed:guestPressed)
+    }
+
+    // Long display frames and the visitor must not nest *three* complete
+    // simulation frames on the WASI stack. Only this function owns the
+    // large pose temporaries. The frame splitter above stays lightweight.
+    @inline(never)
+    private mutating func stepOnce(_ seconds: Float, mouse: V2, bounds: V4, options o: Options,
+                                   perch: PerchZones?, partner: VisitBeat?, guestPressed: Bool) {
         let dt = max(seconds, 0.001)
         if lastMouse == nil { place(at: mouse, o) }
+        let shown = pose.expression
+        let guarded = shown.guarding ? pose : nil
         pose.expression = Expression()
         let pointerStep = mouse - (lastMouse ?? mouse)
         let dtMouse = max(dt, stillFor + dt)
@@ -676,9 +722,11 @@ struct Motion {
         if delivery.active {
             delivery.workmateMode = o.workmateMode
             delivery.workingMask = agentPresence.workingMask
+            delivery.office.parallel = agentPresence.parallelWork
             delivery.prepare(dt)
         }
         if !delivery.active, !followingMessage, canVisit, let perch, !covering, !onTop, !topStage.requested, trip == nil,
+           !handGames.watching,
            safe || (detached && canRespond && speed < 0.38),
            companion?.wantsTopVisit(now:time,idle:idle) == true {
             let (end,size) = topStage.entry(near:center,options:o,zones:perch)
@@ -793,14 +841,27 @@ struct Motion {
         }
         let interactive = canRespond && companion?.readyForGesture == true && o.habits.canPlay
             && context.pointer == .arrow && !independent
+        let relaxed = pastime == .loaf && pose.activity.loaf > 0.88
+        if let projectTail {
+            var previous = pose
+            previous.expression = shown
+            let open = (interactive || relaxed) && o.habits.canPlay && !entering && crossing == nil &&
+                       canRespond && !invited && pointerButtons == 0 && !covering && context.pointer == .arrow &&
+                       companion?.acceptsBrush(at:time) == true && time > brushAfter && !stroke.cradled &&
+                       !topStage.requested && !delivery.active && visiting == nil
+            if handGames.observe(brush,now:time,enabled:open,pose:previous,options:o,tip:{ projectTail($0,$1).point }),
+               interactive { play(.tail) }
+        }
+        let absorbed = handGames.watching
         let wasWaiting = attention.pause.waiting
         let request = attention.observe(mouse:mouse,previous:lastMouse ?? mouse,center:center,
-            unit:unit,time:time,dt:dt,enabled:interactive,asleep:pose.sleep > 0.6,forehead:pose.foreheadX,
+            unit:unit,time:time,dt:dt,enabled:interactive && !handGames.responding && time > brushAfter,
+            asleep:pose.sleep > 0.6,forehead:pose.foreheadX,
             canPause:!detached && !entering && crossing == nil && pointerButtons == 0 && time > brushAfter &&
                 pose.sleep < 0.12 && simd_length(velocity) < 1.55*unit,intentional:!settled || moved)
         if let request { play(request) }
         let midStretch = waking
-        let chasing = interactive && !detached && crossing == nil && !entering && !attention.watching &&
+        let chasing = interactive && !absorbed && !detached && crossing == nil && !entering && !attention.watching &&
             !stroke.cradled && pointerButtons == 0 && !invited && !topStage.requested &&
             pose.sleep < 0.05 && companion?.acceptsBrush(at:time) == true
         if patience.observe(dt,now:time,allowed:chasing,
@@ -818,10 +879,18 @@ struct Motion {
         if performance == nil && visiting != nil && !delivery.active && !followingMessage && !shield &&
            crossing == nil && trip == nil && companion?.readyForVisit == true {
             var sound: Cue?
+            var tailMark: V2?
+            if visiting?.observingTip == true, let projectTail {
+                var last = pose
+                last.expression = shown
+                tailMark = projectTail(last,o).point
+            }
             performance = visiting?.advance(dt,center:center,yaw:yaw,bounds:bounds,mouse:mouse,brush:brush,
-                                            options:o,context:context,pressed:pointerButtons != 0,cue:&sound)
+                                            options:o,context:context,pressed:pointerButtons != 0,tip:tailMark,cue:&sound)
             if let sound { cue = sound }
         }
+        let yieldingTail = companion?.yieldingTail == true
+        var turningForMessage = false
         if let performance {
             guide = performance.guide
             breakArt = performance.art
@@ -837,30 +906,37 @@ struct Motion {
             guide = crossing.approach(center:center,yaw:yaw,limit:o.topSpeed)
         } else if trip != nil {
             guide = trip?.approach(dt,center:center,yaw:yaw,ready:!midStretch && pose.sleep<0.1,options:o)
-        } else if delivery.active && !shield {
+        } else if delivery.active && !shield && !yieldingTail {
             guide = Companion.deliveryGuide(&delivery,mouse:mouse,caret:companion?.deliveryCaret,center:center,
                                              bounds:bounds,unit:unit)
+            // Finish a standing turn before planting the haunches and
+            // raising the panel. A seated delivery can continue in place.
+            if living != nil, delivery.state == .working, delivery.age == 0, let arrival = guide,
+               arrival.pace == 0, pose.sit < 0.1, abs(wrap(arrival.heading-yaw)) > 0.22 {
+                turningForMessage = true
+                guide?.rest = 0
+            }
         } else {
             guide = companion?.guide(dt,now:time,mouse:mouse,center:center,yaw:yaw,
                                      bounds:bounds,options:o,idle:idle,safe:safe,
                                      sleeping:pose.sleep > 0.65,waking:midStretch,home:homeSpot,
-                                     context:context,canRespond:canRespond,covering:shield,brush:brush,
+                                     context:context,canRespond:canRespond,covering:shield,brush:brush,engaged:absorbed,
                                      running:pose.run*pose.walk > 0.56 && !entering && !stroke.cradled)
         }
         if stroke.cradled && guide == nil {
             guide = Excursion(goal:center,heading:yaw,rest:idle)
         }
-        let watching = guide == nil && (attention.watching || attention.pause.waiting) && interactive && !waking
+        let watching = guide == nil && (absorbed || attention.watching || attention.pause.waiting) && interactive && !waking
         if watching {
             if moved && distanceMoved > unit * 0.25 {
-                sense(delta,dt:dtMouse,enabled:o.stumbles)
+                sense(delta,dt:dtMouse,enabled:o.stumbles,seated:absorbed)
             }
             // Keep the paws planted. Let the face follow the hand through
             // the same damped glance as a normal turn.
             let side = simd_dot(mouse-center,V2(cos(yaw),sin(yaw)))/unit
             let glance = max(-0.36,min(0.36,side*0.38))
             yawSpeed *= exp(-38*dt)
-            guide = Excursion(goal:center,heading:yaw,rest:idle,look:glance)
+            guide = Excursion(goal:center,heading:yaw,rest:absorbed ? min(idle,2.91) : idle,look:glance)
         } else if wasWaiting && !moved && guide == nil && interactive {
             // Start the settling arc here, without first snapping back to
             // the ordinary following offset under the stationary pointer.
@@ -902,7 +978,7 @@ struct Motion {
         // the protected area and all four feet have finished the turn.
         let canGlance = pose.sit>0.52 && pose.sleep<0.1 && pose.walk<0.28 && distanceFromPointer>2.15
         if living != nil && guide == nil { pose.activity = ActivityPose() }
-        let playing = attention.watching || stroke.cradled || pose.activity.performance.embrace > 0 ||
+        let playing = absorbed || attention.watching || stroke.cradled || pose.activity.performance.embrace > 0 ||
             pastime == .caress || pastime == .beg || pastime == .nuzzle || companion?.greeting == true
         pointerSpace.observe(dt,time:time,cursor:mouse,center:center,bounds:bounds,unit:unit,
             role:context.pointer,react:canGlance && canRespond && !independent && !detached && o.habits.canPlay,
@@ -921,7 +997,9 @@ struct Motion {
         }
         lastMouse = mouse
         drag(to: mouse)
-        if held != 0 || waking || pursuing { idle = 0 }
+        // For a protected field the cat rolls straight into a sit.
+        // Keep that seat target through the turn instead of standing first.
+        if held != 0 || (waking && !(quietWake && shield)) || pursuing { idle = 0 }
         let cursorRate = moved ? distanceMoved / (dt * unit) : 0
         driveSpeed += (min(46, cursorRate) - driveSpeed) * damp(14, dt)
 
@@ -956,7 +1034,7 @@ struct Motion {
             }
             landingAngle = aim
             stillFor = 0
-            if hopAt == wakeAt + Self.wakeLength { cue = .hop }
+            if hopAt == wakeAt + wakeLength { cue = .hop }
         } else if moved {
             if stillFor > 0.12 {
                 bearing = .zero
@@ -1044,7 +1122,7 @@ struct Motion {
         // Explicit typing and window scenes have their own sleep timelines.
         let planned = performance == nil && mode == .roam && companion != nil && pastime != .nap && ledgeActivity != .nap
         let bedtime = planned ? (companion?.roamSleep.age(at:time) ?? -10) : idle-o.sleepDelay
-        let lay = smooth(-1.7, 0, bedtime)
+        let lay: Float = shield ? 0 : smooth(-1.7, 0, bedtime)
         pose.sleep = max(lay, pose.sleep * exp(-dt * (waking ? 12 : 6.8)))
         let beforeSleep = window(bedtime,-4.8,-4.16,-2.23,-1.74)
         let biscuits = !independent && o.habits.canPlay && o.sleepDelay > 7 ? beforeSleep : 0
@@ -1060,10 +1138,11 @@ struct Motion {
         // From a side nap, gather the raised hind leg before reaching
         // full extension. Keep the ordinary loaf wake-up unchanged.
         let unfold = 0.056*wakeSprawl
-        let wake = window(wakeAge,0.066+unfold,0.326+unfold,0.545,0.852)
-        pose.drowsy = wakeDepth * (1 - smooth(0.10,0.315,wakeAge)) * ready
-        pose.gather = window(wakeAge,0.555,0.784,0.813,Self.wakeLength) * ready
-        pose.tailRise = sat((wakeAge - 0.008) / 0.47)
+        let wake: Float = quietWake ? 0 : window(wakeAge,0.066+unfold,0.326+unfold,0.545,0.852)
+        let openEyes = quietWake ? smooth(0.055,0.41,wakeAge) : smooth(0.10,0.315,wakeAge)
+        pose.drowsy = wakeDepth * (1 - openEyes) * ready
+        pose.gather = quietWake ? 0 : window(wakeAge,0.555,0.784,0.813,wakeLength) * ready
+        pose.tailRise = quietWake ? 1 : sat((wakeAge - 0.008) / 0.47)
         pose.tailCurl = wakeDepth * ready
         // Relax onto one side only after dozing off. A wake-up midway through
         // the roll starts at that exact pose and gathers the legs before launch.
@@ -1134,7 +1213,9 @@ struct Motion {
         if wheelFacing != nil { rateLimit = 9.6 }
         else if settlingPaws { rateLimit = 7.2 }
         else if guide?.racing == true { rateLimit = 8.2 }
-        else if pastime == .tail { rateLimit = 7.2 }
+        // The chase can turn faster than an ordinary pair of planted
+        // feet. On the way home use the regular walking turn again.
+        else if pastime == .tail && (living == nil || pose.activity.performance.pursuit != nil) { rateLimit = 7.2 }
         else { rateLimit = guide != nil ? 4.35 : onPath ? 7.1 : 13 }
         let targetRate = max(-rateLimit, min(rateLimit, angularError * 17))
         yawSpeed += (targetRate - yawSpeed) * damp(25, dt)
@@ -1272,7 +1353,9 @@ struct Motion {
         pose.turn = min(1, max(-1, yawSpeed * 0.11))
         if pose.activity.performance.pursuit != nil {
             pose.tailSide = pose.activity.side
-        } else if max(pose.sit,pose.tailRest.x,pose.sleep) < 0.02 {
+        } else if pose.boxDepth <= 0.001 && max(pose.sit,pose.tailRest.x,pose.sleep) < 0.02 {
+            // The hips turn first. Never flip the upright tail across
+            // the box while it is still caught on the lip.
             pose.tailSide = sin(yaw) > 0 ? -1 : 1
         }
         pose.bend = bend
@@ -1313,7 +1396,8 @@ struct Motion {
         pose.leftAge = leftAt == hopAt ? leftAge - (0.45 - PawBeat.contact) : leftAge
         pose.rightAge = rightAt == hopAt ? rightAge - (0.45 - PawBeat.contact) : rightAge
         pose.happy = max(wake * 0.9, pose.sit * smooth(0.92, 1.0, sin(time * 0.75)) * 0.25)
-        pose.mouthOpen = max(0.83 * window(wakeAge,0.215,0.412,0.50,0.695) * ready, pose.hop * 0.45)
+        let yawn: Float = quietWake ? 0 : 0.83 * window(wakeAge,0.215,0.412,0.50,0.695) * ready
+        pose.mouthOpen = max(yawn,pose.hop * 0.45)
 
         // Volume-preserving squash & stretch driven by motion energy.
         let gaitBounce = -cos(travel * tau * 2) * 0.026 * pose.walk * (1 - run)
@@ -1332,7 +1416,8 @@ struct Motion {
         }
         pose.touchedEar = .zero
         stroke.apply(&pose)
-        if delivery.active && !shield && !midStretch && guide?.pace == 0 && trip == nil {
+        if delivery.active && !yieldingTail && !turningForMessage && !shield && !waking &&
+            guide?.pace == 0 && trip == nil {
             delivery.perform(dt,center:center,unit:unit,pose:&pose,cue:&cue,options:o)
         }
         if covering {
@@ -1351,13 +1436,37 @@ struct Motion {
         if act.leap+act.launch > 0 { pose.plantWeight *= 1-smooth(0.01,0.33,act.leap+act.launch) }
         pose.gallop.advance(center:center,unit:unit,phase:travel,yaw:yaw,velocity:velocity,stride:boundDistance,
             weight:pose.run*pose.walk*ready*(1-pose.grip)*(1-pose.hop))
+        let previousSeat = pose.tailRest.x
         tail.advance(dt, heading: yaw, canter: pose.walk * run, pose: &pose)
+        // A long plume takes longer to settle than the body. Rapid sits
+        // (e.g. covering the eyes) should not pull it straight to the floor.
+        if living != nil && o.resolvedAppearance.tailStyle == .long {
+            pose.tailRest.x = min(previousSeat+1.78*dt,pose.tailRest.x)
+        }
         let canLook = context.pointer == .arrow && pointerButtons == 0 && !dragging && !playing && !waking
         let unoccupied = !independent && crossing == nil && !entering
         let scene = pastime
         living?.advance(dt,pose:&pose,local:(mouse-center)/unit,step:pointerStep/unit,options:o,
             idle:unoccupied,available:canLook,
             active:scene,protected:shield || delivery.active || trip != nil,time:time)
+        if waking && wakeAge < 0.33 && pose.coverEyes <= 0 {
+            pose.expression.rest = sleepPosture.waking(at:wakeAge)
+        } else if !waking {
+            sleepPosture = pose.sleep > 0.05 ? pose.expression.rest : RestDetails()
+        }
+        if projectTail != nil && (unoccupied || relaxed) && !shield && !delivery.active && trip == nil {
+            handGames.apply(time,pose:&pose,options:o)
+        }
+        // Input, a recall or a new scene takes priority immediately. Only
+        // the free links of a displaced tail keep their old directions.
+        if let projectTail, !pose.expression.guarding {
+            if let guarded, pose.expression.guardTail == .zero, pose.expression.offered == 0 {
+                pose.expression.release = TailRelease(links:projectTail(guarded,o).links,yaw:guarded.yaw,age:dt)
+            } else if var release = shown.release, release.age+dt < TailRelease.duration {
+                release.age += dt
+                pose.expression.release = release
+            }
+        }
         pointerSpace.apply(to:&pose,cursor:mouse,center:center,unit:unit,role:context.pointer,
                            pressed:guestPressed || pointerButtons != 0 || held != 0,busy:independent || detached,teasing:playing)
     }

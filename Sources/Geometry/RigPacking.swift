@@ -197,7 +197,7 @@ extension Rig {
             let pw = worldPt(qbez(hip, midCtl, chest, u))
             let r = ((1 - u) * (1 - u) * rPelvis + 2 * u * (1 - u) * rMid + u * u * rChest) * profile.width
             spineWorld.append(pw)
-            let spread = pose.expression.melt*0.062*(1-abs(u*2-1))
+            let spread = (pose.expression.melt*0.062+pose.expression.rest.sink*0.047)*(1-abs(u*2-1))
             spinePts.append(V4(project3D(pw), r+spread))
         }
         for k in 0..<4 {

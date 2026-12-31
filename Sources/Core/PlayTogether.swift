@@ -57,7 +57,10 @@ struct StatueGame {
     private var still: Float = 0
     private var heading: Float = 0
     private var side: Float = 1
+    let demonstrate: Bool
+    private(set) var prompts = 0
     private(set) var stops = 0
+    init(demonstrate: Bool = false) { self.demonstrate = demonstrate }
     private(set) var finished = false
     var frozen: Bool { stage == .freeze }
 
@@ -125,13 +128,19 @@ struct StatueGame {
             if inward >= 0.22+0.09*style.hesitation && gap < 9 && age > 0.26 {
                 stops += 1
                 enter(.freeze,s)
+            } else if demonstrate && stops == 0 && prompts < 2 &&
+                      age > (prompts == 0 ? 0.82 : 1.03) && gap > 1.91 && still > 0.38 {
+                // Pause with one paw suspended and check the hand. Do not
+                // count a demonstration as a catch, a memory or a reward.
+                prompts += 1
+                enter(.freeze,s)
             } else if s.distance(target) < 0.23 || age > 5.35 {
                 enter(s.nature == .reserved || s.nature == .shy || gap > 3.56 ? .sneakAway : .caught,s)
             }
         case .freeze:
             path = Excursion(goal:from,heading:heading)
             let lift = window(age,0,0.107,0.47,0.93)
-            let pretending = s.nature == .reserved || s.nature == .shy || stops > 1
+            let pretending = s.nature == .reserved || s.nature == .shy || stops > 1 || prompts > 1 && stops == 0
             art.performance.prowl = 0.84*(1-smooth(0.07,0.48,age))
             face.paw = side*lift
             face.eye.x = look*window(age,0.17,0.27,0.74,1.14)
@@ -140,6 +149,10 @@ struct StatueGame {
                 art.wash = window(age,0.38,0.74,1.19,1.49)
                 art.lick = window(age,0.73,0.94,1.01,1.15)
                 art.performance.tongue = art.lick
+            }
+            if stops == 0 {
+                face.head += side*0.48*window(age,0,0.16,0.43,0.81)
+                face.tip = 0.38*sin(12*age)*window(age,0,0.16,0.50,0.82)
             }
             if age > (pretending ? 1.49 : 0.86) && (turnedAway || still > 0.64 || age > 2.53) {
                 focus = s.mouse
@@ -209,6 +222,13 @@ struct FetchGame {
         age = 0
         stage = next
         start = actor.position
+    }
+
+    mutating func rescue(_ s: PlaySpace, direction: V2) {
+        armed = false
+        passes = 1
+        let power = 3.4+3.2*smooth(2,16,s.brush?.speed ?? 0)
+        shoot(s,toward:actor.position+direction*power*s.unit,speed:7.4,returned:true)
     }
 
     private mutating func shoot(_ s: PlaySpace, toward point: V2, speed: Float, returned: Bool) {

@@ -143,8 +143,8 @@ struct CatDay {
                             manual: Bool = false) {
         // Repeated bursts of typing must not keep restarting the same
         // invitation. One recovery belongs to the original episode.
-        if let scene, !resumed, scene.kind == .paper || scene.kind == .yarn || scene.kind == .statue {
-            intent = Intent(kind:scene.kind,ball:scene.primary,bounds:activeBounds,unit:activeUnit,
+        if !resumed, let game = scene?.resumable {
+            intent = Intent(kind:game.kind,ball:game.ball,bounds:activeBounds,unit:activeUnit,
                             expires:now+(work ? 1800 : 22),manual:activeRequest,working:work)
         } else if let ball, ball.kind == .yarn, ball.reveal > 0.55, let bounds {
             intent = Intent(kind:.yarn,ball:ball,bounds:bounds,unit:ball.scale,
@@ -257,7 +257,8 @@ struct CatDay {
                 resumed = recovering
                 activeBounds = bounds
                 activeUnit = s.unit
-                scene = DailyScene(play.kind,space:s,hour:hour,ball:ball,corner:note.corner)
+                scene = DailyScene(play.kind,space:s,hour:hour,ball:ball,corner:note.corner,
+                                   demonstrate:!play.manual && !recovering)
                 previous = play.kind
                 pending = nil
                 automaticAt = now+random.next(78,153)
@@ -270,7 +271,7 @@ struct CatDay {
             switch story.kind {
             case .paper: played(.paper,now:now)
             case .statue: played(.statue,now:now)
-            case .yarn: played(.pass,now:now)
+            case .yarn,.boxBall: played(.pass,now:now)
             default: break
             }
         }

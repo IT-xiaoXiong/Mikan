@@ -44,6 +44,13 @@ def run(command, qa=False):
               else { Write-Output ('Built Mikan-Windows-'+$arch+'-Setup.exe') }
           }
         """
+    elif command == "lab":
+        code += r"""
+          foreach($arch in @('ARM64','x64')) {
+              & ($b+'\lab\Mikan-Lab-'+$arch+'.exe') --check
+              if ($LASTEXITCODE -ne 0) {throw ('Motion lab failed for '+$arch)}
+          }
+        """
     elif command == "test":
         code += r"""
           foreach($arch in @('aarch64','x86_64')) {
@@ -73,7 +80,7 @@ def run(command, qa=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["shaders", "test", "windows", "setup-build", "setup-test"])
+    parser.add_argument("command", choices=["shaders", "lab", "test", "windows", "setup-build", "setup-test"])
     parser.add_argument("--qa", action="store_true", help="Run the isolated test builds")
     args = parser.parse_args()
     run(args.command, args.qa)

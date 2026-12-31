@@ -117,7 +117,7 @@ extension Checks {
         expect(called && chewed,"explicit surprise plays even in quiet mode")
     }
 
-    static func testPettingApproach() {
+    static func testPettingApproach(live: Bool = false) {
         let area=V4(0,0,1512,982), mouse=V2(720,480)
         for hz in [30,60,120] {
             let dt=1/Float(hz)
@@ -126,7 +126,7 @@ extension Checks {
                 let u=options.unit
                 func pixel(_ p: V2) -> V2 { V2(p.x.rounded(),p.y.rounded()) }
                 for seed: UInt64 in [1,4,7,11] {
-                    var seated=Motion(companionSeed:seed)
+                    var seated=Motion(companionSeed:seed,live:live,projectTail:live ? Rig.projectTail : nil)
                     for _ in 0..<4*hz { seated.step(dt,mouse:mouse,bounds:area,options:options) }
                     let center=seated.center, yaw=seated.yaw
                     for onHead in [true,false] {
@@ -168,13 +168,13 @@ extension Checks {
         }
     }
 
-    static func testTeasing() {
+    static func testTeasing(live: Bool = false) {
         let display=V4(0,0,1512,982), start=V2(720,480)
         let o=Options(), u=o.unit
         for hz in [30,60,120] {
             let dt=1/Float(hz)
             for seed:UInt64 in [1,4,7,11] {
-                var base=Motion(companionSeed:seed)
+                var base=Motion(companionSeed:seed,live:live,projectTail:live ? Rig.projectTail : nil)
                 for _ in 0..<4*hz { base.step(dt,mouse:start,bounds:display,options:o) }
                 let spot=base.center
                 for action in [Pastime.caress,.beg,.puff,.chase] {
@@ -203,7 +203,7 @@ extension Checks {
                     precondition(simd_length(close.velocity)<1.1*u)
                 }
                 precondition(backing && simd_dot(close.center-spot,spot-start)>0)
-                var top=Motion(companionSeed:seed)
+                var top=Motion(companionSeed:seed,live:live,projectTail:live ? Rig.projectTail : nil)
                 for _ in 0..<hz*6 { top.step(dt,mouse:V2(720,975),bounds:display,options:o) }
                 precondition(!top.independent && top.pose.sit>0.97)
             }

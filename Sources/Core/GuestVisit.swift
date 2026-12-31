@@ -46,6 +46,7 @@ struct GuestVisit {
     private var toGuest = true
     private var ready = true
     private var lap = 0
+    var observingTip: Bool { part == .groom && seated && age > 4.93 && age < 7.21 }
 
     init(guest: Options, resident: Options) {
         self.guest = guest
@@ -125,7 +126,7 @@ struct GuestVisit {
 
     mutating func advance(_ dt: Float, center: V2, yaw: Float, bounds: V4, mouse: V2,
                           brush: Brush, options o: Options, context: DesktopContext,
-                          pressed: Bool, cue: inout Cue?) -> VisitBeat? {
+                          pressed: Bool, tip: V2? = nil, cue: inout Cue?) -> VisitBeat? {
         let u = o.unit
         let pad = min(3.05*u,(bounds.z-bounds.x)*0.43)
         let height = min(2.87*u,(bounds.w-bounds.y)*0.42)
@@ -189,10 +190,15 @@ struct GuestVisit {
         case .groom:
             radius = 1.31
             heading = side*0.57
-            duration = 6.54
+            duration = 11.59
             next = .nap
         case .nap:
-            radius = 1.18
+            // One cat takes the warm spot. Both then shuffle a paw's
+            // width to share it. Keep the ordinary lane and speed guards.
+            let steal = smooth(0.26,1.79,age)
+            let share = smooth(1.72,3.08,age)
+            radius = lerp(1.65,1.21,steal)
+            base.x -= side*u*(0.43*steal-0.31*share)*(lap.isMultiple(of:2) ? 1 : -1)
             heading = side*0.39
             duration = 24+9*max(first.hesitation,second.hesitation)
             next = .rally
@@ -240,16 +246,29 @@ struct GuestVisit {
                 b.guide.rest = 2.86
                 exchange(here,radius:radius,a:&a,b:&b,cue:&cue)
             case .groom:
-                a.guide.rest = 2.86
-                b.guide.rest = 2.86
+                // Lower the hips before curling the tail after the chase.
+                // A sudden sit can whip the tip past the other cat.
+                a.guide.rest = lerp(1.84,2.44,sat(t/1.06))
+                b.guide.rest = lerp(1.84,2.44,sat(t/1.12))
                 a.art.play(.wash,age:t,dt:dt,weight:ease,side:-side)
                 b.art.play(.wash,age:max(0,t-1.24),dt:dt,weight:ease,side:side)
                 b.blink = ease*window(t,0.33,0.72,1.04,1.36)
                 a.face.head = side*0.16*window(t,4.22,4.76,5.12,5.69)
+                GuestMoments.tease(t-4.47,host:&a,visitor:&b,side:side,short:o.resolvedAppearance.shortTail,
+                                   gap:(there.center-center)/u,tip:tip,style:second)
+                let yawn = t-7.67
+                if lap.isMultiple(of:2) {
+                    GuestMoments.yawn(yawn,first:&a,next:&b,delay:1.01+0.48*second.hesitation)
+                } else {
+                    GuestMoments.yawn(yawn,first:&b,next:&a,delay:1.01+0.48*first.hesitation)
+                }
             case .nap:
-                a.guide.rest = o.sleepDelay-1.68+t
-                b.guide.rest = o.sleepDelay-1.68+max(0,t-0.89)
-                a.face.ear.x = 0.18*window(t,9.46,9.62,9.71,9.96)
+                let corner = lap.isMultiple(of:2) ? side : -side
+                GuestMoments.listen(t,who:&a,side:corner,angle:heading)
+                GuestMoments.listen(t-0.29,who:&b,side:corner,angle:other)
+                a.guide.rest = t > 3.54 ? o.sleepDelay-1.68+t-3.54 : (arrived ? 2.86 : 0)
+                b.guide.rest = t > 4.30 ? o.sleepDelay-1.68+t-4.30 : (arrived ? 2.86 : 0)
+                a.face.ear.x += 0.18*window(t,9.46,9.62,9.71,9.96)
                 b.face.tip = 0.26*window(t,9.12,9.42,9.65,10.07)
             default: break
             }

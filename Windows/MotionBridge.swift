@@ -27,7 +27,7 @@ private var arrival: V2?
 @_cdecl("pet_init")
 public func petInit(_ seed: UInt32) -> Int32 {
     desk = Workbench()
-    motion = Motion(companionSeed: UInt64(seed) + 1,live:true)
+    motion = Motion(companionSeed: UInt64(seed) + 1,live:true,projectTail:Rig.projectTail)
     preview = ActivityPreview()
     destination=nil
     arrival=nil

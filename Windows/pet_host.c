@@ -86,3 +86,28 @@ const PetFrame *pet_preview(int demo, float elapsed, int pixels) {
     return region(addr, sizeof(PetFrame));
 }
 int pet_cue(void) { return w2c_pet_pet_cue(&core); }
+
+#ifdef MIKAN_LAB
+const char *lab_label(int menu,int index) {
+    u32 address=w2c_pet_pet_lab_name(&core,menu,index);
+    const char *text=address ? region(address,128) : NULL;
+    return text && memchr(text,0,128) ? text : NULL;
+}
+int lab_sample(int action,int coat,int mood,int seed,int fixed,int slot,int frame,int pixels,
+               PetFrame *out,LabPoint *points) {
+    u32 address=w2c_pet_pet_lab(&core,action,coat,mood,seed,fixed,slot,frame,pixels);
+    if(!address) return 0;
+    unsigned char *block=region(address,sizeof(out->uniforms)+(LAB_POINTS+2)*sizeof(LabPoint));
+    memset(out,0,sizeof(*out));
+    memcpy(out->uniforms,block,sizeof(out->uniforms));
+    memcpy(points,block+sizeof(out->uniforms),LAB_POINTS*sizeof(LabPoint));
+    LabPoint prop[2];
+    memcpy(prop,block+sizeof(out->uniforms)+LAB_POINTS*sizeof(LabPoint),sizeof prop);
+    out->item=prop[0].x;
+    out->itemX=prop[0].y;
+    out->itemY=prop[0].z;
+    out->itemSize=prop[0].w;
+    out->itemAlpha=prop[1].x;
+    return 1;
+}
+#endif

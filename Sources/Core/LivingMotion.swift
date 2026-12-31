@@ -18,6 +18,13 @@ struct Expression {
     var reach: Float = 0
     var press: Float = 0
     var tip: Float = 0
+    var rest = RestDetails()
+    var visor: Float = 0       // right pad on the rim, never both paws
+    var offered: Float = 0    // signed visitor-facing tail offer
+    var tapAt = V3.zero       // local projected paw contact, then strength
+    var guardTail = V3.zero   // flick, swing to the other side, pin
+    var release: TailRelease?
+    var guarding: Bool { max(abs(offered),guardTail.x,guardTail.y,guardTail.z) > 0.012 }
 
     func raisedPaw(side: Float) -> V3 {
         V3(side*(0.53+reach*1.05),0.84+0.58*reach-0.41*press,1.07+0.4*reach)
@@ -52,7 +59,10 @@ extension ResolvedAppearance {
             let look = window(t,0.26,0.94,1.24,1.84) - window(t,1.71,2.28,2.73,3.42)
             return -side*1.24*look
         }
-        let spin = chaseTurns*tau*smooth(0.34,3.32,t)
+        // The shoulders lead, the second lap catches up. Both ends still
+        // have zero velocity, including the single turn of a heavier cat.
+        let u = smooth(0.34,3.32,t)
+        let spin = chaseTurns*tau*(u-0.16*u*(1-u))
         let skid = (tailStyle == .long ? 0.48 : 0.19)*window(t,2.84,3.23,3.32,3.72)
         return -side*(spin+skid)
     }
@@ -64,6 +74,8 @@ extension ResolvedAppearance {
 
     func chasingTail(_ art: inout ActivityPose, t: Float, weight: Float) {
         art.performance.pursuit = t
+        art.performance.focused = weight*window(t,0.11,0.27,2.82,3.38)
+        art.performance.crouch = weight*0.36*window(t,0.16,0.34,0.45,0.73)
         if shortTail {
             // Uncoil between the glances, rather than remaining bent towards
             // the first shoulder while looking over the second.
@@ -170,6 +182,9 @@ struct NightTyping {
 
 struct LivingMotion {
     private var attention = Attention()
+    private var settling: RestCycle
+    private var recallAge: Float = 10
+    mutating func called() { recallAge = 0 }
     private var effort: Float = 0
     private var phase: Float = 0
     private var rest: Float = 0
@@ -182,12 +197,13 @@ struct LivingMotion {
     private var signal = false
     private var untilSignal: Float = 0
     private var nextQuirk: Float
-    private var quirk = 0
+    private var quirk = IdleGesture.sneeze
     private var quirkAge: Float = 10
     private var identity = ""
 
     init(seed: UInt64) {
         random = ActivityRandom(seed:seed ^ 0xa5c19ef1)
+        settling = RestCycle(seed:seed)
         nextQuirk = random.next(37,83)
     }
     mutating func heardSomething() {
@@ -205,6 +221,8 @@ struct LivingMotion {
         defer { signal = false }
         if protected {
             attention = Attention()
+            settling.reset()
+            recallAge = 10
             quirkAge = 10
             return
         }
@@ -220,7 +238,10 @@ struct LivingMotion {
         attention.apply(dt,local:local,motion:step,signal:signal,available:free && idle,
                         sleeping:sleeping,style:style,offset:&e)
         if signal && !idle && p.coverEyes == 0 { e.ear.y += 0.07 }
+        recallAge += dt
         if !precise {
+            let flick = 0.44*window(recallAge,0,0.08,0.14,0.38)
+            if local.x < 0 { e.ear.y += flick } else { e.ear.x += flick }
             // Keep each breath continuous across a sprint, landing and recovery.
             let pant = sin(p.time*2.04+sin(p.time*0.88)*0.46)
             e.breath = effort*(0.045*sin(phase)-0.021*pant)+p.sleep*(sin(phase)-pant)*0.019
@@ -228,12 +249,16 @@ struct LivingMotion {
             rest = loading > 0.10 ? rest+dt : 0
             let settle = smooth(0.37,p.activity.loaf > 0 ? 4.9 : 1.43,rest)
             e.melt = loading*settle*min(1.14,traits.anatomy.width)
-            e.drape = p.activity.performance.repose.lounge*p.activity.performance.perch
+            settling.apply(dt,pose:p,expression:&e,loading:rest,
+                mayTurn:(idle || active == .nap) && p.activity.performance.perch < 0.01,style:style)
             let lock = max(p.activity.performance.hide,p.activity.performance.spin,p.sleep)
             let pull = (p.turn*0.23+p.brake*0.15)*(1-lock)
             velocity += dt*((pull-swing)*121 - velocity*(17-3.4*traits.anatomy.mane))
             swing += dt*velocity
             e.lag = (1-lock)*swing*(traits.shortTail ? 0.38 : traits.tailStyle == .long ? 1.22 : 1)
+        } else {
+            settling.reset()
+            rest = 0
         }
         wake += dt
         if lastSleep > 0.7 && p.sleep <= 0.7 {
@@ -253,42 +278,17 @@ struct LivingMotion {
                 e.tip += 0.35*sin(9*wake)*window(wake,0,0.32,0.79,1.23)
             }
         }
-        if free && idle && !sleeping && p.walk < 0.12 && p.sleep < 0.1 && o.habits.canPlay {
+        if free && idle && p.renderSize == 0 && !sleeping && p.walk < 0.12 && p.sleep < 0.1 && o.habits.canPlay {
             if time >= nextQuirk {
                 quirkAge = 0
-                quirk = Int(random.next(0,5))
+                quirk = random.pick(IdleGesture.allCases) { $0 == quirk ? 0 : 1 }
                 nextQuirk = time+random.next(83,181)
             }
             quirkAge += dt
-            if quirkAge < 3.8 { idleBeat(quirk,age:quirkAge,pose:&p,expression:&e) }
+            if quirkAge < 3.8 { quirk.perform(quirkAge,pose:&p,expression:&e) }
         } else { quirkAge = 10 }
         e.ear *= 1-0.63*traits.anatomy.fold
         p.expression = e
     }
 
-    // Autonomous beats own no input and never replace a requested performance.
-    private func idleBeat(_ index: Int, age t: Float, pose p: inout Pose, expression e: inout Expression) {
-        switch index {
-        case 0: // A sneeze that never arrives.
-            p.activity.performance.inhale = window(t,0,0.71,0.83,1.12)+0.51*window(t,1.27,1.53,1.68,1.99)
-            p.slowBlink = max(p.slowBlink,window(t,1.53,1.87,2.21,2.6))
-            p.activity.performance.tongue = window(t,2.12,2.23,2.29,2.46)
-        case 1: // One paw up, completely lost the thread of washing.
-            e.paw = window(t,0,0.46,1.98,2.61)
-            e.head += 0.45*window(t,0.28,0.49,1.84,2.32)
-            p.activity.performance.tongue = 0.69*window(t,0.18,0.28,2.54,2.93)
-        case 2:
-            e.ear.y += 0.32*window(t,0,0.11,0.28,0.56)
-            e.head -= 0.53*window(t,0.13,0.46,2.04,2.64)
-            p.activity.performance.focused = window(t,0.16,0.30,2.22,2.48)
-            p.activity.chew = window(t,0.61,0.84,1.81,2.12)*(0.23+0.21*sin(34*t))
-        case 3: // Two false starts, then tuck the paws away.
-            p.activity.performance.crouch = 0.44*window(t,0,0.49,0.52,0.93)+0.30*window(t,0.98,1.23,1.42,1.73)
-            p.activity.loaf = window(t,1.67,2.43,3,3.78)
-        default:
-            e.paw = -window(t,0.18,0.42,0.83,1.34)
-            e.nod += 0.37*window(t,0.36,0.7,1.15,1.62)
-            p.activity.sniff = window(t,1.09,1.4,2.26,2.48)*(0.56+0.31*cos(13*t))
-        }
-    }
 }

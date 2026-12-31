@@ -23,6 +23,13 @@ typedef struct {
     PetItem extra;
     uint32_t lifeNote;
 } PetFrame;
+#ifdef MIKAN_LAB
+typedef struct { float x,y,z,w; } LabPoint;
+enum { LAB_POINTS = 71 };
+const char *lab_label(int menu,int index);
+int lab_sample(int action,int coat,int mood,int seed,int fixed,int slot,int frame,int pixels,
+               PetFrame *out,LabPoint *points);
+#endif
 int pet_start(uint32_t seed);
 int pet_exchange(int op, int value, double utc, const void *in, uint32_t bytes, void *out, uint32_t capacity);
 void pet_stop(void);

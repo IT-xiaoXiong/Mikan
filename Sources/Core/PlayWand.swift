@@ -29,6 +29,7 @@ struct PlayWand {
     private var direction: Float = 0
     private var side: Float = 1
     private var pressure: Float = 0
+    private var swipe: Float = 0
     private var release: Float?
     var tugging: Bool { stage == .tug && !finishing }
     private var closing: Float = 0
@@ -203,6 +204,18 @@ struct PlayWand {
             art.lick = weight*window(age,1.00,1.17,1.30,1.54)
             art.performance.content = art.lick
             complete = age>1.72
+        }
+        // The feather can cross the nose or trigger a pounce halfway
+        // through a swat. Bring that paw back before lifting the other.
+        if live && (art.performance.bat > 0 || swipe != 0) {
+            let target = art.side*art.performance.bat
+            let step = 5.2*dt
+            swipe += min(step,max(-step,target-swipe))
+            art.performance.bat = abs(swipe)
+            if swipe != 0 {
+                art.side = swipe > 0 ? 1 : -1
+                art.performance.crouch = max(art.performance.crouch,0.34*abs(swipe))
+            }
         }
         if complete {
             stage = .follow

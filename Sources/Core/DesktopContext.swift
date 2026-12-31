@@ -12,6 +12,8 @@ struct DesktopContext {
     var pointer = PointerRole.arrow
     var window: V4?
     var editor: V4?
+    // Lessons play a recorded hand path relative to the stock prop anchor.
+    var isLesson = false
 
     // Only two horizontal surfaces with known geometry qualify. Clip against
     // the current monitor first, then reserve room at both ends for the feet.

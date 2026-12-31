@@ -46,6 +46,7 @@ struct Delivery {
     private var previousPerformance = PlayMotion()
     private var keyboard = TinyKeyboard()
     var codeTaps = WorkPanel.Taps()
+    var office = WorkActing()
     var workmateMode = WorkmateMode.clean
     var workmate: Workmate?
     var workingMask = 0
@@ -55,7 +56,10 @@ struct Delivery {
     private var completionEnd: Float { Float(completionHops-1)*Self.hopPeriod + 1.1 }
     private(set) var actor: WorldActor?
     var scripted: Bool { runner.current != nil }
-    var active: Bool { scripted || action != nil || (state != .idle && (state != .done || age < completionEnd)) }
+    var active: Bool {
+        scripted || action != nil || (state != .idle &&
+            (state != .done || age < office.doffTime+completionEnd+office.stretchTime))
+    }
     var speech: String? {
         if age > 0, case let .say(text,_) = runner.current { return text }
         return nil
@@ -262,7 +266,7 @@ struct Delivery {
     mutating func perform(_ dt: Float, center: V2, unit: Float, pose p: inout Pose, cue: inout Cue?,
                           options: Options = Options()) {
         let (spec,prop) = performance
-        let t = scripted ? runner.elapsed : age
+        let t = scripted ? runner.elapsed : max(0,age-office.doffTime)
         let beat = t.truncatingRemainder(dividingBy:4.5)
         let weight = scripted ? runner.weight :
             smooth(0,0.22,t) * (state == .done ? 1-smooth(completionEnd-0.36,completionEnd,t) : 1)
@@ -270,6 +274,10 @@ struct Delivery {
         let restingYaw = p.yaw
         let seat = max(p.sit,scripted ? smooth(0,0.22,age) : weight)
         p.activity = ActivityPose()
+        if state == .done && !scripted && action == nil && office.finish(age,end:completionEnd,pose:&p) {
+            age += dt
+            return
+        }
         p.activity.workmates = visit(at:t)
         if case .party = p.activity.workmates, workmateMode == .partner { p.activity.workingMask = workingMask }
         p.sit = seat
@@ -277,17 +285,13 @@ struct Delivery {
         switch spec.animation {
         case .console:
             if scripted && runner.previousElapsed < 0 { codeTaps = WorkPanel.Taps() }
-            var panel = codeTaps.frame(at:t)
+            var panel = codeTaps.frame(at:scripted ? t : WorkActing.typingTime(t))
             if scripted { panel.reveal *= weight }
             p.activity.workPanel = panel
             p.tilt = -0.085 * panel.focus.x * panel.reveal
             p.slowBlink = window(t.truncatingRemainder(dividingBy:6.4),5.79,5.94,6.0,6.20)
-            if !scripted && t >= 180 {
-                let late = (t-180).truncatingRemainder(dividingBy:113)
-                p.expression.nod = 0.21*window(late,0.13,1.22,1.31,1.56)
-                p.slowBlink = max(p.slowBlink,window(late,0,1.04,1.32,1.48))
-                p.expression.ear.x = 0.35*window(late,1.35,1.48,1.67,2.24)
-                p.activity.performance.yawnGap = 0.55*window(late,1.78,2.46,2.94,3.38)
+            if !scripted {
+                actor = office.work(t,dt:dt,center:center,unit:unit,helpers:workmateMode != .clean,pose:&p)
             }
         case .peek:
             p.tilt = weight * (0.68 + 0.30*sin(2*t))
@@ -327,6 +331,7 @@ struct Delivery {
             // Keep the ear within reach, even on the narrow taskbar.
             p.slowBlink = window(beat,3.11,3.29,3.35,3.59)
             p.interest = weight * (0.46+0.23*sin(2.6*t))
+            if !scripted && state == .waitingApproval { WorkActing.listen(t,pose:&p) }
         case let .activity(action):
             var time = action == .puff || action == .wash ? beat : t.truncatingRemainder(dividingBy:action.duration)
             var turns: Float = 2
@@ -399,6 +404,12 @@ struct Delivery {
             p.expression.press = contact
             p.expression.nod = 0.17*contact
             p.expression.ear.y = 0.28*window(t,0,0.12,0.35,0.56)
+            // The beetle is free of the pad before the two repair taps.
+            if t > 2.39 && t < 4.03 {
+                var repair = codeTaps.frame(at:t-2.39)
+                repair.reveal *= 1-smooth(3.55,4.03,t)
+                p.activity.workPanel = repair
+            }
             let paw = p.expression.raisedPaw(side:-1)
             let depth = paw.z*cos(p.yaw)-paw.x*sin(p.yaw)
             let underPad = V2(paw.x*cos(p.yaw)+paw.z*sin(p.yaw),-0.49-depth*floorProjection)

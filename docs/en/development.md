@@ -34,6 +34,28 @@ Start from **Play → Play together**. Hold still as the cat sneaks closer. Turn
 
 In **Play → Invite a cat for 5 minutes → Invite with a share code…**, paste a `MIKAN1-` or `MIKAN2-` cat code. The two cats greet each other, play catch, chase, wash and nap. Choose **End visit** to stop early. Visits require the desktop. The [life and visitor suite](../../Tests/LifeTests.swift) exercises transitions, timing and cleanup. The Mac `--visit-run` and Windows `guest.py windows --qa` checks additionally cover window ownership, visibility, click-through and code invitations.
 
+### Five motion and play passes
+
+These changes are in the same development build. The five passes do not assign version numbers. The [motion regression suite](../../Tests/NewMotionTests.swift) checks the transitions alongside the existing action and catalog tests.
+
+| Pass | What to try | What to check |
+| --- | --- | --- |
+| 1. Tail pursuit | Play the tail action with all three tail lengths. Repeat with a short-legged cat. | The outside feet take wider steps. The tip stays attached. A bobtail looks for it. The desktop can end with a nibble, a wobble, a wash, a sneeze or a cuddle. |
+| 2. Daily movement | Watch a loaf settle, a window lounge, a box landing and a long nap. Interrupt a belly-up nap. | Paws drape in sequence, a broad cat wriggles into the box, the limbs fold back before waking. In free time watch for a brief dash and small distractions. |
+| 3. Invitations | With the cat seated, sweep twice above the ears, move up and down beside a cheek, or trace a circle just outside the body. Stroke the moving tail tip and move away between passes. | Follow the eyes and ear first. The third touch depends on tail and temperament. In spontaneous play wait for a freeze or sweep the ball as it enters or leaves the box. No press or drag is needed. |
+| 4. A visit | Watch a visit past the first chase. Try a bobtail resident as well. | The visitor follows the visible tip or sniffs. One yawn follows another. Both turn to a corner and make room to sleep. |
+| 5. Optional AI | With a partner, start a job, add a second task, request approval, report an error and resume the same task while the beetle is visible. Finish from the working screen. | The helper tugs before the cat looks up. Watch the repair taps, visor, celebration and stretch. A still-valid parked game can then resume. |
+
+For the pointer games choose **Follow** with autonomous play enabled or **Roam**, use an ordinary arrow and wait until the cat settles away from typing, menus and other toys. A single slow approach should still let the cat back up. An unanswered invitation should end on its own.
+
+Recall the cat and start a job in separate runs. Try both mid-turn and with the tip tucked under the chin. The tail should stay in frame and the front paws should come down before the panel opens. Switch from pursuit to the feather and watch the cat retract the swatting paw as it crouches for the first pounce.
+
+### Developer motion lab
+
+Run the [Mac launcher](../../motion-lab.sh) from the project root with `./motion-lab.sh`. Use `--build` to compile only or `--check` for a Metal replay test. You can also open `.build/Mikan-Lab.app` directly in Finder. With the existing Windows tools and VM, run `bash Windows/build.sh --lab`, then `python3 Windows/guest.py lab`. The executables in `.build/windows/lab/` are independent of the normal build and installer.
+
+Choose the same cat, temperament, seed and frame on both systems. Watch all three tails side by side, or inspect a single tail. Use the slider, pause, step, loop and 0.25–2× speeds. Enter any seed from 0 to 9999. Changing actions rewinds the timeline. Changing coats or temperaments preserves the frame. Enable fixed view and bones to see the desktop crop as a dashed outline. The extra margin reveals any clipped tail tips. Disabling fixed view centers the pelvis. Green and orange distinguish supporting and lifted pads, yellow estimates the center of mass, and mint tracks the tip. Save a reference frame to overlay the bones in pink. It stores joint data and a label locally in `motion-reference.json` beside the Mac lab app or `motion-reference.dat` beside the Windows lab. The lab uses synthetic input and never saves desktop images. Check actual ledges, hover behavior and window ownership separately in the app.
+
 ## Local graphical checks
 
 On a Mac with Metal, run `MIKAN_PIXEL_REFERENCE=41b4af6 ./test.sh` to include the [catalog pixel regression](../../Tests/CatalogPixels.swift). It exports the specified local Git revision and uses the same GPU and optimization settings for both versions. With a thirteen-cat reference it compares 6,435 BGRA frames and checks 873 additions for visible output. Use `MIKAN_PIXEL_REFERENCE=550660f ./test.sh` for the pre-feature fourteen-cat baseline. That compares 6,930 frames across the original 55 previews, three sizes and three sample times, plus 378 visibility checks for the three new lessons. A full 58-preview reference compares all 7,308 frames.
