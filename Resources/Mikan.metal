@@ -66,6 +66,7 @@ struct CatParams {
     float4 neckAnchor;  // 胸颈投影 u、v、深度、头部滚转角
     float4 eye2;        // 自定义右眼 RGB、异瞳开关
     float4 workPanel;   // reveal, tap index + progress, projected focus xy
+    float4 expression;  // eye lead xy, signed near-eye opening, working helper mask
     Cap2D caps[56];
     Ellip2D ellips[20];
 };
@@ -322,9 +323,9 @@ inline float3 paintFace(float3 base, float3 h, float3 r, float aa, constant CatP
     float happy = c.fx2.x;
     bool silver = c.tailInfo.w > 0;
     float dizzy = c.fx0.y;
-    float lookX = clamp(c.pupil.w, -1.0, 1.0);
+    float lookX = clamp(c.pupil.w + c.expression.x, -1.0, 1.0);
     if (c.workPanel.x > 0.0) lookX = mix(lookX,0.57*c.workPanel.z,c.workPanel.x);
-    float lookY = clamp(c.lid.w, -1.0, 1.0);
+    float lookY = clamp(c.lid.w + c.expression.y, -1.0, 1.0);
     float hollow = c.eye.w;
     float3 pupilCol = c.pupil.rgb;
     float3 lidCol = c.lid.rgb;
@@ -367,6 +368,11 @@ inline float3 paintFace(float3 base, float3 h, float3 r, float aa, constant CatP
         }
 
         float open = clamp(1.0 - blink, 0.0, 1.0);
+#if MIKAN_CUSTOM
+        // Keep the classic eye math on the base pipeline. Even a zero
+        // extra lid input can change rounding in the optimized composite.
+        open = max(open, s*c.expression.z);
+#endif
         float closedMask = max(happy, 1.0 - smoothstep(0.28, 0.55, open));
         if (closedMask > 0.5) {
             // Happy crescent / sleepy curved lid line.
@@ -1425,6 +1431,9 @@ inline float4 workFriends(float2 uv, constant CatParams &c, float aa, texture2d<
     float side = uv.x<0 ? -1.0 : 1.0;
     bool upper = uv.y> -0.056;
     float id = (upper ? 0.0 : 2.0)+(side>0 ? 1.0 : 0.0);
+    // A zero mask keeps the original all-four party. A live group shows
+    // only helpers with a current job, one per client drawing.
+    if (c.expression.w > 0.0 && fract(floor(c.expression.w/exp2(id))*0.5) < 0.25) return 0;
     float show = smoothstep(0.045+0.106*id,0.74+0.08*id,c.workPanel.x);
     if (show<=0.001) return 0;
     float t = c.view.z;

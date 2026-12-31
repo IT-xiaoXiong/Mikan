@@ -4,7 +4,7 @@ enum PropFrames {
     static let cell = 160
     static let span: Float = 4.5
     static let columns = 16
-    static let rows = 20
+    static let rows = 24
 
     static func index(_ p: WorldActor) -> Int {
         func loop(_ rate: Float) -> Int {
@@ -13,6 +13,10 @@ enum PropFrames {
         }
         let state = Int((sat(p.progress)*15).rounded())
         switch p.kind {
+        case .paper: return 320+loop(1/tau)
+        case .leaf: return 336+loop(1/tau)
+        case .sunshine: return 352
+        case .bug: return 368+loop(1/tau)
         case .cup: return 288+loop(1)
         case .pill: return 304+loop(1)
         case .none: return -1
@@ -34,13 +38,14 @@ enum PropFrames {
 
     #if !os(WASI)
     static func sample(row: Int, column: Int) -> WorldActor {
-        let index: [WorldActorKind] = [.box,.bowl,.litter,.litter,.bird,.bird,.yarn,.yarn,.heart,.butterfly,.fish,.fish,.water,.water,.laser,.feather,.bird,.bird,.cup,.pill]
+        let index: [WorldActorKind] = [.box,.bowl,.litter,.litter,.bird,.bird,.yarn,.yarn,.heart,.butterfly,.fish,.fish,.water,.water,.laser,.feather,.bird,.bird,.cup,.pill,.paper,.leaf,.sunshine,.bug]
         let state = Float(column)/15
         let phase = (Float(column)+0.01)/16
         let direction: Float = row%2 == 0 ? -1 : 1
         var p = WorldActor(kind:index[row],position:.zero,facing:direction,reveal:1,progress:state,
                            scale:Float(cell)/span)
         switch p.kind {
+        case .paper,.leaf,.bug: p.phase = phase*tau
         case .cup,.pill: p.phase = phase
         case .laser: p.phase = phase*tau/6
         case .feather: p.phase = state*2.50-1.25

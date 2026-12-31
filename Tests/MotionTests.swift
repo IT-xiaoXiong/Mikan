@@ -724,6 +724,7 @@ import simd
         try testGinkgo()
         testWheel()
         try testContracts()
+        testLiveCompanion()
         try testReminders()
         try testAgentBridge()
         try testRecipes()

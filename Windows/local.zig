@@ -94,7 +94,7 @@ fn link(input: []u8, output: []u8, n: *u32) !c_int {
         first = false;
         try std.json.stringify(key, .{}, writer);
         try writer.writeByte(':');
-        if (eq(u8, key, "urgent") or eq(u8, key, "sticky")) {
+        if (eq(u8, key, "urgent") or eq(u8, key, "sticky") or eq(u8, key, "heartbeat")) {
             if (eq(u8, val, "1") or eq(u8, val, "true")) try writer.writeAll("true") else if (eq(u8, val, "0") or eq(u8, val, "false")) try writer.writeAll("false") else return invalid;
         } else if (eq(u8, key, "ttl") or eq(u8, key, "retryMinutes") or eq(u8, key, "snoozeMinutes")) {
             const v = try std.fmt.parseUnsigned(u32, val, 10);

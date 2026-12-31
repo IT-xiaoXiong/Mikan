@@ -28,6 +28,7 @@ enum PawBeat {
 }
 
 struct Pose {
+    var expression = Expression()
     var activity = ActivityPose()
     var notchClip = V4.zero  // 局部 UV，全零时不裁切
     var renderSize: Float = 0

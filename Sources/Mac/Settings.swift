@@ -202,7 +202,7 @@ struct SettingsView: View {
                                 .lineLimit(1).minimumScaleFactor(0.80)
                             Spacer(minLength:0)
                         }
-                        .padding(.horizontal,10).frame(height:44)
+                        .padding(.horizontal,10).frame(height:34)
                         .background(RoundedRectangle(cornerRadius:11)
                             .fill(selected ? tint.opacity(0.15) : Color.secondary.opacity(0.07)))
                         .contentShape(Rectangle())

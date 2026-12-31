@@ -6,6 +6,7 @@ final class PetView: NSView {
     private let surface = CAMetalLayer()
     private let viewport = CALayer()
     private let prop = WorldPropLayer()
+    private let extraProp = WorldPropLayer()
     private let onDesktop: Bool
     private let renderer: Renderer
     private var scratches: [RenderScratch]
@@ -19,6 +20,7 @@ final class PetView: NSView {
         let span: Float
         let frame, clip: CGRect?
         let actor: WorldActor?
+        let extra: WorldActor?
         let size: Int
         let scale: CGFloat
     }
@@ -31,6 +33,9 @@ final class PetView: NSView {
     private var displayed = 0
     #if MIKAN_QA
     var presented = 0
+    var presentingPair: Bool { !prop.isHidden && !extraProp.isHidden }
+    var presentingExtra: Bool { !extraProp.isHidden }
+    var presentingAnyProp: Bool { !prop.isHidden || !extraProp.isHidden }
     var presentationTimes: [CFTimeInterval] = []
     var acquireCosts: [Double] = []
     var encodeCosts: [Double] = []
@@ -60,6 +65,7 @@ final class PetView: NSView {
             host.addSublayer(viewport)
             viewport.addSublayer(surface)
             viewport.addSublayer(prop)
+            viewport.addSublayer(extraProp)
             surface.presentsWithTransaction = true
             layer = host
         } else {
@@ -78,11 +84,12 @@ final class PetView: NSView {
         latest = nil
         surface.isHidden = true
         prop.update(nil,scale:1)
+        extraProp.update(nil,scale:1)
     }
 
     @discardableResult
     func draw(_ pose: Pose, options: Options, span: Float = canvasSpan, frame: CGRect? = nil,
-              clip: CGRect? = nil, actor: WorldActor? = nil) -> Bool {
+              clip: CGRect? = nil, actor: WorldActor? = nil, extra: WorldActor? = nil) -> Bool {
         guard bounds.width > 0, window != nil, !scratches.isEmpty, pendingFrames < 2 else { return false }
         let scale = window?.backingScaleFactor ?? 2
         let size = max(64, min(640, Int(((frame?.width ?? bounds.width) * scale).rounded())))
@@ -92,7 +99,7 @@ final class PetView: NSView {
             surface.drawableSize = CGSize(width: size, height: size)
             CATransaction.commit()
         }
-        latest = Sample(pose:pose,options:options,span:span,frame:frame,clip:clip,actor:actor,size:size,scale:scale)
+        latest = Sample(pose:pose,options:options,span:span,frame:frame,clip:clip,actor:actor,extra:extra,size:size,scale:scale)
         guard !waiting else { return false }
         waiting = true
         acquire.async { [weak self, surface] in
@@ -122,7 +129,7 @@ final class PetView: NSView {
 
     private func submit(_ request: Sample, to drawable: CAMetalDrawable) {
         let size = request.size, scale = request.scale
-        let clip = request.clip, actor = request.actor
+        let clip = request.clip, actor = request.actor, extra = request.extra
         #if MIKAN_QA
         let begin = CACurrentMediaTime()
         #endif
@@ -180,6 +187,7 @@ final class PetView: NSView {
                     }
                     self.viewport.masksToBounds = clip != nil
                     self.prop.update(actor,scale:scale)
+                    self.extraProp.update(extra,scale:scale)
                     if self.surface.frame != frame { self.surface.frame = frame }
                     self.surface.isHidden = false
                     drawable.present()
@@ -191,6 +199,7 @@ final class PetView: NSView {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             prop.update(actor,scale:scale)
+            extraProp.update(extra,scale:scale)
             CATransaction.commit()
             cmd.present(drawable)
             cmd.commit()

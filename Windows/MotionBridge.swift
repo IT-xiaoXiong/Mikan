@@ -13,7 +13,7 @@ public func petExchange(_ op: Int32, _ value: Int32, _ utc: Double) -> Int32 {
     desk.exchange(Int(op),value,Date(seconds:utc),motion:&motion,options:&options)
 }
 private let itemOffset = 16 + Rig.uniformCount * 4
-private let frame = UnsafeMutablePointer<Float>.allocate(capacity:itemOffset + 11)
+private let frame = UnsafeMutablePointer<Float>.allocate(capacity:itemOffset + 17)
 private var shelfHeight: Float = 0
 private var shelfEdge = 0
 private var preview = ActivityPreview()
@@ -27,7 +27,7 @@ private var arrival: V2?
 @_cdecl("pet_init")
 public func petInit(_ seed: UInt32) -> Int32 {
     desk = Workbench()
-    motion = Motion(companionSeed: UInt64(seed) + 1)
+    motion = Motion(companionSeed: UInt64(seed) + 1,live:true)
     preview = ActivityPreview()
     destination=nil
     arrival=nil
@@ -113,7 +113,9 @@ public func petEvent(_ kind: Int32, _ value: Int32, _ x: Float, _ y: Float) {
             motion.triggerTop(scene)
         }
     case 17: motion.protectInput(value != 0)
-    case 18: motion.lure(Lure(rawValue:Int(value)))
+    case 18:
+        if value == 0 { motion.putToysAway() }
+        else if let kind = Lure(rawValue:Int(value)) { motion.lure(kind) }
     case 19: displayOrigin=p; destination=nil
     case 20: destination=V4(displayOrigin.x,displayOrigin.y,x,y)
     case 21: arrival=p; destination=nil
@@ -127,6 +129,10 @@ public func petEvent(_ kind: Int32, _ value: Int32, _ x: Float, _ y: Float) {
     case 23: motion.hideLetters()
     case 24: motion.scroll(0,horizontal:Float(value),enabled:options.rolls)
     case 25: options.top.customSize = Float(value)
+    case 26:
+        if let game = Invitation(rawValue:Int(value)) { motion.together(game) }
+    case 27: motion.restoreLife(UInt32(bitPattern:value),id:options.appearanceIdentity,stamp:Int(x))
+    case 28: motion.clock(hour:Int(value),stamp:Int(x))
     default: break
     }
 }
@@ -148,7 +154,9 @@ public func petFrame(_ dt: Float, _ x: Float, _ y: Float, _ width: Float, _ heig
     motion.step(dt,mouse:V2(x,y),bounds:desktop,options:options,perch:shelf)
     var pose = motion.pose
     if demo > 0, demo <= Pastime.allCases.count {
-        pose = preview.sample(Pastime.allCases[Int(demo)-1],time:age,bubbles:options.habits.bubbles)
+        let action = Pastime.allCases[Int(demo)-1]
+        pose = preview.sample(action,time:age,bubbles:options.habits.bubbles,
+                              tail:action == .tail ? options.resolvedAppearance : nil)
         // A tray demo is still drawn over real buttons. Only an isolated
         // settings preview gets to use the full canvas.
         pose.clearance = motion.pose.visibleClearance
@@ -174,14 +182,16 @@ public func petFrame(_ dt: Float, _ x: Float, _ y: Float, _ width: Float, _ heig
     frame[13] = pose.dazed
     frame[14] = pose.activity.keyboard.reveal
     frame[15] = motion.invited ? 1 : 0
-    describe(demo == 0 ? motion.worldActor : nil,side:side,scene:motion.onTop ? motion.topStage.scenario : nil)
+    describe(demo == 0 ? motion.worldActor : nil,side:side,scene:motion.onTop ? motion.topStage.scenario : nil,
+             extra:demo == 0 ? motion.extraActor : nil)
     return copyUniforms(packed)
 }
 
-private func describe(_ item: WorldActor?, side: Float, scene: TopScenario? = nil) {
+private func describe(_ item: WorldActor?, side: Float, scene: TopScenario? = nil, extra: WorldActor? = nil) {
     let p = frame + itemOffset
-    p[0] = -1
-    for i in 1...4 { p[i] = 0 }
+    describeItem(item,p)
+    describeItem(extra,p+11)
+    p[16] = Float(bitPattern:motion.lifeNote)
     p[5] = side
     p[6] = scene.map { Float($0.rawValue) } ?? -1
     p[7] = Float(motion.pastime?.rawValue ?? -1)
@@ -194,6 +204,11 @@ private func describe(_ item: WorldActor?, side: Float, scene: TopScenario? = ni
         p[9]=point.x
         p[10]=point.y
     }
+}
+
+private func describeItem(_ item: WorldActor?, _ p: UnsafeMutablePointer<Float>) {
+    p[0] = -1
+    for i in 1...4 { p[i] = 0 }
     guard let item, item.reveal > 0 && item.opacity > 0 else { return }
     p[0] = Float(PropFrames.index(item))
     p[1] = item.position.x
@@ -210,13 +225,32 @@ private func copyUniforms(_ packed: [V4]) -> UnsafePointer<Float> {
     return UnsafePointer(frame)
 }
 
+// Reuse the scratch frame after the host has presented the first cat.
+// No second render or persistent texture allocation on ordinary frames.
+@_cdecl("pet_guest")
+public func petGuest(_ pixels: Float, _ res: Float) -> UnsafePointer<Float>? {
+    guard let visitor = motion.guestFrame else { return nil }
+    let cat = visitor.pose, o = visitor.options
+    for i in 0..<16 { frame[i] = 0 }
+    frame[0] = visitor.center.x
+    frame[1] = visitor.center.y
+    frame[2] = Float(motion.fps)
+    frame[3] = 1
+    frame[4] = cat.walk
+    frame[5] = cat.run
+    frame[6] = cat.sleep
+    frame[7] = cat.stretch
+    describe(nil,side:pixels)
+    return copyUniforms(Rig(cat,options:o).pack(o,pixels:pixels,fieldRes:res))
+}
+
 @_cdecl("pet_preview")
 public func petPreview(_ demo: Int32, _ elapsed: Float, _ pixels: Float) -> UnsafePointer<Float> {
     var options = options
     if let draft = desk.draft { options.activeCustomCat = draft }
     let id = Int(demo)
     if ReminderAction.allCases.indices.contains(id-100) {
-        let (pose, actor) = desk.preview(action:id-100,time:elapsed)
+        let (pose, actor) = desk.preview(action:id-100,time:elapsed,options:options)
         return drawStage(pose,actor:actor,span:6.1,pixels:pixels,options:options)
     }
     let guide = id-Demo.desktop.count
@@ -230,7 +264,7 @@ public func petPreview(_ demo: Int32, _ elapsed: Float, _ pixels: Float) -> Unsa
         cycle = PreviewCycle(options:options,demo:selected,topPreview:top)
     }
     cycle.options = options
-    let pose = selected == .keyboard && practice.active ? practice.sample(elapsed) : cycle.sample(elapsed)
+    let pose = selected == .keyboard && practice.active ? practice.sample(elapsed) : cycle.sample(elapsed,live:true)
     // 自定义档按左侧 322 pt 预览画布换算，猫咪和道具保持同一比例。
     let span = cycle.customTopPreview ? 322*3.55/options.top.customSize : top == nil ? cycle.span : max(7.1,cycle.span)
     var actor = top == nil ? cycle.previewItem : cycle.motion.worldActor

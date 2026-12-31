@@ -16,9 +16,27 @@ The motion tests run without a window server. Simulations at 30, 60 and 120 Hz c
 
 To try Ginkgo on launch, quit any running copy of Mikan and run `open dist/public/Mikan.app --args --preview-ginkgo`. The launch override alone leaves saved settings unchanged. Choosing a cat or editing preferences saves the current selection.
 
+## Local development in the 2.6 series
+
+These are suggested delivery batches. All features currently run together in the development tree. The app still identifies itself as 2.6.0 (build 22). A separate release needs its own selected changes, matching host and shader, and checks on both platforms. Changing a version string alone will include later features.
+
+| Suggested batch | User-visible changes | Checks |
+| --- | --- | --- |
+| 2.6.1 | Legacy reminders, recall during AI work, skit interruption and timing fixes | Keep old preferences, reminders and skits readable |
+| 2.6.2 | One-ear attention, gaze, breathing, settling, ledge drape, tail-length responses and wake variants | Respect eye cover, typing and requested poses |
+| 2.6.3 | Box ambush, Red Light, Green Cat, catch, paper flicks and feather tug | Pass clicks through, support box play at the bar and demonstrate real gestures |
+| 2.6.4 | Fish and leaf gifts, following sunlight, a box swallowing yarn and late-night drowsiness | Let a gesture change the ending and finish gracefully without input |
+| 2.6.5 | Favorite toy and corner, resuming after a break and overnight reunions | Separate residents and drop stale or relocated coordinates |
+| 2.6.6 | Independent AI tasks, renewals, approvals and several helpers together | Preserve source-only clients and keep approvals tied to their task |
+| 2.6.7 | A five-minute visit from a second cat | Invite a built-in, saved or one-off code guest without changing the resident |
+
+Start from **Play → Play together**. Hold still as the cat sneaks closer. Turn towards it and then away. Nudge yarn back to the cat or flick paper in any direction. Pull gently after a paw catches a feather. Look for a paw at the box rim and try the same side again. All these gestures work with the mouse buttons up. **Play guide** demonstrates eleven gestures, including the box, paper and stalking games. Spontaneous scenes need no unlocks. Quiet mode still accepts manual invitations.
+
+In **Play → Invite a cat for 5 minutes → Invite with a share code…**, paste a `MIKAN1-` or `MIKAN2-` cat code. The two cats greet each other, play catch, chase, wash and nap. Choose **End visit** to stop early. Visits require the desktop. The [life and visitor suite](../../Tests/LifeTests.swift) exercises transitions, timing and cleanup. The Mac `--visit-run` and Windows `guest.py windows --qa` checks additionally cover window ownership, visibility, click-through and code invitations.
+
 ## Local graphical checks
 
-On a Mac with Metal, run `MIKAN_PIXEL_REFERENCE=41b4af6 ./test.sh` to include the [catalog pixel regression](../../Tests/CatalogPixels.swift). It exports the specified local Git revision and uses the same GPU and optimization settings for both versions. With a thirteen-cat reference it compares 6,435 BGRA frames and checks 495 new Li Hua frames for visible output. A fourteen-cat reference compares all 6,930 frames across 55 previews, three sizes and three sample times.
+On a Mac with Metal, run `MIKAN_PIXEL_REFERENCE=41b4af6 ./test.sh` to include the [catalog pixel regression](../../Tests/CatalogPixels.swift). It exports the specified local Git revision and uses the same GPU and optimization settings for both versions. With a thirteen-cat reference it compares 6,435 BGRA frames and checks 873 additions for visible output. Use `MIKAN_PIXEL_REFERENCE=550660f ./test.sh` for the pre-feature fourteen-cat baseline. That compares 6,930 frames across the original 55 previews, three sizes and three sample times, plus 378 visibility checks for the three new lessons. A full 58-preview reference compares all 7,308 frames.
 
 Use a logged-in graphical session with Metal. The QA bundle has its own identifier and does not save preferences. Each process exits after its check.
 
@@ -83,18 +101,33 @@ HTTP binds only to `127.0.0.1`. The preferred port is `48291`, with a system-ass
 | `POST /v1/cat/preview` | `{"recipe":{"name":"Mikan","fur":"#FFB062"}}` / `{"code":"MIKAN1-…"}` | `mikan_preview_cat` |
 | `POST /v1/dismiss` | `{"id":"demo"}` | — |
 
-- Health returns the version, activity scope, current top placement and online flag. Notifications return an `id` for dismissal. Avoid the reserved `local-` and `status-` prefixes. Supported fields include `title`, `text`, `source`, `action`, `sticky`, `urgent`, `retryMinutes`, `snoozeMinutes` (both accept 1–1440 minutes, the latter is retained for backward compatibility) and `placement` (`auto`, `followCat`, `alwaysTopRight`). `mikan_remind` defaults to a sticky card with five-minute retries until dismissed with **知道了**. A user click can open a `callbackUrl` (or `callback` in links) only if [CompanionMessage.allowedCallback](../../Sources/Core/Reminder.swift) accepts the address.
-- The `state` values are `idle`, `thinking`, `working`, `waitingApproval`, `error` and `done`. Presence lasts 60 seconds by default. Optional `ttl` is 1–86400 seconds. Notifications have no additional deadline by default. The approval card has its own lifetime. Without an explicit `ttl`, it replays at `retryMinutes` intervals until acknowledged, dismissed or replaced by another status from the same `source`. Preview also accepts a Studio JSON object or complete recipe directly. Saving requires user confirmation.
+- Health returns the version, activity scope, current top placement and online flag. Notifications return an `id` for dismissal. Avoid the `local-` and `status-` prefixes and the task card format `status@<task_id>/<source>`. Other existing IDs such as `status@home` remain valid. Supported fields include `title`, `text`, `source`, `action`, `sticky`, `urgent`, `retryMinutes`, `snoozeMinutes` (both accept 1–1440 minutes, the latter is retained for backward compatibility) and `placement` (`auto`, `followCat`, `alwaysTopRight`). `mikan_remind` defaults to a sticky card with five-minute retries until dismissed with **知道了**. A user click can open a `callbackUrl` (or `callback` in links) only if [CompanionMessage.allowedCallback](../../Sources/Core/Reminder.swift) accepts the address.
+- The `state` values are `idle`, `thinking`, `working`, `waitingApproval`, `error` and `done`. Presence lasts 60 seconds by default. Optional `ttl` is 1–86400 seconds. Notifications have no additional deadline by default. The approval card has its own lifetime. Without an explicit `ttl`, it replays at `retryMinutes` intervals until acknowledged, dismissed or replaced by another status with the same `source` and optional `task_id`. Preview also accepts a Studio JSON object or complete recipe directly. Saving requires user confirmation.
 - Scripts take 1–16 steps and up to 30 seconds. A `move` takes one second and accepts `side` left, right, notch or pointer. Poses and props use the [script catalog](../../Sources/Core/ActionScript.swift). A `say` takes up to 240 characters of `text`. These last three steps use positive `duration` in seconds. A `wait` uses `seconds`. Pointer avoidance or recall interrupts playback.
-- The [MCP server](../../scripts/mikan_mcp.py) handles newline-delimited JSON-RPC over stdio. Settings inserts the installed script path in `mcpServers.mikan` for both the prompt and plain JSON. The client merges its configuration. An explicit source overrides `MIKAN_SOURCE`, followed by the client name or title. Inferred names are limited to 32 characters. Use `mikan_set_status` with `waitingApproval` and send the next status from that source to clear the card. Initialization and the first three tool descriptions include proactive suggestions by default. Set `MIKAN_AUTO_NOTIFY=0` and reload to disable them.
+- The [MCP server](../../scripts/mikan_mcp.py) handles newline-delimited JSON-RPC over stdio. Settings inserts the installed script path in `mcpServers.mikan` for both the prompt and plain JSON. The client merges its configuration. An explicit source overrides `MIKAN_SOURCE`, followed by the client name or title. Inferred names are limited to 32 characters. Use `mikan_set_status` with `waitingApproval` and send the next status for that same task to clear its card. Initialization and the first three tool descriptions include proactive suggestions by default. Set `MIKAN_AUTO_NOTIFY=0` and reload to disable them.
 
 The 28 `pose.kind` choices are peek, sit, hop, pat, roll, stretch, puff, wash, keyboard, sleep, console, dazed, loaf, nuzzle, caress, knead, belly, beg, pray, shake, scratch, tail, blep, sneeze, hiss, sploot, yawn, startle. The 10 `prop.kind` choices are cup, pill, heart, bowl, water, fish, yarn, box, butterfly, bird. The keyboard only animates taps. After adding options, run `./test.sh`. If the MCP catalog check detects changes, copy the generated `.build/mikan_mcp.py` over `scripts/mikan_mcp.py` and rerun the checks.
+
+### Parallel status updates
+
+Use a stable `task_id` of 1–64 ASCII letters, digits, `.`, `_` or `-` for a task within one source. Without an ID, the existing source-only status and its card ID stay intact. A heartbeat may only extend a matching, unexpired `working` or `thinking` state. Omit the title, message and callback. A late heartbeat cannot bring a task back or dismiss its approval. A status callback still needs a user click and an allowed URL. No window search or automatic approval takes place.
+
+Send the following as five separate requests to `POST /v1/status` or five calls to `mikan_set_status`. The fourth update leaves the review card alone. Only the fifth clears it.
+
+```jsonl
+{"source":"Codex","task_id":"build.1","state":"working","ttl":120}
+{"source":"Codex","task_id":"review.2","state":"waitingApproval","title":"Review"}
+{"source":"Codex","task_id":"build.1","state":"working","heartbeat":true,"ttl":120}
+{"source":"Codex","task_id":"build.1","state":"done"}
+{"source":"Codex","task_id":"review.2","state":"idle"}
+```
 
 ```sh
 ./test.sh
 python3 Tests/test_mikan_mcp.py
 ./build.sh --offline
 ./build.sh --qa
+.build/Mikan-QA.app/Contents/MacOS/Mikan --visit-run
 .build/Mikan-QA.app/Contents/MacOS/Mikan --preview-ginkgo --reminders-run
 .build/Mikan-QA.app/Contents/MacOS/Mikan --preview-ginkgo --office-run
 python3 Tests/test_mikan_mcp.py --live

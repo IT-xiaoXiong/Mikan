@@ -45,7 +45,8 @@ enum AgentRequest {
 
     struct Payload: Decodable {
         var id, source, title, text, body, callbackUrl, callback, placement: String?
-        var sticky, urgent: Bool?
+        var task_id: String?
+        var sticky, urgent, heartbeat: Bool?
         var retryMinutes, snoozeMinutes, ttl: Int?
         var action: ReminderAction?
         var state: AgentState?
@@ -59,6 +60,14 @@ enum AgentRequest {
         guard !source.isEmpty, source.count <= 64, (1...86400).contains(ttl), (1...1440).contains(retry),
               (1...1440).contains(p.snoozeMinutes ?? 10),
               p.title?.isEmpty != true, p.id?.isEmpty != true else { throw Failure.invalid }
+        if let task = p.task_id {
+            guard status, AgentTask.valid(task), source.utf16.count <= 128 else { throw Failure.invalid }
+        }
+        if p.heartbeat == true {
+            guard status, p.state == .working || p.state == .thinking,
+                  body.isEmpty, p.body?.isEmpty != false, p.title == nil,
+                  p.callback == nil, p.callbackUrl == nil else { throw Failure.invalid }
+        }
         var callback: URL?
         if let raw = p.callbackUrl ?? p.callback {
             guard let url = URL(string:raw), CompanionMessage.allowedCallback(url) else { throw Failure.invalid }
@@ -76,11 +85,14 @@ enum AgentRequest {
                                        callbackURL:callback,createdAt:now,expiresAt:p.ttl == nil ? nil : expiry)
         if status {
             guard let state = p.state else { throw Failure.invalid }
-            let presence = AgentPresence(state:state,source:source,ttl:Float(ttl))
+            let presence = AgentPresence(state:state,source:source,ttl:Float(ttl),
+                                         taskID:p.task_id,heartbeat:p.heartbeat ?? false)
             guard state != .idle, !body.isEmpty || state == .waitingApproval || p.title != nil else {
                 return .status(presence,nil)
             }
-            message.id = "status-" + source
+            message.id = presence.task.cardID
+            message.source = presence.task.label
+            if p.title == nil && state != .waitingApproval { message.title = message.source }
             message.approval = state == .waitingApproval
             if state == .waitingApproval {
                 // 审批卡仅受显式 ttl 限制，不继承状态动画的默认 60 秒期限。
@@ -93,7 +105,7 @@ enum AgentRequest {
             }
             return .status(presence,message)
         }
-        guard p.title != nil || !body.isEmpty, !message.id.hasPrefix("status-"), !message.id.hasPrefix("local-")
+        guard p.title != nil || !body.isEmpty, !AgentTask.owns(message.id), !message.id.hasPrefix("local-")
         else { throw Failure.invalid }
         return .notify(message)
     }

@@ -2,6 +2,33 @@ import Foundation
 import simd
 
 extension Rig {
+    // Curl around the same flank for the whole turn, regardless of which
+    // side faces the camera. Rotate each existing link instead of moving the
+    // root or stretching a Bézier from the pelvis to a fixed target.
+    mutating func pursueTail(_ phase: Float, side: Float, weight: Float) {
+        var original = V3(tail[0].x,tail[0].y,tail[0].z)
+        var point = original
+        for i in 1..<tail.count {
+            let joint = tail[i]
+            let next = V3(joint.x,joint.y,joint.z)
+            let delta = next-original
+            original = next
+            let u = (Float(i)-0.5)/Float(tail.count-1)
+            let length = simd_length(delta)
+            let start = delta/max(0.0001,length)
+            let wave = sin(5.4*phase-2.35*u)
+            let arc = 1.03 + 1.20*smooth(0,0.57,u) + 0.42*smooth(0.50,1,u) + 0.12*wave*u
+            let pitch = 0.10 + 0.19*wave*u + 0.37*smooth(0.77,1,u)
+            let chase = V3(-side*sin(arc)*cos(pitch),sin(pitch),-cos(arc)*cos(pitch))
+            // On the way in and out, route opposing tangents over the
+            // haunch so they do not cancel and snap through the body.
+            let lift = 3.8*weight*(1-weight)*smooth(0,0.88,-simd_dot(start,chase))
+            let direction = blend(start,chase,weight)+Y*lift
+            point += direction*(length/max(0.0001,simd_length(direction)))
+            tail[i] = V4(point,joint.w)
+        }
+    }
+
     // Follow the already simulated links, including their lag and individual
     // flicks. Give the tip most of the extra reach. At floor contact any
     // remaining length travels along the ground, but a hanging tip is free.

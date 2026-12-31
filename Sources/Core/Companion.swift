@@ -114,10 +114,13 @@ struct Companion {
     private var runBreak: RunBreak
     private var restAttention: Float = 0
     private var discovery: DesktopFind?
+    var day: CatDay?
+    var inStory: Bool { day?.occupied == true }
     private var affection = Affection()
     private var wildlife: WorldActor?
     private var wand: PlayWand?
     private var nextLure: Lure?
+    var tugging: Bool { wand?.tugging == true }
     var currentLure: Lure? { nextLure ?? wand?.kind }
     mutating func lure(_ kind: Lure?) {
         guard let kind else {
@@ -125,7 +128,9 @@ struct Companion {
             wand?.end()
             return
         }
-        guard !typing else { return }
+        // An explicit menu selection supersedes the previous typing streak.
+        // A new keystroke still withdraws the toy, even before it appears.
+        if typing { endInput() }
         offered = nil
         requested = nil
         pendingVisit = false
@@ -143,8 +148,43 @@ struct Companion {
     }
     private var sprint: LitterRun?
     private var offered: Pastime?
+    var ambushCount: Int { discovery?.strikesFromBox ?? 0 }
     var rallyCount: Int { discovery?.passes ?? 0 }
-    var worldActor: WorldActor? { discovery?.actor ?? wildlife ?? wand?.actor }
+    var worldActor: WorldActor? { day?.visible ?? discovery?.actor ?? wildlife ?? wand?.actor }
+    var extraActor: WorldActor? { day?.scene?.secondary ?? day?.parked }
+    mutating func cancelStory(at now: Float) {
+        // In roam mode the resting guide can reuse the last activity.
+        // Never carry a withdrawn story's pose into that guide.
+        if day?.scene != nil { art = ActivityPose() }
+        day?.cancel(now:now)
+    }
+
+    mutating func putToysAway(at now: Float) {
+        lure(nil)
+        guard let game = day?.scene?.kind ?? day?.pending?.kind ?? day?.intent?.kind else { return }
+        switch game {
+        case .statue,.yarn,.paper,.boxBall,.cuddle: cancelStory(at:now)
+        case .gift,.leaf,.sun,.greet: break
+        }
+    }
+
+    mutating func retirePlay() {
+        lure(nil)
+        summoned = false
+        pendingVisit = false
+        offered = nil
+        requested = nil
+        if busy { recalled = true }
+    }
+    // An isolated key can turn an ear. Only an actual typing streak
+    // needs the desktop and pauses the other cat.
+    var readyForVisit: Bool { !busy && currentLure == nil && !typing }
+
+    mutating func together(_ toy: Invitation, now: Float) {
+        retirePlay()
+        if day?.scene != nil { art = ActivityPose() }
+        day?.request(toy,now:now)
+    }
     private var nextGame: Float
     private var gamesSinceFind = 0
     private var mayVisitBar = true
@@ -163,7 +203,7 @@ struct Companion {
     private var pendingVisit = false
     var visiting: Bool { summoned || pendingVisit }
     var detached: Bool { mode != .follow && !visiting }
-    var readyForGesture: Bool { !busy && wand == nil && requested == nil && !typing && !pendingVisit }
+    var readyForGesture: Bool { !busy && !inStory && wand == nil && requested == nil && !typing && !pendingVisit }
     func needsWindow(at now: Float, automatic: Bool) -> Bool {
         if requested == .perch || requested == .lounge { return true }
         if action == .perch { return stage != .finish && stage != .dismount && stage != .home }
@@ -177,6 +217,7 @@ struct Companion {
     private static let moveDelay: Float = 0.64
     private var blockedFor: Float = 0
     private var boardTime: Float = 0
+    private var night = NightTyping()
     private var typing = false
     private var working = false
     private var workPoint: V2?
@@ -209,17 +250,26 @@ struct Companion {
     private(set) var ignoreWheelUntil: Float = 0
     var busy: Bool { action != nil }
 
-    func dress(_ pose: inout Pose, cue: inout Cue?) {
+    func dress(_ pose: inout Pose, cue: inout Cue?, options: Options) {
         pose.eating = 0
         pose.boxDepth = 0
         if !working && !typing { temper.express(&pose) }
-        discovery?.pose(&pose)
+        discovery?.pose(&pose,options:options)
         if let sound = discovery?.cue { cue = sound }
+        if live && action == .keyboard && stage == .play { night.express(&pose) }
+        if let story = day?.scene {
+            pose.expression = story.face
+            if story.kind == .boxBall { pose.boxDepth = story.primary?.progress ?? 0 }
+            if let sound = story.cue { cue = sound }
+        }
     }
-    var wantsKeys: Bool { action == .keyboard && stage == .play && art.keyboard.reveal > 0.84 }
+    var wantsKeys: Bool { action == .keyboard && stage == .play && art.keyboard.reveal > 0.84 && !night.resting }
     var resting: Bool { stage == .stay && busy }
 
-    init(seed: UInt64) {
+    private let live: Bool
+    init(seed: UInt64, live: Bool = false) {
+        self.live = live
+        if live { day = CatDay(seed:seed) }
         random = ActivityRandom(seed:seed)
         tour = Exploration(seed:seed)
         runBreak = RunBreak(seed:seed)
@@ -284,6 +334,7 @@ struct Companion {
     }
 
     mutating func endInput() {
+        night.stop()
         workPoint = nil
         previousKey = -99
         blockedFor = 0
@@ -293,6 +344,7 @@ struct Companion {
 
     mutating func hideLetters() { art.keyboard.anonymize() }
     mutating func protectInput() {
+        requested = nil
         nextLure = nil
         wand?.end(immediate:true)
         endInput()
@@ -333,11 +385,12 @@ struct Companion {
     // 传话时优先选光标同侧的空位，避免跨过正在编辑的文字或指针。
     var deliveryCaret: V2? { workPoint }
 
-    mutating func startDelivery(at now: Float) {
+    mutating func startDelivery(at now: Float, work: Bool = false) {
         let caret = workPoint
-        relocate(at:now)
+        let toy = discovery?.actor
+        day?.interrupt(now:now,work:work,ball:toy,bounds:screen,manual:isRequest)
+        relocate(at:now,keepIntent:true)
         workPoint = caret
-        requested = nil
     }
 
     static func deliveryGuide(_ delivery: inout Delivery, mouse: V2, caret: V2?, center: V2,
@@ -387,12 +440,15 @@ struct Companion {
         return Excursion(goal:goal,heading:atan2(delta.x,-delta.y/floorProjection),pace:min(20,distance*8))
     }
 
-    mutating func relocate(at now: Float) {
+    mutating func relocate(at now: Float, keepIntent: Bool = false) {
+        if !keepIntent { day?.relocate(now:now) }
         // Keep timers, invitations and cooldowns when switching Spaces.
         endRoamSleep(at:now)
         runBreak.cancel()
         action = nil
-        wand = nil
+        // Discard in-flight toy coordinates, but keep the last unplayed
+        // menu choice through initial placement, landing or a reminder.
+        wand = (nextLure ?? wand?.pending).map(PlayWand.init)
         nextLure = nil
         wildlife = nil
         recalled = false
@@ -459,7 +515,7 @@ struct Companion {
             } else if ledge == nil { choice = .edge }
         }
         let movingBoard = action == .keyboard && stage == .finish && choice == .keyboard
-        if !movingBoard { boardTime = 0 }
+        if !movingBoard { boardTime = 0; night.stop() }
         blockedFor = 0
         action = choice
         wildlife = nil
@@ -489,7 +545,7 @@ struct Companion {
         } else if Pastime.finds.contains(choice) {
             let spot = tour.spot(from:center,mouse:mouse,low:low,high:high,unit:unit,rolling:choice == .yarn)
             let surprise = now > nextPuff && choice == .yarn && random.next(0,1) < (mode == .quiet ? 0.36 : 0.68)
-            let found = DesktopFind(choice,at:spot,screen:screen,low:low,high:high,unit:unit,surprise:surprise,from:center)
+            let found = DesktopFind(choice,at:spot,screen:screen,low:low,high:high,unit:unit,surprise:surprise,from:center,live:live)
             discovery = found
             destination = found.approach
             tour.found(mode,at:now)
@@ -645,7 +701,7 @@ struct Companion {
                 nextLure = nil
             }
             let path = toy.step(dt,pointer:mouse,center:center,yaw:yaw,unit:u,
-                                low:lo,high:hi,screen:bounds,waking:waking,nature:nature,art:&art)
+                                low:lo,high:hi,screen:bounds,waking:waking,nature:nature,live:live,art:&art)
             if toy.fired { temper.notice(.pounce,nature:nature) }
             if toy.finished {
                 wand = nextLure.map(PlayWand.init)
@@ -704,6 +760,25 @@ struct Companion {
         opacity += (targetOpacity-opacity)*damp(coveringText ? 18 : 9,dt)
 
         if !habits.canType { invited = false }
+        if day != nil && !busy && !summoned && !pendingVisit && requested == nil && !covering {
+            let awake = !waking && !sleeping && roamSleep.started == nil
+            let yielding = typing || !canRespond || context.pointer != .arrow || now-lastKey < 0.79
+            let space = PlaySpace(dt:dt,mouse:mouse,center:center,yaw:yaw,low:lo,high:hi,unit:u,brush:brush,nature:nature)
+            let playing = day?.scene != nil
+            let requestedToy = day?.pending?.manual == true || day?.intent?.manual == true
+            if let path = day?.advance(space,now:now,hour:context.localHour,bounds:bounds,
+                canStart:awake && (!invited || requestedToy) && !yielding,canPlay:habits.canPlay,
+                automatic:(safe || mode == .roam && idle > 0.85) && idle > 0.76 && now-lastKey > 3.2 &&
+                    mouse.x >= bounds.x && mouse.x <= bounds.z && mouse.y >= bounds.y && mouse.y <= bounds.w,
+                yielding:yielding) {
+                art = day?.scene?.art ?? ActivityPose()
+                if day?.scene == nil {
+                    nextGame = max(nextGame,now+6)
+                    ignoreWheelUntil = now+0.28
+                }
+                return path
+            } else if playing { art = ActivityPose() }
+        }
         if mode == .roam && detached && !busy {
             if idle >= 5.2 && canRespond && readyForGesture && !invited && offered == nil &&
                 now-lastKey > 2.7 && now < min(nextGame,tour.visitAt,tour.findAt) {
@@ -930,7 +1005,13 @@ struct Companion {
                 let startled = discovery?.startled == true
                 let previousPasses = rallyCount
                 duration = discovery?.perform(dt,center:center,guide:&guide,brush:brush,nature:o.nature) ?? kind.duration
-                if rallyCount > previousPasses { temper.notice(.rally,nature:nature) }
+                if rallyCount > previousPasses {
+                    temper.notice(.rally,nature:nature)
+                    day?.played(.pass,now:now)
+                }
+                if isRequest && kind == .yarn && playAge >= 0.35 && playAge-dt < 0.35 {
+                    day?.played(.pass,now:now)
+                }
                 if !startled && discovery?.startled == true {
                     temper.notice(.fright,nature:nature)
                     nextPuff = now+210
@@ -942,8 +1023,9 @@ struct Companion {
                 guide.pace = 1.46
                 guide.look = 0.41*side*peek
             case .tail:
-                guide.heading = wrap(finalYaw-side*2*tau*smooth(0.34,3.47,playAge))
-                guide.look = -0.68*side*window(playAge,0,0.47,3.28,3.74)
+                let cat = o.resolvedAppearance
+                guide.heading = wrap(finalYaw+cat.tailTurn(playAge,side:side))
+                guide.look = cat.tailLook(playAge,side:side)
             case .caress,.beg:
                 guide.look = max(-0.42,min(0.42,(mouse.x-center.x)/u*0.37))
             default: break
@@ -1071,7 +1153,7 @@ struct Companion {
             art.play(.chase,age:stepOffAge,dt:dt,weight:window(stepOffAge,0,0.32,1.48,1.74),side:side)
         } else {
             let wasCalling=art.calling
-            art.play(kind,age:playAge,dt:dt,weight:amount,side:side)
+            art.play(kind,age:discovery?.poseAge ?? playAge,dt:dt,weight:amount,side:side)
             if kind == .perch && amount>0 {
                 visit.perform(&art,time:playAge,dt:dt,weight:amount,side:side)
                 if art.calling && !wasCalling { nextPuff=now+210; skippedPuff=0 }
@@ -1098,6 +1180,12 @@ struct Companion {
         if kind == .belly { affection.animate(&art.performance,t:playAge,weight:stage == .play ? 1 : amount) }
         if kind == .caress && affection.enjoying { art.performance.chin *= 1.15 }
         discovery?.style(&art,center:center,dt:dt)
+        if live && kind == .keyboard {
+            night.advance(dt,now:now,hour:context.localHour,atBoard:stage == .play && working && !recalled,
+                          active:typing && now-lastKey < 0.84)
+            if night.resting { art.keyboard.clearBubbles() }
+        }
+        if kind == .tail && amount > 0 { o.resolvedAppearance.chasingTail(&art,t:playAge,weight:amount) }
         sprint?.style(&art,weight:amount)
         return guide
     }

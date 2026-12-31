@@ -77,7 +77,7 @@ python3 Windows/guest.py setup-test
 
 初次准备会下载指定版本的 Swift Wasm SDK、WABT、Zig 和 NSIS，校验 SHA-256，解压到 `.build/windows/tools`。默认虚拟机为 `Windows 11`，默认共享路径从 `\\Mac\Home` 推导。不同环境可设置 `MIKAN_VM` 和 `MIKAN_WINDOWS_ROOT`，后者是 Windows 中可见的项目根目录。
 
-构建时只在临时副本中替换平台导入，补齐向量运算。Swift 先编译到 WASI，再通过 wasm2c 和 Zig 提前编译为原生机器码。[着色器转换器](shader.py) 从同一份 [Metal 源码](../Resources/Mikan.metal) 生成 HLSL，借用 Windows 自带编译器生成字节码并内嵌到程序。不要手改临时文件。更改骨架布局后要核对 372 个四维向量的约定和渲染测试。
+构建时只在临时副本中替换平台导入，补齐向量运算。Swift 先编译到 WASI，再通过 wasm2c 和 Zig 提前编译为原生机器码。[着色器转换器](shader.py) 从同一份 [Metal 源码](../Resources/Mikan.metal) 生成 HLSL，借用 Windows 自带编译器生成字节码并内嵌到程序。不要手改临时文件。更改骨架布局后要核对 373 个四维向量的约定和渲染测试。
 
 `test` 使用合成输入及程序自身图层。可在 Windows 中给 `.build/windows/test-aarch64.exe` 传入一个新输出文件路径，导出 15 帧 320 × 320 的预乘 BGRA 样本。运行 `windows` 会在独立的测试实例中逐个检查两个程序的窗口、托盘回调、试按键和退出码。测试使用单独的窗口类和互斥量，不改日常实例的偏好。`setup-test` 用随机目录和独立注册表键重新编译测试向导，分别核对安装、更新、卸载和文件保留。测试只向自己的窗口发送事件。
 

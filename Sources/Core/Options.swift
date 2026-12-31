@@ -152,7 +152,7 @@ enum WorkmateMode: Int, Codable, CaseIterable {
     var help: String {
         switch self {
         case .clean: return "只有小猫、科技眼镜和光屏。"
-        case .partner: return "搭档会短暂出现，认不出来源时随机选一位。"
+        case .partner: return "搭档偶尔探头，多位搭档工作时一起出现。"
         case .lively: return "工作时四位搭档一起传递光点。"
         }
     }

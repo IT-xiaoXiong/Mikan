@@ -21,10 +21,40 @@ enum AgentState: String, Codable, CaseIterable {
     case idle, thinking, working, waitingApproval, error, done
 }
 
+// Preserve the original status-<source> IDs. The optional task path uses
+// a disjoint prefix and a slash-free task component, even for legacy source
+// names containing punctuation.
+struct AgentTask: Hashable {
+    let source: String
+    let id: String?
+    var cardID: String { id.map { "status@" + $0 + "/" + source } ?? "status-" + source }
+    var label: String { id.map { source + " · " + $0 } ?? source }
+    static func owns(_ value: String) -> Bool {
+        if value.hasPrefix("status-") { return true }
+        // Preserve pre-existing user IDs such as "status@home". Only a
+        // full task path can collide with an automatically generated card.
+        guard value.hasPrefix("status@") else { return false }
+        // A combining mark at the beginning of a source can attach to
+        // the slash as one Character. Match the wire separator by byte.
+        let parts = value.utf8.dropFirst(7).split(separator:47,maxSplits:1,omittingEmptySubsequences:false)
+        return parts.count == 2 && valid(String(decoding:parts[0],as:UTF8.self)) && !parts[1].isEmpty
+    }
+    static func valid(_ id: String) -> Bool {
+        !id.isEmpty && id.utf8.count <= 64 && id.utf8.allSatisfy {
+            (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) ||
+            $0 == 45 || $0 == 46 || $0 == 95
+        }
+    }
+}
+
 struct AgentPresence: Equatable {
     var state: AgentState = .idle
     var source = ""
     var ttl: Float = 60
+    var taskID: String?
+    var heartbeat = false
+    var task: AgentTask { AgentTask(source:source,id:taskID) }
+    var workingMask = 0
     var celebrated = false
     private(set) var workmate: Workmate?
     // 同一次上报在逐帧同步和暂停恢复时保持不变，续期则获得新编号。
@@ -34,7 +64,7 @@ struct AgentPresence: Equatable {
     // client has the stage. A client name is a cosmetic hint, not an identity.
     mutating func selectWorkmate(after previous: AgentPresence?) {
         guard state != .idle, workmate == nil else { return }
-        if let previous, previous.source == source, previous.state != .done || state == .done {
+        if let previous, previous.task == task, previous.state != .done || state == .done {
             workmate = previous.workmate
         }
         if workmate == nil { workmate = Workmate(source:source) ?? Workmate.allCases.randomElement() }
@@ -51,10 +81,10 @@ struct AgentPresence: Equatable {
 struct AgentPresencePool {
     private struct Slot {
         var value: AgentPresence
-        let end: Date
+        var end: Date
         let order: Int
     }
-    private var slots: [String:Slot] = [:]
+    private var slots: [AgentTask:Slot] = [:]
     private var order = 0
     private static let priority: [AgentState:Int] = [
         .idle:0, .done:1, .thinking:2, .working:3, .error:4, .waitingApproval:5
@@ -65,15 +95,47 @@ struct AgentPresencePool {
             return a == b ? $0.order > $1.order : a > b
         }
     }
-    var resolved: AgentPresence { ranked.first?.value ?? AgentPresence() }
-    var activeSources: [(source:String,state:AgentState)] { ranked.map { ($0.value.source,$0.value.state) } }
+    // Card order is FIFO for approvals, while the other live slots prefer
+    // the newest status. During an approval show the partner on that card.
+    private func leading(approval: String?) -> Slot? {
+        if let id = approval, let match = slots.values.first(where: {
+            $0.value.state == .waitingApproval && $0.value.task.cardID == id
+        }) { return match }
+        return slots.values.max {
+            let a = Self.priority[$0.value.state]!, b = Self.priority[$1.value.state]!
+            return a == b ? $0.order < $1.order : a < b
+        }
+    }
+    private var workingMask: Int {
+        var mask = 0
+        for slot in slots.values where slot.value.state == .working {
+            if let friend = slot.value.workmate { mask |= 1 << friend.rawValue }
+        }
+        return mask
+    }
+    var resolved: AgentPresence {
+        var value = leading(approval:nil)?.value ?? AgentPresence()
+        value.workingMask = workingMask
+        return value
+    }
+    var activeSources: [(source:String,state:AgentState)] { ranked.map { ($0.value.task.label,$0.value.state) } }
 
     mutating func update(_ value: AgentPresence, now: Date) {
         prune(now:now)
+        let key = value.task
+        if value.heartbeat {
+            // A late packet cannot revive an expired job, acknowledge an
+            // approval, steal focus, or undo a user's recall.
+            guard value.state == .working || value.state == .thinking,
+                  slots[key]?.value.state == value.state else { return }
+            let end = now.addingTimeInterval(Double(value.ttl))
+            if let old = slots[key]?.end, end > old { slots[key]?.end = end }
+            return
+        }
         order += 1
         var value = value
-        value.selectWorkmate(after:slots[value.source]?.value)
-        slots[value.source] = value.state == .idle ? nil :
+        value.selectWorkmate(after:slots[key]?.value)
+        slots[key] = value.state == .idle ? nil :
             Slot(value:value,end:now.addingTimeInterval(Double(value.ttl)),order:order)
     }
 
@@ -81,18 +143,19 @@ struct AgentPresencePool {
         slots = slots.filter { $0.value.end > now }
     }
 
-    func current(now: Date) -> AgentPresence {
-        guard let first = ranked.first else { return AgentPresence() }
+    func current(now: Date, approval: String? = nil) -> AgentPresence {
+        guard let first = leading(approval:approval) else { return AgentPresence() }
         var value = first.value
         value.updateID = first.order
+        value.workingMask = workingMask
         value.ttl = Float(first.end.timeIntervalSince(now))
         return value
     }
 
-    mutating func takeCurrent(now: Date) -> AgentPresence {
-        let value = current(now:now)
+    mutating func takeCurrent(now: Date, approval: String? = nil) -> AgentPresence {
+        let value = current(now:now,approval:approval)
         // 只把庆祝交给动画一次。暂停恢复或高优先级来源离开时，仍保留原状态与到期时间。
-        if value.state == .done { slots[value.source]?.value.celebrated = true }
+        if value.state == .done { slots[value.task]?.value.celebrated = true }
         return value
     }
 }
@@ -197,7 +260,7 @@ struct CompanionMessage: Codable, Equatable, Identifiable {
     var priority: Int { urgent ? 2 : (sticky ? 1 : 0) }
     var cardKind: CardKind {
         if id.hasPrefix("local-") { return .reminder }
-        if approval ?? (sticky && id.hasPrefix("status-")) { return .approval }
+        if approval ?? (sticky && AgentTask.owns(id)) { return .approval }
         return sticky ? .notice : .announcement
     }
 

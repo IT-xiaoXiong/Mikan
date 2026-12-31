@@ -70,6 +70,8 @@ extension Checks {
                     }
                     if lesson == .patience {
                         if player.breakPart == .protest && p.activity.performance.sulk>0.94 { seen=true }
+                    } else if lesson == .ambush || lesson == .statue || lesson == .paper {
+                        if player.responded && (lesson != .ambush || player.result == .box) { seen=true }
                     } else if let target=lesson.action, player.result == target { seen=true }
                     precondition(p.dazed==0)
                 }

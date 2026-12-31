@@ -16,6 +16,14 @@ import Metal
         let baseline = try JSONDecoder().decode([String].self,from:Data(contentsOf:manifest))
         guard catalog.starts(with:baseline), [13,14].contains(baseline.count),
               reference || (catalog.count == 14 && catalog.last == "13-lihua") else { exit(1) }
+        // Append-only lessons have no reference image on an older checkout.
+        // Still require every baseline ID and every single reference frame.
+        let demos = folder.appendingPathComponent("demos.json")
+        let ids = Demo.allCases.map(\.rawValue)
+        if reference { try JSONEncoder().encode(ids).write(to:demos) }
+        let existing = try JSONDecoder().decode([Int].self,from:Data(contentsOf:demos))
+        guard [55,58].contains(existing.count), ids == Array(0..<ids.count), ids.starts(with:existing),
+              reference || ids.count == 58 else { exit(1) }
         var frames = 0, differences = 0, added = 0
         for coat in Coat.allCases {
             for size: Float in [56,86,184] {
@@ -43,9 +51,9 @@ import Metal
                             }
                             if reference {
                                 try (data as NSData).compressed(using:.lzfse).write(to:file)
-                            } else if coat.rawValue >= baseline.count {
+                            } else if coat.rawValue >= baseline.count || demo.rawValue >= existing.count {
                                 guard data.contains(where:{ $0 != 0 }) else {
-                                    print("新猫帧为空",coat.name,demo.name,name)
+                                    print("新增帧为空",coat.name,demo.name,name)
                                     exit(1)
                                 }
                                 added += 1
@@ -61,7 +69,7 @@ import Metal
         }
         print(reference ? "记录基准" : "比较完成",baseline.count,"只官方猫",frames-added,"帧",differences,"帧不同，新增",added,"帧")
         let expected = Coat.allCases.count * 3 * Demo.allCases.count * 3
-        guard differences == 0, frames == expected, Demo.allCases.count == 55,
-              frames-added == baseline.count * 55 * 3 * 3 else { exit(1) }
+        guard differences == 0, frames == expected,
+              frames-added == baseline.count * existing.count * 3 * 3 else { exit(1) }
     }
 }

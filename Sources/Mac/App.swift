@@ -13,6 +13,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var resetFocusItem: NSMenuItem!
     private var loginItem: NSMenuItem!
     private let cats = NSMenu(title:"切换猫咪")
+    private let guests = NSMenu(title:"串门 5 分钟")
     private let modes = NSMenu(title:"陪伴模式")
     private let tricks = NSMenu(title:"逗一逗")
     private let scripts = NSMenu(title:"自定义短剧")
@@ -23,6 +24,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var paused: Bool { pause.hidden }
     @MainActor private lazy var updates = Updates()
     private var settings: NSWindow?
+    private var invitation: GuestInvitation?
     private var desktop: Desktop?
     private var renderer: Renderer!
     private var prefs: Preferences!
@@ -104,7 +106,8 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         #if MIKAN_QA
         pet.checkPatience = CommandLine.arguments.contains("--sulk-run")
         let motionTest = pet.checkPatience || CommandLine.arguments.contains("--motion-run")
-        if motionTest, let f = NSScreen.main?.frame {
+        let visitTest = CommandLine.arguments.contains("--visit-run")
+        if motionTest || visitTest, let f = NSScreen.main?.frame {
             // Warm up on the same screen, without a real hover or click
             // changing the starting pose before the synthetic pursuit.
             pet.testPointer = NSPoint(x:f.midX,y:f.midY)
@@ -132,7 +135,11 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         launchURLs.removeAll()
         #endif
         #if MIKAN_QA
-        if motionTest { checkMotion(pet) }
+        if visitTest {
+            Task { @MainActor in
+                await verifyVisit(prefs,pet:pet,guests:guests) { self.menuWillOpen(self.item.menu!) }
+            }
+        } else if motionTest { checkMotion(pet) }
         else if CommandLine.arguments.contains("--input-run") { checkInputs(pet) }
         else if CommandLine.arguments.contains("--hover-run") {
             let style: HoverStyle = CommandLine.arguments.contains("--outline") ? .outline :
@@ -225,9 +232,17 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             command.target = self
         }
         toys.addItem(.separator())
+        for invitation in Invitation.allCases {
+            let command = toys.addItem(withTitle:invitation.name,action:#selector(playTogether(_:)),keyEquivalent:"")
+            command.tag = invitation.rawValue
+            command.target = self
+        }
+        toys.addItem(.separator())
         toys.addItem(withTitle:"收起玩具",action:#selector(chooseLure(_:)),keyEquivalent:"").target = self
         let together = tricks.addItem(withTitle:"陪它玩",action:nil,keyEquivalent:"")
         together.submenu = toys
+        guests.autoenablesItems = false
+        tricks.addItem(withTitle:guests.title,action:nil,keyEquivalent:"").submenu = guests
         tricks.addItem(withTitle:"自定义短剧…",action:nil,keyEquivalent:"").submenu = scripts
         tricks.addItem(.separator())
         tricks.autoenablesItems = false
@@ -290,6 +305,12 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu=menu
     }
 
+    @objc private func playTogether(_ entry: NSMenuItem) {
+        guard let game = Invitation(rawValue:entry.tag) else { return }
+        if prefs.options.top.scope == .topOnly { prefs.options.top.scope = .both }
+        desktop?.together(game)
+    }
+
     @objc private func chooseLure(_ entry: NSMenuItem) {
         let kind = Lure(rawValue:entry.tag)
         if kind != nil && prefs.options.top.scope == .topOnly { prefs.options.top.scope = .both }
@@ -305,6 +326,61 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard prefs.canPlay(kind) else { return }
         desktop?.play(kind)
     }
+    @objc private func inviteCat(_ entry: NSMenuItem) {
+        var guest = prefs.options
+        if let id = entry.representedObject as? String, let cat = prefs.customCats[id] {
+            guest.activeCustomCat = cat
+        } else if let coat = Coat(rawValue:entry.tag) {
+            guest.select(coat)
+        } else { return }
+        desktop?.visit(guest)
+    }
+
+    @objc private func inviteCode() {
+        if !smoke { NSApp.activate(ignoringOtherApps:true) }
+        if invitation == nil {
+            invitation = GuestInvitation(contentRect:NSRect(x:0,y:0,width:460,height:240),
+                                         styleMask:[.titled,.closable],backing:.buffered,defer:false)
+        }
+        invitation?.present { [weak self] cat in
+            guard let self, !self.paused else { return false }
+            var guest = self.prefs.options
+            guest.activeCustomCat = cat
+            return self.desktop?.visit(guest) == true
+        }
+    }
+
+    @objc private func endVisit() { desktop?.endVisit() }
+
+    private func refreshGuests() {
+        guests.removeAllItems()
+        let active = desktop?.guestID
+        if active != nil {
+            guests.addItem(withTitle:tr("送客"),action:#selector(endVisit),keyEquivalent:"").target = self
+            guests.addItem(.separator())
+        }
+        let fromCode = guests.addItem(withTitle:tr("用分享码邀请…"),action:#selector(inviteCode),keyEquivalent:"")
+        fromCode.target = self
+        fromCode.tag = -2
+        guests.addItem(.separator())
+        for entry in cats.items {
+            if entry.isSeparatorItem {
+                if guests.items.last?.isSeparatorItem == false { guests.addItem(.separator()) }
+                continue
+            }
+            guard entry.state != .on else { continue }
+            let item = guests.addItem(withTitle:entry.title,action:#selector(inviteCat(_:)),keyEquivalent:"")
+            item.target = self
+            item.image = entry.image
+            item.tag = entry.tag
+            item.representedObject = entry.representedObject
+            let identity = (entry.representedObject as? String).map { "custom-"+$0 } ?? "official-"+String(entry.tag)
+            item.state = identity == active ? .on : .off
+        }
+        if guests.items.last?.isSeparatorItem == true { guests.removeItem(at:guests.numberOfItems-1) }
+        tricks.items.first(where:{ $0.submenu === guests })?.isEnabled = !paused && prefs.options.top.scope != .topOnly
+    }
+
     @objc private func chooseCat(_ entry:NSMenuItem) {
         if let id = entry.representedObject as? String, let cat = prefs.customCats[id] {
             prefs.options.activeCustomCat = cat
@@ -370,6 +446,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             entry.image = prefs.customCats.portrait(cat)?.copy() as? NSImage
             entry.image?.size = NSSize(width:18,height:18)
         }
+        refreshGuests()
         for entry in modes.items {
             entry.state = entry.tag == prefs.options.habits.mode.rawValue ? .on : .off
         }
@@ -435,7 +512,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func translateMenu(_ menu: NSMenu) {
-        guard menu !== cats && menu !== scripts else { return }
+        guard menu !== cats && menu !== scripts && menu !== guests else { return }
         for entry in menu.items where !entry.isSeparatorItem {
             let key=ObjectIdentifier(entry)
             if originalTitles[key] == nil { originalTitles[key]=entry.title }
@@ -513,7 +590,10 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         prefs.paused = paused
         meetingItem.state = pause.meetingManual ? .on : pause.meetingAuto ? .mixed : .off
         meetingItem.title = tr(pause.meetingAuto ? "会议隐身（自动）" : "会议隐身")
-        if previous != paused { desktop?.setPaused(paused) }
+        if previous != paused {
+            if paused { invitation?.close() }
+            desktop?.setPaused(paused)
+        }
         pauseItem.title = pause.manual ? tr("继续陪伴") : paused ? tr("免打扰中 · 保持暂停") : tr("暂停陪伴")
         pauseItem.image=NSImage(systemSymbolName:pause.manual ? "play.fill" : "pause.fill",accessibilityDescription:nil)
         item.button?.image=NSImage(systemSymbolName:paused ? "pause.circle" : "pawprint.fill",accessibilityDescription:tr("蜜柑"))

@@ -17,7 +17,7 @@ static void *region(uint32_t address, uint32_t n) {
 }
 
 _Static_assert(sizeof(WirePhoto)<=WIRE_BYTES && sizeof(WireRule)<=WIRE_BYTES &&
-               sizeof(WireCard)<=WIRE_BYTES && sizeof(WireFields)<=WIRE_BYTES, "Bridge exceeds scratch memory");
+               sizeof(WireTeam)<=WIRE_BYTES && sizeof(WireCard)<=WIRE_BYTES && sizeof(WireFields)<=WIRE_BYTES, "Bridge exceeds scratch memory");
 int pet_exchange(int op, int value, double utc, const void *in, uint32_t bytes, void *out, uint32_t capacity) {
     if(bytes>WIRE_BYTES || capacity>WIRE_BYTES || (bytes && !in) || (capacity && !out)) return 0;
     u32 address=w2c_pet_pet_buffer(&core);
@@ -47,6 +47,11 @@ const PetFrame *pet_frame(float dt, float x, float y, float w, float h,
                           float pixels, int demo, float age) {
     u32 addr = w2c_pet_pet_frame(&core, dt, x, y, w, h, pixels, FIELD, demo, age);
     return region(addr, sizeof(PetFrame));
+}
+
+const PetFrame *pet_guest(int pixels) {
+    u32 addr = w2c_pet_pet_guest(&core, pixels, FIELD);
+    return addr ? region(addr,sizeof(PetFrame)) : NULL;
 }
 
 // Minimal WASI preview1 imports pulled in by the Swift standard library.

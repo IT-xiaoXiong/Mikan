@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-enum WorldActorKind: Int, CaseIterable { case none, bowl, litter, bird, yarn, heart, butterfly, fish, box, water, cup, pill, laser, feather }
+enum WorldActorKind: Int, CaseIterable { case none, bowl, litter, bird, yarn, heart, butterfly, fish, box, water, cup, pill, laser, feather, paper, leaf, sunshine, bug }
 
 struct WorldActor {
     var kind: WorldActorKind
@@ -21,7 +21,8 @@ struct WorldActor {
     func sameDrawing(as other: WorldActor) -> Bool {
         guard kind == other.kind, scale == other.scale else { return false }
         switch kind {
-        case .none,.heart: return true
+        case .none,.heart,.sunshine: return true
+        case .paper,.leaf,.bug: return phase == other.phase
         case .box: return progress == other.progress
         case .bowl: return progress == other.progress && (progress == 0 || phase == other.phase)
         case .water: return progress == other.progress && (progress == 1 || phase == other.phase)

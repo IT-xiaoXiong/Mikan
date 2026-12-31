@@ -133,7 +133,7 @@ struct Rig {
         let bounce = (liftBody * (1 - run) + hopArc * bound) * (0.75 + 0.34 * play)
         let spring = p.hop * (compact ? 0.15 : 0.34 + 0.20 * play)
         let pant = sin(t * 2.04 + sin(t * 0.88) * 0.46)
-        breath = pant * (0.024 + 0.015 * nap)
+        breath = pant * (0.024 + 0.015 * nap) + p.expression.breath
 
         let lidT = (t + 0.18 * sin(t * 0.84)).truncatingRemainder(dividingBy: 4.55)
         let quick = window(lidT, 2.35, 2.43, 2.46, 2.57)
@@ -282,6 +282,13 @@ struct Rig {
 
         fore = blend(fore,V3(-0.023*rake.sway,0.97+breath,0.653+0.147*rake.weight*rake.reach),rake.slope)
         if repose.active { repose.body(&hind,&fore,breath:breath,side:rollSide) }
+        let face = p.expression
+        // A heavy chest yields onto the surface. Neither supporting foot
+        // nor the skull scales when the fur spreads around them.
+        hind.y -= 0.048*face.melt
+        fore.y -= 0.077*face.melt+0.177*face.drape
+        fore.x += face.chest-0.081*face.paw
+        fore.z += 0.123*face.drape
         let spineDir = simd_normalize(fore - hind)
         let upFrac = smooth(0.05, 0.85, spineDir.y)
         // Dorsal markings turn with the rib cage as the belly is exposed.
@@ -354,6 +361,9 @@ struct Rig {
         targetHead.y += 0.16*act.catchBird
         targetHead.z += 0.30*act.crouch+0.22*act.launch+0.25*act.sneeze
         targetHead.x += rollSide*(0.22*act.scratch+0.03*act.itch-0.39*act.spin)
+        if act.pursuit != nil {
+            targetHead += V3(-0.06*rollSide,-0.054,-0.10)*act.spin
+        }
         targetHead.x += 0.28*act.peek*rollSide
         targetHead += V3(p.peekOffset.x,p.peekOffset.y,0)
         targetHead.z += act.hiss*0.212
@@ -372,6 +382,7 @@ struct Rig {
         let wheelHead = V3(-0.062*rake.sway,1.463 + breath, (high ? 0.482 : 1.156) + 0.065*rake.reach*rake.weight)
         targetHead = blend(targetHead,wheelHead,rake.slope)
         if repose.active { repose.face(&targetHead,breath:breath,side:rollSide) }
+        targetHead.y -= 0.054*face.melt+0.23*face.drape+0.32*face.nod
         head = blend(fore, targetHead, headPull)
         neckCtl = fore + spineDir * 0.22
 
@@ -388,16 +399,23 @@ struct Rig {
         let lookAt = faceYaw + a.side*(interest + 0.82*a.puff + 0.62*a.chew*(1-a.puff)*(1-p.eating)*(1-act.focused)) + 0.17*keyLook.x + 0.025*tap - glance*max(hands,shy)
         let headTurn = -0.11*rollSide*act.sulk + rollSide*(0.61*act.belly+0.41*act.rollChest-0.74*act.spin+0.54*act.chin+0.66*act.bat-0.32*act.hiss)
         let chinUp = 0.41*act.chin + 0.39*act.beg + 0.19*act.inhale + 0.20*p.interest
-        let pitch = 0.47*act.sneeze + 0.18*act.knead + 0.15*act.land - 0.31*act.belly - 0.12*act.alert + 0.232*act.bow
+        var pitch = 0.47*act.sneeze + 0.18*act.knead + 0.15*act.land - 0.31*act.belly - 0.12*act.alert + 0.232*act.bow
         let headRoll = rollSide*(0.41*act.belly+0.61*act.rollChest+0.15*act.rock - 0.29*act.scratch + 0.27*act.peek) + 0.33*act.shiver
         let rakePitch: Float = high ? 0.695 : -0.51
         let aim = 0.15*act.prowl - 0.33*act.catchBird + 0.23*rake.focus+0.049*rake.plant*rake.weight + (rakePitch-0.23)*rake.slope
         let restAim = repose.aim(side:rollSide)
         let restingGaze = lerp(lookAt,p.look, max(repose.lounge,repose.listen,repose.sploot))
         let gaze = lerp(restingGaze, 1.02 * p.tailSide, sprawl)+0.078*rake.sway+headTurn-0.144*act.prowl*sin(p.yaw)
-        let tracking = guiding > 0 ? lerp(gaze,0.080*console.focus.x,guiding) : gaze
-        headBasis = rot(tracking+restAim.x, Y)
-                  * rot(nod + 0.17 * pat + 0.18 * attentive - sprawl * 0.198 + bow+pitch-chinUp+0.24*shy+aim+restAim.y, X)
+        var tracking = guiding > 0 ? lerp(gaze,0.080*console.focus.x,guiding) : gaze
+        if let phase = act.pursuit, !appearance.shortTail {
+            // Keep the gaze on the inside of the turn. The locomotion solver's
+            // anticipation otherwise adds a second head turn on the desktop.
+            let focus = 2.04 + 0.07*sin(5.4*phase)
+            pitch += 0.43*act.spin
+            tracking = lerp(tracking,-rollSide*focus,act.spin)
+        }
+        headBasis = rot(tracking+restAim.x+face.head, Y)
+                  * rot(nod + 0.17 * pat + 0.18 * attentive - sprawl * 0.198 + bow+pitch-chinUp+0.24*shy+aim+restAim.y+face.nod, X)
                   * rot(cock + 0.105 * attentive + flank * 0.48 + tiltHead+headRoll+0.21*p.tilt - p.peekSide*p.peekTilt+restAim.z, Z)
 
         // Four short chubby legs with 2-bone IK.
@@ -618,6 +636,12 @@ struct Rig {
                 let toes = V3(0.24*s,-0.84+0.69*act.flick,-0.47-0.44*act.flick)
                 footDir = blend(footDir,toes,lift)
             }
+            if front && face.paw*s > 0 {
+                let strike = face.reach
+                let point = face.raisedPaw(side:s)
+                foot = blend(foot,point,abs(face.paw))
+                footDir = blend(footDir,V3(s*0.43,-0.36+strike*0.47,0.88),abs(face.paw))
+            }
             if compact && front && !peeking {
                 // 顶部拍击沿菜单栏向前伸，爪垫最低点贴住走廊底线。
                 let forward = foot.z * cos(p.yaw) - foot.x * sin(p.yaw)
@@ -694,6 +718,13 @@ struct Rig {
                 act.rollLimb(&limb,around:attach,basis:limbBasis,side:rollSide)
             }
             if repose.active { repose.restLimb(&limb,side:rollSide) }
+            if front && face.drape > 0 {
+                let sag = (s == rollSide ? 0.48 : 0.23)*face.drape
+                limb.bend.z += 0.32*sag
+                limb.ankle += V3(0,-sag,0.47*sag)
+                limb.footDir = simd_normalize(limb.footDir+V3(0,-3*sag,0))
+                limb.toe = limb.ankle+limb.footDir*0.14
+            }
             limbs.append(limb)
         }
 
@@ -753,6 +784,7 @@ struct Rig {
                 let upright = qbez(hind,V3(side*1.62,0.92,-0.5),tip,u)
                 joint = blend(joint,upright,p.boxDepth)
             }
+            joint.x += u*u*(face.lag+face.tip*smooth(0.61,1,u))
             let extra = bristle*(0.105 + 0.109*sin(.pi*u) + 0.026*cos(27*u))
             if compact { joint.y += u*u*(0.24*sit - 0.45*(1-loaf)) }
             else if p.renderSize > 0 {
@@ -867,6 +899,9 @@ struct Rig {
             settleTail(short:short)
         }
         if repose.active { reposeTail(repose,short:short,rail:max(act.perch,p.tailRest.y)) }
+        if let phase = act.pursuit, !short && act.spin > 0 {
+            pursueTail(phase,side:rollSide,weight:act.spin)
+        }
         if tailStyle == .long {
             extendTail(rail:max(act.perch,p.tailRest.y),compact:compact,wrap:max(curl,a.loaf))
         }

@@ -16,7 +16,7 @@ enum Lure: Int, CaseIterable {
 // spot. A moving pointer can fool a kitten in mid-air, never steer it.
 struct PlayWand {
     let kind: Lure
-    private enum Stage { case follow, pounce, reach, sniff }
+    private enum Stage { case follow, pounce, reach, sniff, tug }
     private var stage = Stage.follow
     private var clock: Float = 0
     private var age: Float = 0
@@ -28,6 +28,9 @@ struct PlayWand {
     private var from = V2.zero, to = V2.zero
     private var direction: Float = 0
     private var side: Float = 1
+    private var pressure: Float = 0
+    private var release: Float?
+    var tugging: Bool { stage == .tug && !finishing }
     private var closing: Float = 0
     private var withdrawn: Float = 0
     private(set) var actor: WorldActor?
@@ -36,13 +39,19 @@ struct PlayWand {
     private(set) var finished = false
 
     init(_ kind: Lure) { self.kind = kind }
+    // A fresh menu choice can precede placement or the end of a jump.
+    var pending: Lure? { clock == 0 && !finishing ? kind : nil }
     mutating func end(immediate: Bool = false) {
         finishing = true
         if immediate { actor = nil }
     }
 
+    private func muzzle(_ center: V2, _ yaw: Float, _ u: Float) -> V2 {
+        center+V2(1.43*sin(yaw),0.04-0.51*cos(yaw))*u
+    }
+
     mutating func step(_ dt: Float, pointer: V2, center: V2, yaw: Float, unit u: Float,
-                       low: V2, high: V2, screen: V4, waking: Bool, nature: Temperament,
+                       low: V2, high: V2, screen: V4, waking: Bool, nature: Temperament, live: Bool = false,
                        art: inout ActivityPose) -> Excursion {
         fired = false
         clock += dt
@@ -146,7 +155,42 @@ struct PlayWand {
                 art.sniff = 0.44*weight*window(age,1.49,1.71,1.82,2.19)
                 guide.look *= window(age,1.38,1.66,1.84,2.21)
             }
-            complete = age>2.31
+            if live && !finishing && kind == .feather && age >= 1.86 && !missed &&
+               simd_distance(center,to) < 0.53*u && simd_distance(goal,muzzle(center,yaw,u)) < 1.18*u {
+                // Commit to the feather only once the forepaws bear weight.
+                stage = .tug
+                direction = yaw
+                age = 0
+                pressure = 0
+                release = nil
+            } else { complete = age>2.31 }
+        case .tug:
+            guide.heading = direction
+            let bite = muzzle(center,direction,u)
+            let pull = (goal-bite)/u
+            let strain = simd_length(pull)
+            let effort = smooth(0.24,2.47,strain)
+            pressure += (effort-pressure)*damp(12,dt)
+            if release == nil && (age > (nature == .playful ? 2.65 : 1.86) || (age>0.29 && strain>3.6)) {
+                release = age
+            }
+            let loose = smooth(0,0.32,age-(release ?? age))
+            let hold = smooth(0,0.22,age)*(1-loose)*weight
+            let shake = sin(15*age)*pressure
+            let touch = bite + (pull/max(1,strain)*0.19 + V2(0.06*shake,-0.24*pressure))*u
+            if !finishing {
+                actor?.position = goal+(touch-goal)*hold
+                actor?.phase = min(1.24,max(-1.24,phase*(1-hold)+hold*(pull.x*0.52+0.21*shake)))
+            }
+            // Pull back through the shoulders, with the feet on the floor.
+            art = ActivityPose()
+            art.side = side
+            art.performance.crouch = hold*(0.24+0.41*pressure)
+            art.performance.focused = hold
+            art.performance.wiggle = hold*shake*0.18
+            art.chew = hold*(0.32+0.18*cos(9*age))
+            guide.look = min(0.34,max(-0.34,0.12*pull.x))*hold
+            complete = loose >= 1
         case .reach:
             guide.heading = direction
             art.play(kind == .treat ? .pray : .beg,age:age,dt:dt,weight:weight,side:side)

@@ -1,4 +1,5 @@
 import AppKit
+import Metal
 import ScreenCaptureKit
 
 // QA-only, compiled out of the desktop app. Only the test process's specified windows are eligible.
@@ -102,6 +103,7 @@ func verifyBridge(_ prefs: Preferences, settings: NSWindow, directory: URL, brid
     let files = FileManager.default
     let deadline = Date().addingTimeInterval(60)
     let approval = directory.appendingPathComponent("approval-visible")
+    let parallel = directory.appendingPathComponent("task-visible")
     var sampled = false
     Task { @MainActor in
         do {
@@ -125,6 +127,12 @@ func verifyBridge(_ prefs: Preferences, settings: NSWindow, directory: URL, brid
                     if !files.fileExists(atPath:approval.path) { try Data().write(to:approval) }
                 } else if files.fileExists(atPath:approval.path) {
                     try files.removeItem(at:approval)
+                }
+                if let card = center.queue.active, card.cardKind == .approval, card.id == "status@review-2/Codex",
+                   card.source == "Codex · review-2", card.body == "Check", center.panel.isVisible {
+                    if !files.fileExists(atPath:parallel.path) { try Data().write(to:parallel) }
+                } else if files.fileExists(atPath:parallel.path) {
+                    try files.removeItem(at:parallel)
                 }
                 if !sampled, center.ready, let window = prefs.customCats.studio?.window, window.isVisible {
                     do {
@@ -163,6 +171,158 @@ private func clickWindow(_ window: NSWindow, x: CGFloat, y: CGFloat) {
             eventNumber:1,clickCount:1,pressure:1)!
         NSApp.postEvent(event,atStart:false)
     }
+}
+
+// Compare only synthetic render targets. A blink opens the eye on one
+// side, even for a coat normally drawn by the lighter composite pipeline.
+private func verifyEyeOpening(_ renderer: Renderer) throws {
+    let side = 320
+    guard let target = renderer.texture(side,shared:true), let scratch = renderer.scratch() else { throw RenderError.buffer }
+    func draw(_ peek: Float, _ options: Options) throws -> [UInt8] {
+        var pose = Pose()
+        pose.yaw = 0
+        pose.sit = 1
+        pose.slowBlink = 1
+        pose.expression.peek = peek
+        guard let command = renderer.encode(pose,options:options,scratch:scratch,target:target) else { throw RenderError.buffer }
+        command.commit()
+        command.waitUntilCompleted()
+        if let error = command.error { throw error }
+        var data = [UInt8](repeating:0,count:side*side*4)
+        data.withUnsafeMutableBytes {
+            target.getBytes($0.baseAddress!,bytesPerRow:side*4,from:MTLRegionMake2D(0,0,side,side),mipmapLevel:0)
+        }
+        return data
+    }
+    for coat in [0,Coat.lihua.rawValue] {
+        let options = Options(coatIndex:coat)
+        let before = try draw(0,options)
+        var sides = Set<Int>()
+        for peek: Float in [-0.54,0.54] {
+            let after = try draw(peek,options)
+            var changed = [0,0]
+            for index in stride(from:0,to:after.count,by:4) {
+                let delta = (0..<3).reduce(0) { $0+abs(Int(before[index+$1])-Int(after[index+$1])) }
+                if delta > 60 { changed[index/4%side < side/2 ? 0 : 1] += 1 }
+            }
+            guard max(changed[0],changed[1]) > 18, min(changed[0],changed[1]) == 0 else {
+                print("unexpected blink",coat,peek,changed)
+                exit(132)
+            }
+            sides.insert(changed[0] == 0 ? 1 : 0)
+        }
+        guard sides.count == 2 else { exit(133) }
+    }
+    print("PASS separate left and right eyelid motion on both Metal pipelines")
+}
+
+@MainActor
+func verifyVisit(_ prefs: Preferences, pet: Desktop, guests: NSMenu, refresh: () -> Void) async {
+    let store = prefs.customCats
+    let resident = pet.options
+    try! verifyEyeOpening(store.renderer)
+    let guest = try! store.importDraft(from:RecipeShareCode.encode(CustomCatRecipe(name:"金豆",pattern:.tabby,hat:.orange)))
+    try! store.save(guest)
+    // Adopting through Cat Studio normally selects the saved cat. Re-select
+    // the resident so the stored friend, not the resident, is a menu choice.
+    prefs.options = resident
+    refresh()
+    func choose(_ entry: NSMenuItem) {
+        guard let selector = entry.action, NSApp.sendAction(selector,to:entry.target,from:entry) else { exit(114) }
+    }
+    guard !guests.items.contains(where:{ $0.tag == resident.coatIndex && !$0.isSeparatorItem && $0.representedObject == nil }),
+          let custom = guests.items.first(where:{ ($0.representedObject as? String) == guest.id }) else { exit(115) }
+    choose(custom)
+    for _ in 0..<50 where !pet.qaGuestPresented { try? await Task.sleep(nanoseconds:80_000_000) }
+    guard pet.qaGuestPresented, pet.guestID == "custom-"+guest.id, pet.passesClicks,
+          pet.options == resident, store.cats == [guest] else { exit(116) }
+    refresh()
+    guard let stop = guests.items.first, stop.title == tr("送客") else { exit(117) }
+    choose(stop)
+    guard pet.guestID == nil, !pet.qaHasVisitorWindow, pet.options == resident else { exit(118) }
+    refresh()
+    guard let official = guests.items.first(where:{ $0.tag == Coat.ginkgo.rawValue }) else { exit(119) }
+    choose(official)
+    for _ in 0..<50 where !pet.qaGuestPresented { try? await Task.sleep(nanoseconds:80_000_000) }
+    guard pet.qaGuestPresented else { exit(120) }
+    pet.setPaused(true)
+    guard !pet.qaHasVisitorWindow, !pet.qaVisible, pet.guestID == nil else { exit(121) }
+    pet.setPaused(false)
+    guard pet.qaVisible && !pet.qaHasVisitorWindow && pet.options == resident else { exit(122) }
+    refresh()
+    guard let fromCode = guests.items.first(where:{ $0.tag == -2 }) else { exit(123) }
+    choose(fromCode)
+    try? await Task.sleep(nanoseconds:300_000_000)
+    guard let prompt = NSApp.windows.compactMap({ $0 as? GuestInvitation }).first,
+          prompt.isVisible, let editor = prompt.firstResponder as? PlainTextEditor.Editor,
+          editor.string.isEmpty, !prompt.submit("MIKAN1-damaged"), !prompt.submit("{\"name\":\"Test\"}"),
+          prompt.isVisible, pet.guestID == nil else { exit(124) }
+    var friend = guest
+    friend.whiteChin = !guest.socks
+    let code = try! RecipeShareCode.encode(friend)
+    editor.insertText(code,replacementRange:NSRange(location:0,length:0))
+    guard code.hasPrefix("MIKAN2-"), prompt.submit(editor.string), !prompt.isVisible else { exit(125) }
+    for _ in 0..<50 where !pet.qaGuestPresented { try? await Task.sleep(nanoseconds:80_000_000) }
+    guard pet.qaGuestPresented, pet.guestID != "custom-"+guest.id, pet.options == resident,
+          store.cats == [guest], prompt.contentView == nil else { exit(126) }
+    pet.endVisit()
+
+    prefs.options.workmateMode = .partner
+    pet.together(.pass)
+    for _ in 0..<50 where (pet.qaProp?.reveal ?? 0) < 0.88 { try? await Task.sleep(nanoseconds:80_000_000) }
+    guard pet.qaProp?.kind == .yarn else { exit(128) }
+    func update(_ state: AgentState) {
+        prefs.reminders.update(AgentPresence(state:state,source:"QA",ttl:60,taskID:"pair"),message:nil)
+    }
+    update(.working)
+    for _ in 0..<75 where pet.qaWorkPanel.reveal < 0.91 { try? await Task.sleep(nanoseconds:80_000_000) }
+    guard pet.qaWorkPanel.reveal > 0.9, let parked = pet.qaParkedToy, parked.kind == .yarn,
+          let screen = NSScreen.main?.visibleFrame else { exit(129) }
+    // An idle pointer may already be resting on the toy. Probe both positions
+    // deliberately, including visibility on the actual secondary layer.
+    let x = CGFloat(parked.position.x)
+    let y = CGFloat(parked.position.y)
+    pet.testPointer = NSPoint(x:x,y:y)
+    for _ in 0..<40 where pet.qaParkedToy?.opacity != 0 || pet.qaToyPresented {
+        try? await Task.sleep(nanoseconds:40_000_000)
+    }
+    guard pet.qaParkedToy?.opacity == 0, !pet.qaToyPresented else { exit(134) }
+    let away = (x < screen.midX ? screen.maxX : screen.minX) + (x < screen.midX ? -64 : 64)
+    pet.testPointer = NSPoint(x:away,y:screen.midY)
+    for _ in 0..<40 where (pet.qaParkedToy?.opacity ?? 0) < 0.48 || !pet.qaToyPresented {
+        try? await Task.sleep(nanoseconds:40_000_000)
+    }
+    guard pet.qaToyPresented, (pet.qaParkedToy?.opacity ?? 0) >= 0.48,
+          pet.qaParkedToy?.position == parked.position else { exit(135) }
+    print("PASS the toy layer clears the pointer and restores the same parked ball")
+    update(.error)
+    for _ in 0..<75 where !pet.qaPairPresented { try? await Task.sleep(nanoseconds:80_000_000) }
+    guard pet.qaPairPresented, pet.qaProp?.kind == .bug, pet.qaParkedToy?.kind == .yarn else { exit(130) }
+    update(.idle)
+    for _ in 0..<75 where pet.qaProp?.kind != .yarn { try? await Task.sleep(nanoseconds:80_000_000) }
+    guard pet.qaProp?.kind == .yarn, pet.qaParkedToy == nil else { exit(131) }
+    pet.lure(nil)
+    for _ in 0..<25 where pet.qaProp != nil || pet.qaAnyPropPresented { try? await Task.sleep(nanoseconds:40_000_000) }
+    guard pet.qaProp == nil, pet.qaParkedToy == nil, !pet.qaAnyPropPresented else { exit(136) }
+    print("PASS put toys away retires the resumed game and its layer")
+    pet.recall()
+    prefs.options = resident
+    print("PASS parked toy, live work display, two presented props after error and single yarn on return")
+
+    let suite = "local.mikan.visits.test.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName:suite)!
+    let isolated = CustomCatStore(renderer:store.renderer,defaults:defaults)
+    try! isolated.save(guest)
+    let guestKey = LifeNote.storageKey("custom-"+guest.id)
+    let residentKey = LifeNote.storageKey(resident.appearanceIdentity)
+    defaults.set(123,forKey:guestKey)
+    defaults.set(456,forKey:residentKey)
+    try! isolated.delete(guest.id)
+    let removed = defaults.object(forKey:guestKey) == nil && defaults.integer(forKey:residentKey) == 456
+    defaults.removePersistentDomain(forName:suite)
+    guard removed else { exit(127) }
+    print("PASS official, saved and one-off code visits, secondary Metal presentation, click-through, exit, pause and per-cat deletion")
+    NSApp.terminate(nil)
 }
 
 @available(macOS 14.4, *)

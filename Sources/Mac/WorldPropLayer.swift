@@ -46,6 +46,8 @@ final class WorldPropLayer: CALayer {
             size = CGSize(width:1.82,height:height)
             anchorPoint = CGPoint(x:0.5,y:0.71/height)
         case .box: size = CGSize(width:4.15,height:2.72); anchorPoint = CGPoint(x:0.5,y:0.33)
+        case .paper,.leaf,.bug: size = CGSize(width:1.72,height:1.72); anchorPoint = CGPoint(x:0.5,y:0.5)
+        case .sunshine: size = CGSize(width:4.38,height:2.95); anchorPoint = CGPoint(x:0.5,y:0.5)
         case .none: return
         }
         bounds = CGRect(x:0,y:0,width:size.width*unit,height:size.height*unit)
@@ -73,7 +75,102 @@ final class WorldPropLayer: CALayer {
         case .butterfly: drawButterfly(actor,in:ctx)
         case .fish: drawFish(actor,in:ctx)
         case .box: drawBox(actor,in:ctx)
+        case .paper,.leaf,.sunshine,.bug: drawFind(actor,in:ctx)
         case .none: break
+        }
+    }
+
+    private func drawFind(_ prop: WorldActor, in c: CGContext) {
+        let unit = CGFloat(prop.scale)
+        let phase = CGFloat(prop.phase)
+        c.translateBy(x:bounds.midX,y:bounds.midY)
+        c.scaleBy(x:unit/64,y:unit/64)
+        func polygon(_ points: [CGPoint], fill: CGColor, stroke: CGColor, width: CGFloat) {
+            c.setFillColor(fill)
+            c.setStrokeColor(stroke)
+            c.setLineWidth(width)
+            c.addLines(between:points)
+            c.closePath()
+            c.drawPath(using:.fillStroke)
+        }
+        let gold = CGColor(red:1,green:0.74,blue:0.22,alpha:1)
+        let ink = CGColor(red:0.18,green:0.15,blue:0.25,alpha:1)
+        let fold = CGColor(red:0.52,green:0.63,blue:0.72,alpha:1)
+        switch prop.kind {
+        case .paper:
+            c.rotate(by:phase)
+            let paper = CGColor(red:0.97,green:0.98,blue:1,alpha:1)
+            let shade = CGColor(red:0.74,green:0.85,blue:0.91,alpha:1)
+            let points = [CGPoint(x:-29,y:-4),CGPoint(x:-22,y:19),CGPoint(x:-4,y:28),
+                          CGPoint(x:18,y:22),CGPoint(x:29,y:5),CGPoint(x:21,y:-17),
+                          CGPoint(x:6,y:-27),CGPoint(x:-18,y:-21)]
+            polygon(points,fill:paper,stroke:cream,width:8)
+            polygon(points,fill:paper,stroke:fold,width:2.4)
+            polygon([points[0],CGPoint(x:-5,y:4),points[7]],fill:shade,stroke:fold,width:1.55)
+            polygon([points[3],CGPoint(x:10,y:0),points[5],points[4]],fill:shade,stroke:fold,width:1.55)
+            polygon([points[7],CGPoint(x:7,y:-10),points[5],points[6]],fill:shade,stroke:fold,width:1.55)
+            c.move(to:CGPoint(x:-5,y:4))
+            c.addLines(between:[CGPoint(x:-17,y:16),CGPoint(x:6,y:11)])
+            c.strokePath()
+        case .leaf:
+            c.rotate(by:0.43*sin(phase)-0.31)
+            let rib = CGColor(red:0.72,green:0.37,blue:0.08,alpha:1)
+            for width: CGFloat in [8,2.3] {
+                c.setLineWidth(width)
+                c.setStrokeColor(width > 3 ? cream : rib)
+                c.setFillColor(gold)
+                c.move(to:CGPoint(x:0,y:-15))
+                c.addCurve(to:CGPoint(x:-37,y:18),control1:CGPoint(x:-22,y:-10),control2:CGPoint(x:-31,y:4))
+                c.addQuadCurve(to:CGPoint(x:-4,y:32),control:CGPoint(x:-23,y:34))
+                c.addLine(to:CGPoint(x:1,y:18))
+                c.addLine(to:CGPoint(x:6,y:32))
+                c.addQuadCurve(to:CGPoint(x:38,y:14),control:CGPoint(x:26,y:33))
+                c.addQuadCurve(to:CGPoint(x:0,y:-15),control:CGPoint(x:20,y:-8))
+                c.drawPath(using:.fillStroke)
+                c.move(to:CGPoint(x:0,y:-15))
+                c.addQuadCurve(to:CGPoint(x:7,y:-40),control:CGPoint(x:-4,y:-29))
+                c.strokePath()
+            }
+            for dx in [-22,-9,12,25] {
+                c.move(to:CGPoint(x:0,y:-13))
+                c.addLine(to:CGPoint(x:dx,y:18))
+                c.strokePath()
+            }
+        case .sunshine:
+            // Very low alpha and no hard outline, even behind small text.
+            c.rotate(by:0.13)
+            c.scaleBy(x:1,y:0.54)
+            let colors = [CGColor(red:1,green:0.86,blue:0.49,alpha:0.22),
+                          CGColor(red:1,green:0.78,blue:0.38,alpha:0.14),
+                          CGColor(red:1,green:0.72,blue:0.33,alpha:0)]
+            if let g = CGGradient(colorsSpace:CGColorSpaceCreateDeviceRGB(),colors:colors as CFArray,locations:[0,0.62,1]) {
+                c.drawRadialGradient(g,startCenter:.zero,startRadius:0,endCenter:.zero,endRadius:132,options:[])
+            }
+        case .bug:
+            c.rotate(by:0.17*sin(phase))
+            for s: CGFloat in [-1,1] {
+                for j in -1...1 {
+                    c.setStrokeColor(ink)
+                    c.setLineWidth(4.4)
+                    let y = CGFloat(j)*14
+                    c.move(to:CGPoint(x:13*s,y:y))
+                    c.addLine(to:CGPoint(x:27*s,y:y+sin(phase*2+y)*6))
+                    c.strokePath()
+                }
+            }
+            c.setFillColor(ink)
+            c.fillEllipse(in:CGRect(x:-14,y:6,width:28,height:25))
+            c.setFillColor(CGColor(red:0.87,green:0.32,blue:0.24,alpha:1))
+            c.setStrokeColor(ink)
+            c.setLineWidth(3)
+            c.addEllipse(in:CGRect(x:-19,y:-25,width:38,height:42))
+            c.drawPath(using:.fillStroke)
+            c.setFillColor(ink)
+            for s: CGFloat in [-1,1] { c.fillEllipse(in:CGRect(x:8*s-4,y:-11,width:8,height:8)) }
+            c.setFillColor(cream)
+            c.fill(CGRect(x:-2,y:-7,width:4,height:17))
+            c.fillEllipse(in:CGRect(x:-3,y:-16,width:6,height:6))
+        default: break
         }
     }
 

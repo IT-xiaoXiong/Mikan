@@ -14,6 +14,7 @@
 #include "agenda.h"
 #include "agent.h"
 #include "office.h"
+#include "companion.h"
 #include "product.h"
 #include "translations.h"
 #include "renderer.h"
@@ -24,7 +25,7 @@
 // top-level window takes focus. The pet and pointer decoration stay passive.
 enum { W=762, H=510, R=350, NAME=1, SIZE_ID, ENERGY, VOLUME, LISTEN, INVITE_ID,
        CALL, RESET_NAME, MORE, NATURE, TRY_KEYS, SWITCH_INTERACTION, STRICT_TYPING, TAB=20, CAT=30, SHOW=94, TOGGLE=100, WAIT=140,
-       MARKER=160, COMPANY=170, BUBBLES=180, SPEED=190, STRIDE=200, SCOPE=210, LESSON=220, GUIDE_OPEN=230, GUIDE_BACK=231, ACCESSORY=240,
+       MARKER=160, COMPANY=170, BUBBLES=180, SPEED=190, STRIDE=200, SCOPE=210, LESSON=220, GUIDE_OPEN=232, GUIDE_BACK=233, ACCESSORY=240,
        LANG=250, SHORTCUT=260, FULLSCREEN, EXCLUSIONS, START_UP, UPDATE_AUTO, UPDATE_MANUAL, GITHUB, GITEE,
        HOVER_STYLE=270, HOVER_DELAY=280, BAR_SIZE=290, BAR_AVOID=300, BAR_OPTION=310, PERFORM=320, SHUFFLE, TAIL=330, BAR_FILTER=340, BAR_CUSTOM_SIZE=350 };
 static const wchar_t *names[]={L"蜜柑",L"奶茶",L"银灰",L"小黑",L"桃酥",L"银杏",L"云朵",L"芝麻糊",L"花卷",L"可可",L"雪梨",L"年糕",L"芋泥",L"栗子"};
@@ -74,6 +75,16 @@ Preferences prefs={.coat=0,.size=86,.customBarSize=64,.flags=31,.energy=85,.wait
 BOOL in_english(void) {
     return prefs.language==2 || (!prefs.language && PRIMARYLANGID(GetUserDefaultUILanguage())!=LANG_CHINESE);
 }
+HWND dialog_item(HWND dialog,int id,const wchar_t *type,const wchar_t *text,
+                 DWORD style,int x,int y,int width,int height) {
+    RECT r={x,y,x+width,y+height};
+    MapDialogRect(dialog,&r);
+    HWND control=CreateWindowExW(lstrcmpW(type,L"EDIT")==0?WS_EX_CLIENTEDGE:0,type,text,WS_CHILD|WS_VISIBLE|style,
+        r.left,r.top,r.right-r.left,r.bottom-r.top,dialog,(HMENU)(INT_PTR)id,GetModuleHandleW(NULL),NULL);
+    if(control) SendMessageW(control,WM_SETFONT,SendMessageW(dialog,WM_GETFONT,0,0),TRUE);
+    return control;
+}
+
 const wchar_t *tr(const wchar_t *s) {
     if (!in_english()) return s;
     int lo=0,hi=ARRAYSIZE(strings);
@@ -87,6 +98,50 @@ const wchar_t *tr(const wchar_t *s) {
 }
 const wchar_t *pet_name(int i) {return prefs.names[i][0] ? prefs.names[i] : tr(names[i]);}
 
+
+// A per-appearance DWORD keeps the frozen Options9 and the share code intact.
+static wchar_t lifeID[56];
+static uint32_t lastNote;
+static BOOL deferWrite;
+void life_forget(uint32_t localID) {
+    if(panel_qa || !localID) return;
+    wchar_t name[56];
+    swprintf(name,ARRAYSIZE(name),L"Life1-custom-%u",localID);
+    RegDeleteKeyValueW(HKEY_CURRENT_USER,key,name);
+}
+void life_clock(double now) {
+    static int lastOfficial=-1;
+    static uint32_t lastCustom;
+    static double due;
+    int index=studio_active();
+    uint32_t custom=index>=0 ? studio_cat(index)->localID : 0;
+    int official=custom ? -1 : prefs.coat;
+    BOOL changed=lastOfficial!=official || lastCustom!=custom;
+    if(!changed && now<due) return;
+    due=now+45;
+    deferWrite=FALSE;
+    SYSTEMTIME stamp;
+    GetLocalTime(&stamp);
+    float hour=(float)floor(wall_time()/3600);
+    if(changed) {
+        lastOfficial=official;
+        lastCustom=custom;
+        if(custom) swprintf(lifeID,ARRAYSIZE(lifeID),L"Life1-custom-%u",custom);
+        else swprintf(lifeID,ARRAYSIZE(lifeID),L"Life1-official-%d",official);
+        DWORD bytes=sizeof(lastNote);
+        if(panel_qa || RegGetValueW(HKEY_CURRENT_USER,key,lifeID,RRF_RT_REG_DWORD,NULL,&lastNote,&bytes)!=ERROR_SUCCESS)
+            lastNote=0;
+        pet_event(LIFE_RESTORE,(int)lastNote,hour,0);
+    }
+    pet_event(LIFE_CLOCK,stamp.wHour,hour,0);
+}
+
+void life_save(uint32_t note) {
+    if(panel_qa || !lifeID[0] || note==lastNote || deferWrite) return;
+    if(RegSetKeyValueW(HKEY_CURRENT_USER,key,lifeID,REG_DWORD,&note,sizeof(note))==ERROR_SUCCESS)
+        lastNote=note;
+    else deferWrite=TRUE; // Retry on the next clock update, never on every frame.
+}
 
 void settings_load(void) {
     panel_qa = GetEnvironmentVariableW(L"MIKAN_WINDOW_TEST",NULL,0)>0;
@@ -182,18 +237,21 @@ BOOL graphics(void) {
     if (stream) GdipLoadImageFromStream(stream,&strip);
     return TRUE;
 }
-// The pet and the item are separate click-through windows. Keeping one small
-// cached DIB means a stationary bowl costs no redraws during a long approach.
-static HWND itemWindow;
+// Only active objects own a DIB and a transparent, non-activating window.
+// Both layers share the atlas and retain their own drawing cache.
 static GpImage *atlas;
 static IStream *itemStream;
-static HDC itemDC;
-static HGDIOBJ oldItemBitmap;
-static HBITMAP itemBitmap;
-static BYTE *itemBits;
-static int painted = -1, itemCapacity;
-static RECT previousItem;
-static BYTE previousAlpha;
+typedef struct {
+    HWND window;
+    HDC dc;
+    HGDIOBJ oldBitmap;
+    HBITMAP bitmap;
+    BYTE *bits;
+    int painted, capacity;
+    RECT previous;
+    BYTE alpha;
+} ItemLayer;
+static ItemLayer layers[2]={{.painted=-1},{.painted=-1}};
 
 static BOOL item_draw(GpGraphics *g,int index,int x,int y,int side) {
     if(index<0 || index>=ITEM_COUNT || side<=0) return FALSE;
@@ -205,48 +263,49 @@ static BOOL item_draw(GpGraphics *g,int index,int x,int y,int side) {
             index/ITEM_COLUMNS*ITEM_PX,ITEM_PX,ITEM_PX,UnitPixel,NULL,NULL,NULL)==Ok;
 }
 
-static void discard_item(void) {
-    if(itemBitmap) {
-        SelectObject(itemDC,oldItemBitmap);
-        DeleteObject(itemBitmap);
-        itemBitmap=NULL;
+static void discard_item(ItemLayer *layer) {
+    if(layer->bitmap) {
+        SelectObject(layer->dc,layer->oldBitmap);
+        DeleteObject(layer->bitmap);
+        layer->bitmap=NULL;
     }
-    if(itemDC) {DeleteDC(itemDC);itemDC=NULL;}
-    itemCapacity=0;
-    painted=-1;
+    if(layer->dc) {DeleteDC(layer->dc);layer->dc=NULL;}
+    layer->capacity=0;
+    layer->painted=-1;
 }
 
-void item_update(const PetFrame *f,POINT origin,float scale) {
-    if(!f || f->item<0 || f->itemAlpha<0.004f || f->itemSize<=0) {
-        if(itemWindow && IsWindowVisible(itemWindow)) ShowWindow(itemWindow,SW_HIDE);
+static void update_layer(ItemLayer *layer,const PetItem *item,POINT origin,float scale) {
+    if(!item || item->index<0 || item->alpha<0.004f || item->size<=0) {
+        if(layer->window && IsWindowVisible(layer->window)) ShowWindow(layer->window,SW_HIDE);
         return;
     }
     if(!graphics()) return;
-    if(!itemWindow)
-        itemWindow=CreateWindowExW(WS_EX_LAYERED|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_TRANSPARENT|WS_EX_TOPMOST,
-                L"STATIC",panel_qa?L"Mikan.Prop.QA":L"Mikan.Prop",WS_POPUP,0,0,1,1,NULL,NULL,GetModuleHandleW(NULL),NULL);
-    if(!itemWindow) return;
-    int side=bounded((int)lroundf(f->itemSize*scale),4,1024);
-    int index=(int)f->item;
-    BYTE alpha=(BYTE)lroundf(255*f->itemAlpha);
-    POINT dst={origin.x+(int)lroundf(f->itemX*scale)-side/2,origin.y-(int)lroundf(f->itemY*scale)-side/2};
-    if(painted==index && previousItem.right==side && previousItem.left==dst.x && previousItem.top==dst.y &&
-            previousAlpha==alpha && IsWindowVisible(itemWindow)) return;
-    if(side>itemCapacity) {
-        discard_item();
+    if(!layer->window)
+        layer->window=CreateWindowExW(WS_EX_LAYERED|WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE|WS_EX_TRANSPARENT|WS_EX_TOPMOST,
+                L"STATIC",layer==layers ? (panel_qa?L"Mikan.Prop.QA":L"Mikan.Prop") :
+                (panel_qa?L"Mikan.ExtraProp.QA":L"Mikan.ExtraProp"),WS_POPUP,0,0,1,1,NULL,NULL,GetModuleHandleW(NULL),NULL);
+    if(!layer->window) return;
+    int side=bounded((int)lroundf(item->size*scale),4,1024);
+    int index=(int)item->index;
+    BYTE alpha=(BYTE)lroundf(255*item->alpha);
+    POINT dst={origin.x+(int)lroundf(item->x*scale)-side/2,origin.y-(int)lroundf(item->y*scale)-side/2};
+    if(layer->painted==index && layer->previous.right==side && layer->previous.left==dst.x && layer->previous.top==dst.y &&
+            layer->alpha==alpha && IsWindowVisible(layer->window)) return;
+    if(side>layer->capacity) {
+        discard_item(layer);
         int n=(side+63)&~63;
         BITMAPINFO info={.bmiHeader={.biSize=sizeof(BITMAPINFOHEADER),.biWidth=n,.biHeight=-n,
                                     .biPlanes=1,.biBitCount=32,.biCompression=BI_RGB}};
-        itemDC=CreateCompatibleDC(NULL);
-        itemBitmap=CreateDIBSection(itemDC,&info,DIB_RGB_COLORS,(void**)&itemBits,NULL,0);
-        if(!itemDC || !itemBitmap) {discard_item();return;}
-        oldItemBitmap=SelectObject(itemDC,itemBitmap);
-        itemCapacity=n;
+        layer->dc=CreateCompatibleDC(NULL);
+        layer->bitmap=CreateDIBSection(layer->dc,&info,DIB_RGB_COLORS,(void**)&layer->bits,NULL,0);
+        if(!layer->dc || !layer->bitmap) {discard_item(layer);return;}
+        layer->oldBitmap=SelectObject(layer->dc,layer->bitmap);
+        layer->capacity=n;
     }
-    if(index!=painted || side!=previousItem.right) {
+    if(index!=layer->painted || side!=layer->previous.right) {
         GpBitmap *dest;
         GpGraphics *g;
-        if(GdipCreateBitmapFromScan0(side,side,4*itemCapacity,PixelFormat32bppPARGB,itemBits,&dest)!=Ok) return;
+        if(GdipCreateBitmapFromScan0(side,side,4*layer->capacity,PixelFormat32bppPARGB,layer->bits,&dest)!=Ok) return;
         BOOL ok=FALSE;
         if(GdipGetImageGraphicsContext((GpImage*)dest,&g)==Ok) {
             GdipGraphicsClear(g,0);
@@ -260,11 +319,18 @@ void item_update(const PetFrame *f,POINT origin,float scale) {
     SIZE size={side,side};
     POINT src={0};
     BLENDFUNCTION blend={AC_SRC_OVER,0,alpha,AC_SRC_ALPHA};
-    if(!UpdateLayeredWindow(itemWindow,NULL,&dst,&size,itemDC,&src,0,&blend,ULW_ALPHA)) return;
-    previousItem=(RECT){dst.x,dst.y,side,side};
-    painted=index;
-    previousAlpha=alpha;
-    if(!IsWindowVisible(itemWindow)) ShowWindow(itemWindow,SW_SHOWNOACTIVATE);
+    if(!UpdateLayeredWindow(layer->window,NULL,&dst,&size,layer->dc,&src,0,&blend,ULW_ALPHA)) return;
+    layer->previous=(RECT){dst.x,dst.y,side,side};
+    layer->painted=index;
+    layer->alpha=alpha;
+    if(!IsWindowVisible(layer->window)) ShowWindow(layer->window,SW_SHOWNOACTIVATE);
+}
+
+void item_update(const PetFrame *f,POINT origin,float scale) {
+    PetItem main={0};
+    if(f) main=(PetItem){f->item,f->itemX,f->itemY,f->itemSize,f->itemAlpha};
+    update_layer(&layers[0],f?&main:NULL,origin,scale);
+    update_layer(&layers[1],f?&f->extra:NULL,origin,scale);
 }
 
 void pill(GpGraphics *g,float x,float y,float w,float h,float radius,ARGB color) {
@@ -589,14 +655,14 @@ static void guide_view(void) {
     action(GUIDE_BACK,L"返回设置",L+246,34,104,FALSE);
     label(L"跟着橙点移动普通箭头，不用点击。",L,64,RW,24,13,0,0,muted);
     for(int i=0;i<LESSON_COUNT;i++) {
-        int y=94+i*44;
+        int y=95+(i/2)*44, x=L+(i%2)*(RW/2+3), w=RW/2-4;
         BOOL chosen=i==lesson;
-        box(L,y,RW,41,10,chosen?pastels[prefs.coat]:track);
-        label(lessons[i].name,L+13,y,RW-76,21,14,1,0,ink);
-        label(lessons[i].hint,L+13,y+18,RW-22,22,12,0,0,ink);
-        label(chosen?L"重播":L"播放",L+RW-62,y+1,45,21,12,1,2,accent);
-        hit(LESSON+i,L,y,RW,41);
+        box(x,y,w,38,10,chosen?pastels[prefs.coat]:track);
+        label(lessons[i].name,x+9,y,w-18,38,13,1,1,chosen?accent:ink);
+        hit(LESSON+i,x,y,w,38);
     }
+    label(lessons[lesson].name,L,368,RW,23,15,1,0,ink);
+    label(lessons[lesson].hint,L,392,RW,36,13,0,0,ink);
     label(L"选自由模式，或选黏人并打开「空闲时自己玩」。",L,450,RW,23,12,0,0,muted);
     label(L"玩完让它歇一会儿，也可以点托盘菜单的「逗一逗」。",L,472,RW,21,12,0,0,muted);
     label(L"橙点代表鼠标",45,403,260,36,14,1,1,ink);
@@ -989,7 +1055,10 @@ static LRESULT CALLBACK panel_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_TIMER: {
         // Portraits, labels, hover and control geometry change on input only.
         RECT stage={(int)(3*ratio),(int)(104*ratio),(int)((R-1)*ratio),(int)(402*ratio)};
-        if(!IsIconic(w)) InvalidateRect(w,&stage,FALSE);
+        static ULONGLONG nextUpdate;
+        BOOL refresh=section==WORK_PAGE && showAgenda && agent_tracking() && GetTickCount64()>=nextUpdate;
+        if(refresh) nextUpdate=GetTickCount64()+1000;
+        if(!IsIconic(w)) InvalidateRect(w,refresh?NULL:&stage,FALSE);
         return 0;
     }
     case WM_DROPFILES: {
@@ -1012,6 +1081,7 @@ static LRESULT CALLBACK panel_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         if(panel_qa && wp==3) return agenda_count();
         if(panel_qa && wp==4) return studio_shown()?(studio_shown()->flags>>2)&3:coat_tail(&prefs);
         if(panel_qa && wp==6) return agent_workmates();
+        if(panel_qa && wp==7) return lesson+1;
         if(panel_qa && wp==5) {
             wchar_t text[2048];
             if(!read_user_text(w,text,ARRAYSIZE(text)) || !wcsstr(text,L"\"mcpServers\"") ||
@@ -1111,8 +1181,10 @@ void settings_guide(HINSTANCE instance) {
 void settings_close(void) {
     if(panel) DestroyWindow(panel);
     if(marker) DestroyWindow(marker);
-    if(itemWindow) DestroyWindow(itemWindow);
-    discard_item();
+    for(int i=0;i<2;++i) {
+        if(layers[i].window) DestroyWindow(layers[i].window);
+        discard_item(&layers[i]);
+    }
     if(atlas) GdipDisposeImage(atlas);
     if(itemStream) IStream_Release(itemStream);
     PlaySoundW(NULL,NULL,0);

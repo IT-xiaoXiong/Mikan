@@ -73,10 +73,11 @@ struct MessageDirector {
     }
 
     mutating func update(_ value: AgentPresence, message: CompanionMessage?, now: Date) {
-        dismiss("status-" + value.source,now:now)
+        if !value.heartbeat { dismiss(value.task.cardID,now:now) }
         let previous = pool.resolved
         pool.update(value,now:now)
-        presenceChanged = presenceChanged || previous != pool.resolved || value.source == pool.resolved.source
+        let current = pool.resolved
+        presenceChanged = presenceChanged || previous != current || value.task == current.task
         if let message { notify(message,now:now) }
     }
 
@@ -101,8 +102,11 @@ struct MessageDirector {
         let refreshed = tick(now:now)
         if presenceChanged { pool.prune(now:now) }
         let message = queue.active
+        let approval = message?.cardKind == .approval ? message?.id : nil
+        let presence = presenceChanged ? pool.takeCurrent(now:now,approval:approval) :
+            pool.current(now:now,approval:approval)
         let pulse = DirectorPulse(refreshed:refreshed,
-                                  presence:presenceChanged ? pool.takeCurrent(now:now) : pool.current(now:now),
+                                  presence:presence,
                                   presenceChanged:presenceChanged,
                                   followingMessage:message.map { ($0.placement ?? placement) == .followCat } ?? false,
                                   cardChanged:revision != queue.revision,message:message,
@@ -117,16 +121,16 @@ struct MessageDirector {
     func apply(_ pulse: DirectorPulse, to motion: inout Motion) {
         motion.followingMessage = pulse.followingMessage
         if pulse.presenceChanged || motion.agentPresence.state != pulse.presence.state ||
-           motion.agentPresence.source != pulse.presence.source {
+           motion.agentPresence.task != pulse.presence.task {
             motion.setPresence(pulse.presence)
         }
         if pulse.cardChanged {
             // 同来源审批续期时保留当前演出进度。
             if let message = pulse.message, message.cardKind == .approval, message.action == .alert,
                message.script == nil, motion.agentPresence.state == .waitingApproval,
-               message.id == "status-" + motion.agentPresence.source {
+               message.id == motion.agentPresence.task.cardID {
                 motion.announceApproval()
-            } else if let message = pulse.message, message.cardKind == .approval || !message.id.hasPrefix("status-") {
+            } else if let message = pulse.message, message.cardKind == .approval || !AgentTask.owns(message.id) {
                 motion.announce(message.action,script:message.script)
             } else if motion.delivery.action != nil || motion.delivery.scripted {
                 motion.announce()

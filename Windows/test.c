@@ -674,6 +674,46 @@ static void solo_pixels(PetFrame frame,int slot) {
     }
     CHECK(changed[slot%2]>80 && changed[1-slot%2]==0);
 }
+static void parallel_tasks(void) {
+    const double now=1780963300;
+    const char *jobs[]={
+        "{\"state\":\"working\",\"source\":\"Codex\",\"task_id\":\"gui\"}",
+        "{\"state\":\"working\",\"source\":\"Codex\",\"task_id\":\"test\"}",
+        "{\"state\":\"working\",\"source\":\"Antigravity\"}"};
+    WireNote note;
+    WireTeam team;
+    pet_config(86,4,31|(1<<WORKMATE_SHIFT),10,.85f);
+    event(PLACE,0);
+    for(int i=0;i<3;i++) CHECK(parse_note(jobs[i],strlen(jobs[i]),NOTE_STATE,&note,now));
+    CHECK(pet_exchange(NOTE_TEAM,0,now,NULL,0,&team,sizeof(team)) && team.total==3);
+    CHECK(team.jobs[0].state==2 && !wcscmp((wchar_t*)team.jobs[1].label,L"Codex · test"));
+    for(int i=0;i<160;i++) {
+        pet_exchange(NOTE_SYNC,0,now+i/60.,NULL,0,NULL,0);
+        const PetFrame *f=card_frame();
+        if(i==159) {
+            CHECK(f->uniforms[46*4]==-1 && f->uniforms[68*4+3]==5);
+            // Codex and Antigravity share the left column. No right-side helper.
+            solo_pixels(*f,0);
+        }
+    }
+    const char *waiting="{\"state\":\"waitingApproval\",\"source\":\"Codex\",\"task_id\":\"gui\",\"callbackUrl\":\"vscode://edit\"}";
+    const char *beat="{\"state\":\"working\",\"source\":\"Codex\",\"task_id\":\"gui\",\"heartbeat\":true}";
+    const char *idle="{\"state\":\"idle\",\"source\":\"Codex\",\"task_id\":\"test\"}";
+    CHECK(parse_note(waiting,strlen(waiting),NOTE_STATE,&note,now+3));
+    CHECK(parse_note(beat,strlen(beat),NOTE_STATE,&note,now+4));
+    CHECK(parse_note(idle,strlen(idle),NOTE_STATE,&note,now+5));
+    WireCard card;
+    CHECK(view_card(now+5,&card) && !wcscmp((wchar_t*)card.note.id,L"status@gui/Codex"));
+    CHECK(!wcscmp((wchar_t*)card.note.callback,L"vscode://edit"));
+    const char *clear="{\"state\":\"idle\",\"source\":\"Codex\",\"task_id\":\"gui\"}";
+    const char *stop="{\"state\":\"idle\",\"source\":\"Antigravity\"}";
+    CHECK(parse_note(clear,strlen(clear),NOTE_STATE,&note,now+6));
+    CHECK(parse_note(stop,strlen(stop),NOTE_STATE,&note,now+6));
+    CHECK(!view_card(now+6,&card));
+    CHECK(pet_exchange(NOTE_TEAM,0,now+6,NULL,0,&team,sizeof(team)) && !team.total);
+    pet_config(86,4,31,10,.85f);
+    puts("PASS task isolation, stale heartbeat, approval, callback and D3D11 active helpers");
+}
 static void workmate_modes(void) {
     const char *sources[]={"Codex","Claude Code","Antigravity","DeepSeek","Agent"};
     for(int slot=0;slot<5;slot++) {
@@ -956,6 +996,34 @@ static void shelf_and_items(void) {
     puts("PASS taskbar: 35 scenes, upper/lower edge, fullscreen, no bar and seven desktop encounters");
 }
 
+static void eyelids(void) {
+    pet_config(86,0,31,10,.85f);
+    PetFrame frame=*pet_preview(0,0,SIDE);
+    frame.uniforms[2*4+3]=1; // shut
+    frame.uniforms[10*4]=0;  // no crescent smile
+    frame.uniforms[68*4+2]=0;
+    const unsigned char *closed=render_preview(&frame,SIDE);
+    CHECK(closed);
+    int centers[2]={0};
+    for(int side=0;side<2;side++) {
+        frame.uniforms[68*4+2]=side?.54f:-.54f;
+        paint(&frame,NULL);
+        const unsigned char *open=pixels();
+        int changed=0;
+        for(int i=0;i<SIDE*SIDE;i++) {
+            int n=4*i;
+            if(abs(open[n]-closed[n])+abs(open[n+1]-closed[n+1])+abs(open[n+2]-closed[n+2])>60) {
+                changed++;
+                centers[side]+=i%SIDE;
+            }
+        }
+        CHECK(changed>18);
+        centers[side]/=changed;
+    }
+    CHECK(abs(centers[1]-centers[0])>10);
+    puts("PASS distinct left and right eyelid movement on D3D11");
+}
+
 static void guide_and_click(void) {
     pet_config(86,0,31,10,.85f);
     event(PLACE,0);
@@ -979,7 +1047,189 @@ static void guide_and_click(void) {
     }
     const PetFrame *angry=pet_preview(DEMO_COUNT+7,2.70f,SIDE);
     CHECK(angry->uniforms[59*4+1]<-.92f && SUCCEEDED(render(angry,SIDE)));
-    puts("PASS opaque taps, visible D3D11 cursor in eight lessons and the annoyed face");
+    puts("PASS opaque taps, visible D3D11 cursor in eleven lessons and the annoyed face");
+}
+
+static void visiting_cat(void) {
+    WireVisit v={0};
+    pet_config(86,0,31,10,.85f);
+    event(PLACE,0);
+    CHECK(!pet_guest(SIDE) && !exchange(VISIT_START,0,&v,sizeof(v)));
+    CHECK(exchange(VISIT_START,5,&v,sizeof(v)));
+    for(int i=0;i<80;i++) tick(0,0);
+    const PetFrame *friend=pet_guest(SIDE);
+    CHECK(friend && friend->side==SIDE && friend->uniforms[64*4+3]==0);
+    paint(friend,NULL);
+    CHECK(exchange(VISIT_END,0,NULL,0) && !pet_guest(SIDE));
+    const char *fixture="{\"name\":\"QA\",\"pattern\":\"calico\",\"tailLength\":\"short\"}";
+    CHECK(cat_import(fixture,strlen(fixture),&v.cat));
+    char code[2048];
+    int bytes=codec_share(&v.cat,code,sizeof(code));
+    CHECK(bytes>0 && cat_import(code,bytes,&v.cat));
+    v.cat.localID=51;
+    CHECK(exchange(VISIT_START,-1,&v,sizeof(v)));
+    BOOL shared=FALSE, asleep=FALSE;
+    for(int i=0;i<60*45;i++) {
+        PetFrame main=*tick(0,0);
+        CHECK(main.uniforms[64*4+3]==0);
+        friend=pet_guest(SIDE);
+        CHECK(friend && friend->uniforms[64*4+3]==1 && friend->uniforms[63*4]==3);
+        CHECK(friend->item<0 && friend->keyboard==0 && friend->scene<0);
+        if(main.item>=96 && main.item<128 && main.itemAlpha>.98f) {
+            CHECK((main.itemX-friend->x)*(main.itemX-main.x)<0);
+            if(!shared) {paint(&main,NULL);paint(friend,NULL);}
+            shared=TRUE;
+        }
+        if(main.sleep>.94f && friend->sleep>.94f) asleep=TRUE;
+    }
+    CHECK(shared && asleep && exchange(VISIT_ACTIVE,0,NULL,0));
+    event(PROTECT_INPUT,1);
+    CHECK(!pet_guest(SIDE) && !exchange(VISIT_ACTIVE,0,NULL,0));
+    CHECK(!exchange(VISIT_START,5,&v,sizeof(v)));
+    event(PROTECT_INPUT,0);
+    CHECK(exchange(VISIT_START,5,&v,sizeof(v)));
+    event(RECALL,0);
+    CHECK(!pet_guest(SIDE) && !exchange(VISIT_ACTIVE,0,NULL,0));
+    puts("PASS visiting cat, shared yarn, nap, custom code, protected input and exit");
+}
+
+static void tail_pursuit(void) {
+    // Actual desktop rig in WASM, not a preview or a synthetic heading.
+    // tailInfo.xy is the projected tip sent to the D3D renderer.
+    x=730; y=462;
+    for (int style=1; style<=3; style++) {
+        CHECK(pet_start(63));
+        pet_config(86,0,31|(style<<TAIL_SHIFT),10,.85f);
+        event(PLACE,0);
+        event(TRICK,20);
+        int frames=0;
+        float prevX=0,prevY=0,peak=0,lo=10,hi=-10;
+        for (int i=0; i<360; i++) {
+            const PetFrame *f=tick(0,0);
+            if(f->pastime!=20) { if(frames) break; continue; }
+            const float *tip=f->uniforms+41*4;
+            if(frames) peak=fmaxf(peak,hypotf(tip[0]-prevX,tip[1]-prevY));
+            prevX=tip[0]; prevY=tip[1];
+            lo=fminf(lo,tip[0]); hi=fmaxf(hi,tip[0]);
+            frames++;
+        }
+        CHECK(frames>220 && peak<.45f);
+        if(style==3) CHECK(hi-lo>3);
+        // The preview for a custom skit must honor the selected tail too.
+        // A bobtail checks its other shoulder during the second half.
+        WireScript script;
+        const char *chase="{\"steps\":[{\"op\":\"pose\",\"kind\":\"tail\",\"duration\":3.8}]}";
+        CHECK(script_read(chase,strlen(chase),&script) && exchange(SCRIPT_PREVIEW,1,&script,sizeof(script)));
+        float look=0;
+        for(int i=0;i<160;i++) look=pet_preview(108,i/60.f,SIDE)->uniforms[6*4+3];
+        CHECK(style==1 ? look>.5f : look<-.5f);
+        pet_stop();
+    }
+    x=560; y=400;
+    CHECK(pet_start(63));
+    // Desktop settings ID 21. The original calico has a bobtail even
+    // without a style override. Changing to a long tail restores the spin.
+    pet_config(86,8,31,10,.85f);
+    CHECK(pet_preview(21,2.65f,SIDE)->uniforms[6*4+3]>.5f);
+    pet_config(86,8,31|(3<<TAIL_SHIFT),10,.85f);
+    CHECK(pet_preview(21,2.65f,SIDE)->uniforms[6*4+3]<-.5f);
+    pet_stop();
+    puts("PASS smooth tail pursuit across all three tail lengths and live settings");
+}
+
+static void shared_life(void) {
+    const uint32_t stamp=499000;
+    const uint32_t remembered=0x40000000u | (stamp-10)<<8 | 32u | 2u;
+    x=736; y=482;
+    CHECK(pet_start(60));
+    pet_config(86,0,31,10,.85f);
+    event(PLACE,0);
+    pet_event(LIFE_RESTORE,(int)remembered,(float)stamp,0);
+    pet_event(LIFE_CLOCK,14,(float)stamp,0);
+    BOOL cuddled=FALSE;
+    for(int i=0;i<420;++i) {
+        const PetFrame *f=tick(0,0);
+        CHECK((f->lifeNote>>8 & 0x1fffff)==stamp);
+        if(f->item>=96 && f->item<128 && f->uniforms[2*4+3]>.92f) cuddled=TRUE;
+        CHECK(f->extra.index<0);
+    }
+    CHECK(cuddled);
+    event(PLAY_TOGETHER,3);
+    BOOL rolling=FALSE;
+    float paperX=0, paperY=0;
+    for(int i=0;i<240;++i) {
+        const PetFrame *f=tick(0,0);
+        if(i==239) {
+            CHECK(f->item>=320 && f->item<336);
+            paperX=f->itemX; paperY=f->itemY;
+        }
+        if(f->item>=320 && f->item<336 && f->itemAlpha>.6f) {
+            CHECK(f->itemSize>18 && (f->lifeNote&3)==3);
+            rolling=TRUE;
+        }
+    }
+    CHECK(rolling);
+    pet_config(86,0,31|(1<<WORKMATE_SHIFT),10,.85f);
+    const double now=1780963300;
+    const char *work="{\"source\":\"QA\",\"task_id\":\"pair\",\"state\":\"working\"}";
+    const char *error="{\"source\":\"QA\",\"task_id\":\"pair\",\"state\":\"error\"}";
+    const char *idle="{\"source\":\"QA\",\"task_id\":\"pair\",\"state\":\"idle\"}";
+    WireNote note;
+    CHECK(parse_note(work,strlen(work),NOTE_STATE,&note,now));
+    BOOL parked=FALSE, dual=FALSE, resumed=FALSE;
+    for(int i=0;i<600;i++) {
+        double t=now+i/60.;
+        if(i==0) { x=paperX; y=paperY; }
+        if(i==45) { x=paperX>720?144:1296; y=450; }
+        if(i==200) CHECK(parse_note(error,strlen(error),NOTE_STATE,&note,t));
+        if(i==400) CHECK(parse_note(idle,strlen(idle),NOTE_STATE,&note,t));
+        pet_exchange(NOTE_SYNC,0,t,NULL,0,NULL,0);
+        const PetFrame *f=tick(0,0);
+        BOOL paper=f->extra.index>=320 && f->extra.index<336 && f->extra.alpha>.5f;
+        if(i==40) CHECK(f->extra.index<0 && f->extra.alpha==0);
+        if(i==120) CHECK(paper && f->extra.x==paperX && f->extra.y==paperY);
+        if(i<200 && paper && f->item<0 && f->uniforms[67*4]>.9f) parked=TRUE;
+        if(i>=200 && i<400 && paper && f->item>=368 && f->item<384 && f->itemAlpha>.8f) dual=TRUE;
+        if(i>=400 && f->extra.index<0 && f->item>=320 && f->item<336 && f->itemAlpha>.6f) resumed=TRUE;
+    }
+    CHECK(parked && dual && resumed);
+    event(LURE,0);
+    for(int i=0;i<40;++i) {
+        const PetFrame *f=tick(0,0);
+        CHECK(f->item<0 && f->extra.index<0 && (f->lifeNote&3)==3);
+    }
+    event(PLAY_TOGETHER,2);
+    for(int i=0;i<65;++i) tick(0,0);
+    const PetFrame *yarn=tick(0,0);
+    CHECK(yarn->item>=96 && yarn->item<128);
+    event(RECALL,0);
+    for(int i=0;i<70;++i) CHECK(tick(0,0)->item<0);
+    // A menu selection after typing replaces the parked game. Only new
+    // input may withdraw that selection, even inside the typing timeout.
+    event(PLAY_TOGETHER,3);
+    for(int i=0;i<80;++i) tick(0,0);
+    const PetFrame *paper=tick(0,0);
+    CHECK(paper->item>=320 && paper->item<336);
+    for(int i=0;i<86;++i) {
+        if(i<42 && i%7==0) event(KEY_BEAT,0);
+        tick(0,0);
+    }
+    event(LURE,2);
+    for(int i=0;i<75;++i) tick(0,0);
+    const PetFrame *feather=tick(0,0);
+    CHECK(feather->item>=240 && feather->item<256 && feather->extra.index<0);
+    event(KEY_BEAT,0);
+    for(int i=0;i<115;++i) tick(0,0);
+    const PetFrame *retired=tick(0,0);
+    CHECK(retired->item<0 && retired->extra.index<0);
+    puts("PASS keyboard to feather handoff and withdrawal on fresh input");
+    event(PROTECT_INPUT,1);
+    event(LURE,2);
+    event(PLAY_TOGETHER,2);
+    for(int i=0;i<80;++i) CHECK(tick(0,0)->item<0);
+    pet_stop();
+    x=560; y=400;
+    puts("PASS overnight yarn, paper, parked toy fading under the pointer, bug, return, recall and protected input on the live bridge");
 }
 
 int main(int argc, char **argv) {
@@ -987,6 +1237,8 @@ int main(int argc, char **argv) {
     wasm_rt_trap_t trap = wasm_rt_impl_try();
     if (trap) { fprintf(stderr, "%s\n", wasm_rt_strerror(trap)); return 2; }
     migration();
+    tail_pursuit();
+    shared_life();
     CHECK(monitor_rate(120,144,0)==120 && monitor_rate(120,75,0)==75 &&
           monitor_rate(120,0,0)==60 && monitor_rate(120,120,1)==30 && monitor_rate(12,120,0)==12);
     RECT display={-1920,-120,0,960}, work={-1920,-120,0,912};
@@ -1036,10 +1288,15 @@ int main(int argc, char **argv) {
     HRESULT hr = renderer_start();
     printf("D3D11 %s HRESULT %08lx\n", using_warp() ? "WARP" : "hardware", hr);
     CHECK(SUCCEEDED(hr));
+    visiting_cat();
+    pet_stop();
+    CHECK(pet_start(42));
     recipes();
     work_panel();
     workmate_modes();
+    parallel_tasks();
     hotspot();
+    eyelids();
     guide_and_click();
     FILE *sheet = NULL;
     if (argc == 2) { sheet = fopen(argv[1], "wb"); CHECK(sheet); }

@@ -54,6 +54,7 @@ final class CustomCatStore: ObservableObject {
 
     func delete(_ id: String) throws {
         try update(cats.filter { $0.id != id },id:id,recipe:nil)
+        defaults?.removeObject(forKey:LifeNote.storageKey("custom-"+id))
     }
 
     private func update(_ list: [CustomCatRecipe], id: String, recipe: CustomCatRecipe?) throws {

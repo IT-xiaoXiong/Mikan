@@ -221,12 +221,23 @@ static inline int toy_key(unsigned k) {
     default: return 0;
     }
 }
+// Shared native text dialogs scale with the system font (dialog units).
+typedef struct {
+    DLGTEMPLATE dialog;
+    WORD menu,windowClass,caption,points;
+    wchar_t font[9];
+} TextDialog;
+HWND dialog_item(HWND dialog,int id,const wchar_t *type,const wchar_t *text,
+                 DWORD style,int x,int y,int width,int height);
 extern Preferences prefs;
 const wchar_t *typing_hint(void);
 extern float topSpeed;
 const wchar_t *tr(const wchar_t *s);
 const wchar_t *pet_name(int i);
 void settings_load(void);
+void life_clock(double now);
+void life_save(uint32_t note);
+void life_forget(uint32_t localID);
 void settings_save(void);
 void settings_open(HINSTANCE instance);
 void settings_guide(HINSTANCE instance);

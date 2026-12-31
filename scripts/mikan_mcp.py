@@ -58,7 +58,9 @@ TOOLS = [
         **NOTIFY, "sticky": BOOL, "retryMinutes": {"type": "integer", "minimum": 1, "maximum": 1440},
         "snoozeMinutes": {"type": "integer", "minimum": 1, "maximum": 1440, "description": "仅供旧客户端兼容，常驻卡片不使用此字段"},
     }, ["text"], "需要用户确认或有重要待办时主动提醒。"),
-    tool("mikan_set_status", "同步工作状态。审批卡默认常驻至用户收起或同来源更新状态。", {
+    tool("mikan_set_status", "同步工作状态。并行任务用各自固定的 task_id。审批卡默认常驻至用户收起或同任务更新状态。", {
+        "task_id": {"type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$", "description": "同一来源内区分并行任务。请使用简短、不含隐私的标识。"},
+        "heartbeat": {"type": "boolean", "description": "仅续期仍活跃的 working 或 thinking，不附带消息或回调。"},
         **COMMON, "state": {"enum": ["idle", "thinking", "working", "waitingApproval", "error", "done"]},
         "retryMinutes": {"type": "integer", "minimum": 1, "maximum": 1440},
     }, ["state"], "开始长任务、等待审批、完成或出错时主动同步。"),

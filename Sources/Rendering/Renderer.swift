@@ -164,7 +164,7 @@ final class Renderer {
 
         // Pass 3: Full-resolution Retina composite (sticker outline, flat cel stripes, rims, eyes, shadow, FX).
         let extended = appearance.material.custom || appearance.material == .legacy(.lihua) ||
-            pose.activity.workPanel.reveal > 0.001 || pose.activity.workmates != nil
+            pose.expression.peek != 0 || pose.activity.workPanel.reveal > 0.001 || pose.activity.workmates != nil
         encoder.setComputePipelineState(extended ? extendedComposite : composite)
         encoder.setBuffer(scratch.uniforms, offset: 0, index: 0)
         encoder.setTexture(scratch.fieldA, index: 0)

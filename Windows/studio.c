@@ -127,9 +127,11 @@ BOOL studio_leave(void) {
 }
 static void commit_draft(BOOL remove) {
     Catalog next=catalog;
+    uint32_t removed=0;
     if(remove) {
         if(editing<0 || MessageBoxW(panel,tr(L"从我的猫中删除这只猫吗？"),draft.name,
             MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES) return;
+        removed=next.cats[editing].localID;
         --next.count;
         memmove(&next.cats[editing],&next.cats[editing+1],(next.count-editing)*sizeof(draft));
         ZeroMemory(&next.cats[next.count],sizeof(draft));
@@ -143,6 +145,7 @@ static void commit_draft(BOOL remove) {
         next.cats[next.active]=draft;
     }
     if(!commit_catalog(&next)) return;
+    if(removed) life_forget(removed);
     studio_end();
     settings_changed();
 }

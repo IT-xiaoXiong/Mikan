@@ -223,6 +223,16 @@ public static class MikanWindowCheck {
         CaptureSpeech(card,output,"windows-approval",pid);
         Request(port,key,"status","{\"state\":\"idle\",\"source\":\"QA\"}",200);
         Wait(delegate{return !IsWindowVisible(card);},"status cleared");
+        Request(port,key,"status","{\"source\":\"QA\",\"task_id\":\"review\",\"state\":\"waitingApproval\"}",200);
+        Wait(delegate{return Read(card,1)==1 && IsWindowVisible(card);},"task approval");
+        Request(port,key,"status","{\"source\":\"QA\",\"task_id\":\"build\",\"state\":\"idle\"}",200);
+        Request(port,key,"status","{\"source\":\"QA\",\"task_id\":\"review\",\"state\":\"working\",\"heartbeat\":true}",200);
+        Request(port,key,"status","{\"state\":\"working\",\"task_id\":\"bad/id\"}",400);
+        Require(IsWindowVisible(card),"another task must not close approval");
+        Click(w,633,431);
+        Click(w,423,431);
+        Request(port,key,"status","{\"source\":\"QA\",\"task_id\":\"review\",\"state\":\"idle\"}",200);
+        Wait(delegate{return !IsWindowVisible(card);},"task approval cleared");
         Request(port,key,"script","{\"steps\":[{\"op\":\"wait\",\"seconds\":0.5}]}",200);
         Click(w,510,229);
         Wait(delegate{return Read(w,5)==2;},"copy MCP prompt");
@@ -460,22 +470,20 @@ public static class MikanWindowCheck {
         Click(w,420,477);
         Thread.Sleep(740);
         Capture(w,output,"windows-guide");
-        Click(w,503,218);
-        Click(w,503,292);
-        Click(w,503,364);
-        Click(w,503,378);
-        Thread.Sleep(930);
-        Capture(w,output,"windows-rally");
-        Click(w,503,421);
-        Thread.Sleep(2510);
-        Capture(w,output,"windows-sulk");
+        Require(Read(w,7)==1,"guide starts at the first lesson");
+        for(int i=0;i<11;i++) {
+            Click(w,i%2==0 ? 432 : 621,114+i/2*44);
+            Require(Read(w,7)==i+1,"gesture guide selection "+(i+1));
+            if(i==6) { Thread.Sleep(930); Capture(w,output,"windows-rally"); }
+            if(i==7) { Thread.Sleep(2510); Capture(w,output,"windows-sulk"); }
+        }
         PostMessageW(w,0x100,27,1);
         Thread.Sleep(280);
-        Require(IsWindowVisible(w),"Esc should leave the gesture guide and keep the panel open");
+        Require(IsWindowVisible(w) && Read(w,7)==0,"Esc should leave the gesture guide and keep the panel open");
         PostMessageW(w,0x10,0,0);
         Wait(delegate {return !IsWindowVisible(w);},"close settings");
         Wait(delegate { return IsWindowVisible(pet); },"closing settings hid pet");
-        Console.WriteLine("PASS preferences: live resize, four sections, remembered interaction page, gesture guide, preview, independent close");
+        Console.WriteLine("PASS preferences: live resize, four sections, remembered interaction page, all eleven gesture lessons, preview, independent close");
     }
     public static void Run(string path) { Run(path,null); }
     public static void Run(string path, string output) {
@@ -504,6 +512,35 @@ public static class MikanWindowCheck {
             IntPtr hit;
             Require(SendMessageTimeoutW(w,0x84,0,(p.y<<16)|(p.x&65535),2,1000,out hit)!=IntPtr.Zero &&
                     hit.ToInt64() == -1 && WindowFromPoint(p) != w, "click-through");
+            PostMessageW(w,0x111,855,0); // Invite a second coat.
+            IntPtr visitor=Own("Mikan.Guest.QA",pid);
+            Wait(delegate{return IsWindowVisible(visitor) && Width(visitor)==Width(w);},"guest present");
+            Rect second;
+            Require(GetWindowRect(visitor,out second),"guest bounds");
+            var center=new Point {x=(second.l+second.r)/2,y=(second.t+second.b)/2};
+            Require((GetWindowLongW(visitor,-20)&flags)==flags && GetForegroundWindow()!=visitor &&
+                    SendMessageTimeoutW(visitor,0x84,0,(center.y<<16)|(center.x&65535),2,1000,out hit)!=IntPtr.Zero &&
+                    hit.ToInt64()==-1 && WindowFromPoint(center)!=visitor,"guest click-through");
+            PostMessageW(w,0x111,849,0);
+            Wait(delegate{return FindWindowW("Mikan.Guest.QA",null)==IntPtr.Zero;},"guest retired");
+            int saved=Read(w,6),selected=Read(w,7);
+            PostMessageW(w,0x111,848,0);
+            Wait(delegate { return Read(w,5)!=0; },"invite prompt");
+            IntPtr invitation=new IntPtr(Read(w,5));
+            uint owner;
+            GetWindowThreadProcessId(invitation,out owner);
+            Require(owner==pid && IsWindowVisible(invitation),"invite window ownership");
+            Put(invitation,11,"MIKAN1-damaged");
+            Require(SendMessageTimeoutW(invitation,0x111,1,0,2,1000,out hit)!=IntPtr.Zero &&
+                    IsWindowVisible(invitation) && FindWindowW("Mikan.Guest.QA",null)==IntPtr.Zero,"reject damaged guest");
+            Put(invitation,11,"MIKAN2-i1Z6sqP76fYtSjpK-vohWeYFntpBIYbOBclmQY7ljo6OAdpmwY62tko60QZ6pjpoOFanWqk8I7Mk1TkjM0_JqqSoNFVHqUzJyqg2FgCJKUYh");
+            PostMessageW(invitation,0x111,1,0);
+            visitor=Own("Mikan.Guest.QA",pid);
+            Wait(delegate { return Read(w,5)==0 && IsWindowVisible(visitor); },"code visitor");
+            Require(Read(w,6)==saved && Read(w,7)==selected,"temporary visit leaves collection unchanged");
+            PostMessageW(w,0x111,849,0);
+            Wait(delegate { return FindWindowW("Mikan.Guest.QA",null)==IntPtr.Zero; },"code guest retired");
+            Console.WriteLine("PASS visitor ownership, nonactivation, hit testing, code invitation and early departure");
             // Exercise the actual tray callback and the same commands as the popup menu.
             PostMessageW(w,0x8001,1,0x202);
             Wait(delegate { return !IsWindowVisible(w); }, "tray pause");

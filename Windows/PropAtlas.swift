@@ -19,7 +19,7 @@ struct PropAtlas {
             for col in 0..<columns {
                 let item = PropFrames.sample(row:row,column:col)
                 let n = PropFrames.index(item)
-                if item.kind == .heart && col > 0 { continue }
+                if (item.kind == .heart || item.kind == .sunshine) && col > 0 { continue }
                 precondition(n == row*columns+col,"Frame mapping \(row),\(col) -> \(n)")
                 layer.update(item,scale:1)
                 ctx.saveGState()

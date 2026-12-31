@@ -155,6 +155,8 @@ private extension WireNote {
         func optional(_ value: String) -> String? { value.isEmpty ? nil : value }
         var p = AgentRequest.Payload()
         p.source = optional(readString(source))
+        p.task_id = optional(readString(taskID))
+        p.heartbeat = heartbeat != 0
         p.body = readString(body)
         p.title = optional(readString(title))
         p.id = optional(readString(id))
@@ -180,7 +182,7 @@ struct Workbench {
 
     // Preview runs the same performance without enqueuing a real reminder,
     // playing sound or moving the desktop pet.
-    mutating func preview(action id: Int, time: Float) -> (Pose, WorldActor?) {
+    mutating func preview(action id: Int, time: Float, options: Options) -> (Pose, WorldActor?) {
         let action = ReminderAction.allCases[id]
         let dt = min(1/15, max(0, time-lastTime))
         if id != lastID || time <= lastTime || !rehearsal.active {
@@ -195,7 +197,7 @@ struct Workbench {
         pose.yaw = -0.28 + 0.07*sin(time*1.5)
         var cue: Cue?
         rehearsal.prepare(dt)
-        rehearsal.perform(dt,center:.zero,unit:1,pose:&pose,cue:&cue)
+        rehearsal.perform(dt,center:.zero,unit:1,pose:&pose,cue:&cue,options:options)
         return (pose,rehearsal.actor)
     }
     private var director = MessageDirector(rules:[],now:Date(seconds:0))
@@ -209,6 +211,21 @@ struct Workbench {
                            motion: inout Motion, options: inout Options) -> Int32 {
         let index = Int(value)
         switch op {
+        case VISIT_START:
+            let choice = buffer.load(as:WireVisit.self)
+            var guest = options
+            if index == -1 {
+                guard let cat = choice.cat.recipe else { return 0 }
+                guest.activeCustomCat = cat
+            } else {
+                guard let coat = Coat(rawValue:index) else { return 0 }
+                guest.select(coat)
+                guest.nature = Temperament(rawValue:Int(choice.nature)-1) ?? coat.traits.nature
+                guest.coatTail = TailStyle(index:Int(choice.tail))
+            }
+            return motion.visit(guest,resident:options) ? 1 : 0
+        case VISIT_END: motion.endVisit()
+        case VISIT_ACTIVE: return motion.guestID == nil ? 0 : 1
         case CAT_USE, CAT_DRAFT:
             let cat = value == 0 ? nil : buffer.load(as:WireCat.self).recipe
             guard value == 0 || cat != nil else { return 0 }
@@ -311,6 +328,21 @@ struct Workbench {
             box.catTop = layout.catBounds.w
             box.direction = layout.tail == .bottom ? -1 : layout.tail == .top ? 1 : 0
             buffer.storeBytes(of:box,as:WireBubble.self)
+        case NOTE_TEAM:
+            let jobs = director.pool.activeSources
+            let size = Int(JOBS_PER_PAGE), page = max(0,min(index,(jobs.count-1)/size))
+            var team = WireTeam()
+            team.total = Int32(jobs.count)
+            team.page = Int32(page)
+            withUnsafeMutableBytes(of:&team.jobs) { raw in
+                for (i,job) in jobs.dropFirst(page*size).prefix(size).enumerated() {
+                    var row = WireJob()
+                    row.state = Int32(AgentState.allCases.firstIndex(of:job.state) ?? 0)
+                    writeString(job.source,&row.label)
+                    raw.storeBytes(of:row,toByteOffset:i*MemoryLayout<WireJob>.stride,as:WireJob.self)
+                }
+            }
+            buffer.storeBytes(of:team,as:WireTeam.self)
         case NOTE_VIEW:
             let card = director.card(motion,now:now)
             let queued = director.queue.pending.count

@@ -342,10 +342,10 @@ extension Checks {
             for tag in Accessory.allCases {
                 o.decoration=tag
                 let header=Rig(Pose(),coat:cat).uniforms(o,pixels:256)
-                precondition(header[44].w==Float(tag.rawValue) && header.count==372)
+                precondition(header[44].w==Float(tag.rawValue) && header.count==373)
             }
         }
-        expect(o.decoration == .bow && o.coat == .lihua && Coat.lilac.rawValue == 12,"accessory ID travels through slot 44 in the 372-vector ABI")
+        expect(o.decoration == .bow && o.coat == .lihua && Coat.lilac.rawValue == 12,"accessory ID travels through slot 44 in the 373-vector ABI")
         let p = Pose()
         let short=Rig(p,coat:.toast)
         let regular=Rig(p,coat:.apricot)

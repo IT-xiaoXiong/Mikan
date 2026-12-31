@@ -296,14 +296,24 @@ fn note(data: Text, op: c_int, out: *w.WireNote) !void {
         return;
     }
     const source = try field(v, "source", "Agent");
-    if (source.len == 0) return invalid;
+    if (source.len == 0 or try std.unicode.calcUtf16LeLen(source) > 128) return invalid;
+    if (optional(v, "task_id")) |id| {
+        const key = try string(id);
+        if (op != w.NOTE_STATE or key.len == 0 or key.len > 64) return invalid;
+        for (key) |ch| {
+            if (!std.ascii.isAlphanumeric(ch) and ch != '-' and ch != '.' and ch != '_') return invalid;
+        }
+        try wide(&out.taskID, key);
+    }
+    out.heartbeat = try flag(v, "heartbeat");
     try wide(&out.source, source);
     if (optional(v, "title")) |val| {
         const t = try string(val);
         if (t.len == 0) return invalid;
         try wide(&out.title, t);
     }
-    try wide(&out.body, try field(v, "text", try field(v, "body", "")));
+    const body = try field(v, "body", "");
+    try wide(&out.body, try field(v, "text", body));
     if (optional(v, "callbackUrl") orelse optional(v, "callback")) |link| {
         const s = try string(link);
         if (s.len == 0) return invalid;
@@ -317,6 +327,8 @@ fn note(data: Text, op: c_int, out: *w.WireNote) !void {
     out.placement = try itemIndex(try field(v, "placement", "auto"), &.{ "auto", "followCat", "alwaysTopRight" });
     out.action = try itemIndex(try field(v, "action", "alert"), &.{ "water", "pill", "report", "weekly", "stretch", "celebrate", "alert", "typing", "custom" });
     out.state = try itemIndex(try field(v, "state", if (op == w.NOTE_STATE) "" else "idle"), &.{ "idle", "thinking", "working", "waitingApproval", "error", "done" });
+    if (out.heartbeat != 0 and (op != w.NOTE_STATE or (out.state != 1 and out.state != 2) or
+        out.title[0] != 0 or out.body[0] != 0 or body.len > 0 or out.callback[0] != 0)) return invalid;
 }
 export fn codec_note(data: [*]const u8, n: u32, op: c_int, out: *w.WireNote) c_int {
     note(data[0..n], op, out) catch return 0;
@@ -377,6 +389,17 @@ test "read the macOS MIKAN1 fixture and round trip" {
 }
 test "reject invalid messages before entering Swift" {
     var output: w.WireNote = undefined;
+    for ([_]Text{
+        "{\"state\":\"working\",\"task_id\":\"a/b\"}",
+        "{\"state\":\"working\",\"task_id\":\"\"}",
+        "{\"state\":\"done\",\"heartbeat\":true}",
+        "{\"state\":\"working\",\"heartbeat\":true,\"title\":\"new\"}",
+        "{\"state\":\"working\",\"heartbeat\":true,\"text\":\"\",\"body\":\"ignored\"}",
+    }) |s| try std.testing.expectError(invalid, note(s, w.NOTE_STATE, &output));
+    const renewal = "{\"state\":\"thinking\",\"task_id\":\"build_2.0-x\",\"heartbeat\":true}";
+    try note(renewal, w.NOTE_STATE, &output);
+    try std.testing.expect(output.taskID[0] == 'b' and output.taskID[10] == 'x' and output.heartbeat == 1);
+    try std.testing.expectError(invalid, note(renewal, w.NOTE_PUSH, &output));
     for ([_]Text{ "{}", "{\"title\":false}", "{\"ttl\":0}", "{\"state\":\"maybe\"}", "{\"state\":\"idle\",\"source\":\"\"}", "{\"state\":\"idle\",\"ttl\":1,\"ttl\":2}" }) |s| {
         try std.testing.expect(codec_note(s.ptr, @intCast(s.len), w.NOTE_STATE, &output) == 0);
     }

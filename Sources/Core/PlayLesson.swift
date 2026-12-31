@@ -4,14 +4,17 @@ import simd
 // Independent Motion with no system input. A nap or an available ball
 // may be staged, but the response must come from the live recognizer.
 enum PlayLesson: Int, CaseIterable {
-    case stroke, overhead, lure, surprise, cuddle, nap, pass, patience
+    case stroke, overhead, lure, surprise, cuddle, nap, pass, patience, ambush, statue, paper
     static let basic: [PlayLesson] = [.stroke,.overhead,.lure,.surprise]
-    var action: Pastime? { [.caress,.beg,.chase,.puff,.belly,.nap,.yarn,nil][rawValue] }
+    var action: Pastime? { [.caress,.beg,.chase,.puff,.belly,.nap,.yarn,nil,.box,nil,nil][rawValue] }
     var title: String {
         switch self {
         case .cuddle: return "翻肚皮与兔子蹬"
         case .nap: return "睡梦轻抚"
         case .pass: return "把球拨回去"
+        case .ambush: return "箱口捉迷藏"
+        case .statue: return "一二三木头猫"
+        case .paper: return "拨纸团"
         default: return action?.name ?? "闹别扭"
         }
     }
@@ -25,6 +28,9 @@ enum PlayLesson: Int, CaseIterable {
         case .nap: return "睡熟时慢慢划过背部，留意耳朵。"
         case .pass: return "迎着滚来的毛线球，朝小猫轻轻一拨。"
         case .patience: return "让它连续追不上几秒，看它甩尾走开。"
+        case .ambush: return "等它露爪，沿箱口划过。再从同一侧试试。"
+        case .statue: return "停住等它靠近，朝它一转，再移开。"
+        case .paper: return "等纸团滚过来，沿想送出的方向快速扫过。"
         }
     }
 
@@ -39,7 +45,7 @@ enum PlayLesson: Int, CaseIterable {
             spot.y -= 1.21*smooth(1.58,2.41,t)
             spot.x = lerp(spot.x,0.60*sin(max(0,t-2.46)*8),smooth(2.23,2.75,t))
             return spot
-        case .nap,.pass,.patience: return .zero
+        case .nap,.pass,.patience,.ambush,.statue,.paper: return .zero
         }
     }
 }
@@ -63,6 +69,7 @@ struct LessonPlayer {
     private(set) var item: WorldActor?
     var result: Pastime? { cat.pose.sleep>0.96 ? .nap : cat.pastime }
     var passes: Int { cat.rallyCount }
+    var responded: Bool { cat.ambushCount > 0 || cat.dailyScene?.responded == true }
 
     mutating func sample(_ lesson: PlayLesson, time: Float, options: Options) -> Pose {
         let seconds = time.truncatingRemainder(dividingBy:lesson == .patience ? 19 : 7.92)
@@ -77,14 +84,25 @@ struct LessonPlayer {
             o = Options(size:100,coatIndex:options.coatIndex)
             o.nature = .curious
         }
-        if lesson == .pass { o.size = 86 }
+        let live = lesson == .ambush || lesson == .statue || lesson == .paper
+        if live { o.top.scope = .desktopOnly; o.nature = .curious; o.chaseSpeed = .brisk }
+        if lesson == .pass || live { o.size = 86 }
         if previous != lesson || target < frame || size != o.size {
-            cat = Motion(companionSeed:5)
+            cat = Motion(companionSeed:5,live:live)
             previous = lesson
             pointer = V2(750,510)
             for _ in 0..<40 { cat.step(0.1,mouse:pointer,bounds:area,options:o) }
             if lesson == .nap {
                 for _ in 0..<44 { cat.step(0.1,mouse:pointer,bounds:area,options:o) }
+            } else if lesson == .ambush {
+                cat.play(.box)
+                for _ in 0..<360 {
+                    cat.step(1/30,mouse:pointer,bounds:area,options:o)
+                    if cat.pose.boxDepth > 0.97 { break }
+                }
+                if let box = cat.worldActor { pointer = box.position+V2(-2.1,1.12)*o.unit }
+            } else if lesson == .statue || lesson == .paper {
+                cat.together(lesson == .statue ? .statue : .paper)
             } else if lesson == .pass {
                 cat.play(.yarn)
                 for _ in 0..<240 {
@@ -116,6 +134,20 @@ struct LessonPlayer {
                     let angle=(now-1.73)*3.51-0.32
                     pointer=cat.center+V2(cos(angle),sin(angle))*(6.99*o.unit)
                 }
+            } else if lesson == .ambush {
+                let x = -2.1+3.88*window(t,0.93,1.42,1.67,2.07)+3.72*window(t,2.57,3.12,3.49,4.03)
+                pointer = bedside+V2(x+2.1,0)*o.unit
+            } else if lesson == .statue {
+                let lean = window(t,1.61,1.98,3.31,3.69)
+                pointer = bedside+(cat.center-bedside)*lean*0.56
+                pan = (cat.center.x-pointer.x)/o.unit*0.40
+            } else if lesson == .paper, let ball = cat.worldActor {
+                let side: Float = ball.position.x > cat.center.x ? 1 : -1
+                let x = side*(1.12-2.91*smooth(1.44,1.82,t))
+                if t < 1.82 {
+                    pointer = ball.position+V2(x,0.12)*o.unit
+                }
+                pan = min(2.2,max(-2.2,(cat.center.x-ball.position.x)/o.unit*0.47))
             } else if lesson == .nap {
                 let end = start + V2(0.85,-0.45)*o.unit
                 pointer = bedside+(end-bedside)*smooth(0,2.48,t)
@@ -159,7 +191,7 @@ struct LessonPlayer {
             item = ball
         } else { item = nil }
         let spot = (pointer-cat.center)/o.unit + V2(pan,0)
-        let hold: Float = lesson == .cuddle ? 4.86 : lesson == .nap ? 2.85 : lesson == .pass ? 2.64 : 1.55
+        let hold: Float = live ? (lesson == .paper ? 2.32 : 4.54) : lesson == .cuddle ? 4.86 : lesson == .nap ? 2.85 : lesson == .pass ? 2.64 : 1.55
         let opacity = window(seconds,0.34,0.45,hold,hold+0.31)
         let pulse: Float = lesson == .overhead ? 0.025*sin(seconds*13) : 0
         // Negative alpha is reserved for an isolated teaching pointer.

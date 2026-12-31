@@ -26,6 +26,10 @@ struct DesktopFind {
     private var contact: Float?
     private var rolled: Float = 0
     private var rally: YarnRally?
+    private var ambush: BoxAmbush?
+    private var liveAge: Float = 0
+    var poseAge: Float { t }
+    var strikesFromBox: Int { ambush?.strikes ?? 0 }
     private(set) var passes = 0
     private let low, high: V2
     // A compact screen needs only the final shot. On open ground the
@@ -49,7 +53,8 @@ struct DesktopFind {
         }
     }
 
-    init(_ kind: Pastime, at point: V2, screen: V4, low: V2, high: V2, unit u: Float, surprise: Bool, from start: V2? = nil) {
+    init(_ kind: Pastime, at point: V2, screen: V4, low: V2, high: V2, unit u: Float, surprise: Bool, from start: V2? = nil, live: Bool = false) {
+        if kind == .box && live { ambush = BoxAmbush() }
         self.kind = kind
         self.surprise = surprise
         boundary = screen
@@ -114,7 +119,8 @@ struct DesktopFind {
         cue = nil
         elapsed += dt
         let previousT=t
-        self.t = playAge
+        liveAge = playAge
+        self.t = ambush == nil ? playAge : BoxAmbush.clock(playAge,top:false)
         self.weight = weight
         actor.reveal = smooth(0,0.32,elapsed)*fade
         if kind != .yarn { actor.phase = elapsed }
@@ -186,6 +192,15 @@ struct DesktopFind {
             guide.pace = 7
             guide.heading = direction*(1.30-1.08*smooth(0.68,1.33,t)-1.32*smooth(4.16,5.04,t))
             guide.rest = 2.93*window(t,1.04,1.45,4.26,4.76)
+            if var play = ambush {
+                let local = (brush?.local ?? .zero)+(center-origin)/unit-V2(0,0.96)
+                play.advance(dt,t:liveAge-1.58,cursor:local,unit:unit,allowed:brush?.allowed == true,
+                             style:PerformanceProfile(nature))
+                actor.position.x = origin.x+play.wobble*unit
+                if play.sound { cue = play.missed ? .rustle : .pat }
+                ambush = play
+                return kind.duration+BoxAmbush.pause
+            }
         case .litter:
             let step = t-LitterVisit.exitAt
             guide.heading = yaw*(1-2*smooth(3.22,3.79,t))
@@ -368,7 +383,7 @@ struct DesktopFind {
         }
     }
 
-    func pose(_ p: inout Pose) {
+    func pose(_ p: inout Pose, options: Options? = nil) {
         guard weight > 0 else { return }
         switch kind {
         case .meal, .drink:
@@ -386,7 +401,11 @@ struct DesktopFind {
             } else {
                 p.squash -= 0.13*window(t,1.62,1.94,2.97,3.26)*weight
             }
-        case .box: p.boxDepth = weight*depth
+        case .box:
+            p.boxDepth = weight*depth
+            if let options, let play = ambush {
+                play.pose(&p,weight:p.boxDepth,cat:options.resolvedAppearance,style:PerformanceProfile(options.nature))
+            }
         case .fish: p.look += direction*0.34*Self.fishKick(t)*weight
         default: break
         }

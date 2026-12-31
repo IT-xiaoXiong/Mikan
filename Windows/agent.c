@@ -31,6 +31,8 @@ static const wchar_t *feedback;
 static const wchar_t *enabledKey=L"EnableAgent", *linksKey=L"EnableLinks";
 BOOL agent_enabled(void) {return port!=0;}
 BOOL agent_page(void) {return page;}
+static int jobsPage=-1;
+BOOL agent_tracking(void) {return page && jobsPage>=0;}
 
 // Keep Agent preferences separate from the versioned cat profile.
 static const wchar_t *workmateKey=L"WorkmateMode";
@@ -220,11 +222,31 @@ void agent_start(HWND window) {
     }
 }
 
+static void paint_jobs(void) {
+    const wchar_t *states[]={L"空闲",L"思考中",L"工作中",L"等待审批",L"出错",L"已完成"};
+    WireTeam team={0};
+    pet_exchange(NOTE_TEAM,jobsPage,wall_time(),NULL,0,&team,sizeof(team));
+    jobsPage=team.page;
+    label(L"当前任务",L,94,RW,32,16,1,0,ink);
+    if(!team.total) label(L"暂无进行中的任务",L,150,RW,32,13,0,0,muted);
+    for(int i=0;i<JOBS_PER_PAGE && team.page*JOBS_PER_PAGE+i<team.total;i++) {
+        WireJob *job=&team.jobs[i];
+        int y=134+i*43;
+        raw_label((wchar_t*)job->label,L,y,RW-104,34,13,1,0,ink);
+        if((unsigned)job->state<ARRAYSIZE(states))
+            label(states[job->state],L+RW-102,y,102,34,12,0,1,job->state==3?accent:muted);
+    }
+    action(LINK_PAGE,L"返回",L,414,106,FALSE);
+    if(team.page>0) action(LINK_PREV,L"上一页",L+120,414,110,FALSE);
+    if((team.page+1)*JOBS_PER_PAGE<team.total) action(LINK_NEXT,L"下一页",L+240,414,110,FALSE);
+}
+
 void agent_paint(void) {
+    if(agent_tracking()) {paint_jobs();return;}
     desk_toggle(LINK_SWITCH,L"启用本机 Agent 协同",94,agent_enabled());
     label(agent_enabled()?L"已就绪":L"未开启",L+207,94,88,32,13,1,1,port?accent:muted);
     const wchar_t *modes[]={L"纯净",L"搭档",L"热闹"};
-    const wchar_t *hints[]={L"只有小猫、科技眼镜和光屏。",L"搭档会短暂出现，认不出来源时随机选一位。",
+    const wchar_t *hints[]={L"只有小猫、科技眼镜和光屏。",L"搭档偶尔探头，多位搭档工作时一起出现。",
                             L"工作时四位搭档一起传递光点。"};
     int mode=agent_workmates();
     label(L"AI 搭档",L,140,86,32,13,1,0,ink);
@@ -236,33 +258,24 @@ void agent_paint(void) {
     label(L"打开开关后，复制接入提示词发给你的 Agent。",L,310,RW,24,13,0,0,muted);
     label(L"Claude、Codex、Cursor、Antigravity 等都可以。",L,335,RW,24,13,0,0,muted);
     if(feedback) label(feedback,L,366,RW,33,12,0,0,accent);
-    action(LINK_BACK,L"日程提醒",L,414,RW,FALSE);
+    action(LINK_BACK,L"日程提醒",L,414,170,FALSE);
+    action(LINK_JOBS,L"当前任务",L+180,414,170,FALSE);
 }
 
 // The preview keeps the original text alive until the modal dialog closes.
 // Dialog units scale the controls with the system font and display DPI.
 enum { COPY_HINT=10, COPY_TEXT, AUTO_COPY_LIMIT=2048 };
 typedef struct {const wchar_t *title,*text;} CopyPreview;
-static HWND preview_control(HWND dialog,int id,const wchar_t *type,const wchar_t *text,
-                            DWORD style,int x,int y,int width,int height) {
-    RECT r={x,y,x+width,y+height};
-    MapDialogRect(dialog,&r);
-    HWND control=CreateWindowExW(id==COPY_TEXT?WS_EX_CLIENTEDGE:0,type,text,WS_CHILD|WS_VISIBLE|style,
-        r.left,r.top,r.right-r.left,r.bottom-r.top,dialog,(HMENU)(INT_PTR)id,GetModuleHandleW(NULL),NULL);
-    if(control) SendMessageW(control,WM_SETFONT,SendMessageW(dialog,WM_GETFONT,0,0),TRUE);
-    return control;
-}
-
 static INT_PTR CALLBACK preview_proc(HWND dialog,UINT msg,WPARAM wp,LPARAM lp) {
     if(msg==WM_INITDIALOG) {
         const CopyPreview *info=(const CopyPreview*)lp;
         SetWindowLongPtrW(dialog,DWLP_USER,lp);
         SetWindowTextW(dialog,info->title);
-        HWND text=preview_control(dialog,COPY_TEXT,L"EDIT",info->text,
+        HWND text=dialog_item(dialog,COPY_TEXT,L"EDIT",info->text,
             WS_TABSTOP|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL,10,25,300,148);
-        if(!text || !preview_control(dialog,COPY_HINT,L"STATIC",tr(L"可选择文字手动复制，或点击「复制全部」。"),0,10,9,300,14) ||
-           !preview_control(dialog,IDOK,L"BUTTON",tr(L"复制全部"),WS_TABSTOP|BS_DEFPUSHBUTTON,168,181,68,18) ||
-           !preview_control(dialog,IDCANCEL,L"BUTTON",tr(L"关闭预览"),WS_TABSTOP,242,181,68,18)) {
+        if(!text || !dialog_item(dialog,COPY_HINT,L"STATIC",tr(L"可选择文字手动复制，或点击「复制全部」。"),0,10,9,300,14) ||
+           !dialog_item(dialog,IDOK,L"BUTTON",tr(L"复制全部"),WS_TABSTOP|BS_DEFPUSHBUTTON,168,181,68,18) ||
+           !dialog_item(dialog,IDCANCEL,L"BUTTON",tr(L"关闭预览"),WS_TABSTOP,242,181,68,18)) {
             EndDialog(dialog,-1);
             return TRUE;
         }
@@ -286,11 +299,7 @@ static INT_PTR CALLBACK preview_proc(HWND dialog,UINT msg,WPARAM wp,LPARAM lp) {
 
 static INT_PTR copy_or_preview(const wchar_t *title,const wchar_t *text) {
     if(wcslen(text)<AUTO_COPY_LIMIT && copy_user_text(panel,text)) return IDOK;
-    _Alignas(DWORD) static const struct {
-        DLGTEMPLATE dialog;
-        WORD menu,windowClass,caption,points;
-        wchar_t font[9];
-    } layout={
+    _Alignas(DWORD) static const TextDialog layout={
         .dialog={.style=WS_POPUP|WS_CAPTION|WS_SYSMENU|DS_MODALFRAME|DS_CENTER|DS_SETFONT,.cx=320,.cy=209},
         .points=9,.font=L"Segoe UI"
     };
@@ -325,7 +334,10 @@ static INT_PTR copy_info(int id) {
 
 void agent_command(int id) {
     feedback=NULL;
-    if(id==LINK_PAGE || id==LINK_BACK) {page=id==LINK_PAGE;return;}
+    if(id==LINK_PAGE || id==LINK_BACK) {jobsPage=-1;page=id==LINK_PAGE;return;}
+    if(id==LINK_JOBS) {jobsPage=0;return;}
+    if(id==LINK_PREV && jobsPage>0) {jobsPage--;return;}
+    if(id==LINK_NEXT && jobsPage>=0) {jobsPage++;return;}
     if(id>=LINK_CLEAN && id<=LINK_PARTY) {
         workmates=id-LINK_CLEAN;
         if(!save_data(workmateKey,&workmates,sizeof(workmates))) feedback=L"无法保存搭档偏好。";

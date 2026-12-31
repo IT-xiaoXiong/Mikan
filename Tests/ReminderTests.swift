@@ -696,7 +696,7 @@ extension Checks {
                 delivery.perform(0.05,center:V2(200,300),unit:30,pose:&pose,cue:&cue)
                 if i == 0 || i == 2 || i == 16 || i == 56 || i == 112 {
                     let packed = Rig(pose,options:Options()).pack(Options(),pixels:128)
-                    precondition(packed.count == 372 && packed.allSatisfy {
+                    precondition(packed.count == 373 && packed.allSatisfy {
                         $0.x.isFinite && $0.y.isFinite && $0.z.isFinite && $0.w.isFinite
                     })
                 }

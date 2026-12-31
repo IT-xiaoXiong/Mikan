@@ -20,7 +20,7 @@ QA = ROOT / ".build/Mikan-QA.app/Contents/MacOS/Mikan"
 CALLS = [
     ("mikan_say", {"id": "qa-say", "source": "", "text": "消息已送达", "action": "celebrate"}),
     ("mikan_remind", {"id": "qa-remind", "text": "喝水", "action": "water", "snoozeMinutes": 1}),
-    ("mikan_set_status", {"state": "working", "source": "Agent", "ttl": 30}),
+    ("mikan_set_status", {"state": "working", "source": "Agent", "ttl": 30, "task_id": "build.1"}),
     ("mikan_run_script", {"steps": [{"op": "pose", "kind": "console", "duration": 1},
                                     {"op": "prop", "kind": "butterfly", "duration": 1},
                                     {"op": "say", "text": "辛苦啦", "duration": 1}]}),
@@ -61,6 +61,9 @@ def exchange(home, config=None, script=MCP, auto_notify=True, client=None, sourc
     assert replies[0]["result"]["protocolVersion"] == "2025-06-18"
     tools = replies[1]["result"]["tools"]
     assert [t["name"] for t in tools] == [name for name, _ in CALLS]
+    status = tools[2]["inputSchema"]["properties"]
+    assert status["task_id"]["pattern"] == "^[A-Za-z0-9._-]{1,64}$" and status["heartbeat"]["type"] == "boolean"
+    assert all("task_id" not in t["inputSchema"]["properties"] for i, t in enumerate(tools) if i != 2)
     script = tools[3]
     kinds = script["inputSchema"]["properties"]["steps"]["items"]["properties"]["kind"]["enum"]
     assert len(kinds) == len(set(kinds)) == 38
@@ -107,6 +110,7 @@ def mock(home):
         assert [path for path, _ in calls] == paths * 2
         assert calls[1][1]["sticky"] and calls[1][1]["retryMinutes"] == 5
         assert calls[1][1]["snoozeMinutes"] == 1
+        assert calls[2][1]["task_id"] == "build.1"
         for offset, expected in [(0, "Codex"), (5, "Antigravity")]:
             assert [body["source"] for _, body in calls[offset:offset+3]] == [expected] * 3
         for info, expected in [({"name": "desktop", "title": "Claude Code"}, "Claude"),
@@ -200,6 +204,18 @@ def live(home):
             call("status", {"state": "working", "source": "Claude"})
             wait_for(process, lambda: not (home / "approval-visible").exists())
             print("PASS ordinary status updates show and clear approval by source")
+            job = {"source": "Codex", "task_id": "review-2"}
+            call("status", {**job, "state": "waitingApproval", "text": "Check"})
+            wait_for(process, (home / "task-visible").exists)
+            call("status", {**job, "state": "working", "heartbeat": True})
+            call("status", {"source": "Codex", "state": "idle", "task_id": "build.1"})
+            call("status", {**job, "state": "done", "heartbeat": True}, 400)
+            call("status", {**job, "state": "working", "task_id": "no/slashes"}, 400)
+            time.sleep(0.4)  # More than two display checks by the QA process
+            assert (home / "task-visible").exists()
+            call("status", {**job, "state": "idle"})
+            wait_for(process, lambda: not (home / "task-visible").exists())
+            print("PASS concurrent status updates and stale heartbeat leave the other approval intact")
             print("PASS bundled MCP, five tools, 3D draft preview and dismiss")
             previous = current["token"]
             (home / "rotate").touch()

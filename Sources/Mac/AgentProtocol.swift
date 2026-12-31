@@ -9,7 +9,7 @@ extension AgentRequest {
         for item in parts.queryItems ?? [] {
             guard let value = item.value, fields[item.name] == nil else { throw Failure.invalid }
             switch item.name {
-            case "sticky","urgent":
+            case "sticky","urgent","heartbeat":
                 guard ["0","1","true","false"].contains(value) else { throw Failure.invalid }
                 fields[item.name] = value == "1" || value == "true"
             case "ttl","retryMinutes","snoozeMinutes":

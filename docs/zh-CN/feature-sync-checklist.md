@@ -17,7 +17,7 @@
 | **单一外观求值** | [Appearance.swift](../../Sources/Core/Appearance.swift)、[Options.swift](../../Sources/Core/Options.swift) | 通过只读 `ResolvedAppearance` 与 `CatMaterial`（`.legacy` / `.recipe`）一次性产出形体与材质快照，同帧交给骨架与打包器，避免在 `RigPacking` 中按品种散落特判 |
 | **工坊模型与提示词** | [CustomCat.swift](../../Sources/Core/CustomCat.swift) | 为 `CustomCatRecipe` 增加可选存储属性（确保旧存档无损解码），更新 `aiPromptTemplate` 与灵感预设 |
 | **版本化分享码** | [RecipeShareCode.swift](../../Sources/Core/RecipeShareCode.swift)、[codec.zig](../../Windows/codec.zig) | 保留旧版 `MIKAN1-`（16/19 字节）无损读写（未用到扩展字段时继续输出 `MIKAN1-`）；新增扩展基因走版本化 `MIKAN2-` 并保证 Swift ↔ Zig 双向互读 |
-| **骨架、着色器与零回归** | [Rig.swift](../../Sources/Geometry/Rig.swift)、[RigPacking.swift](../../Sources/Geometry/RigPacking.swift)、[Mikan.metal](../../Resources/Mikan.metal) | 优先复用已有自定义参数槽（保持 372 向量不变）；官方猫分支保持逐像素 0 差异 |
+| **骨架、着色器与零回归** | [Rig.swift](../../Sources/Geometry/Rig.swift)、[RigPacking.swift](../../Sources/Geometry/RigPacking.swift)、[Mikan.metal](../../Resources/Mikan.metal) | 优先复用已有自定义参数槽，同步 373 向量契约，官方猫既有预览保持逐像素 0 差异 |
 | **双端 UI 与冻结旧存档** | [CatStudioView.swift](../../Sources/Mac/CatStudioView.swift)、[studio.c](../../Windows/studio.c)、[settings.h](../../Windows/settings.h)、[Interface.json](../../Resources/Interface.json) | 补齐双端控件与翻译；Windows 灵感模板 ID 与性格预设（`100+`）隔离；**绝不修改已冻结的 `Options9`（884 字节）布局**，新增每猫/扩展偏好写入按 ID 索引的扩展存储 |
 | **契约与单测** | [Contracts.swift](../../Tests/Contracts.swift)、[CustomCatTests.swift](../../Tests/CustomCatTests.swift) | 通过官方基因覆盖、AI 提示词字段、旧 JSON 兼容、分享码往返与像素回归校验 |
 

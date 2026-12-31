@@ -8,12 +8,17 @@ struct Brush {
     let step: V2
     let speed: Float
     let allowed: Bool
+    let canSweep: Bool
 
     init(_ mouse: V2, from previous: V2, center: V2, unit: Float, dt: Float, enabled: Bool) {
         local = (mouse-center)/unit
         step = (mouse-previous)/unit
-        speed = simd_length(step)/dt
-        allowed = enabled && speed <= 22 && simd_length(step) < 0.52
+        let length = simd_length(step)
+        speed = length/dt
+        allowed = enabled && speed <= 22 && length < 0.52
+        // Flicking a toy is quicker than stroking fur. Both recognizers
+        // reject disabled input and jumps across windows or displays.
+        canSweep = enabled && speed <= 46 && length < 1.15
     }
 
     var gentle: Bool { allowed && (speed < 5.7 || simd_length(step) < 0.075) }

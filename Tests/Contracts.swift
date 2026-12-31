@@ -24,9 +24,9 @@ extension Checks {
             .edge,.perch,.shake,.scratch,.tail,.blep,.sneeze,.pray,.hiss,
             .meal,.drink,.litter,.fish,.yawn,.birdWatch,.flutter,.birdHunt,.guideStroke,
             .guideOverhead,.guideLure,.guideSurprise,.guideCuddle,.guideNap,.guidePass,.guidePatience,.sploot,.lounge,
-            .tailTuck,
+            .tailTuck,.guideBox,.guideStatue,.guidePaper,
         ]
-        expect(Demo.allCases == demoIDs && demoIDs.map(\.rawValue) == Array(0..<55),"Demo 跨端原始编号快照")
+        expect(Demo.allCases == demoIDs && demoIDs.map(\.rawValue) == Array(0..<58),"Demo 跨端原始编号快照")
         let pastimeIDs: [Pastime] = [
             .aside,.nap,.wander,.keyboard,.wash,.loaf,.nuzzle,.hunt,.puff,
             .caress,.knead,.belly,.beg,.chase,.yarn,.box,.edge,.perch,
@@ -87,7 +87,7 @@ extension Checks {
         var keys = Demo.allCases.map(\.name) + PlayLesson.allCases.map(\.hint)
         keys += Coat.allCases.flatMap { [$0.name,$0.description] }
         keys += Pastime.toys.map(\.name) + Pastime.menu.map(\.title).filter { !$0.isEmpty }
-        keys += Lure.allCases.map(\.name) + Accessory.allCases.map(\.name)
+        keys += Lure.allCases.map(\.name) + Accessory.allCases.map(\.name) + Invitation.allCases.map(\.name)
         keys += Temperament.allCases.map(\.name) + Company.allCases.flatMap { [$0.name,$0.help] }
         keys += Bubbles.allCases.map(\.name) + ChaseSpeed.allCases.map(\.name) + StepSize.allCases.map(\.name)
         keys += TopScenario.activities.map(\.name) + TopScenario.groups.map(\.title)
@@ -99,11 +99,12 @@ extension Checks {
         keys += ["立耳","折耳","标准","短腿","体型","苗条","圆润","开启异瞳","右眼"]
         let missing = Set(keys.filter { table[$0]?.isEmpty != false })
         expect(missing.isEmpty,"English labels for both platforms, missing \(missing.sorted())")
-        expect(Demo.guides.compactMap(\.lesson) == PlayLesson.allCases && Demo.guides.count==8 &&
+        expect(Demo.guides.compactMap(\.lesson) == PlayLesson.allCases && Demo.guides.count==11 &&
+               Demo.guides.map(\.rawValue) == Array(44...51)+[55,56,57] &&
                Demo.desktop.count==37 && Set(Pastime.toys).count==33 && Pastime.toys.count==33 &&
                Demo.desktop[33] == .birdHunt && Demo.guideStroke.rawValue == 44 &&
                Demo.desktop.suffix(3).map(\.pastime) == [.sploot,.lounge,.tailTuck],
-               "shared Windows IDs and Mac guide entries cover eight lessons, 37 previews and 33 games")
+               "shared Windows IDs and Mac guide entries cover eleven lessons, 37 previews and 33 games")
         let cues: [Cue] = [.pat,.hop,.rumble,.dazed,.wake,.yowl,.munch,.scratch,.chirp,.purr,.click,.toy,.hiss,.lap,.sneeze,.rustle,.chatter,.yawn,.huff,.chime]
         expect(Cue.allCases == cues && cues.map(\.rawValue) == Array(1...20),
                "Swift 桥接和 WAV 导出保留十九个音效编号，末尾追加轻提醒")
@@ -263,14 +264,14 @@ extension Checks {
             "headInv2", "headFwd", "headUp", "headRight", "backDir", "fxPos0",
             "fxPos1", "spine[5]", "legOut[4]", "shadow[8]", "sAlpha[2]", "tailInfo",
             "earBase[2]", "mouthInfo", "keyboard", "grid", "rows[4]", "strikes", "bubbles[5]",
-            "mood","ball","props","traits","clearance","notchClip","coatStyle","stripe2","neckAnchor","eye2","workPanel"
+            "mood","ball","props","traits","clearance","notchClip","coatStyle","stripe2","neckAnchor","eye2","workPanel","expression"
         ]
         let shapes = "Cap2Dcaps[\(Rig.capsuleCapacity)];Ellip2Dellips[\(Rig.ellipsoidCapacity)];"
         expect(matches("Cap2D", ["ab","rz","meta","box"]) &&
                matches("Ellip2D", ["c","q","w","box"]) &&
                matches("CatParams", header, shapes), "Metal field order and array capacities")
-        expect(Rig.primitiveStride == 4 && Rig.headerCount == 68 && Rig.uniformCount == 372 &&
-               Rig.uniformBytes == 5952 && Rig.uniformBytes == (68 + 4 * (Rig.capsuleCapacity + Rig.ellipsoidCapacity)) * 16,
+        expect(Rig.primitiveStride == 4 && Rig.headerCount == 69 && Rig.uniformCount == 373 &&
+               Rig.uniformBytes == 5968 && Rig.uniformBytes == (69 + 4 * (Rig.capsuleCapacity + Rig.ellipsoidCapacity)) * 16,
                "Swift buffer matches Metal float4 stride")
         var peek = Pose()
         peek.renderSize = 31

@@ -150,8 +150,14 @@ struct TopStage {
     private var typingBegan: Float?
     private static let stretch = TopScenario.topStretch.spec.duration.base
     private static let napAndStretch = TopScenario.topSleep.spec.duration.base + stretch
+    private var tailJoin: (yaw: Float, sit: Float, side: Float)?
+    private var ambush: BoxAmbush?
+    private var boxX: Float = 0
+    var allowsBrush = true
+    var ambushCount: Int { ambush?.strikes ?? 0 }
     private var sceneDuration: Float {
-        scene?.spec.duration.seconds(peek:peekUntil,restScale:restScale) ?? 12
+        let length = scene?.spec.duration.seconds(peek:peekUntil,restScale:restScale) ?? 12
+        return live && scene == .boxHide ? length+BoxAmbush.pause : length
     }
     private var age: Float = 0
     private var actionAge: Float = 0
@@ -191,7 +197,11 @@ struct TopStage {
         return (V2(min(lane.right,max(lane.left,x)),lane.y),size)
     }
 
-    init(seed: UInt64 = 1) { random = ActivityRandom(seed:seed) }
+    private let live: Bool
+    init(seed: UInt64 = 1, live: Bool = false) {
+        random = ActivityRandom(seed:seed)
+        self.live = live
+    }
 
     mutating func trigger(_ scenario: TopScenario) { pending = scenario }
     mutating func onKeyBeat() {
@@ -201,11 +211,11 @@ struct TopStage {
     }
     mutating func endInput() { interaction.endInput() }
 
-    mutating func reset() {
+    mutating func reset(keepRequest: Bool = false) {
         // 回到桌面只收起本次场景，下次上楼继续这一轮。
-        let saved = (drives,played)
-        self = TopStage(seed:random.seed)
-        (drives,played) = saved
+        let saved = (drives,played,keepRequest ? pending : nil)
+        self = TopStage(seed:random.seed,live:live)
+        (drives,played,pending) = saved
     }
 
     func effectiveSize(options o: Options, perch: PerchZones) -> Float {
@@ -279,6 +289,7 @@ struct TopStage {
         strikes = 0
         crossing = nil
         worldActor = nil
+        ambush = nil
         peekSwitching = false
         peekExtend = 0
         arriving = false
@@ -296,6 +307,10 @@ struct TopStage {
         case .fish, .boxHide:
             arriving = true
             worldActor = lane.toy(next == .fish ? .fish : .box,near:center.x)
+            if next == .boxHide && live {
+                ambush = BoxAmbush()
+                boxX = worldActor?.position.x ?? center.x
+            }
         case .butterfly:
             arriving = true
             worldActor = WorldActor(kind:.butterfly,position:center,facing:direction,progress:0,scale:lane.unit)
@@ -321,7 +336,9 @@ struct TopStage {
     }
 
     // 场景计时从到达后开始。探头先走进最近的黑边，坐下前先给耳朵和尾巴腾出空间。
-    private mutating func approach(_ dt: Float, lane: TopCorridor, top: TopPlayOptions, pose p: inout Pose) {
+    // Return false if the scene can start now. A zero-length run would
+    // otherwise point the cat to the right for a single frame.
+    private mutating func approach(_ dt: Float, lane: TopCorridor, top: TopPlayOptions, pose p: inout Pose) -> Bool {
         let goal: Float
         if scene == .notchPeek {
             goal = lane.peekX(side:peekSide,extend:0)
@@ -338,11 +355,18 @@ struct TopStage {
             else if x < lane.zones.midX { goal = min(x,lane.landing(-1)) }
             else { goal = max(x,lane.landing(1)) }
         }
+        if (live || tailJoin != nil) && abs(center.x-goal) < 0.01 {
+            arriving = false
+            startX = center.x
+            return false
+        }
         travel(dt,lane:lane,to:goal,running:true,top:top,speed:max(600,lane.unit*40),pose:&p)
         if abs(center.x-goal) < 0.01 && crossing == nil {
             arriving = false
             startX = center.x
         }
+        if tailJoin != nil { tailJoin = (p.yaw,p.sit,p.tailSide) }
+        return true
     }
 
     private mutating func avoid(_ dt: Float, mouse: V2, lane: TopCorridor, top: TopPlayOptions) -> Bool {
@@ -550,7 +574,7 @@ struct TopStage {
     mutating func deliver(_ dt: Float, _ delivery: inout Delivery, mouse: V2, startX: Float,
                           options o: Options, perch z: PerchZones, pose p: inout Pose, cue: inout Cue?) {
         if scene != .topRoam || zones != z || paused {
-            reset()
+            reset(keepRequest:true)
             scene = .topRoam
             zones = z
             center.x = startX
@@ -587,7 +611,7 @@ struct TopStage {
             travel(dt,lane:lane,to:goal,running:true,top:o.top,speed:1250,pose:&p)
         } else {
             p.yaw = center.x < z.midX ? 0.24 : -0.24
-            delivery.perform(dt,center:center,unit:lane.unit,pose:&p,cue:&cue)
+            delivery.perform(dt,center:center,unit:lane.unit,pose:&p,cue:&cue,options:o)
             // 落座后头部随键盘展开而降低。只在顶边对齐时补回净空，走动和头饰保留原余量。
             let reveal = p.activity.keyboard.reveal
             if reveal > 0 && !z.taskbar && o.top.sizeMode != .fitNotch &&
@@ -681,6 +705,7 @@ struct TopStage {
             } else { next = choose(top) }
         }
         if let next {
+            tailJoin = (scene == .tail || next == .tail) ? (p.yaw,p.sit,p.tailSide) : nil
             waking = scene == .topSleep && next == .topStretch
             scene = next
             arriving = !waking
@@ -712,9 +737,7 @@ struct TopStage {
         }
         if let move = crossing {
             cross(dt,move,pose:&p)
-        } else if arriving {
-            approach(dt,lane:lane,top:top,pose:&p)
-        } else {
+        } else if !arriving || !approach(dt,lane:lane,top:top,pose:&p) {
             switch scene {
             case .notchHide: fps = 12
             case .notchPeek: peek(dt,lane:lane,mouse:mouse,pose:&p)
@@ -739,7 +762,7 @@ struct TopStage {
                 p.happy = 0.85*p.stretch
             case .topEat, .drink: eat(dt,lane:lane,top:top,pose:&p,cue:&cue)
             case .fish: catchFish(dt,lane:lane,pose:&p,cue:&cue)
-            case .boxHide: hideInBox(dt,lane:lane,pose:&p,cue:&cue)
+            case .boxHide: hideInBox(dt,lane:lane,mouse:mouse,options:o,pose:&p,cue:&cue)
             case .topPuff:
                 let side: Float = center.x < z.midX ? 1 : -1
                 p.yaw = -1.13*side
@@ -769,6 +792,9 @@ struct TopStage {
                     let weight = window(age,0,0.24,action.duration-0.24,action.duration)
                     p.activity.play(action,age:age,dt:dt,weight:weight,side:side)
                     p.stagePosture(action,time:age,side:side)
+                    if action == .tail {
+                        p.pursueTail(o.resolvedAppearance,time:age,side:side,weight:weight)
+                    }
                     if Wildlife.supports(action) {
                         let track = Wildlife(kind:action,age:age,weight:weight,side:-side)
                         let range = lane.ballRange(at:center.x)
@@ -789,6 +815,17 @@ struct TopStage {
                     if let sound = p.activity.performance.cue(after:previous) { cue = sound }
                 }
             }
+        }
+        if let join = tailJoin, !arriving && crossing == nil {
+            // Let the paws step around and the haunch settle before the
+            // next pose takes over, even if it faces the opposite way.
+            let w = smooth(0,0.34,age)
+            let turn = wrap(p.yaw-join.yaw)
+            p.yaw = join.yaw+turn*w
+            p.sit = lerp(join.sit,p.sit,w)
+            if scene == .tail && join.sit > 0 { p.tailSide = join.side }
+            p.walk = max(p.walk,sin(.pi*w)*sat(abs(turn))*(1-p.sit))
+            if w >= 1 { tailJoin = nil }
         }
         p.stepScale = o.stepSize.factor
         phase = (phase + dt * p.walk * lerp(2.2,3.1,p.run)/sqrt(p.stepScale)).truncatingRemainder(dividingBy:1)
@@ -1114,8 +1151,11 @@ private extension TopStage {
         worldActor = fish
     }
 
-    mutating func hideInBox(_ dt: Float, lane: TopCorridor, pose p: inout Pose, cue: inout Cue?) {
+    mutating func hideInBox(_ dt: Float, lane: TopCorridor, mouse: V2, options o: Options, pose p: inout Pose, cue: inout Cue?) {
         guard var box = worldActor else { return }
+        let actual = age
+        let age = live ? BoxAmbush.clock(actual,top:true) : actual
+        if ambush != nil { box.position.x = boxX }
         let dive = smooth(0.53,1.03,age)
         let exit = smooth(3.13,3.81,age)
         let inside = dive-exit
@@ -1133,6 +1173,20 @@ private extension TopStage {
         if age >= 2.53 && age-dt < 2.53 { cue = .hop }
         box.progress = p.boxDepth
         box.position.y = lane.y-0.58*lane.unit
+        if var play = ambush {
+            // Keep the real menu/taskbar strip free. Tease along the adjacent
+            // stretch of desktop, never on a system icon.
+            let z = lane.zones
+            let gap = z.taskbar && !z.topTaskbar ? mouse.y-z.barMaxY-12 : z.barMinY-22-mouse.y
+            let cursor = V2((mouse.x-boxX)/lane.unit,gap/max(32,2*lane.unit)-0.86)
+            let style = PerformanceProfile(o.nature)
+            play.advance(dt,t:actual-1.14,cursor:cursor,unit:lane.unit,
+                         allowed:allowsBrush && !z.protects(mouse) && gap >= 0,style:style)
+            play.pose(&p,weight:p.boxDepth,cat:o.resolvedAppearance,style:style)
+            box.position.x += play.wobble*lane.unit
+            if play.sound { cue = play.missed ? .rustle : .pat }
+            ambush = play
+        }
         box.reveal = smooth(0,0.23,box.phase)*(1-smooth(3.66,4.12,age))
         worldActor = box
     }

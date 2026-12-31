@@ -16,9 +16,27 @@ python3 scripts/verify.py
 
 想在启动时预览银杏，先退出正在运行的蜜柑，再执行 `open dist/public/Mikan.app --args --preview-ginkgo`。单次启动参数不会覆盖已保存的设置。手动选猫或编辑偏好时会保存当前选择。
 
+## 本地开发中的 2.6 系列
+
+下表是拆分交付的建议，所有新增功能在同一份开发工作区联调。当前应用标识仍为 2.6.0（构建 22）。每批发布前要单独选取改动、匹配宿主和着色器，再做一次双端验收。单改版本号不会隔离后续功能。
+
+| 建议批次 | 用户能看到的变化 | 验收重点 |
+| --- | --- | --- |
+| 2.6.1 | 兼容旧提醒，修正叫回光屏与短剧中断、计时 | 已存偏好、提醒和旧短剧可继续使用 |
+| 2.6.2 | 单耳注意、注视、呼吸、收爪、窗沿下垂、按尾长追尾、几种醒法 | 捂眼、跟打和点播时不抢动作 |
+| 2.6.3 | 纸箱伏击、木头猫、来回传球、扫纸团和羽毛棒拔河 | 桌面点击穿透，纸箱还可在顶部玩，教程示范真实手势 |
+| 2.6.4 | 送鱼或叶子、晒太阳挪窝、纸箱吞球、深夜跟打犯困 | 有回应会变招，无人理会也有结尾 |
+| 2.6.5 | 记得玩具和休息角落，短暂被打断后继续，隔夜重逢 | 主猫分别记忆，过期或换屏不找旧坐标 |
+| 2.6.6 | AI 任务各自续期、审批和结束，多位搭档同屏 | 旧客户端仍按来源使用，审批只随对应任务变化 |
+| 2.6.7 | 一只朋友的猫来桌面串门五分钟 | 内置猫、已保存的猫和一次性分享码都能邀请，不改变主猫 |
+
+从「逗一逗 → 陪它玩」点一次邀玩。光标停住等小猫靠近，转向它再移开。球滚过来时朝它拨，纸团可以朝任意方向快速扫。羽毛被按住时慢慢拉开。看到纸箱边有小爪试探，可以从同一侧再划一次。全程无需按键。想看示范可打开「怎么逗猫」。自主片段不用逐项解锁，安静模式也能手动邀玩。
+
+在「逗一逗 → 串门 5 分钟 → 用分享码邀请…」中粘贴 `MIKAN1-` 或 `MIKAN2-` 猫咪分享码。猫咪在桌面上打招呼、传球、追逐、洗脸、一起睡觉。菜单的「送客」可提早结束。仅顶部模式没有串门。用 [生活与访客测试](../../Tests/LifeTests.swift) 复查动作边界、时间和收尾。Mac 的 `--visit-run` 与 Windows 的 `guest.py windows --qa` 另外核验窗口归属、可见性、点击穿透和分享码邀请。
+
 ## 本地图形测试
 
-在有 Metal 的 Mac 上，执行 `MIKAN_PIXEL_REFERENCE=41b4af6 ./test.sh` 可加跑[官方猫逐像素回归](../../Tests/CatalogPixels.swift)。测试会从本地 Git 导出指定版本，使用同一设备和优化选项分别渲染每只官方猫的 55 种预览，覆盖三档尺寸和三个时刻。基准有十三只猫时逐像素比较 6,435 帧 BGRA 数据，另检查新增狸花的 495 帧是否有画面。基准包含栗子时逐像素比较全部 6,930 帧。
+在有 Metal 的 Mac 上，执行 `MIKAN_PIXEL_REFERENCE=41b4af6 ./test.sh` 可加跑[官方猫逐像素回归](../../Tests/CatalogPixels.swift)。测试会从本地 Git 导出指定版本，使用同一设备和优化选项分别渲染每只官方猫的预览，覆盖三档尺寸和三个时刻。十三只猫基准逐像素比较 6,435 帧 BGRA 数据，另检查新增的 873 帧是否有画面。执行 `MIKAN_PIXEL_REFERENCE=550660f ./test.sh` 对比开发前的十四只猫基准，会逐像素比较原 55 种预览的 6,930 帧，并检查三个新教程的 378 帧都有画面。基准也有 58 种预览时，逐像素比较全部 7,308 帧。
 
 登录 Mac 桌面，在支持 Metal 的图形会话中执行。测试版有独立的应用标识，不写入偏好。每个进程在检查完成后自动退出。
 
@@ -83,18 +101,33 @@ HTTP 仅监听 `127.0.0.1`，首选端口 `48291`，冲突时由系统分配。�
 | `POST /v1/cat/preview` | `{"recipe":{"name":"Mikan","fur":"#FFB062"}}` / `{"code":"MIKAN1-…"}` | `mikan_preview_cat` |
 | `POST /v1/dismiss` | `{"id":"demo"}` | — |
 
-- 健康检查返回版本、活动范围、当前是否在顶部和在线标记。通知返回可撤回的 `id`。自定义 ID 请避开 `local-` 和 `status-` 前缀。通知可传 `title`、`text`、`source`、`action`、`sticky`、`urgent`、`retryMinutes`、`snoozeMinutes`（两者均为 1–1440 分钟，后者仅为旧客户端保留）和 `placement`（`auto`、`followCat`、`alwaysTopRight`）。`mikan_remind` 默认常驻并每五分钟重提，点「知道了」收起。点击跳转前检查 `callbackUrl`（链接也可用 `callback`），只打开通过 [CompanionMessage.allowedCallback](../../Sources/Core/Reminder.swift) 校验的地址。
-- `state` 可为 `idle`、`thinking`、`working`、`waitingApproval`、`error`、`done`。状态默认 60 秒过期。可选 `ttl` 为 1–86400 秒，通知未指定时没有额外期限。审批卡与状态动画分别计时，未传 `ttl` 的 `waitingApproval` 卡片持续显示，按 `retryMinutes` 重新演出，直到手动收起、显式撤回或同一 `source` 发送新状态。预览也可直接提交工坊 JSON 或完整档案，用户点保存前不写入猫库。
+- 健康检查返回版本、活动范围、当前是否在顶部和在线标记。通知返回可撤回的 `id`。自定义 ID 请避开 `local-`、`status-` 前缀和任务卡格式 `status@<task_id>/<source>`。其他旧 ID（如 `status@home`）仍然可用。通知可传 `title`、`text`、`source`、`action`、`sticky`、`urgent`、`retryMinutes`、`snoozeMinutes`（两者均为 1–1440 分钟，后者仅为旧客户端保留）和 `placement`（`auto`、`followCat`、`alwaysTopRight`）。`mikan_remind` 默认常驻并每五分钟重提，点「知道了」收起。点击跳转前检查 `callbackUrl`（链接也可用 `callback`），只打开通过 [CompanionMessage.allowedCallback](../../Sources/Core/Reminder.swift) 校验的地址。
+- `state` 可为 `idle`、`thinking`、`working`、`waitingApproval`、`error`、`done`。状态默认 60 秒过期。可选 `ttl` 为 1–86400 秒，通知未指定时没有额外期限。审批卡与状态动画分别计时，未传 `ttl` 的 `waitingApproval` 卡片持续显示，按 `retryMinutes` 重新演出，直到手动收起、显式撤回或同一 `source` 和可选 `task_id` 发送新状态。预览也可直接提交工坊 JSON 或完整档案，用户点保存前不写入猫库。
 - 剧本限 1–16 步、总时长最多 30 秒。`move` 的 `side` 可选 left、right、notch、pointer，计 1 秒。姿态与道具按[短剧注册表](../../Sources/Core/ActionScript.swift)匹配。`say` 使用最多 240 字的 `text`。这三种步骤用正数 `duration` 指定秒数，`wait` 用 `seconds`。指针避让或叫回可中断演出。
-- [MCP 服务](../../scripts/mikan_mcp.py)只通过标准输入输出处理逐行 JSON-RPC。设置页将安装目录中的脚本绝对路径填入 `mcpServers.mikan`，同时支持复制提示词与纯 JSON。客户端负责合并配置。来源依次取显式 `source`、`MIKAN_SOURCE`、握手的客户端名称或标题，自动识别的名称最多 32 字。通过 `mikan_set_status` 上报 `waitingApproval`，同一来源上报后续状态可撤下审批卡。默认在握手和前三个工具说明中提供主动提醒建议。设为 `MIKAN_AUTO_NOTIFY=0` 并重新加载可关闭建议。
+- [MCP 服务](../../scripts/mikan_mcp.py)只通过标准输入输出处理逐行 JSON-RPC。设置页将安装目录中的脚本绝对路径填入 `mcpServers.mikan`，同时支持复制提示词与纯 JSON。客户端负责合并配置。来源依次取显式 `source`、`MIKAN_SOURCE`、握手的客户端名称或标题，自动识别的名称最多 32 字。通过 `mikan_set_status` 上报 `waitingApproval`，同一任务上报后续状态可撤下对应审批卡。默认在握手和前三个工具说明中提供主动提醒建议。设为 `MIKAN_AUTO_NOTIFY=0` 并重新加载可关闭建议。
 
 `pose.kind` 的 28 个选项为 peek、sit、hop、pat、roll、stretch、puff、wash、keyboard、sleep、console、dazed、loaf、nuzzle、caress、knead、belly、beg、pray、shake、scratch、tail、blep、sneeze、hiss、sploot、yawn、startle。`prop.kind` 的 10 个选项为 cup、pill、heart、bowl、water、fish、yarn、box、butterfly、bird。键盘只演示敲击，不发送按键。新增选项后运行 `./test.sh`。若契约提示 MCP 列表有变，将自动生成的 `.build/mikan_mcp.py` 同步到 `scripts/mikan_mcp.py` 并复测。
+
+### 并行任务上报
+
+同一来源内，每个任务固定使用一个 `task_id`，限 1–64 位 ASCII 字母、数字、点、下划线或短横线。省略时保留旧的按来源状态及卡片 ID。心跳只延长同一任务、同一状态且尚未过期的 `working` 或 `thinking`，不要附标题、消息或回调。迟到的心跳无法复活任务或收起审批。跳转仍由用户点击受支持的链接触发，不搜索本机窗口，也不会代替用户审批。
+
+下面每行分别调用一次 `POST /v1/status` 或 `mikan_set_status`。第四次上报只结束构建，审核卡到第五次才会撤下。
+
+```jsonl
+{"source":"Codex","task_id":"build.1","state":"working","ttl":120}
+{"source":"Codex","task_id":"review.2","state":"waitingApproval","title":"Review"}
+{"source":"Codex","task_id":"build.1","state":"working","heartbeat":true,"ttl":120}
+{"source":"Codex","task_id":"build.1","state":"done"}
+{"source":"Codex","task_id":"review.2","state":"idle"}
+```
 
 ```sh
 ./test.sh
 python3 Tests/test_mikan_mcp.py
 ./build.sh --offline
 ./build.sh --qa
+.build/Mikan-QA.app/Contents/MacOS/Mikan --visit-run
 .build/Mikan-QA.app/Contents/MacOS/Mikan --preview-ginkgo --reminders-run
 .build/Mikan-QA.app/Contents/MacOS/Mikan --preview-ginkgo --office-run
 python3 Tests/test_mikan_mcp.py --live

@@ -139,7 +139,9 @@ final class Desktop: NSObject {
     let reminders: ReminderCenter
     private let pet: PetView
     private let renderer: Renderer
-    private var seam: (panel: Overlay, view: PetView)?
+    // A guest cannot cross displays. The same secondary surface serves
+    // either the second cat or the continuation of a crossing on one Space.
+    private var seam: (panel: Overlay, view: PetView, guest: Bool)?
     private let pointer = Pointer()
     private let typing = Typing()
     var hasOwnPlans: Bool { motion.independent }
@@ -154,7 +156,20 @@ final class Desktop: NSObject {
         motion.play(kind)
         if motion.topStage.requested && running { frame() }
     }
-    func lure(_ kind: Lure?) { motion.lure(kind) }
+    func lure(_ kind: Lure?) {
+        if let kind { motion.lure(kind) } else { motion.putToysAway() }
+    }
+    func together(_ game: Invitation) { motion.together(game) }
+    var guestID: String? { motion.guestID }
+    @discardableResult func visit(_ guest: Options) -> Bool {
+        guard running, motion.visit(guest,resident:options) else { return false }
+        frame()
+        return true
+    }
+    func endVisit() {
+        motion.endVisit()
+        if seam?.guest == true { retireSeam() }
+    }
     var currentLure: Lure? { motion.currentLure }
     var reportTyping: ((LetterState) -> Void)?
     var reportTop: ((Bool) -> Void)?
@@ -163,6 +178,37 @@ final class Desktop: NSObject {
     var invited: Bool { motion.invited }
     func invite() { motion.invite(!motion.invited) }
     private var motion = Motion()
+    private var lastNote: UInt32 = 0
+    private var lifeID = ""
+    private var clockDue: CFTimeInterval = 0
+
+    private func syncDay(_ now: CFTimeInterval) {
+        let id = options.appearanceIdentity
+        let changed = id != lifeID
+        guard changed || now >= clockDue else { return }
+        clockDue = now+45
+        let date = Date()
+        let stamp = Int(date.timeIntervalSince1970/3600)
+        if changed {
+            lifeID = id
+            #if MIKAN_QA
+            lastNote = 0
+            #else
+            lastNote = UInt32(clamping:UserDefaults.standard.integer(forKey:LifeNote.storageKey(id)))
+            #endif
+            motion.restoreLife(lastNote,id:id,stamp:stamp)
+        }
+        motion.clock(hour:Calendar.autoupdatingCurrent.component(.hour,from:date),stamp:stamp)
+    }
+
+    private func rememberDay() {
+        let current = motion.lifeNote
+        guard current != lastNote, !lifeID.isEmpty else { return }
+        lastNote = current
+        #if !MIKAN_QA
+        UserDefaults.standard.set(Int(current),forKey:LifeNote.storageKey(lifeID))
+        #endif
+    }
     private var lastFreePointer: V2?
     private let sounds = Foley()
     private let power = PowerMonitor()
@@ -251,7 +297,8 @@ final class Desktop: NSObject {
         guard !running && !asleep && !paused else { return }
         previous = CACurrentMediaTime() - 1.0/60
         reminders.resume()
-        motion = Motion(companionSeed:UInt64.random(in:0...UInt64.max))
+        motion = Motion(companionSeed:UInt64.random(in:0...UInt64.max),live:true)
+        lifeID = ""
         display = nil
         let events: NSEvent.EventTypeMask = [.leftMouseDown,.leftMouseUp,.rightMouseDown,.rightMouseUp,
             .otherMouseDown,.otherMouseUp,.scrollWheel,.leftMouseDragged,.rightMouseDragged,.otherMouseDragged,.mouseMoved]
@@ -273,6 +320,7 @@ final class Desktop: NSObject {
 
     func stop() {
         reminders.suspend()
+        motion.endVisit()
         retireSeam()
         typing.stop()
         pointer.reset()
@@ -375,23 +423,30 @@ final class Desktop: NSObject {
             if seam != nil { retireSeam() }
             return
         }
+        drawSecondary(frame:target.frame,center:motion.center+path.translation,side:side,
+                      pose:motion.pose,appearance:options,guest:false)
+    }
+
+    private func drawSecondary(frame f: CGRect, center: V2, side: CGFloat, pose: Pose, appearance: Options, guest: Bool) {
+        if let seam, seam.guest != guest { retireSeam() }
         if seam == nil {
             let panel=Overlay(size:side)
             let view=PetView(renderer,onDesktop:true)
             panel.contentView=view
-            seam=(panel,view)
+            seam=(panel,view,guest)
         }
         guard let seam else { return }
-        let f=target.frame
         if seam.panel.frame != f {
             seam.view.discardPendingFrames()
             seam.panel.setFrame(f,display:false)
         }
-        let center=motion.center+path.translation
         let rect=CGRect(x:CGFloat(center.x)-f.minX-side/2,y:CGFloat(center.y)-f.minY-side/2,
                         width:side,height:side)
-        if !seam.panel.isVisible { seam.panel.orderFrontRegardless() }
-        seam.view.draw(motion.pose,options:options,frame:rect)
+        if !seam.panel.isVisible {
+            if guest { seam.panel.order(.below,relativeTo:panel.windowNumber) }
+            else { seam.panel.orderFrontRegardless() }
+        }
+        seam.view.draw(pose,options:appearance,frame:rect)
     }
 
     private func frame() {
@@ -452,6 +507,7 @@ final class Desktop: NSObject {
                          bounds:f.edges,options:options,typing:typing)
         }
         #endif
+        syncDay(now)
         reminders.advance(&motion,now:Date())
         // 面板附近的指针只操作气泡。保留上一次运动输入，避免误触菜单栏引起换边或中断剧本。
         let hovering = reminders.panel.isNear(mouse)
@@ -461,6 +517,7 @@ final class Desktop: NSObject {
             motionPointer.y = min(motionPointer.y,perch.barMinY-38)
         }
         motion.step(dt,mouse:motionPointer,bounds:f.edges,options:options,perch:perch)
+        rememberDay()
         let hasHat = options.activeCustomCat.map { $0.hat != .none } ?? (options.decoration != .none)
         reminders.layout(motion,screen:display,hasHat:hasHat,hovering:hovering)
         if reportedTop != motion.onTop {
@@ -525,8 +582,12 @@ final class Desktop: NSObject {
         }
         var actor = motion.worldActor
         actor?.position -= f.origin.vector
-        if pet.draw(motion.pose,options:options,frame:rect,clip:clip,actor:actor) { framesSubmitted += 1 }
-        if target != nil || seam != nil { drawSeam(target,side:side) }
+        var extra = motion.extraActor
+        extra?.position -= f.origin.vector
+        if pet.draw(motion.pose,options:options,frame:rect,clip:clip,actor:actor,extra:extra) { framesSubmitted += 1 }
+        if let guest = motion.guestFrame {
+            drawSecondary(frame:f,center:guest.center,side:side,pose:guest.pose,appearance:guest.options,guest:true)
+        } else if target != nil || seam != nil { drawSeam(target,side:side) }
         if f.contains(mouse) { pointer.track(mouse,motion.context.pointer == .arrow ? options.cursor : 0,in:panel) }
         else { pointer.reset() }
         if let cue=motion.cue {
@@ -548,9 +609,19 @@ final class Desktop: NSObject {
     var qaPose: Pose { motion.pose }
     var qaScriptElapsed: Float { motion.delivery.runner.elapsed }
     var qaProp: WorldActor? { motion.worldActor }
+    var qaParkedToy: WorldActor? { motion.extraActor }
+    var qaToyPresented: Bool { pet.presentingExtra }
+    var qaAnyPropPresented: Bool { pet.presentingAnyProp }
+    var qaPairPresented: Bool { pet.presentingPair }
     var qaKeyboard: Float { motion.pose.activity.keyboard.reveal }
     var qaWorkPanel: WorkPanel { motion.pose.activity.workPanel }
     var qaVisible: Bool { panel.isVisible }
+    var qaHasVisitorWindow: Bool { seam?.guest == true }
+    var qaGuestPresented: Bool {
+        guard let seam, seam.guest else { return false }
+        return seam.panel.isVisible && seam.panel.ignoresMouseEvents && !seam.panel.canBecomeKey &&
+            !seam.panel.isKeyWindow && !seam.panel.isOpaque && seam.view.presented >= 3
+    }
     func qaRate(_ target: Int, conserving: Bool) -> Int {
         power.simulate(conserving)
         schedule(target)

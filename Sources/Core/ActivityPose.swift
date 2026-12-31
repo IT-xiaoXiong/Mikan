@@ -248,6 +248,7 @@ struct WorkPanel {
 // Weights for the wrists, neck, eyelids and spine. These run on the simulation
 // clock so the desktop, settings previews and offline renderer share timing.
 struct ActivityPose {
+    var workingMask = 0
     var performance = PlayMotion()
     var keyboard = TinyKeyboard()
     var workPanel = WorkPanel()

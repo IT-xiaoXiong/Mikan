@@ -8,6 +8,7 @@ enum PointerRole: Int {
 
 // All coordinates are in the same (right, up) desktop space as Motion.
 struct DesktopContext {
+    var localHour = 12
     var pointer = PointerRole.arrow
     var window: V4?
     var editor: V4?

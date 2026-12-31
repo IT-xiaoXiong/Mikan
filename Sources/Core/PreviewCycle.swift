@@ -11,10 +11,10 @@ enum Demo: Int, CaseIterable {
     case guideStroke, guideOverhead, guideLure, guideSurprise
     case guideCuddle, guideNap, guidePass, guidePatience
     case sploot, lounge, tailTuck
-    static let guides: [Demo] = [.guideStroke,.guideOverhead,.guideLure,.guideSurprise,.guideCuddle,.guideNap,.guidePass,.guidePatience]
+    case guideBox, guideStatue, guidePaper
+    static let guides: [Demo] = [.guideStroke,.guideOverhead,.guideLure,.guideSurprise,.guideCuddle,.guideNap,.guidePass,.guidePatience,.guideBox,.guideStatue,.guidePaper]
     var lesson: PlayLesson? {
-        guard (Demo.guideStroke.rawValue...Demo.guidePatience.rawValue).contains(rawValue) else { return nil }
-        return PlayLesson(rawValue:rawValue-Demo.guideStroke.rawValue)
+        Self.guides.firstIndex(of:self).flatMap(PlayLesson.init(rawValue:))
     }
     static let normal: [Demo] = [.play,.reach,.roll,.nap]
     static let activities = allCases.filter { $0.pastime != nil }
@@ -146,6 +146,7 @@ struct PreviewCycle {
     private(set) var framingX: Float = 0
     var span: Float {
         if demo == .guidePatience { return player.chaseSpan }
+        if demo == .guideStatue || demo == .guidePaper { return 10.4 }
         if demo == .birdHunt { return canvasSpan+abs(framingX)*2 }
         let minimum: Float = demo == .lounge ? canvasSpan : demo == .yarn ? 6.18 : 0
         let normal = max(minimum,canvasSpan - (options.size - Options().size)/160)
@@ -215,7 +216,7 @@ struct PreviewCycle {
         return pose
     }
 
-    mutating func sample(_ t:Float) -> Pose {
+    mutating func sample(_ t:Float, live: Bool = false) -> Pose {
         if demo == .birdHunt { return birdPreview(t) }
         if let lesson = demo.lesson {
             let pose = player.sample(lesson,time:t,options:options)
@@ -268,7 +269,12 @@ struct PreviewCycle {
         }
         if demo == .litter { return trayPreview(t) }
         if let selected = demo.pastime {
-            var pose = activity.sample(selected,time:t,bubbles:options.habits.bubbles)
+            // The two live settings panes rehearse the desktop trick, including
+            // naturally short tails. Keep the published stock portrait cycle
+            // reproducible for offline catalog consumers.
+            let tailored = selected == .tail && (live || options.activeCustomCat != nil || options.coatTail != .original)
+            var pose = activity.sample(selected,time:t,bubbles:options.habits.bubbles,
+                                       tail:tailored ? options.resolvedAppearance : nil)
             if Wildlife.supports(selected) {
                 let age = t.truncatingRemainder(dividingBy:selected.duration+0.80)
                 let track = Wildlife(kind:selected,age:age,weight:1,side:-1)

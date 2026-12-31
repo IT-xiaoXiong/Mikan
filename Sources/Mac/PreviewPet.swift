@@ -60,7 +60,7 @@ struct PreviewPet: NSViewRepresentable {
             guard window.occlusionState.contains(.visible) else { return }
             #endif
             let t=Float(CACurrentMediaTime()-loop.begin)
-            let p=practice.active && loop.cycle.demo == .keyboard ? practice.sample(t) : loop.cycle.sample(t)
+            let p=practice.active && loop.cycle.demo == .keyboard ? practice.sample(t) : loop.cycle.sample(t,live:true)
             if let scene = loop.cycle.previewScene {
                 // 让道具和猫共用预览相机。追逐时同时容纳两个物件，疯跑时拉远到全宽。
                 let n = loop.cycle.stageNotch

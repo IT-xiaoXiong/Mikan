@@ -98,7 +98,7 @@ extension PlayMotion {
             let base = qbez(hip,V3(-s*1.39,0.23,-1.14),V3(-s*1.90-2*counter,0.28,-0.33),u)
             joint = blend(joint,base,beg)
         }
-        if spin > 0 {
+        if spin > 0 && pursuit == nil {
             joint = blend(joint,qbez(hip,V3(-s*2.03,0.81,-1.52),V3(-s*1.38,1.28,0.73),u),spin)
         }
         if haunch+coil > 0 {

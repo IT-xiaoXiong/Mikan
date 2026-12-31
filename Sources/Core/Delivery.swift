@@ -48,6 +48,7 @@ struct Delivery {
     var codeTaps = WorkPanel.Taps()
     var workmateMode = WorkmateMode.clean
     var workmate: Workmate?
+    var workingMask = 0
     private static let hopPeriod: Float = 1.5
     var completionHops = 3
     // 从到达落点起算。最后一跳落地后停半拍，让爱心和笑脸一起淡出。
@@ -128,7 +129,14 @@ struct Delivery {
         default: break
         }
         // 收势回到同一坐姿。按时间阻尼，不把完整骨架或脚印跨帧混合。
-        p.sit = lerp(seat,p.sit,w)
+        if p.activity.performance.pursuit != nil {
+            // The hip channels below already damp this ramp, and the rig eases
+            // the tail around the haunch. Easing here too makes it whip through
+            // the middle of the sit. A glance too brief for a turn stays seated.
+            let rise = min(0.70,step.duration*0.42)
+            let stand: Float = step.duration < 1.45 ? 0 : sat(min(t,step.duration-t)/rise)
+            p.sit = lerp(seat,p.sit,stand)
+        } else { p.sit = lerp(seat,p.sit,w) }
         if w < 1 { p.yaw = yaw + wrap(p.yaw-yaw)*w }
         var channels = V4(p.sit,p.look,p.tilt,p.happy)
         if let previous = scriptBase {
@@ -139,6 +147,13 @@ struct Delivery {
         }
         scriptBase = (channels,p.squash,p.yaw)
         (p.sit,p.look,p.tilt,p.happy) = (channels.x,channels.y,channels.z,channels.w)
+        if p.activity.performance.pursuit != nil {
+            // On abbreviated cycles the hips may still be rising as the
+            // chase begins. Leave room for the plume to clear the cheek.
+            let upright = 1-p.sit
+            p.activity.performance.spin = min(p.activity.performance.spin,upright*upright)
+            p.walk = p.activity.performance.spin
+        }
         p.slowBlink *= w
         let performance = p.activity.performance
         if let sound = performance.cue(after:previousPerformance) { cue = sound }
@@ -215,7 +230,7 @@ struct Delivery {
     // the ear or paw it touches, and the small impact on the display.
     private func visit(at t: Float) -> WorkmateScene? {
         guard !scripted, action == nil || (action == .alert && state == .waitingApproval) else { return nil }
-        if workmateMode == .lively && state == .working { return .party }
+        if state == .working && (workmateMode == .lively || (workmateMode == .partner && workingMask.nonzeroBitCount > 1)) { return .party }
         guard workmateMode == .partner, let workmate else { return nil }
         let gesture: WorkmateScene.Gesture
         let show, beat: Float
@@ -244,16 +259,19 @@ struct Delivery {
         return show > 0.001 ? .solo(workmate,gesture,show:show,beat:beat) : nil
     }
 
-    mutating func perform(_ dt: Float, center: V2, unit: Float, pose p: inout Pose, cue: inout Cue?) {
+    mutating func perform(_ dt: Float, center: V2, unit: Float, pose p: inout Pose, cue: inout Cue?,
+                          options: Options = Options()) {
         let (spec,prop) = performance
         let t = scripted ? runner.elapsed : age
         let beat = t.truncatingRemainder(dividingBy:4.5)
         let weight = scripted ? runner.weight :
             smooth(0,0.22,t) * (state == .done ? 1-smooth(completionEnd-0.36,completionEnd,t) : 1)
+        let catchingBug = !scripted && action == nil && state == .error && workmateMode != .clean
         let restingYaw = p.yaw
         let seat = max(p.sit,scripted ? smooth(0,0.22,age) : weight)
         p.activity = ActivityPose()
         p.activity.workmates = visit(at:t)
+        if case .party = p.activity.workmates, workmateMode == .partner { p.activity.workingMask = workingMask }
         p.sit = seat
         p.attention = 1
         switch spec.animation {
@@ -264,6 +282,13 @@ struct Delivery {
             p.activity.workPanel = panel
             p.tilt = -0.085 * panel.focus.x * panel.reveal
             p.slowBlink = window(t.truncatingRemainder(dividingBy:6.4),5.79,5.94,6.0,6.20)
+            if !scripted && t >= 180 {
+                let late = (t-180).truncatingRemainder(dividingBy:113)
+                p.expression.nod = 0.21*window(late,0.13,1.22,1.31,1.56)
+                p.slowBlink = max(p.slowBlink,window(late,0,1.04,1.32,1.48))
+                p.expression.ear.x = 0.35*window(late,1.35,1.48,1.67,2.24)
+                p.activity.performance.yawnGap = 0.55*window(late,1.78,2.46,2.94,3.38)
+            }
         case .peek:
             p.tilt = weight * (0.68 + 0.30*sin(2*t))
             p.slowBlink = window(beat,0.8,1.3,1.5,2.1)
@@ -316,11 +341,18 @@ struct Delivery {
                 }
             }
             p.activity.play(action,age:time,dt:dt,weight:weight,side:1)
+            let seatedSide = p.tailSide
             p.stagePosture(action,time:time,side:1,tailTurns:turns)
+            if action == .tail {
+                // The uncoiling tail must start on the same haunch as the
+                // preceding sit. The pursuit itself follows activity.side.
+                p.tailSide = seatedSide
+                p.pursueTail(options.resolvedAppearance,time:time,side:1,weight:weight,scriptedTurns:turns)
+            }
             if turns == 0, let step = runner.current, step.duration < 0.46 { p.yaw = restingYaw }
         case .sleep: p.sleep = smooth(0,0.4,t)*weight
         case .dazed:
-            if scripted || workmateMode != .partner || t >= 4.5 {
+            if !catchingBug || t >= 4.5 {
                 p.dazed = window(beat,0,0.32,2.28,3.05)
                 p.fall = window(beat,0.35,0.84,2.10,2.84)
             }
@@ -355,6 +387,26 @@ struct Delivery {
         }
         if let prop {
             actor = present(prop,side:propSide,center:center,unit:unit,at:t,weight:weight,pose:&p,cue:&cue)
+        }
+        if catchingBug {
+            // Finish the catch before the next dazed beat starts.
+            let show = window(t,0.24,0.64,3.68,4.42)
+            let struggle = sin(15*t)*show
+            let reach = window(t,1.13,1.44,1.82,2.39)
+            p.expression.paw = -reach
+            p.expression.reach = 0.50*reach
+            let contact = window(t,1.29,1.48,1.83,2.13)
+            p.expression.press = contact
+            p.expression.nod = 0.17*contact
+            p.expression.ear.y = 0.28*window(t,0,0.12,0.35,0.56)
+            let paw = p.expression.raisedPaw(side:-1)
+            let depth = paw.z*cos(p.yaw)-paw.x*sin(p.yaw)
+            let underPad = V2(paw.x*cos(p.yaw)+paw.z*sin(p.yaw),-0.49-depth*floorProjection)
+            let scurry = V2(-1.34+0.13*struggle,-0.84+0.08*cos(13*t))
+            let position = scurry+(underPad-scurry)*contact
+            actor = show > 0 ? WorldActor(kind:.bug,
+                position:center+position*unit,
+                reveal:show,phase:9*t,scale:unit*0.92) : nil
         }
         if let step = runner.current {
             animateScript(step,at:t,weight:weight,seat:seat,yaw:restingYaw,dt:dt,pose:&p,cue:&cue)

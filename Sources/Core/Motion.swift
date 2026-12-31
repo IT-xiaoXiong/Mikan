@@ -4,16 +4,85 @@ import simd
 // Coordinates in macOS points, y up. Ground plane in model space uses +z toward viewer.
 struct Motion {
     private var companion: Companion?
+    private var living: LivingMotion?
+    private var visiting: GuestVisit?
+    private var guestRole = false
+    var guestFrame: VisitFrame? { visiting?.frame }
+    var guestID: String? { visiting?.guestID }
+    var visitPart: GuestVisit.Part? { visiting?.part }
+    var visitReturns: Int { visiting?.returns ?? 0 }
+
+    static func guest(at center: V2, heading: Float, options: Options) -> Motion {
+        var driver = Motion(live:true)
+        driver.guestRole = true
+        driver.place(at:center-V2(1.04,1.79)*options.unit,options)
+        driver.yaw = heading
+        driver.aim = heading
+        driver.landingAngle = heading
+        driver.pelvisAngle = heading
+        driver.pose.yaw = heading
+        driver.tail = TailDynamics(heading:heading)
+        return driver
+    }
+
+    @discardableResult mutating func visit(_ cat: Options, resident: Options) -> Bool {
+        guard companion != nil, !guestRole, !covering, resident.top.scope != .topOnly,
+              cat.appearanceIdentity != resident.appearanceIdentity else { return false }
+        leaveBreak()
+        stopApproach()
+        topStage.reset()
+        companion?.cancelStory(at:time)
+        companion?.retirePlay()
+        arouse()
+        visiting = GuestVisit(guest:cat,resident:resident)
+        return true
+    }
+
+    mutating func endVisit() {
+        guard visiting != nil else { return }
+        visiting = nil
+        arouse()
+    }
     private(set) var topStage: TopStage
     private(set) var onTop = false
     private(set) var effectiveSize = Options().size
     private(set) var agentPresence = AgentPresence()
-    private var recalledUpdate: Int?
+    // A temporary higher-priority task must not undo a manual recall.
+    // Only the newest recalled update for each task is needed.
+    private var recalledUpdates: [AgentTask:Int] = [:]
     private(set) var delivery = Delivery()
     var bubbleAnchor: V2 { center + (onTop ? V2(0,-0.62) : V2(0.34,0.60))*effectiveSize }
     var worldActor: WorldActor? {
         if delivery.active { return delivery.actor }
+        if let ball = visiting?.ball { return ball }
         return onTop ? topStage.worldActor : companion?.worldActor
+    }
+
+    var extraActor: WorldActor? {
+        guard !onTop, !covering, trip == nil else { return nil }
+        return companion?.extraActor
+    }
+    var dailyScene: DailyScene? { companion?.day?.scene }
+    var lifeNote: UInt32 { companion?.day?.note.word ?? 0 }
+    var heldPlan: CatDay.Intent? { companion?.day?.intent }
+    mutating func restoreLife(_ word: UInt32, id: String, stamp: Int) {
+        companion?.day?.restore(word,for:id,stamp:stamp,now:time)
+    }
+    mutating func clock(hour: Int, stamp: Int) {
+        context.localHour = hour
+        companion?.day?.updateClock(stamp)
+    }
+    mutating func together(_ toy: Invitation) {
+        guard !covering else { return }
+        // A reminder owns the stage until it finishes. Keep the latest
+        // explicit request pending instead of dropping the menu action.
+        endVisit()
+        wakeRoamer()
+        leaveBreak()
+        stopApproach()
+        if onTop || topStage.requested { topStage.reset() }
+        companion?.together(toy,now:time)
+        arouse()
     }
 
     mutating func announce(_ action: ReminderAction? = nil, script: ActionScript? = nil) {
@@ -26,7 +95,7 @@ struct Motion {
         if !onTop { stopApproach() }
         leaveBreak()
         if delivery.active { pose.activity = ActivityPose() }
-        companion?.startDelivery(at:time)
+        companion?.startDelivery(at:time,work:agentPresence.state == .working && action == nil && script == nil)
         delivery = Delivery()
         if let script { delivery.runner.play(script) }
         else if let action { delivery.action = action }
@@ -49,24 +118,35 @@ struct Motion {
     }
 
     mutating func setPresence(_ value: AgentPresence) {
-        if let recalledUpdate, value.updateID == recalledUpdate { return }
-        recalledUpdate = nil
-        if value.celebrated && agentPresence.state == .done && agentPresence.source == value.source {
+        var value = value
+        if value.state == .idle {
+            recalledUpdates.removeAll(keepingCapacity:true)
+        } else if let id = value.updateID, recalledUpdates[value.task] == id {
+            // Stop the outgoing task without restarting the recalled one.
+            value = AgentPresence()
+        } else {
+            recalledUpdates[value.task] = nil
+        }
+        if value.celebrated && agentPresence.state == .done && agentPresence.task == value.task {
             // 恢复同一次庆祝时只同步剩余时间，保留已经完成的跳数。
             agentPresence.ttl = value.ttl
             return
         }
-        var value = value
         value.selectWorkmate(after:agentPresence)
-        // Renewing the same status must not replay an entrance or reset the tapping rhythm.
-        if value.state != .done, value.source == agentPresence.source, value.state == agentPresence.state,
-           value.workmate == agentPresence.workmate,
+        // Other working tasks join or leave the same panel. Keep its age
+        // and tapping rhythm; approvals still have one entrance per task.
+        let same = value.task == agentPresence.task && value.workmate == agentPresence.workmate
+        if value.state != .done, same || value.state == .working, value.state == agentPresence.state,
            delivery.state == value.state, delivery.active, delivery.action == nil, !delivery.scripted {
             agentPresence = value
+            delivery.workmate = value.workmate
             return
         }
+        let newApproval = !same && value.state == .waitingApproval &&
+            delivery.state == .waitingApproval && delivery.action == .alert
         agentPresence = value
-        if !delivery.scripted && delivery.action == nil && (delivery.active || value.deliveryState != .idle) { announce() }
+        if !delivery.scripted && (delivery.action == nil || newApproval) &&
+            (delivery.active || value.deliveryState != .idle) { announce() }
     }
 
     mutating func cancelDelivery() {
@@ -95,11 +175,12 @@ struct Motion {
     private var nextClick: Float = 0
     private var chatterAfter: Float = 0
     var context = DesktopContext()
-    init(companionSeed: UInt64? = nil) {
-        companion = companionSeed.map { Companion(seed:$0) }
+    init(companionSeed: UInt64? = nil, live: Bool = false) {
+        companion = companionSeed.map { Companion(seed:$0, live:live) }
+        if live { living = LivingMotion(seed:companionSeed ?? 1) }
         wheel = WheelPlay(seed:companionSeed ?? 0)
         breakRandom = ActivityRandom(seed:(companionSeed ?? 1) ^ 0xB9D4427)
-        topStage = TopStage(seed:companionSeed ?? 1)
+        topStage = TopStage(seed:companionSeed ?? 1,live:live)
         restPlanner = RestPlanner(companionSeed)
         pointerSpace = PointerSpace(companionSeed)
     }
@@ -130,6 +211,8 @@ struct Motion {
     // tail inertia or the landing anchors as place(at:) would on launch.
     mutating func enterDisplay(at point: V2, mouse: V2) {
         let delta = point-center
+        // Two displays can have the same bounds in host-local coordinates.
+        companion?.day?.relocate(now:time)
         center = point
         feet.translate(delta)
         pose.gallop.translate(delta)
@@ -145,7 +228,7 @@ struct Motion {
         changes.removeAll(keepingCapacity:true)
         shakePath = 0
         lastDirection = .zero
-        context = DesktopContext()
+        context = DesktopContext(localHour:context.localHour)
     }
 
     private var trip: BarTrip?
@@ -156,13 +239,22 @@ struct Motion {
     private var automaticBar = false
     private var protectedInput = false
     private var covering: Bool { protectedInput || pose.coverEyes > 0 }
+    var tugging: Bool { companion?.tugging == true }
     var currentLure: Lure? { companion?.currentLure }
-    var independent: Bool { delivery.active || onTop || trip != nil || covering || companion?.busy == true || currentLure != nil || chaseBreak != nil }
+    var independent: Bool { guestRole || visiting != nil || delivery.active || onTop || trip != nil || covering || companion?.busy == true || companion?.inStory == true || currentLure != nil || chaseBreak != nil }
+    // The menu closes any invitation, including a game parked behind
+    // work. A routine pointer release only retires the current lure.
+    mutating func putToysAway() { companion?.putToysAway(at:time) }
     mutating func lure(_ kind: Lure?) {
         guard !covering else { return }
-        stopApproach()
-        if kind != nil { wakeRoamer(); leaveBreak() }
-        if onTop && kind != nil { topStage.reset() }
+        if kind != nil {
+            endVisit()
+            companion?.cancelStory(at:time)
+            stopApproach()
+            wakeRoamer()
+            leaveBreak()
+            if onTop || topStage.requested { topStage.reset() }
+        }
         companion?.lure(kind)
     }
     var detached: Bool { mode != .follow && companion?.visiting != true }
@@ -171,9 +263,12 @@ struct Motion {
         if restingInRoam { arouse() }
     }
     mutating func triggerTop(_ scenario: TopScenario) {
+        guard !covering else { return }
+        endVisit()
+        companion?.cancelStory(at:time)
         chaseBreak = nil
         patience.reset()
-        companion?.lure(nil)
+        companion?.retirePlay()
         trip = nil
         automaticBar = false
         topStage.trigger(scenario)
@@ -186,6 +281,7 @@ struct Motion {
         }
         automaticBar = false
     }
+    var ambushCount: Int { onTop ? topStage.ambushCount : companion?.ambushCount ?? 0 }
     var rallyCount: Int { companion?.rallyCount ?? 0 }
     var pastime: Pastime? { companion?.action }
     var ledgeActivity: Pastime? { companion?.ledgeActivity }
@@ -201,6 +297,7 @@ struct Motion {
         guard enabled != protectedInput else { return }
         protectedInput = enabled
         guard enabled else { return }
+        endVisit()
         wakeRoamer()
         leaveBreak()
         stopApproach()
@@ -208,15 +305,19 @@ struct Motion {
         pressAt = nil
         dragging = false
         pendingPawSound = nil
+        companion?.cancelStory(at:time)
         companion?.protectInput()
+        if !onTop && topStage.requested { topStage.reset() }
         topStage.endInput()
         pose.activity.keyboard.clearBubbles()
     }
     mutating func recall() {
+        endVisit()
+        companion?.cancelStory(at:time)
         wakeRoamer()
         if delivery.active {
             // 仅用户叫回会拒绝同一次上报，普通取消仍允许下一帧重新接手。
-            if let id = agentPresence.updateID { recalledUpdate = id }
+            if let id = agentPresence.updateID { recalledUpdates[agentPresence.task] = id }
             cancelDelivery()
         }
         leaveBreak()
@@ -225,18 +326,24 @@ struct Motion {
         companion?.recall()
     }
     mutating func play(_ action: Pastime) {
+        guard !covering else { return }
+        endVisit()
+        companion?.cancelStory(at:time)
         wakeRoamer()
         leaveBreak()
-        if onTop {
-            if let scene = action.topScene { topStage.trigger(scene) }
+        if onTop, let scene = action.topScene {
+            companion?.retirePlay()
+            topStage.trigger(scene)
             return
         }
         stopApproach()
+        if onTop || topStage.requested { topStage.reset() }
         companion?.request(action)
     }
     mutating func key(caret: V2?, glyph: UInt8 = 0, shifted: Bool = false) {
         guard !protectedInput else { return }
         leaveBreak()
+        living?.heardSomething()
         if onTop { topStage.onKeyBeat(); return }
         stopApproach()
         companion?.key(at:time,caret:caret,glyph:glyph,shifted:shifted)
@@ -311,6 +418,8 @@ struct Motion {
     var fps: Int {
         if onTop { return topStage.fps }
         if protectedInput && pose.coverEyes == 1 { return 24 }
+        if dailyScene?.resting == true { return 18 }
+        if visitPart == .nap && pose.sleep > 0.99 && (guestFrame?.pose.sleep ?? 0) > 0.99 { return 18 }
         if independent && companion?.resting != true || stroke.responding(time) { return 60 }
         if pose.sleep > 0.999 && idle > 2 { return 12 }
         return idle > 3.2 && simd_length(velocity) < 0.5 && time - fallAt > 3.5 ? 30 : 120
@@ -473,21 +582,26 @@ struct Motion {
         }
     }
 
-    mutating func step(_ seconds: Float, mouse: V2, bounds: V4, options o: Options, perch: PerchZones? = nil) {
+    mutating func step(_ seconds: Float, mouse: V2, bounds: V4, options o: Options, perch: PerchZones? = nil,
+                       partner: VisitBeat? = nil, guestPressed: Bool = false) {
         if seconds > 1.0 / 38 {
             let total = min(seconds, 0.12)
+            visiting?.tick(seconds-total)
+            if seconds > total { companion?.day?.skip(seconds-total) }
             let n = Int(ceil(total * 60))
             // 顶部剧本首次移动会锁定指针。长帧拆步时使用真实采样，避免锁到两帧之间的虚拟坐标。
             let topScript = delivery.scripted && (onTop || o.top.scope == .topOnly)
             let start = topScript ? mouse : lastMouse ?? mouse
             for i in 1...n {
                 step(total / Float(n), mouse: start + (mouse - start) * (Float(i) / Float(n)),
-                     bounds:bounds,options:o,perch:perch)
+                     bounds:bounds,options:o,perch:perch,partner:partner,guestPressed:guestPressed)
             }
             return
         }
         let dt = max(seconds, 0.001)
         if lastMouse == nil { place(at: mouse, o) }
+        pose.expression = Expression()
+        let pointerStep = mouse - (lastMouse ?? mouse)
         let dtMouse = max(dt, stillFor + dt)
         let delta = mouse - (intentMouse ?? mouse)
         let distanceMoved = simd_length(delta)
@@ -503,6 +617,15 @@ struct Motion {
         let wasWaking = waking
         time += dt
         idle += dt
+        visiting?.tick(dt)
+        if let visit = visiting {
+            if visit.remaining <= 0 || visit.residentID != o.appearanceIdentity || o.top.scope == .topOnly {
+                endVisit()
+            } else if delivery.active || followingMessage || covering || onTop || trip != nil ||
+                        companion?.readyForVisit != true {
+                visiting?.pause()
+            }
+        }
         let unit = o.unit
         nearRadius = 2.48 * unit
         if o.habits.mode != .roam { wakeRoamer() }
@@ -515,7 +638,7 @@ struct Motion {
                    time - fallAt > 3.25 && time - max(leftAt,rightAt) > 0.58
         let safe = canRespond && speed < 0.38 && !moved && stillFor > 0.2
         if !o.habits.canType || o.top.scope == .topOnly { protectInput(false) }
-        let canVisit = crossing == nil && chaseBreak == nil && o.habits.canPlay && o.top.scope == .both && o.top.hasZone && perch != nil &&
+        let canVisit = visiting == nil && crossing == nil && chaseBreak == nil && o.habits.canPlay && o.top.scope == .both && o.top.hasZone && perch != nil &&
                        !(o.top.hideInFullscreen && perch?.menuBarHidden == true)
         let mayDescend = o.top.scope == .both && perch != nil &&
                          !(o.top.hideInFullscreen && perch?.menuBarHidden == true)
@@ -526,7 +649,7 @@ struct Motion {
         }
         if followingMessage && onTop && mayDescend && !covering, let perch {
             let fromSize = effectiveSize
-            topStage.reset()
+            topStage.reset(keepRequest:true)
             onTop = false
             automaticBar = false
             companion?.deferAfterTopVisit(at:time)
@@ -540,6 +663,11 @@ struct Motion {
             pose.activity = ActivityPose()
         }
         agentPresence.advance(dt)
+        let caret = companion?.deliveryCaret
+        companion?.day?.afterWork(now:time,busy:delivery.active,bounds:bounds,unit:o.unit,
+                                  dt:dt,mouse:mouse,caret:caret)
+        let restingAtHome = !onTop && !delivery.active && !covering && trip == nil
+        companion?.day?.rest(at:time,center:center,bounds:bounds,asleep:restingAtHome && pose.sleep > 0.91)
         if delivery.scripted && ((onTop && perch?.protects(mouse) == true) ||
             (!onTop && moved && simd_distance(center,mouse) < 2.15*unit)) { cancelDelivery() }
         if !delivery.scripted && delivery.action == nil && delivery.state != agentPresence.deliveryState {
@@ -547,6 +675,7 @@ struct Motion {
         }
         if delivery.active {
             delivery.workmateMode = o.workmateMode
+            delivery.workingMask = agentPresence.workingMask
             delivery.prepare(dt)
         }
         if !delivery.active, !followingMessage, canVisit, let perch, !covering, !onTop, !topStage.requested, trip == nil,
@@ -608,7 +737,11 @@ struct Motion {
         if deliveringOnTop, let perch {
             topStage.deliver(dt,&delivery,mouse:mouse,startX:center.x,options:o,perch:perch,pose:&pose,cue:&cue)
         }
-        if deliveringOnTop || topStage.step(dt,mouse:mouse,startX:center.x,options:o,perch:perch,visit:visit,pose:&pose,cue:&cue) {
+        topStage.allowsBrush = context.pointer == .arrow && pointerButtons == 0 && !covering && time > brushAfter
+        // A queued top game must not take the message up to the bar
+        // and lose its own first frame when the delivery takes over.
+        let holdTop = (delivery.active || followingMessage || covering) && !onTop && o.top.scope == .both
+        if deliveringOnTop || !holdTop && topStage.step(dt,mouse:mouse,startX:center.x,options:o,perch:perch,visit:visit,pose:&pose,cue:&cue) {
             if !onTop {
                 companion?.relocate(at:time)
                 held = 0
@@ -623,6 +756,11 @@ struct Motion {
             onTop = true
             effectiveSize = pose.renderSize > 0 ? pose.renderSize : o.size
             pose.time = time
+            let barUnit = max(1,effectiveSize/3.55)
+            let locked = deliveringOnTop || covering || topStage.paused
+            living?.advance(dt,pose:&pose,local:(mouse-center)/barUnit,step:pointerStep/barUnit,options:o,
+                idle:topStage.scene == .topSleep,available:perch?.protects(mouse) != true && pointerButtons == 0,
+                active:topStage.scene?.pastime,protected:locked,time:time)
             yaw = pose.yaw
             lastMouse = mouse
             intentMouse = mouse
@@ -676,7 +814,18 @@ struct Motion {
         let shield = covering
         var guide: Excursion?
         var breakArt: ActivityPose?
-        if var trip = chaseBreak {
+        var performance = partner
+        if performance == nil && visiting != nil && !delivery.active && !followingMessage && !shield &&
+           crossing == nil && trip == nil && companion?.readyForVisit == true {
+            var sound: Cue?
+            performance = visiting?.advance(dt,center:center,yaw:yaw,bounds:bounds,mouse:mouse,brush:brush,
+                                            options:o,context:context,pressed:pointerButtons != 0,cue:&sound)
+            if let sound { cue = sound }
+        }
+        if let performance {
+            guide = performance.guide
+            breakArt = performance.art
+        } else if var trip = chaseBreak {
             guide = trip.advance(dt,center:center,yaw:yaw,bounds:bounds,options:o)
             if trip.sigh { cue = .huff }
             breakArt = trip.art
@@ -752,6 +901,7 @@ struct Motion {
         // First make room. A glance is visible once the face is away from
         // the protected area and all four feet have finished the turn.
         let canGlance = pose.sit>0.52 && pose.sleep<0.1 && pose.walk<0.28 && distanceFromPointer>2.15
+        if living != nil && guide == nil { pose.activity = ActivityPose() }
         let playing = attention.watching || stroke.cradled || pose.activity.performance.embrace > 0 ||
             pastime == .caress || pastime == .beg || pastime == .nuzzle || companion?.greeting == true
         pointerSpace.observe(dt,time:time,cursor:mouse,center:center,bounds:bounds,unit:unit,
@@ -892,7 +1042,7 @@ struct Motion {
         let rest = smooth(1.84, 2.44, idle)
         // In free mode a short pause or a temporary visit is just a sit.
         // Explicit typing and window scenes have their own sleep timelines.
-        let planned = mode == .roam && companion != nil && pastime != .nap && ledgeActivity != .nap
+        let planned = performance == nil && mode == .roam && companion != nil && pastime != .nap && ledgeActivity != .nap
         let bedtime = planned ? (companion?.roamSleep.age(at:time) ?? -10) : idle-o.sleepDelay
         let lay = smooth(-1.7, 0, bedtime)
         pose.sleep = max(lay, pose.sleep * exp(-dt * (waking ? 12 : 6.8)))
@@ -1120,7 +1270,11 @@ struct Motion {
         pose.time = time
         pose.energy = o.energy
         pose.turn = min(1, max(-1, yawSpeed * 0.11))
-        if max(pose.sit,pose.tailRest.x,pose.sleep) < 0.02 { pose.tailSide = sin(yaw) > 0 ? -1 : 1 }
+        if pose.activity.performance.pursuit != nil {
+            pose.tailSide = pose.activity.side
+        } else if max(pose.sit,pose.tailRest.x,pose.sleep) < 0.02 {
+            pose.tailSide = sin(yaw) > 0 ? -1 : 1
+        }
         pose.bend = bend
         pose.stride = stride
         pose.brake = braking
@@ -1170,11 +1324,16 @@ struct Motion {
         let brakeSquash = -0.065 * braking - 0.052 * pose.pawPress + 0.026 * pose.pawLift
         pose.squash = min(1.24, max(0.78, 1.0 + gaitBounce + hopSquash + rollSquash + napSquash + brakeSquash))
 
-        companion?.dress(&pose,cue:&cue)
+        if let performance {
+            pose.expression = performance.face
+            pose.slowBlink = max(pose.slowBlink,performance.blink)
+        } else {
+            companion?.dress(&pose,cue:&cue,options:o)
+        }
         pose.touchedEar = .zero
         stroke.apply(&pose)
         if delivery.active && !shield && !midStretch && guide?.pace == 0 && trip == nil {
-            delivery.perform(dt,center:center,unit:unit,pose:&pose,cue:&cue)
+            delivery.perform(dt,center:center,unit:unit,pose:&pose,cue:&cue,options:o)
         }
         if covering {
             // Settle first, close the eyes, then raise the two paws in
@@ -1193,7 +1352,13 @@ struct Motion {
         pose.gallop.advance(center:center,unit:unit,phase:travel,yaw:yaw,velocity:velocity,stride:boundDistance,
             weight:pose.run*pose.walk*ready*(1-pose.grip)*(1-pose.hop))
         tail.advance(dt, heading: yaw, canter: pose.walk * run, pose: &pose)
+        let canLook = context.pointer == .arrow && pointerButtons == 0 && !dragging && !playing && !waking
+        let unoccupied = !independent && crossing == nil && !entering
+        let scene = pastime
+        living?.advance(dt,pose:&pose,local:(mouse-center)/unit,step:pointerStep/unit,options:o,
+            idle:unoccupied,available:canLook,
+            active:scene,protected:shield || delivery.active || trip != nil,time:time)
         pointerSpace.apply(to:&pose,cursor:mouse,center:center,unit:unit,role:context.pointer,
-                           pressed:pointerButtons != 0 || held != 0,busy:independent || detached,teasing:playing)
+                           pressed:guestPressed || pointerButtons != 0 || held != 0,busy:independent || detached,teasing:playing)
     }
 }

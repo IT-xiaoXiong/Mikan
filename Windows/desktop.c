@@ -19,7 +19,8 @@
 
 enum {
     TRAY = WM_APP+1, PAUSE = 101, COME, QUIT, ASK, INK, ROLLS, SHAKE, PLAY, TYPE,
-    MODE = 120, COAT = 200, SIZE_MENU = 300, DEMO = 400, TOY = 500, SCOPE_MENU = 600, BAR_GAME = 610, HELP_CATS = 750, LURE_SELECT = 760, CUSTOM_MENU = 800
+    MODE = 120, COAT = 200, SIZE_MENU = 300, DEMO = 400, TOY = 500, SCOPE_MENU = 600, BAR_GAME = 610, HELP_CATS = 750, LURE_SELECT = 760, TOGETHER = 770, CUSTOM_MENU = 800,
+    GUEST_CODE = 848, SEND_HOME = 849, GUEST_COAT = 850, GUEST_CUSTOM = 880
 };
 static const wchar_t title[] = L"蜜柑 · Mikan for Windows";
 static const wchar_t *windowClass = L"Mikan.Windows.Prototype";
@@ -34,6 +35,11 @@ static const UINT buttons[] = {RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_
                                RI_MOUSE_MIDDLE_BUTTON_DOWN};
 
 static HWND window;
+static HWND guestWindow;
+static HWND guestPrompt;
+static UINT guestChoice;
+static uint32_t guestLocalID;
+_Static_assert(CUSTOM_MENU+CAT_LIMIT<=GUEST_CODE && GUEST_COAT+CAT_COUNT<=GUEST_CUSTOM,"Guest commands overlap");
 static HWND beforeMenu;
 static NOTIFYICONDATAW tray;
 static UINT taskbarCreated;
@@ -341,6 +347,41 @@ static void shelf(double t) {
     pet_event(TASKBAR,edge,0,pixels/scale);
 }
 
+static const wchar_t *guest_class(void) { return qa ? L"Mikan.Guest.QA" : L"Mikan.Guest"; }
+static LRESULT CALLBACK guest_proc(HWND w,UINT message,WPARAM wp,LPARAM lp) {
+    if(message==WM_NCHITTEST) return HTTRANSPARENT;
+    if(message==WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    return DefWindowProcW(w,message,wp,lp);
+}
+static void close_guest(void) {
+    guestChoice=guestLocalID=0;
+    if(guestWindow) { DestroyWindow(guestWindow); guestWindow=NULL; }
+}
+static void draw_guest(int side,BOOL hidden) {
+    if(!guestChoice) return;
+    const PetFrame *f=hidden ? NULL : pet_guest(side);
+    if(!f) {
+        if(!exchange(VISIT_ACTIVE,0,NULL,0)) close_guest();
+        else if(guestWindow) ShowWindow(guestWindow,SW_HIDE);
+        return;
+    }
+    int x=area.left+(int)lroundf(f->x*scale)-side/2;
+    int y=area.bottom-(int)lroundf(f->y*scale)-side/2;
+    // UpdateLayeredWindow copies the first cat's pixels before surface reuse.
+    if(FAILED(render(f,side))) { if(guestWindow) ShowWindow(guestWindow,SW_HIDE); return; }
+    if(!guestWindow) {
+        if(!GetClassInfoW(module,guest_class(),&(WNDCLASSW){0})) {
+            WNDCLASSW wc={.hInstance=module,.lpfnWndProc=guest_proc,.lpszClassName=guest_class()};
+            if(!RegisterClassW(&wc)) return;
+        }
+        guestWindow=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_LAYERED|WS_EX_NOACTIVATE|WS_EX_TRANSPARENT|WS_EX_TOPMOST,
+            guest_class(),L"",WS_POPUP,0,0,1,1,NULL,NULL,module,NULL);
+    }
+    if(!guestWindow || !present(guestWindow,x,y)) return;
+    if(!IsWindowVisible(guestWindow)) SetWindowPos(guestWindow,window,0,0,0,0,
+        SWP_NOACTIVATE|SWP_NOMOVE|SWP_NOSIZE|SWP_SHOWWINDOW);
+}
+
 static BOOL draw(double t) {
     POINT p;
     if (!GetCursorPos(&p)) { rate = 12; return TRUE; }
@@ -365,9 +406,11 @@ static BOOL draw(double t) {
         lastMouse = t;
     }
     int side = (int)lroundf(roundf(prefs.size*6.4f/3.55f)*scale);
+    life_clock(t);
     exchange(NOTE_SYNC,agenda_pinned(),NULL,0);
     const PetFrame *f = pet_frame(dt, (p.x-area.left)/scale, (area.bottom-p.y)/scale,
              (area.right-area.left)/scale, (area.bottom-area.top)/scale, side, demo, age);
+    life_save(f->lifeNote);
     side=(int)f->side;
     if (qa) { qaFrames++; qaSide=side; }
     onBar = f->scene >= 0;
@@ -394,6 +437,7 @@ static BOOL draw(double t) {
         if (IsWindowVisible(window)) ShowWindow(window, SW_HIDE);
     } else if (!IsWindowVisible(window)) ShowWindow(window, SW_SHOWNOACTIVATE);
     // All f accesses must finish before calling back into Swift.
+    draw_guest(side,editing || demo!=0);
     int cue=pet_cue();
     if ((prefs.flags & SOUND) && !demo && cue && !editing) play_cue(cue);
     bubble_layout(monitor,(POINT){x+side/2,y+side/2},side,scale,onBar,pointer);
@@ -426,6 +470,9 @@ static void refresh_pause(void) {
     at(END_INPUT,0,pointer);
     at(LURE,0,pointer);
     if (paused) {
+        exchange(VISIT_END,0,NULL,0);
+        close_guest();
+        if(guestPrompt) DestroyWindow(guestPrompt);
         bubble_hide();
         ShowWindow(window,SW_HIDE);
         item_update(NULL,(POINT){0},1);
@@ -437,6 +484,88 @@ static void refresh_pause(void) {
         monitor=NULL;
     }
     configure();
+}
+
+static BOOL start_guest(UINT id,int index,const WireVisit *request) {
+    if(automaticPause || prefs.scope==BAR_ONLY) return FALSE;
+    manualPause=FALSE;
+    refresh_pause();
+    if(!exchange(VISIT_START,index,request,sizeof(*request))) return FALSE;
+    guestChoice=id;
+    guestLocalID=request->cat.localID;
+    demo=0;
+    previous=due=0;
+    return TRUE;
+}
+
+enum { SHARE_HINT=10, SHARE_CODE, SHARE_PASTE };
+static BOOL invite_code(HWND edit) {
+    // Same input and size contract as codec_cat, without importing a draft.
+    int n=GetWindowTextLengthW(edit);
+    if(n<=0 || n>65536) return FALSE;
+    wchar_t *text=calloc(n+1,sizeof(wchar_t));
+    if(!text) return FALSE;
+    int length=GetWindowTextW(edit,text,n+1);
+    int bytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,text,length,NULL,0,NULL,NULL);
+    char *code=bytes>0 && bytes<=65536 ? malloc(bytes) : NULL;
+    WireVisit request={0};
+    WireFields fields;
+    BOOL success=code && WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,text,length,code,bytes,NULL,NULL)==bytes &&
+        codec_cat(code,bytes,&request.cat,&fields)==1 && cat_valid(&request.cat) &&
+        start_guest(GUEST_CODE,-1,&request);
+    free(code);
+    free(text);
+    return success;
+}
+
+static INT_PTR CALLBACK invitation_proc(HWND dialog,UINT msg,WPARAM wp,LPARAM lp) {
+    if(msg==WM_INITDIALOG) {
+        SetWindowTextW(dialog,tr(L"串门 5 分钟"));
+        HWND edit=dialog_item(dialog,SHARE_CODE,L"EDIT",L"",
+            WS_TABSTOP|ES_MULTILINE|ES_AUTOVSCROLL|WS_VSCROLL,10,28,300,62);
+        if(!edit || !dialog_item(dialog,-1,L"STATIC",tr(L"猫咪分享码"),0,10,9,212,16) ||
+           !dialog_item(dialog,SHARE_PASTE,L"BUTTON",tr(L"粘贴"),WS_TABSTOP,242,6,68,18) ||
+           !dialog_item(dialog,SHARE_HINT,L"STATIC",tr(L"只来串门 5 分钟，不保存，也不更换你的猫。"),0,10,96,300,24) ||
+           !dialog_item(dialog,IDCANCEL,L"BUTTON",tr(L"取消"),WS_TABSTOP,168,124,68,18) ||
+           !dialog_item(dialog,IDOK,L"BUTTON",tr(L"邀请串门"),WS_TABSTOP|BS_DEFPUSHBUTTON,242,124,68,18)) {
+            DestroyWindow(dialog);
+            return TRUE;
+        }
+        SendMessageW(edit,EM_SETLIMITTEXT,65537,0);
+        SendMessageW(dialog,DM_SETDEFID,IDOK,0);
+        SetFocus(edit);
+        return FALSE;
+    }
+    if(msg==WM_COMMAND && LOWORD(wp)==SHARE_PASTE) {
+        HWND edit=GetDlgItem(dialog,SHARE_CODE);
+        SetFocus(edit);
+        SendMessageW(edit,EM_SETSEL,0,-1);
+        SendMessageW(edit,WM_PASTE,0,0);
+        return TRUE;
+    }
+    if(msg==WM_COMMAND && LOWORD(wp)==IDOK) {
+        if(invite_code(GetDlgItem(dialog,SHARE_CODE))) DestroyWindow(dialog);
+        else SetDlgItemTextW(dialog,SHARE_HINT,tr(L"请检查猫咪分享码，并确认桌面陪伴已开启。"));
+        return TRUE;
+    }
+    if(msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(wp)==IDCANCEL)) {
+        DestroyWindow(dialog);
+        return TRUE;
+    }
+    if(msg==WM_DESTROY) guestPrompt=NULL;
+    return FALSE;
+}
+
+static void show_invitation(void) {
+    _Alignas(DWORD) static const TextDialog layout={
+        .dialog={.style=WS_POPUP|WS_CAPTION|WS_SYSMENU|DS_MODALFRAME|DS_CENTER|DS_SETFONT,.cx=320,.cy=152},
+        .points=9,.font=L"Segoe UI"
+    };
+    if(!guestPrompt) guestPrompt=CreateDialogIndirectParamW(module,&layout.dialog,NULL,invitation_proc,0);
+    if(guestPrompt) {
+        ShowWindow(guestPrompt,SW_SHOW);
+        SetForegroundWindow(guestPrompt);
+    }
 }
 
 static void command(UINT id) {
@@ -453,6 +582,26 @@ static void command(UINT id) {
         return;
     }
     if (automaticPause && (id==COME || id==ASK || (id>=DEMO && id<SCOPE_MENU) || id>=BAR_GAME)) return;
+    if(id==GUEST_CODE) { if(prefs.scope!=BAR_ONLY) show_invitation(); return; }
+    if(id==SEND_HOME) {
+        exchange(VISIT_END,0,NULL,0);
+        close_guest();
+        return;
+    }
+    if((id>=GUEST_COAT && id<GUEST_COAT+CAT_COUNT) || (id>=GUEST_CUSTOM && id<GUEST_CUSTOM+(UINT)studio_count())) {
+        if(prefs.scope==BAR_ONLY) return;
+        WireVisit request={0};
+        int index=-1;
+        if(id>=GUEST_CUSTOM) {
+            request.cat=*studio_cat(id-GUEST_CUSTOM);
+        } else {
+            index=(int)id-GUEST_COAT;
+            request.nature=prefs.nature[index];
+            request.tail=prefs.tails[index];
+        }
+        start_guest(id,index,&request);
+        return;
+    }
     int oldScope=prefs.scope;
     if (id>=SCOPE_MENU && id<SCOPE_MENU+ARRAYSIZE(ranges)) prefs.scope=id-SCOPE_MENU;
     if (id>=BAR_GAME && id<BAR_GAME+ARRAYSIZE(shelfGames)) {
@@ -462,6 +611,13 @@ static void command(UINT id) {
         demo=0;
         shelfDue=0;
         at(GO_TO_BAR,shelfGames[id-BAR_GAME].kind,pointer);
+    }
+    if (id>TOGETHER && id<=TOGETHER+3) {
+        if (prefs.scope==BAR_ONLY) prefs.scope=BOTH;
+        manualPause=FALSE;
+        refresh_pause();
+        demo=0;
+        at(PLAY_TOGETHER,(int)id-TOGETHER,pointer);
     }
     if (id>=LURE_SELECT && id<=LURE_SELECT+3) {
         if (prefs.scope==BAR_ONLY && id!=LURE_SELECT) prefs.scope=BOTH;
@@ -565,8 +721,34 @@ static void menu(void) {
     option(lures,LURE_SELECT+2,L"羽毛棒",FALSE);
     option(lures,LURE_SELECT+3,L"举起小鱼干",FALSE);
     AppendMenuW(lures,MF_SEPARATOR,0,0);
+    option(lures,TOGETHER+1,L"一二三木头猫",FALSE);
+    option(lures,TOGETHER+2,L"来回传球",FALSE);
+    option(lures,TOGETHER+3,L"拨纸团",FALSE);
+    AppendMenuW(lures,MF_SEPARATOR,0,0);
     option(lures,LURE_SELECT,L"收起玩具",FALSE);
     AppendMenuW(tricks,MF_POPUP,(UINT_PTR)lures,tr(L"陪它玩"));
+    HMENU guests=CreatePopupMenu();
+    if(guestChoice) {
+        option(guests,SEND_HOME,L"送客",FALSE);
+        AppendMenuW(guests,MF_SEPARATOR,0,NULL);
+    }
+    option(guests,GUEST_CODE,L"用分享码邀请…",guestChoice==GUEST_CODE);
+    AppendMenuW(guests,MF_SEPARATOR,0,NULL);
+    for(int i=0;i<CAT_COUNT;i++) {
+        if(studio_active()<0 && prefs.coat==i) continue;
+        UINT id=GUEST_COAT+i;
+        AppendMenuW(guests,MF_STRING|(guestChoice==id?MF_CHECKED:0),id,pet_name(i));
+    }
+    BOOL first=TRUE;
+    for(int i=0;i<studio_count();i++) {
+        if(studio_active()==i) continue;
+        if(first) {AppendMenuW(guests,MF_SEPARATOR,0,NULL);first=FALSE;}
+        wchar_t name[128];
+        studio_menu_name(i,name);
+        UINT id=GUEST_CUSTOM+i;
+        AppendMenuW(guests,MF_STRING|(guestLocalID==studio_cat(i)->localID?MF_CHECKED:0),id,name);
+    }
+    AppendMenuW(tricks,MF_POPUP|(prefs.scope==BAR_ONLY?MF_GRAYED:0),(UINT_PTR)guests,tr(L"串门 5 分钟"));
     AppendMenuW(tricks,MF_SEPARATOR,0,0);
     HMENU list=tricks;
     for (UINT i=0; i<ARRAYSIZE(toys); ++i) {
@@ -633,6 +815,9 @@ static LRESULT CALLBACK handler(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     }
     switch (msg) {
     case WM_APP+7:
+        if (qa && wp==5) return (LRESULT)guestPrompt;
+        if (qa && wp==6) return studio_count();
+        if (qa && wp==7) return studio_active();
         if (qa) return wp==0 ? prefs.size : wp==1 ? qaSide : wp==2 ? qaFrames : wp==3 ? paused : rate;
         break;
     case WM_COPYDATA:
@@ -676,6 +861,8 @@ static LRESULT CALLBACK handler(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_COMMAND: command(LOWORD(wp)); return 0;
     case WM_DESTROY:
+        if(guestPrompt) DestroyWindow(guestPrompt);
+        close_guest();
         quitting=TRUE;
         office_stop();
         if (added) Shell_NotifyIconW(NIM_DELETE, &tray);
@@ -728,6 +915,7 @@ static int run(HINSTANCE instance, BOOL showSettings, const wchar_t *url) {
         MSG msg;
         while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) {
             if (msg.message == WM_QUIT) goto finished;
+            if(guestPrompt && IsDialogMessageW(guestPrompt,&msg)) continue;
             if(agenda_dispatch(&msg)) continue;
             TranslateMessage(&msg);
             DispatchMessageW(&msg);

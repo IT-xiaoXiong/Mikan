@@ -39,7 +39,8 @@ struct ActivityPreview {
     private var beat = 0
     private static let taps: [Float] = [0.76,1.04,1.28,1.55,1.80,2.49,2.78,3.02,3.33,3.62,4.02]
 
-    mutating func sample(_ action: Pastime, time: Float, bubbles: Bubbles = .letters) -> Pose {
+    mutating func sample(_ action: Pastime, time: Float, bubbles: Bubbles = .letters,
+                         tail: ResolvedAppearance? = nil) -> Pose {
         let duration: Float
         switch action {
         case .meal,.drink: duration = action.duration+0.8
@@ -68,6 +69,7 @@ struct ActivityPreview {
         pose.time = time
         pose.activity = art
         pose.stagePosture(action,time:t,side:1)
+        if action == .tail, let tail { pose.pursueTail(tail,time:t,side:1,weight:weight) }
         if action == .perch {
             pose.sit = art.performance.perch
             pose.yaw = -lerp(0.32,PlayMotion.rimHeading(t),smooth(0.02,lead,elapsed))
@@ -79,6 +81,23 @@ struct ActivityPreview {
 }
 
 extension Pose {
+    // Timed skits keep their whole-turn budget. A bobtail only checks both
+    // shoulders, even when the script has room for a complete turn.
+    mutating func pursueTail(_ cat: ResolvedAppearance, time t: Float, side: Float,
+                             weight: Float, scriptedTurns: Float? = nil) {
+        cat.chasingTail(&activity,t:t,weight:weight)
+        let turns = min(scriptedTurns ?? 2,cat.chaseTurns)
+        yaw = -Pastime.tail.startingHeading*side
+        if scriptedTurns == nil || cat.shortTail {
+            yaw += cat.tailTurn(t,side:side)
+        } else {
+            yaw -= side*turns*tau*smooth(0.44,3.34,t)
+        }
+        look = weight*cat.tailLook(t,side:side)
+        walk = activity.performance.spin
+        phase = t*2.5*(cat.shortTail ? 0.52 : turns/2)
+    }
+
     // 预览和栏上表演使用相同的坐姿、朝向和追尾转身曲线。
     mutating func stagePosture(_ action: Pastime, time t: Float, side: Float, tailTurns: Float = 2) {
         sit = action.standing ? 0 : 1

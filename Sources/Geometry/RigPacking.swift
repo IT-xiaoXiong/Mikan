@@ -101,7 +101,7 @@ extension Rig {
     // Packed buffer matching CatParams in Resources/Mikan.metal.
     static let capsuleCapacity = 56
     static let ellipsoidCapacity = 20
-    static let headerCount = 58 + KeyBubble.capacity + 5
+    static let headerCount = 58 + KeyBubble.capacity + 6
     static let primitiveStride = 4
     static let uniformCount = headerCount + primitiveStride * (capsuleCapacity + ellipsoidCapacity)
     static let uniformBytes = uniformCount * MemoryLayout<V4>.stride
@@ -148,6 +148,7 @@ extension Rig {
                 + act.regret*(0.58-0.086*s) - 0.09*act.prowl + 0.232*scratchingUp
                 + act.repose.listen*(0.55+s*pose.activity.side*0.136*act.repose.glance)
                 + (s == pose.touchedEar.x ? 0.24*pose.touchedEar.y : 0)
+                + (s > 0 ? pose.expression.ear.x : pose.expression.ear.y)
             let leanFwd = 0.025 + 0.17*act.prowl - 0.21*act.regret - 0.30*act.sulk - 0.26*act.repose.listen - 0.38*pose.activity.puff - 0.34 * pose.run * pose.walk + 0.16 * pose.attention
             // 贴刘海的一只耳朵向头顶收，避免歪头时耳根被切掉。
             let baseLocal = V3(s * (s == -pose.peekSide ? 0.27 : 0.464 + 0.029*profile.fold), 0.31 + 0.065*profile.fold, 0.0)
@@ -196,7 +197,8 @@ extension Rig {
             let pw = worldPt(qbez(hip, midCtl, chest, u))
             let r = ((1 - u) * (1 - u) * rPelvis + 2 * u * (1 - u) * rMid + u * u * rChest) * profile.width
             spineWorld.append(pw)
-            spinePts.append(V4(project3D(pw), r))
+            let spread = pose.expression.melt*0.062*(1-abs(u*2-1))
+            spinePts.append(V4(project3D(pw), r+spread))
         }
         for k in 0..<4 {
             let u0 = Float(k) / 4.0
@@ -395,6 +397,8 @@ extension Rig {
         }
         let panel = pose.activity.workPanel
         header.append(V4(panel.reveal,panel.phase,panel.focus.x,panel.focus.y)) // 67: workPanel
+        let face = pose.expression
+        header.append(V4(face.eye.x,face.eye.y,face.peek,Float(pose.activity.workingMask))) // 68: live expression
         precondition(header.count == Self.headerCount, "CatParams header size mismatch")
         header += caps
         header += ellips
