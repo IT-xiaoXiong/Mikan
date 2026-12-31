@@ -283,11 +283,15 @@ struct Workbench {
             var box = buffer.load(as:WireBubble.self)
             let hat = options.activeCustomCat.map { $0.hat != .none } ?? (options.decoration != .none)
             let layout = BubbleClearance(catCenter:V2(box.x,box.y),effectiveSize:box.size,hasHat:hat,
-                onTop:box.onTop != 0,pinned:box.pinned != 0,cardSize:V2(box.width,box.height),
+                hasBottomPanel:motion.pose.activity.hasBottomPanel,onTop:box.onTop != 0,pinned:box.pinned != 0,cardSize:V2(box.width,box.height),
                 visibleFrame:V4(box.left,box.bottom,box.right,box.top),topLimitY:box.top)
             box.x = layout.cardOrigin.x
             box.y = layout.cardOrigin.y
             box.tip = layout.tip
+            box.catLeft = layout.catBounds.x
+            box.catBottom = layout.catBounds.y
+            box.catRight = layout.catBounds.z
+            box.catTop = layout.catBounds.w
             box.direction = layout.tail == .bottom ? -1 : layout.tail == .top ? 1 : 0
             buffer.storeBytes(of:box,as:WireBubble.self)
         case NOTE_VIEW:

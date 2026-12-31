@@ -248,14 +248,6 @@ void bubble_layout(HMONITOR monitor,POINT center,int side,float scale,BOOL onBar
     if(!GetWindowRect(popup,&frame)) return;
     BOOL pinned=card.note.placement==2;
     float size=side*3.55f/6.4f;
-    RECT cat={center.x-(int)ceilf(size*.78f),center.y-(int)ceilf(size*.92f),
-              center.x+(int)ceilf(size*.78f),center.y+(int)ceilf(size*.72f)},cross;
-    if(!changed && !onBar && !IntersectRect(&cross,&frame,&cat) && frame.left>=work.left && frame.right<=work.right &&
-       frame.top>=work.top && frame.bottom<=work.bottom && IsWindowVisible(popup)) {
-        RECT hoverZone=frame;
-        InflateRect(&hoverZone,px(38),px(38));
-        if(!pinned && PtInRect(&hoverZone,pointer)) return;
-    }
     if(changed) {
         pressed=hover=0;
         if(!surface(scale) || !paint(TRUE)) {bubble_hide();return;}
@@ -268,6 +260,16 @@ void bubble_layout(HMONITOR monitor,POINT center,int side,float scale,BOOL onBar
         .right=work.right/density,.bottom=-work.bottom/density,.top=-work.top/density,
         .onTop=onBar && center.y<(work.top+work.bottom)/2,.pinned=pinned};
     if(!pet_exchange(NOTE_LAYOUT,0,0,&box,sizeof(box),&box,sizeof(box))) {bubble_hide();return;}
+    // Swift 已按当前姿态算好脚掌、面板和头饰的边界，悬停期间同样不得遮住它们。
+    if(!changed && !onBar && !pinned && IsWindowVisible(popup)) {
+        RECT cat={(LONG)floorf(box.catLeft*density),(LONG)floorf(-box.catTop*density),
+                  (LONG)ceilf(box.catRight*density),(LONG)ceilf(-box.catBottom*density)},cross;
+        RECT hoverZone=frame;
+        InflateRect(&hoverZone,px(38),px(38));
+        if(PtInRect(&hoverZone,pointer) && !IntersectRect(&cross,&frame,&cat) &&
+           frame.left>=mi.rcWork.left && frame.right<=mi.rcWork.right &&
+           frame.top>=mi.rcWork.top && frame.bottom<=mi.rcWork.bottom) return;
+    }
     int x=px(box.x),y=px(-box.y)-drawn.cy,dir=box.direction;
     int offset=dir?bounded((int)lroundf(box.tip),32,CARD_W-34):0;
     if(changed || direction!=dir || tip!=offset) {

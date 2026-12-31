@@ -182,7 +182,7 @@ final class ReminderCenter: ObservableObject {
         if history.first?.id != director.history.first?.id { synchronize() }
         let pinned = (card.placement ?? placement) == .alwaysTopRight
         panel.display(card,count:queue.pending.count,center:motion.center,size:motion.effectiveSize,hasHat:hasHat,
-                      pinned:pinned,onTop:motion.onTop,screen:screen,theme:theme,hovering:hovering)
+                      hasBottomPanel:motion.pose.activity.hasBottomPanel,pinned:pinned,onTop:motion.onTop,screen:screen,theme:theme,hovering:hovering)
         if heardRevision != queue.revision {
             heardRevision = queue.revision
             if reminderSound && queue.active != nil { sound.play(.chime,0.48) }

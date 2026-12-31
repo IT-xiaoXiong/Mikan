@@ -293,6 +293,55 @@ func verifyCustomActions(_ prefs: Preferences, pet: Desktop, settings: NSWindow,
     } catch { print("Skits QA",error); exit(167) }
 }
 
+// 对照同一只猫在栏上与桌面靠近上边缘时，气泡尖角与猫爪、键盘或光屏的实际距离。
+@MainActor
+private func verifyBubbleFit(_ pet: Desktop, screen: NSScreen) async throws {
+    let reminders = pet.reminders, bubble = reminders.panel
+    var options = pet.options
+    options.top.hideInFullscreen = false
+    reminders.placement = .followCat
+    reminders.theme = .light
+    for source in ["Claude","Codex"] {
+        reminders.update(.init(state:.idle,source:source),message:nil)
+    }
+    let sizes: [(String,Float,TopSizeMode?)] = [
+        ("fitNotch",122,.fitNotch),("cozy",122,.cozy),("keepSize",122,.keepSize),
+        ("desktop-56",56,nil),("desktop-86",86,nil),("desktop-184",184,nil)
+    ]
+    for (label,size,mode) in sizes {
+        options.size = size
+        options.top.scope = mode == nil ? .desktopOnly : .topOnly
+        options.top.sizeMode = mode ?? .keepSize
+        pet.testPointer = NSPoint(x:screen.visibleFrame.midX-180,
+                                  y:mode == nil ? screen.visibleFrame.maxY-56 : screen.visibleFrame.midY)
+        pet.configure(options)
+        try await Task.sleep(for:.milliseconds(350))
+        for scene in ["sit","keyboard","console"] {
+            let panel = scene != "sit"
+            let message = CompanionMessage(id:scene == "console" ? "status-Codex" : "qa-fit",source:"蜜柑",
+                title:"休息一下",body:"伸伸懒腰，抬头看看远处吧。",action:scene == "keyboard" ? .report : .water,
+                createdAt:Date())
+            if scene == "console" {
+                reminders.update(.init(state:.working,source:"Codex",ttl:30),message:message)
+            } else { reminders.notify(message) }
+            try await Task.sleep(for:.seconds(1.8))
+            let bottom = CGFloat(pet.qaCenter.y) - (panel ? 0.72 : 0.48)*CGFloat(pet.topSize)
+            let upper = min(screen.visibleFrame.maxY,screen.frame.maxY-screen.safeAreaInsets.top)-12
+            let limit = min(upper,bottom-(panel ? 8 : 6))
+            print("bubble fit",label,scene,"center",pet.qaCenter,"size",pet.topSize,"limit",limit,"card",bubble.frame)
+            guard bubble.isVisible, bubble.hasTail, !bubble.tailAtBottom, !bubble.frame.intersects(bubble.catFrame),
+                  abs(bubble.frame.maxY-limit) < 1.01, (pet.topScene != nil) == (mode != nil),
+                  (pet.qaKeyboard > 0.99) == (scene == "keyboard"),
+                  (pet.qaWorkPanel.reveal > 0.99) == (scene == "console") else { exit(171) }
+            if #available(macOS 14.4, *) {
+                try await captureBubblePair(pet,screen:screen,name:"fit-\(label)-\(scene)")
+            }
+            if scene == "console" { reminders.update(.init(state:.idle,source:"Codex"),message:nil) }
+            else { reminders.dismiss(message.id) }
+        }
+    }
+}
+
 @MainActor
 func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
     let reminders = pet.reminders
@@ -442,7 +491,7 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         try await Task.sleep(nanoseconds:1_800_000_000)
         let upper = min(screen.visibleFrame.maxY,screen.frame.maxY-screen.safeAreaInsets.top)-12
         guard pet.topScene == .topRoam, bubble.hasTail, !bubble.tailAtBottom, screen.visibleFrame.contains(bubble.frame),
-              abs(bubble.frame.midX-left) < 1, abs(bubble.frame.maxY-min(upper,bubble.catFrame.minY-8)) < 1 else {
+              abs(bubble.frame.midX-left) < 1, abs(bubble.frame.maxY-min(upper,bubble.catFrame.minY-6)) < 1 else {
             print("顶部跟随失败",bubble.frame,left,upper); exit(100)
         }
         print("top follow",bubble.frame,"cat x",left)
@@ -658,6 +707,7 @@ func verifyReminders(_ pet: Desktop, settings: NSWindow) async {
         second.panel.respond?(pill,false)
         let third = ReminderCenter(defaults:defaults)
         guard third.history.isEmpty, third.queue.active == nil else { exit(141) }
+        try await verifyBubbleFit(pet,screen:screen)
         print("verified history, callbacks, theme, sound, persisted sticky and snoozed cards, timer, keyboard and work panel clearance")
         NSApp.terminate(nil)
     } catch { print("Reminder QA",error); exit(84) }

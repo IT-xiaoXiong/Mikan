@@ -5,14 +5,40 @@ extension Checks {
     static func testBubbleClearance() {
         let card = V2(332,170)
         let frame = V4(-1428,40,-12,948)
-        func place(_ center: V2, _ size: Float, _ top: Bool, _ area: V4) -> BubbleClearance {
-            let result = BubbleClearance(catCenter:center,effectiveSize:size,hasHat:true,onTop:top,
+        func place(_ center: V2, _ size: Float, _ top: Bool, _ area: V4, panel: Bool = false) -> BubbleClearance {
+            let result = BubbleClearance(catCenter:center,effectiveSize:size,hasHat:true,hasBottomPanel:panel,onTop:top,
                                          pinned:false,cardSize:card,visibleFrame:area,topLimitY:area.w)
             let lo = result.cardOrigin, hi = lo+card, cat = result.catBounds
             precondition(lo.x >= area.x && hi.x <= area.z && lo.y >= area.y && hi.y <= area.w)
             precondition(hi.x <= cat.x || lo.x >= cat.z || hi.y <= cat.y || lo.y >= cat.w)
-            if top { precondition(hi.y <= min(area.w,cat.y-8)+0.001) }
+            if top { precondition(hi.y <= min(area.w,cat.y-result.bottomGap)+0.001) }
             return result
+        }
+        var activity = ActivityPose()
+        activity.keyboard.reveal = 0.05
+        activity.workPanel.reveal = 0.05
+        expect(!activity.hasBottomPanel,"面板显露不超过 5% 时按猫爪停靠")
+        activity.keyboard.reveal = 0.051
+        expect(activity.hasBottomPanel,"小键盘展开即预留底部净空")
+        activity.keyboard.reveal = 0
+        activity.workPanel.reveal = 0.051
+        expect(activity.hasBottomPanel,"光屏展开即预留底部净空")
+        for size: Float in [56,86,184] {
+            for hat in [false,true] {
+                let center = V2(-720,480)
+                let above = BubbleClearance(catCenter:center,effectiveSize:size,hasHat:hat,hasBottomPanel:false,
+                                            onTop:false,pinned:false,cardSize:card,visibleFrame:frame,topLimitY:frame.w)
+                expect(above.tail == .bottom && above.cardOrigin.y == center.y+(hat ? 0.92 : 0.80)*size+8,
+                       "桌面 \(size) 头饰 \(hat) 上方保留净空")
+            }
+            for top in [false,true] {
+                let center = V2(-720,910)
+                let plain = place(center,size,top,frame)
+                let expanded = place(center,size,top,frame,panel:true)
+                expect(abs(plain.cardOrigin.y+card.y-(center.y-0.48*size-6)) < 0.001 &&
+                       abs(expanded.cardOrigin.y+card.y-(center.y-0.72*size-8)) < 0.001,
+                       "气泡 \(size) 顶部 \(top) 按爪底和面板下沿切换")
+            }
         }
         for x: Float in [-1428,-720,-12] {
             for y: Float in [40,494,948] {
@@ -41,7 +67,7 @@ extension Checks {
                 precondition(panel ? activity.workPanel.reveal > 0.99 && activity.keyboard.reveal == 0 :
                                      activity.keyboard.reveal > 0.99 && activity.workPanel.reveal == 0)
                 if !z.taskbar {
-                    let result = place(center,motion.effectiveSize,true,V4(12,12,1500,z.barMinY-12))
+                    let result = place(center,motion.effectiveSize,true,V4(12,12,1500,z.barMinY-12),panel:activity.hasBottomPanel)
                     precondition(result.tail == .top)
                     if panel { precondition(center.y+WorkPanel.bottom*unit >= result.catBounds.y) }
                 }
@@ -437,7 +463,8 @@ extension Checks {
             let packed = Rig(m.pose,options:o).pack(o,pixels:112)
             expect(first.reveal > 0.99 && packed[67].x == first.reveal,"工作面板独立传给着色器")
             if !top {
-                let layout = BubbleClearance(catCenter:m.center,effectiveSize:m.effectiveSize,hasHat:true,onTop:false,
+                let layout = BubbleClearance(catCenter:m.center,effectiveSize:m.effectiveSize,hasHat:true,
+                                             hasBottomPanel:m.pose.activity.hasBottomPanel,onTop:false,
                                              pinned:false,cardSize:V2(332,170),visibleFrame:bounds,topLimitY:bounds.w)
                 let bottom = m.center.y + WorkPanel.bottom * o.unit
                 expect(bottom >= max(bounds.y,layout.catBounds.y) && layout.cardOrigin.y >= layout.catBounds.w+8,

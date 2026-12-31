@@ -42,6 +42,7 @@ typedef struct {
 typedef struct {
     float x, y, size, width, height, left, bottom, right, top, tip;
     int32_t onTop, pinned, direction;
+    float catLeft, catBottom, catRight, catTop; // 悬停锁定与气泡定位共用同一帧净空
 } WireBubble;
 typedef struct {
     WireNote note;

@@ -189,7 +189,7 @@ final class BubblePanel: NSPanel {
         isVisible && frame.insetBy(dx:-38,dy:-38).contains(point)
     }
 
-    func display(_ message: CompanionMessage, count: Int, center: V2, size: Float, hasHat: Bool,
+    func display(_ message: CompanionMessage, count: Int, center: V2, size: Float, hasHat: Bool, hasBottomPanel: Bool,
                  pinned: Bool, onTop: Bool, screen: NSScreen, theme: BubbleTheme, hovering: Bool) {
         let dark = theme == .dark || (theme == .system &&
             NSApp.effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua)
@@ -218,14 +218,15 @@ final class BubblePanel: NSPanel {
         }
         let visible = screen.visibleFrame.insetBy(dx:12,dy:12)
         let upper = min(visible.maxY,screen.frame.maxY-screen.safeAreaInsets.top-12)
-        let layout = BubbleClearance(catCenter:center,effectiveSize:size,hasHat:hasHat,onTop:onTop,pinned:pinned,
+        let layout = BubbleClearance(catCenter:center,effectiveSize:size,hasHat:hasHat,hasBottomPanel:hasBottomPanel,
+                                     onTop:onTop,pinned:pinned,
                                      cardSize:V2(Float(frame.width),Float(frame.height)),visibleFrame:visible.edges,
                                      topLimitY:Float(upper))
         let cat = layout.catBounds
         catFrame = NSRect(x:CGFloat(cat.x),y:CGFloat(cat.y),width:CGFloat(cat.z-cat.x),height:CGFloat(cat.w-cat.y))
         // 两个场地都为即将点击的指针固定卡片，换屏或体型改变时仍保留猫咪净空。
         if hovering && !changed && !pinned && visible.contains(frame) && !frame.intersects(catFrame) &&
-            (!onTop || frame.maxY <= catFrame.minY-8) { return }
+            (!onTop || frame.maxY <= catFrame.minY-CGFloat(layout.bottomGap)) { return }
         tailAtBottom = layout.tail == .bottom
         tail.isHidden = !(tailAtBottom || layout.tail == .top)
         let y = CGFloat(layout.cardOrigin.y).rounded(tailAtBottom ? .up : .down)
