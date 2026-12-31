@@ -253,7 +253,7 @@ Go to **Mikan settings → Cat → My cats** and click **Create a cat**. Start w
 
 ## Custom skits on Mac
 
-Open **Custom skits… → Edit skits…** under **Interact → Habits**. Start with Clock out!, Water break or Peekaboo. Choose from 28 poses and 10 props, then add movement, lines or pauses. Try a work session at the glowing panel followed by a stretch and a butterfly visit. Use the arrows to reorder steps. **Play now** performs the draft wherever your cat is. Save up to 24 skits on this Mac, each with 1–16 steps lasting up to 30 seconds in total.
+Open **Custom skits… → Edit skits…** under **Interact → Habits**. Start with Clock out!, Water break or Peekaboo. Choose from 28 poses and 10 props, then add movement, lines or pauses. Try a work session at the glowing panel followed by a stretch and a butterfly visit. Choosing a pose sets its suggested duration. Adjust it in 0.1-second increments and use the arrows to reorder steps. **Play now** performs the draft wherever your cat is. Save up to 24 skits on this Mac, each with 1–16 steps lasting up to 30 seconds in total.
 
 - Copy the AI prompt into a tool of your choice, choose **Import JSON or share code**, then press ⌘V to paste the reply. You can keep the code fence and surrounding explanation. Review the text and click **Import draft**. The sheet opens empty and only pastes on request.
 - **Copy share code** creates an offline `MIKANACT1-` code with the name and script. Review your lines for personal details before sharing.

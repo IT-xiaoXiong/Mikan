@@ -12,44 +12,48 @@ struct ScriptPoseSpec {
     let name: String
     let animation: Animation
     let topFit: Fit
+    let defaultDuration: Float
 
-    private init(_ key: String, _ name: String, _ animation: Animation, fit: Fit = (1.60,3.42,1.62)) {
+    private init(_ key: String, _ name: String, _ animation: Animation, duration: Float = 2, fit: Fit = (1.60,3.42,1.62)) {
         self.key = key
         self.name = name
         self.animation = animation
+        defaultDuration = (duration * 10).rounded() / 10
         topFit = fit
     }
 
     // 共享姿态沿用乐园的动作映射和投影尺寸，预留足够的大号净空。
-    private init(_ key: String, _ scene: TopScenario, name: String? = nil) {
+    private init(_ key: String, _ scene: TopScenario, name: String? = nil, duration: Float? = nil) {
         let spec = scene.spec
-        self.init(key,name ?? spec.name,.activity(spec.pastime!),
+        let action = spec.pastime!
+        self.init(key,name ?? spec.name,.activity(action),duration:duration ?? action.duration,
                   fit:(spec.fit.floor,spec.fit.height,spec.headroom.large))
     }
 
     private static let keyboardFloor = -KeyLayout.grid.z + 2.5*KeyLayout.grid.y + 0.093 + 0.051 + 0.064 + 0.15
     private static let consoleFloor = -WorkPanel.bottom + 0.15
-    static let peek = ScriptPoseSpec("peek","探头",.peek)
+    static let peek = ScriptPoseSpec("peek","探头",.peek,duration:2.4)
     static let sit = ScriptPoseSpec("sit","坐下",.sit)
-    static let hop = ScriptPoseSpec("hop","跳跃",.hop,fit:(1.51,4.18,2.64))
-    static let stretch = ScriptPoseSpec("stretch","伸懒腰",.stretch,fit:(1.68,3.52,1.75))
+    static let hop = ScriptPoseSpec("hop","跳跃",.hop,duration:1.2,fit:(1.51,4.18,2.64))
+    static let stretch = ScriptPoseSpec("stretch","伸懒腰",.stretch,duration:2.2,fit:(1.68,3.52,1.75))
     static let puff = ScriptPoseSpec("puff",.topPuff,name:"炸毛")
-    static let keyboard = ScriptPoseSpec("keyboard","跟打",.keyboard,fit:(keyboardFloor,keyboardFloor+1.82,1.62))
-    static let console = ScriptPoseSpec("console","工作光屏",.console,fit:(consoleFloor,consoleFloor+1.94,1.80))
-    static let dazed = ScriptPoseSpec("dazed","晃晕",.dazed,fit:(2.15,4,1.85))
+    static let keyboard = ScriptPoseSpec("keyboard","跟打",.keyboard,duration:3.2,fit:(keyboardFloor,keyboardFloor+1.82,1.62))
+    static let console = ScriptPoseSpec("console","工作光屏",.console,duration:3.2,fit:(consoleFloor,consoleFloor+1.94,1.80))
+    static let dazed = ScriptPoseSpec("dazed","晃晕",.dazed,duration:3.1,fit:(2.15,4,1.85))
     // 等待审批时的搭档姿势只供内部状态使用。
     static let listen = ScriptPoseSpec("listen","侧耳听",.listen,fit:puff.topFit)
 
     static let catalog: [ScriptPoseSpec] = [
-        peek,sit,hop,.init("pat","拍爪",.pat),.init("roll","打滚",.roll,fit:(2.15,4,1.85)),
-        stretch,puff,.init("wash","洗脸",.activity(.wash)),keyboard,.init("sleep","打盹",.sleep),
-        console,dazed,.init("loaf",.loaf),.init("nuzzle",.nuzzle),.init("caress",.caress),
-        .init("knead",.knead),.init("belly",.belly),.init("beg",.beg),.init("pray",.pray),
+        peek,sit,hop,.init("pat","拍爪",.pat,duration:1.6),.init("roll","打滚",.roll,duration:1.2,fit:(2.15,4,1.85)),
+        stretch,puff,.init("wash","洗脸",.activity(.wash),duration:Pastime.wash.duration),keyboard,.init("sleep","打盹",.sleep,duration:3.5),
+        console,dazed,.init("loaf",.loaf,duration:3.5),.init("nuzzle",.nuzzle),.init("caress",.caress),
+        .init("knead",.knead),.init("belly",.belly,duration:3.2),.init("beg",.beg),.init("pray",.pray),
         .init("shake",.shake),.init("scratch",.scratch),.init("tail",.tail),.init("blep",.blep),
-        .init("sneeze",.sneeze,name:"打喷嚏"),.init("hiss",.hiss),.init("sploot",.sploot),
+        .init("sneeze",.sneeze,name:"打喷嚏"),.init("hiss",.hiss),.init("sploot",.sploot,duration:4.0),
         .init("yawn",.yawn),.init("startle",.startle)
     ]
     static let byKey = Dictionary(uniqueKeysWithValues:catalog.map { ($0.key,$0) })
+    var step: ScriptStep { .pose(kind:key,duration:defaultDuration) }
 }
 
 struct ScriptPropSpec {
@@ -178,17 +182,34 @@ struct ActionScriptRunner {
     private var steps: ArraySlice<ScriptStep> = []
     private(set) var elapsed: Float = 0
     var current: ScriptStep? { steps.first }
+    private(set) var previousElapsed: Float = -1
+
+    // 过短的积木平分入场和收势，不改变用户指定的总时长。
+    var weight: Float {
+        guard let step = current else { return 0 }
+        let half = step.duration * 0.5
+        return smooth(0,min(0.22,half),elapsed) * smooth(0,min(0.24,half),step.duration-elapsed)
+    }
+
+    // 以实际跨过的节拍为准，换步时即使带有上一帧的余时也只发声一次。
+    func crossed(_ offset: Float, period: Float) -> Bool {
+        let mark = floor(elapsed / period)*period + offset
+        return previousElapsed < mark && elapsed >= mark
+    }
 
     mutating func play(_ script: ActionScript) {
+        previousElapsed = -1
         steps = script.steps[...]
         elapsed = 0
     }
 
     mutating func advance(_ dt: Float) {
+        previousElapsed = elapsed
         elapsed += dt
         while let step = current, elapsed >= step.duration {
             elapsed -= step.duration
             steps.removeFirst()
+            previousElapsed = -1
         }
     }
 

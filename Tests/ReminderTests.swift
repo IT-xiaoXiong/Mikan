@@ -596,7 +596,75 @@ extension Checks {
         }
     }
 
+    private static func testScriptFlow() throws {
+        let defaults = ScriptPoseSpec.byKey
+        expect(defaults["stretch"]?.defaultDuration == 2.2 && defaults["belly"]?.defaultDuration == 3.2 &&
+               defaults["blep"]?.defaultDuration == 2.7 && ScriptPoseSpec.catalog.allSatisfy {
+                   $0.step.duration > 0 && $0.step.duration*10 == ($0.step.duration*10).rounded()
+               },"所有姿态按十分之一秒给出推荐时长")
+        for rate: Float in [30,60,120] {
+            let dt = 1/rate
+            let steps: [ScriptStep] = [.pose(kind:"peek",duration:1),.say(text:"今天辛苦啦",duration:2),
+                .prop(kind:"butterfly",duration:1.6),.prop(kind:"yarn",duration:1.6),
+                .prop(kind:"heart",duration:1.5),.wait(seconds:1.8),.pose(kind:"stretch",duration:2.2),
+                .pose(kind:"keyboard",duration:1.5),.pose(kind:"console",duration:1.5)]
+            var delivery = Delivery()
+            delivery.runner.play(try ActionScript(steps:steps))
+            var previous = Pose(), transitions = 0, exits = 0
+            var speak: Float = 0, tilt: Float = 0, blink: Float = 0, breath: Float = 0
+            var track = false, swat = false, happy = false
+            while let step = delivery.runner.current {
+                let t = delivery.runner.elapsed, weight = delivery.runner.weight
+                var p = Pose(), cue: Cue?
+                delivery.prepare(dt)
+                delivery.perform(dt,center:.zero,unit:1,pose:&p,cue:&cue)
+                if delivery.age > 0.3 && t < dt {
+                    let jump = max(abs(p.sit-previous.sit),abs(p.tilt-previous.tilt),abs(p.happy-previous.happy),
+                                   abs(p.look-previous.look),abs(p.squash-previous.squash),abs(wrap(p.yaw-previous.yaw)))
+                    precondition(jump < 0.16)
+                    transitions += 1
+                }
+                if step.duration-t <= dt {
+                    precondition(weight < 0.07 && p.activity.keyboard.reveal < 0.07 && p.activity.workPanel.reveal < 0.07)
+                    exits += 1
+                }
+                switch step {
+                case .say:
+                    speak = max(speak,p.mouthOpen)
+                    tilt = max(tilt,abs(p.tilt))
+                case .wait:
+                    blink = max(blink,p.slowBlink)
+                    breath = max(breath,abs(p.squash-1))
+                case let .prop(key,_):
+                    precondition(delivery.actor?.reveal == weight)
+                    if key == "butterfly" { track = track || (p.look > 0.4 && p.interest > 0.65 && p.tilt > 0.2) }
+                    if key == "yarn" { swat = swat || (p.left > 0.5 && p.happy > 0.4 && cue == .pat) }
+                    if key == "heart" { happy = happy || (p.happy > 0.9 && p.slowBlink > 0.4 && p.hop > 0.06) }
+                default: break
+                }
+                previous = p
+            }
+            expect(transitions == steps.count-1 && exits == steps.count && delivery.runner.weight == 0,
+                   "短剧收势、面板淡出与跨步连续 @\(rate)")
+            expect(speak > 0.5 && tilt > 0.2 && blink > 0.9 && breath > 0.01 && track && swat && happy,
+                   "说话、呼吸、眨眼、追蝶、拍球和爱心回应 @\(rate)")
+            let scored: [ScriptStep] = ["hop","pat","stretch","knead","hiss","shake","sneeze"].map { defaults[$0]!.step }
+            delivery = Delivery()
+            delivery.runner.play(try ActionScript(steps:scored))
+            var cues: [Cue] = []
+            while delivery.scripted {
+                var p = Pose(), cue: Cue?
+                delivery.prepare(dt)
+                delivery.perform(dt,center:.zero,unit:1,pose:&p,cue:&cue)
+                if let cue { cues.append(cue) }
+            }
+            expect(cues == [.hop,.pat,.pat,.wake,.purr,.hiss,.rustle,.sneeze],
+                   "起跳、落爪、伸展和共享曲线只在触点发声 @\(rate) \(cues)")
+        }
+    }
+
     private static func testCustomActions() throws {
+        try testScriptFlow()
         try testScriptCatalog()
         for english in [false,true] {
             let templates = CustomActionPreset.templates(english:english)

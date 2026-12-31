@@ -230,6 +230,10 @@ func verifyCustomActions(_ prefs: Preferences, pet: Desktop, settings: NSWindow,
         try await Task.sleep(for:.seconds(1.2))
         guard let draft = prefs.actionDraft, let sheet = settings.attachedSheet,
               prefs.page == .habits, pet.passesClicks else { exit(153) }
+        // 与提醒回归一样，用固定的测试指针，避免真实鼠标经过猫咪时中断试演。
+        guard let screen = settings.screen else { exit(172) }
+        pet.testPointer = NSPoint(x:screen.visibleFrame.midX-180,y:screen.visibleFrame.midY)
+        prefs.options.top.scope = .desktopOnly
         let store = prefs.reminders.actions
         let initial = try draft.preset()
         let block = CustomActionDraft.Block(step:.wait(seconds:1))
@@ -276,22 +280,30 @@ func verifyCustomActions(_ prefs: Preferences, pet: Desktop, settings: NSWindow,
                 try await captureFrames([dialog.windowNumber:"skit-\(language)-import-empty"])
             }
             dialog.makeKey()
-            editor.insertText(value,replacementRange:editor.selectedRange())
+            editor.insertText("…",replacementRange:editor.selectedRange())
+            try await Task.sleep(for:.milliseconds(100))
+            guard !editor.isAutomaticQuoteSubstitutionEnabled, !editor.isAutomaticDashSubstitutionEnabled else {
+                print("Smart substitutions still enabled in the import editor"); exit(187)
+            }
+            editor.insertText(value,replacementRange:NSRange(location:0,length:1))
             try await Task.sleep(for:.milliseconds(250))
             guard editor.string == value else { exit(179) }
             if !checkCancel, #available(macOS 14.4, *) {
                 try await captureFrames([dialog.windowNumber:"skit-\(language)-import-\(label)"])
             }
             clickWindow(dialog,x:dialog.frame.width-57,y:36)
-            try await Task.sleep(for:.milliseconds(550))
             if checkCancel {
+                try await Task.sleep(for:.milliseconds(550))
                 guard sheet.attachedSheet === dialog, draft.editingID == saved.id,
                       try draft.preset() == saved else { exit(180) }
                 if #available(macOS 14.4, *) {
                     try await captureFrames([dialog.windowNumber:"skit-\(language)-import-error"])
                 }
                 clickWindow(dialog,x:dialog.frame.width-(Interface.english ? 158 : 130),y:36)
-                try await Task.sleep(for:.milliseconds(500))
+            }
+            for _ in 0..<40 {
+                if sheet.attachedSheet == nil { break }
+                try await Task.sleep(for:.milliseconds(50))
             }
             guard sheet.attachedSheet == nil else { print("Import still open",label); exit(181) }
         }
@@ -311,22 +323,26 @@ func verifyCustomActions(_ prefs: Preferences, pet: Desktop, settings: NSWindow,
         guard !draft.failed, draft.blocks.count == 5, store.presets.count == 1 else { exit(163) }
         try await capture("ai")
         // 新姿态和道具通过真实草稿、分享码与当前桌面实例试演。
-        guard let screen = settings.screen else { exit(172) }
-        pet.testPointer = NSPoint(x:screen.visibleFrame.midX-180,y:screen.visibleFrame.midY)
         prefs.options.size = 160
         let steps: [ScriptStep] = [
             .pose(kind:"console",duration:2),.prop(kind:"butterfly",duration:1.6),
             .pose(kind:"belly",duration:2),.prop(kind:"yarn",duration:1.6),
             .prop(kind:"bird",duration:1.6),.prop(kind:"water",duration:1.6),
-            .prop(kind:"fish",duration:1.6),.prop(kind:"box",duration:1.6)
+            .prop(kind:"fish",duration:1.6),.prop(kind:"box",duration:1.6),.prop(kind:"heart",duration:1.6),
+            .say(text:Interface.english ? "A little break?" : "一起歇一歇吧！",duration:2.2),.wait(seconds:1.8)
         ]
         let expanded = try CustomActionPreset(name:Interface.english ? "Play break" : "工间小剧场",script:ActionScript(steps:steps))
         try await importText(expanded.shareCode(),label:"catalog")
         guard !draft.failed, try draft.preset().script == expanded.script else { exit(173) }
         try await capture("catalog")
         draft.preview(on:prefs.reminders)
+        var maxMouth: Float = 0, maxPaw: Float = 0
         for step in steps {
             for _ in 0..<120 {
+                if pet.qaScriptStep == step {
+                    if case .say = step { maxMouth = max(maxMouth,pet.qaPose.mouthOpen) }
+                    if case .prop("yarn",_) = step { maxPaw = max(maxPaw,pet.qaPose.left,pet.qaPose.right) }
+                }
                 if pet.qaScriptStep == step && pet.qaScriptElapsed >= 0.88 { break }
                 try await Task.sleep(for:.milliseconds(50))
             }
@@ -341,13 +357,38 @@ func verifyCustomActions(_ prefs: Preferences, pet: Desktop, settings: NSWindow,
             case let .prop(kind,_):
                 key = kind
                 guard let actor = pet.qaProp, actor.kind == ScriptPropSpec.byKey[key]?.kind, actor.reveal > 0.9 else { exit(176) }
-            default: exit(177)
+            case .say:
+                key = "say"
+                guard maxMouth > 0.45, pet.qaPose.happy > 0.35, prefs.reminders.panel.isVisible else { exit(183) }
+            case .wait: key = "wait"
+            case .move: exit(177)
             }
-            if #available(macOS 14.4, *) {
-                let name = "skit-\(language)-\(key)"
-                try await captureFrames([pet.windowNumber:name],cropAround:pet.qaCenter,screenFrame:screen.frame)
+            // 先验证追踪，截图与收势采样独立进行，避免截图服务的重试耗尽剩余动作时间。
+            if key == "butterfly" {
+                guard pet.qaPose.interest > 0.5, abs(pet.qaPose.look) > 0.25 else { exit(184) }
             }
+            let snapshot = Task { @MainActor in
+                if #available(macOS 14.4, *) {
+                    let name = "skit-\(language)-\(key)"
+                    if key == "say" {
+                        try await captureBubblePair(pet,screen:screen,name:name)
+                    } else {
+                        try await captureFrames([pet.windowNumber:name],cropAround:pet.qaCenter,screenFrame:screen.frame)
+                    }
+                }
+            }
+            if key == "butterfly" {
+                for _ in 0..<100 {
+                    if pet.qaScriptStep != step || pet.qaScriptElapsed >= step.duration-0.10 { break }
+                    try await Task.sleep(for:.milliseconds(10))
+                }
+                guard pet.qaScriptStep == step, let reveal = pet.qaProp?.reveal, reveal > 0, reveal < 0.65 else { exit(185) }
+                print("Butterfly release",reveal)
+            }
+            try await snapshot.value
         }
+        guard maxPaw > 0.48 else { exit(186) }
+        print("Verified prop tracking and release, yarn tap, speech, pause",maxPaw,maxMouth)
         print("Verified expanded catalog, console, belly and all six new props")
         prefs.options.size = 86
         prefs.options.top.scope = .topOnly

@@ -41,6 +41,9 @@ struct Delivery {
     var side = "pointer"
     private(set) var age: Float = 0
     private var scriptAge: Float = 0
+    // 桌面与顶部都会重建当前姿态。跨帧的阻尼和音效触点留在各自的演出实例。
+    private var scriptBase: (channels: V4, squash: Float, yaw: Float)?
+    private var previousPerformance = PlayMotion()
     private var keyboard = TinyKeyboard()
     var codeTaps = WorkPanel.Taps()
     var workmateMode = WorkmateMode.clean
@@ -101,7 +104,112 @@ struct Delivery {
         }
     }
 
-    var topFit: ScriptPoseSpec.Fit { performance.pose.topFit }
+    var topFit: ScriptPoseSpec.Fit {
+        let fit = performance.pose.topFit
+        guard scripted else { return fit }
+        // 姿态切换时画布和落脚线也要平滑回到坐姿，避免栏上整只猫上下跳动。
+        let rest = ScriptPoseSpec.sit.topFit, w = runner.weight
+        return (lerp(rest.floor,fit.floor,w),lerp(rest.height,fit.height,w),lerp(rest.headroom,fit.headroom,w))
+    }
+
+    private mutating func animateScript(_ step: ScriptStep, at t: Float, weight w: Float,
+                                        seat: Float, yaw: Float, dt: Float, pose p: inout Pose, cue: inout Cue?) {
+        switch step {
+        case .say,.wait:
+            p.squash = 1+0.016*w*sin(3.6*age)
+            p.slowBlink = window(t.truncatingRemainder(dividingBy:3.7),0.82,1.03,1.12,1.39)
+            if case .say = step {
+                let syllable = sin(16*t+0.7*sin(5*t))
+                p.look = -0.48*yaw*w
+                p.tilt = w*(0.22*sin(2.8*t)+0.10)
+                p.mouthOpen = w*(0.12+0.66*max(0,syllable))*(0.85+0.15*cos(6*t))
+                p.happy = w*(0.60+0.12*sin(3.3*t))
+            }
+        default: break
+        }
+        // 收势回到同一坐姿。按时间阻尼，不把完整骨架或脚印跨帧混合。
+        p.sit = lerp(seat,p.sit,w)
+        p.yaw = yaw + wrap(p.yaw-yaw)*w
+        var channels = V4(p.sit,p.look,p.tilt,p.happy)
+        if let previous = scriptBase {
+            let amount = damp(22,dt)
+            channels = previous.channels+(channels-previous.channels)*amount
+            p.squash = lerp(previous.squash,p.squash,amount)
+            p.yaw = previous.yaw + wrap(p.yaw-previous.yaw)*amount
+        }
+        scriptBase = (channels,p.squash,p.yaw)
+        (p.sit,p.look,p.tilt,p.happy) = (channels.x,channels.y,channels.z,channels.w)
+        p.slowBlink *= w
+        let performance = p.activity.performance
+        if let sound = performance.cue(after:previousPerformance) { cue = sound }
+        previousPerformance = performance
+    }
+
+    // 道具与视线共用朝向和动作时钟，常规提醒仍沿用原来的回应。
+    private func present(_ prop: ScriptPropSpec, side: Float, center: V2, unit: Float, at t: Float,
+                         weight w: Float, pose p: inout Pose, cue: inout Cue?) -> WorldActor {
+        let beat = t.truncatingRemainder(dividingBy:4.5)
+        var offset = prop.offset
+        offset.x *= side
+        offset.y += prop.bob*sin(4*t)
+        var progress: Float = 1
+        if scripted {
+            p.look = side*w*(0.52+0.035*sin(3*t))
+            p.activity.side = side
+        }
+        switch prop.kind {
+        case .heart:
+            if scripted {
+                p.happy = w
+                p.slowBlink = 0.50+0.20*sin(4*t)
+                p.hop = 0.10*w*max(0,sin(5*t))
+                p.tilt = 0.24*w*sin(5*t)
+            }
+            offset.y += 0.65*p.hop
+        case .cup,.pill:
+            p.teaserResponse = w
+            p.happy = prop.kind == .cup ? w : 0
+            p.slowBlink = window(beat,0.58,0.76,0.9,1.08)
+            if prop.kind == .pill && (scripted ? runner.previousElapsed < 0 : t == 0) { cue = .chirp }
+        case .butterfly,.bird:
+            if prop.kind == .butterfly { progress = 0 }
+            let flutter = sin(4*t)
+            offset.x += side*0.13*sin(3*t)
+            p.look += side*w*0.11*sin(3*t)
+            p.interest = w*(0.82+0.16*flutter)
+            p.tilt = side*w*(0.32+0.18*flutter)
+            p.activity.peek = 0.19*w
+        case .yarn,.fish:
+            if prop.kind == .fish { progress = 0 }
+            else { offset.x += 0.12*sin(2*t) }
+            let tap = t.truncatingRemainder(dividingBy:1.16)-0.32
+            let paw = 0.68*w*PawBeat.amount(tap)
+            if side > 0 { p.leftAge = tap; p.left = paw }
+            else { p.rightAge = tap; p.right = paw }
+            p.activity.sniff = w*(0.18+0.08*sin(5*t))
+            p.happy = 0.56*w
+            if runner.crossed(0.32+PawBeat.contact,period:1.16) { cue = .pat }
+        case .box:
+            progress = 0.75+0.12*sin(2*t)
+            p.activity.sniff = w*(0.26+0.18*sin(7*t))
+            p.activity.peek = 0.30*w
+            p.tilt = side*0.27*w
+        case .bowl,.water:
+            p.eating = w
+            if prop.kind == .water {
+                progress = 0.67
+                p.activity.drink(beat,weight:w)
+            } else {
+                p.activity.eat(beat)
+                p.activity.sniff = (0.32+0.48*p.activity.sniff)*w
+                p.activity.chew *= w
+                p.activity.lick *= w
+            }
+        default: break
+        }
+        return WorldActor(kind:prop.kind,position:center+offset*unit,facing:-side,
+                          reveal:w,progress:progress,phase:t,scale:unit*prop.scale)
+    }
 
     // A visit is measured from arrival. The same beat animates the guest,
     // the ear or paw it touches, and the small impact on the display.
@@ -140,14 +248,19 @@ struct Delivery {
         let (spec,prop) = performance
         let t = scripted ? runner.elapsed : age
         let beat = t.truncatingRemainder(dividingBy:4.5)
-        let weight = smooth(0,0.22,t) * (state == .done ? 1-smooth(completionEnd-0.36,completionEnd,t) : 1)
+        let weight = scripted ? runner.weight :
+            smooth(0,0.22,t) * (state == .done ? 1-smooth(completionEnd-0.36,completionEnd,t) : 1)
+        let restingYaw = p.yaw
+        let seat = max(p.sit,scripted ? smooth(0,0.22,age) : weight)
         p.activity = ActivityPose()
         p.activity.workmates = visit(at:t)
-        p.sit = max(p.sit,weight)
+        p.sit = seat
         p.attention = 1
         switch spec.animation {
         case .console:
-            let panel = codeTaps.frame(at:t)
+            if scripted && runner.previousElapsed < 0 { codeTaps = WorkPanel.Taps() }
+            var panel = codeTaps.frame(at:t)
+            if scripted { panel.reveal *= weight }
             p.activity.workPanel = panel
             p.tilt = -0.085 * panel.focus.x * panel.reveal
             p.slowBlink = window(t.truncatingRemainder(dividingBy:6.4),5.79,5.94,6.0,6.20)
@@ -156,24 +269,34 @@ struct Delivery {
             p.slowBlink = window(beat,0.8,1.3,1.5,2.1)
             p.activity.peek = weight
         case .keyboard:
-            keyboard.advance(dt,reveal:smooth(0,0.38,t))
+            keyboard.advance(dt,reveal:smooth(0,0.38,t) * (scripted ? weight : 1))
             if Int(t*5) != Int((t+dt)*5) { keyboard.tap(showBubble:false) }
             p.activity.keyboard = keyboard
         case .hop:
             let bounce = t.truncatingRemainder(dividingBy:Self.hopPeriod)
             p.hop = max(0,sin(.pi*sat(bounce/0.62)))
+            if scripted {
+                p.hop *= weight
+                if runner.crossed(0,period:Self.hopPeriod) { cue = .hop }
+            }
             p.happy = weight
             p.mouthOpen = p.hop
         case .pat:
             p.leftAge = t.truncatingRemainder(dividingBy:0.8)
-            p.left = PawBeat.amount(p.leftAge)
+            p.left = PawBeat.amount(p.leftAge)*weight
+            if runner.crossed(PawBeat.contact,period:0.8) { cue = .pat }
         case .roll:
-            let roll = sat(t/0.82)
-            p.tuck = window(roll,0,0.20,0.78,1)
+            // 即使用户缩短步骤，也要完成整圈，不能对旋转角直接乘淡出权重。
+            let roll = sat(t/min(0.82,runner.current?.duration ?? 0.82))
+            p.tuck = window(roll,0,0.20,0.78,1)*weight
             p.roll = tau*smooth(0.08,0.92,roll)
         case .stretch:
             p.sit = 0
             p.stretch = window(beat,0,0.55,1.85,2.5)
+            if scripted {
+                p.stretch *= weight
+                if runner.crossed(0,period:4.5) { cue = .wake }
+            }
             p.happy = p.stretch
         case .listen:
             // Keep the ear within reach, even on the narrow taskbar.
@@ -183,13 +306,17 @@ struct Delivery {
             let time = action == .puff || action == .wash ? beat : t.truncatingRemainder(dividingBy:action.duration)
             p.activity.play(action,age:time,dt:dt,weight:weight,side:1)
             p.stagePosture(action,time:time,side:1)
-        case .sleep: p.sleep = smooth(0,0.4,t)
+        case .sleep: p.sleep = smooth(0,0.4,t)*weight
         case .dazed:
             if scripted || workmateMode != .partner || t >= 4.5 {
                 p.dazed = window(beat,0,0.32,2.28,3.05)
                 p.fall = window(beat,0.35,0.84,2.10,2.84)
             }
-            if t == 0 { cue = .dazed }
+            if scripted {
+                p.dazed *= weight
+                p.fall *= weight
+            }
+            if scripted ? runner.previousElapsed < 0 : t == 0 { cue = .dazed }
         case .sit: break
         }
         var propSide: Float = p.yaw < 0 ? 1 : -1
@@ -215,25 +342,10 @@ struct Delivery {
             }
         }
         if let prop {
-            var offset = prop.offset
-            offset.x *= propSide
-            offset.y += prop.bob*sin(4*t)
-            var progress: Float = 1
-            switch prop.kind {
-            case .heart: offset.y += 0.65*p.hop
-            case .cup,.pill:
-                p.teaserResponse = weight
-                p.happy = prop.kind == .cup ? weight : 0
-                p.slowBlink = window(beat,0.58,0.76,0.9,1.08)
-                if prop.kind == .pill && t == 0 { cue = .chirp }
-            case .water: progress = 0.67
-            case .fish,.butterfly: progress = 0
-            case .yarn: offset.x += 0.12*sin(2*t)
-            case .box: progress = 0.75 + 0.12*sin(2*t)
-            default: break
-            }
-            actor = WorldActor(kind:prop.kind,position:center+offset*unit,facing:-propSide,
-                               reveal:weight,progress:progress,phase:t,scale:unit*prop.scale)
+            actor = present(prop,side:propSide,center:center,unit:unit,at:t,weight:weight,pose:&p,cue:&cue)
+        }
+        if let step = runner.current {
+            animateScript(step,at:t,weight:weight,seat:seat,yaw:restingYaw,dt:dt,pose:&p,cue:&cue)
         }
         age += dt
         if scripted {

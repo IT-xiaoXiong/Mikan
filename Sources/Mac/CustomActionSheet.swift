@@ -212,8 +212,9 @@ private struct SkitImportSheet: View {
                 .padding(10).frame(height:206)
                 .background(Color(nsColor:.textBackgroundColor),in:RoundedRectangle(cornerRadius:9))
                 .overlay(RoundedRectangle(cornerRadius:9).stroke(.secondary.opacity(0.35)))
-                .onChange(of:focused) { active in
-                    guard active, let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return }
+                // Sheet 获得焦点时窗口可能尚未成为 keyWindow。只配置实际开始编辑的文本框。
+                .onReceive(NotificationCenter.default.publisher(for:NSText.didBeginEditingNotification)) { event in
+                    guard focused, let editor = event.object as? NSTextView, editor === editor.window?.firstResponder else { return }
                     editor.isAutomaticQuoteSubstitutionEnabled = false
                     editor.isAutomaticDashSubstitutionEnabled = false
                     editor.isAutomaticTextReplacementEnabled = false
@@ -249,7 +250,7 @@ private struct SkitImportSheet: View {
 private struct StepEditor: View {
     @Binding var step: ScriptStep
     static let labels = ["移动","姿态","道具","说话","等待"]
-    static let defaults: [ScriptStep] = [.move(side:"right"),.pose(kind:"hop",duration:1.5),
+    static let defaults: [ScriptStep] = [.move(side:"right"),ScriptPoseSpec.hop.step,
         .prop(kind:"heart",duration:2),.say(text:"",duration:2),.wait(seconds:1)]
     private static let directions = [("left","左侧"),("right","右侧"),("notch","刘海区"),("pointer","指针旁")]
 
@@ -289,8 +290,10 @@ private struct StepEditor: View {
             switch step {
             case let .move(side):
                 choice(Self.directions,side) { step = .move(side:$0) }
-            case let .pose(kind,t):
-                choice(ScriptPoseSpec.catalog.map { ($0.key,$0.name) },kind) { step = .pose(kind:$0,duration:t) }
+            case let .pose(kind,_):
+                Picker("",selection:Binding(get:{ kind },set:{ step = ScriptPoseSpec.byKey[$0]!.step })) {
+                    ForEach(ScriptPoseSpec.catalog,id:\.key) { spec in Text(tr(spec.name)).tag(spec.key) }
+                }.labelsHidden().frame(width:152)
             case let .prop(kind,t):
                 choice(ScriptPropSpec.catalog.map { ($0.key,$0.name) },kind) { step = .prop(kind:$0,duration:t) }
             case let .say(text,t):
@@ -299,7 +302,7 @@ private struct StepEditor: View {
             case .wait: Color.clear.frame(height:1)
             }
         }.frame(maxWidth:.infinity,alignment:.leading)
-        Stepper(value:duration,in:0.1...30,step:0.5) {
+        Stepper(value:duration,in:0.1...30,step:0.1) {
             Text(String(format:"%.1f s",step.duration)).monospacedDigit()
         }.fixedSize().disabled(index == 0)
     }
