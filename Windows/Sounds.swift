@@ -31,6 +31,14 @@ import Foundation
         try rows.write(to:folder.appendingPathComponent("actions.h"),atomically:true,encoding:.utf8)
         let demos = try Demo.desktop.map { try literal($0.name) }.joined(separator:",")
         var preview = "static const wchar_t *demos[]={\(demos)};\n"
+        // 直接按 barOff 低五位导出，设置页和模拟器使用同一套筛选规则。
+        preview += "static const struct { int filter, count; const wchar_t *hint; } barChoices[] = {\n"
+        for bits in 0..<32 {
+            let top = TopPlayOptions(freeRoam:bits & 1 == 0,notchZone:bits & 2 == 0,trayZone:bits & 4 == 0,
+                                     dailyLife:bits & 8 == 0,chaseAndToys:bits & 16 == 0)
+            preview += "    {\(top.activityFilter.rawValue),\(top.activityCount),\(try literal(top.activityHint))},\n"
+        }
+        preview += "};\n"
         let quick = [TopScenario.notchPeek,.topEat,.litter,.butterfly].map {
             String(TopScenario.activities.firstIndex(of:$0)!)
         }.joined(separator:",")

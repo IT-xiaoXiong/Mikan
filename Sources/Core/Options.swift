@@ -58,6 +58,19 @@ enum TopAvoidanceMode: Int, Codable, CaseIterable {
     case dodgeOpposite = 0, fade = 1, none = 2
 }
 
+enum TopActivityFilter: Int, CaseIterable {
+    case all, dailyOnly, playfulOnly, roamOnly
+
+    func name(freeRoam: Bool) -> String {
+        switch self {
+        case .all: return "全部"
+        case .dailyOnly: return "起居与陪伴"
+        case .playfulOnly: return "玩具与惊喜"
+        case .roamOnly: return freeRoam ? "只巡逻" : "原地坐着"
+        }
+    }
+}
+
 struct TopPlayOptions: Codable, Equatable {
     var scope: ActivityScope = .both
     var sizeMode: TopSizeMode = .fitNotch
@@ -69,6 +82,26 @@ struct TopPlayOptions: Codable, Equatable {
     var dailyLife = true
     var chaseAndToys = true
     var hideInFullscreen = true
+
+    var activityFilter: TopActivityFilter {
+        get {
+            if dailyLife { return chaseAndToys ? .all : .dailyOnly }
+            return chaseAndToys ? .playfulOnly : .roamOnly
+        }
+        set {
+            dailyLife = newValue == .all || newValue == .dailyOnly
+            chaseAndToys = newValue == .all || newValue == .playfulOnly
+        }
+    }
+
+    // 统计可点播场景，包含巡逻，不计入跨刘海等过程动作。
+    var activityCount: Int { TopScenario.activities.filter(allows).count }
+    var activityHint: String {
+        if !hasZone { return "请保留一个区域（0 个场景）" }
+        if activityFilter == .roamOnly { return freeRoam ? "只巡逻（1 个场景）" : "原地坐着（0 个场景）" }
+        if !freeRoam && !trayZone && activityFilter == .playfulOnly { return "当前仅能炸毛（1 个场景）" }
+        return "当前区域可播放 %d 个场景"
+    }
 
     var hasZone: Bool { freeRoam || notchZone || trayZone }
 }

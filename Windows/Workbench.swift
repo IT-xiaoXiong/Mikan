@@ -204,11 +204,11 @@ struct Workbench {
             buffer.storeBytes(of:WireCat(cat),as:WireCat.self)
         case CAT_PRESET:
             let templates = CustomCatRecipe.inspirations
-            if templates.indices.contains(index) {
+            if index < Int(PERSONALITY_BASE), templates.indices.contains(index) {
                 buffer.storeBytes(of:WireCat(templates[index]),as:WireCat.self)
-            } else if PersonalityPreset.allCases.indices.contains(index-10),
+            } else if PersonalityPreset.allCases.indices.contains(index-Int(PERSONALITY_BASE)),
                       var cat = buffer.load(as:WireCat.self).recipe {
-                cat.personality = PersonalityPreset.allCases[index-10].personality
+                cat.personality = PersonalityPreset.allCases[index-Int(PERSONALITY_BASE)].personality
                 buffer.storeBytes(of:WireCat(cat),as:WireCat.self)
             } else { return 0 }
         case CAT_PHOTO:

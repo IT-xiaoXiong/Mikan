@@ -219,7 +219,7 @@ Open **paw → Top bar** and choose from 35 menu bar activities grouped into rou
 
 When the cat peeks around the notch, wiggle the pointer from side to side below it to prompt two playful swipes. The cat usually moves on after about seven seconds and stays longer if you play along. With **Move aside while I type** enabled, a catalog cat nods along to typing and sends up a heart after six or more keystrokes followed by a 1.8-second pause. At the top it samples only key counts, even if letter bubbles are enabled.
 
-For patrols alone, leave **Roam freely** on and switch off **Daily habits** and **Play & chase**. On displays without a notch, the cat peeks in from the screen edge. **Come back** brings the cat back to the desktop and switches menu-bar-only mode back to both places.
+For patrols alone, leave **Roam freely** on and select **Patrol only** under **Playground activities**. With roaming off, this option becomes **Sit still**. On displays without a notch, the cat peeks in from the screen edge. **Come back** brings the cat back to the desktop and switches menu-bar-only mode back to both places.
 
 Click the pencil beside a cat’s name in **Mikan settings** to give it a nickname. Each cat keeps its own name in your local Mac user account across switches, restarts and updates. **Use default** restores the selected cat’s default name.
 

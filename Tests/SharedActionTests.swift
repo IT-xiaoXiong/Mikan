@@ -2,6 +2,21 @@ import Foundation
 
 extension Checks {
     static func testSharedActions() {
+        // 行顺序为开放区域位图（自由、边缘、托盘），列为四个活动档位。
+        let counts = [[0,0,0,0],[29,13,17,1],[3,2,1,0],[30,14,17,1],
+                      [28,16,12,0],[34,17,18,1],[29,17,12,0],[35,18,18,1]]
+        for mask in 0..<8 {
+            var top = TopPlayOptions(freeRoam:mask & 1 != 0,notchZone:mask & 2 != 0,trayZone:mask & 4 != 0)
+            for filter in TopActivityFilter.allCases {
+                top.activityFilter = filter
+                expect(top.activityFilter == filter && top.dailyLife == [true,true,false,false][filter.rawValue] &&
+                       top.chaseAndToys == [true,false,true,false][filter.rawValue] &&
+                       top.activityCount == counts[mask][filter.rawValue],"区域 \(mask) 与档位 \(filter) 场景计数")
+            }
+        }
+        expect(TopPlayOptions(freeRoam:false,trayZone:false,dailyLife:false).activityHint.contains("仅能炸毛") &&
+               TopPlayOptions(freeRoam:false,dailyLife:false,chaseAndToys:false).activityHint.contains("原地坐着"),
+               "边缘单场景与原地坐着提示")
         let scenes = TopScenario.activities
         let shared = scenes.compactMap(\.pastime)
         let previews = Set(Demo.activities.compactMap(\.pastime))

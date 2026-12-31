@@ -423,12 +423,12 @@ public static class MikanWindowCheck {
         Click(w,554,173);
         Click(w,552,244);
         Click(w,568,310);
-        Click(w,589,350);
+        Click(w,515,361);
         IntPtr barFlags;
         Require(SendMessageTimeoutW(w,0x8007,1,0,2,1000,out barFlags)!=IntPtr.Zero &&
                 barFlags.ToInt32()==(2|16|(2<<8)|(1<<12)),"bar sizing, avoidance, edge and toys");
         Click(w,568,310);
-        Click(w,589,350);
+        Click(w,432,361);
         Click(w,413,174);
         Click(w,425,245);
         Click(w,277,426);

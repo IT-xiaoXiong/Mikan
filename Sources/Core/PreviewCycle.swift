@@ -45,7 +45,6 @@ enum Demo: Int, CaseIterable {
         }
     }
     var pastime: Pastime? {
-        if lesson != nil { return nil }
         switch self {
         case .keyboard: return .keyboard
         case .grooming: return .wash
@@ -56,7 +55,31 @@ enum Demo: Int, CaseIterable {
         case .sploot: return .sploot
         case .lounge: return .lounge
         case .tailTuck: return .tailTuck
-        default: return rawValue >= Demo.caress.rawValue ? Pastime(rawValue:Pastime.caress.rawValue+rawValue-Demo.caress.rawValue) : nil
+        case .caress: return .caress
+        case .knead: return .knead
+        case .belly: return .belly
+        case .beg: return .beg
+        case .chase: return .chase
+        case .yarn: return .yarn
+        case .box: return .box
+        case .edge: return .edge
+        case .perch: return .perch
+        case .shake: return .shake
+        case .scratch: return .scratch
+        case .tail: return .tail
+        case .blep: return .blep
+        case .sneeze: return .sneeze
+        case .pray: return .pray
+        case .hiss: return .hiss
+        case .meal: return .meal
+        case .drink: return .drink
+        case .litter: return .litter
+        case .fish: return .fish
+        case .yawn: return .yawn
+        case .birdWatch: return .birdWatch
+        case .flutter: return .flutter
+        case .birdHunt: return .birdHunt
+        default: return nil
         }
     }
 

@@ -3,6 +3,31 @@ import Foundation
 extension Checks {
     // A v1 record from a previous format must decode without losing any settings.
     static func testContracts() throws {
+        let demoIDs: [Demo] = [
+            .play,.reach,.roll,.nap,.keyboard,.grooming,.hunt,.puff,.loaf,
+            .nuzzle,.topPeek,.topJump,.topEat,.topSleep,.topLitter,.topBird,.topYarn,.topButterfly,
+            .topFish,.topBox,.caress,.knead,.belly,.beg,.chase,.yarn,.box,
+            .edge,.perch,.shake,.scratch,.tail,.blep,.sneeze,.pray,.hiss,
+            .meal,.drink,.litter,.fish,.yawn,.birdWatch,.flutter,.birdHunt,.guideStroke,
+            .guideOverhead,.guideLure,.guideSurprise,.guideCuddle,.guideNap,.guidePass,.guidePatience,.sploot,.lounge,
+            .tailTuck,
+        ]
+        expect(Demo.allCases == demoIDs && demoIDs.map(\.rawValue) == Array(0..<55),"Demo 跨端原始编号快照")
+        let pastimeIDs: [Pastime] = [
+            .aside,.nap,.wander,.keyboard,.wash,.loaf,.nuzzle,.hunt,.puff,
+            .caress,.knead,.belly,.beg,.chase,.yarn,.box,.edge,.perch,
+            .shake,.scratch,.tail,.blep,.sneeze,.pray,.hiss,.meal,.drink,
+            .litter,.fish,.yawn,.birdWatch,.flutter,.birdHunt,.sploot,.lounge,.tailTuck,
+        ]
+        expect(Pastime.allCases == pastimeIDs && pastimeIDs.map(\.rawValue) == Array(0..<36),"Pastime 跨端原始编号快照")
+        let topScenarioIDs: [TopScenario] = [
+            .notchPeek,.topSleep,.topRoam,.vaultJump,.notchTunnel,.topEat,.dodgeOpposite,.notchHide,.litter,
+            .bird,.yarn,.topWash,.topHunt,.tapIcon,.topStretch,.butterfly,.fish,.boxHide,
+            .topPuff,.loaf,.nuzzle,.caress,.knead,.belly,.beg,.pray,.shake,
+            .scratch,.blep,.sneeze,.hiss,.tail,.chase,.drink,.sploot,.startle,
+            .yawn,.birdWatch,.flutter,
+        ]
+        expect(TopScenario.allCases == topScenarioIDs && topScenarioIDs.map(\.rawValue) == Array(0..<39),"TopScenario 跨端原始编号快照")
         let legacy = #"{"size":116,"coatIndex":5,"cursor":2,"energy":1,"sleepDelay":12,"rolls":false,"stumbles":true,"outline":false,"sounds":true,"volume":0.4}"#
         let options = try JSONDecoder().decode(Options.self, from: Data(legacy.utf8))
         expect(options == Options(size:116, coatIndex:5, cursor:2, energy:1, sleepDelay:12,

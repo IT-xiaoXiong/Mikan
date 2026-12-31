@@ -674,14 +674,15 @@ struct SettingsView: View {
                     Spacer()
                     Toggle(tr("右上角"),isOn:$prefs.options.top.trayZone)
                 }.toggleStyle(.checkbox)
-                if !prefs.options.top.hasZone {
-                    Text(tr("请至少保留一个顶部活动区域")).font(.caption).foregroundStyle(accent)
-                }
                 Divider()
-                HStack {
-                    Toggle(tr("生活起居"),isOn:$prefs.options.top.dailyLife)
-                    Spacer()
-                    Toggle(tr("追逐玩耍"),isOn:$prefs.options.top.chaseAndToys)
+                VStack(alignment:.leading,spacing:4) {
+                    Picker(tr("乐园活动"),selection:$prefs.options.top.activityFilter) {
+                        ForEach(TopActivityFilter.allCases,id:\.rawValue) { filter in
+                            Text(tr(filter.name(freeRoam:prefs.options.top.freeRoam))).tag(filter)
+                        }
+                    }.frame(maxWidth:.infinity)
+                    Text(String(format:tr(prefs.options.top.activityHint),prefs.options.top.activityCount))
+                        .font(.caption).foregroundStyle(prefs.options.top.hasZone ? Color.secondary : accent)
                 }
                 Toggle(tr("连追躲入刘海"),isOn:$prefs.options.top.hideInNotchOnChase)
                     .disabled(prefs.options.top.avoidance != .dodgeOpposite || !prefs.options.top.notchZone)

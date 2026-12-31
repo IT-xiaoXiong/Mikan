@@ -19,7 +19,7 @@
 
 enum {
     TRAY = WM_APP+1, PAUSE = 101, COME, QUIT, ASK, INK, ROLLS, SHAKE, PLAY, TYPE,
-    MODE = 120, COAT = 200, SIZE_MENU = 300, DEMO = 400, TOY = 500, SCOPE_MENU = 600, BAR_GAME = 610, HELP_CATS = 649, LURE_SELECT = 650, CUSTOM_MENU = 700
+    MODE = 120, COAT = 200, SIZE_MENU = 300, DEMO = 400, TOY = 500, SCOPE_MENU = 600, BAR_GAME = 610, HELP_CATS = 750, LURE_SELECT = 760, CUSTOM_MENU = 800
 };
 static const wchar_t title[] = L"蜜柑 · Mikan for Windows";
 static const wchar_t *windowClass = L"Mikan.Windows.Prototype";
@@ -455,11 +455,10 @@ static void command(UINT id) {
     int oldScope=prefs.scope;
     if (id>=SCOPE_MENU && id<SCOPE_MENU+ARRAYSIZE(ranges)) prefs.scope=id-SCOPE_MENU;
     if (id>=BAR_GAME && id<BAR_GAME+ARRAYSIZE(shelfGames)) {
+        if (prefs.scope==DESKTOP_ONLY || !pet_allowed(shelfGames[id-BAR_GAME].kind,0)) return;
         manualPause=FALSE;
         refresh_pause();
         demo=0;
-        if (!pet_allowed(shelfGames[id-BAR_GAME].kind,0)) return;
-        if (prefs.scope==DESKTOP_ONLY) prefs.scope=BOTH;
         shelfDue=0;
         at(GO_TO_BAR,shelfGames[id-BAR_GAME].kind,pointer);
     }
@@ -555,7 +554,7 @@ static void menu(void) {
     for(UINT i=0;i<ARRAYSIZE(shelfGames);++i) {
         HMENU group=i<DAILY_SCENES ? life : play;
         option(group,BAR_GAME+i,shelfGames[i].name,FALSE);
-        if (!pet_allowed(shelfGames[i].kind,0)) EnableMenuItem(group,BAR_GAME+i,MF_BYCOMMAND|MF_GRAYED);
+        if (prefs.scope==DESKTOP_ONLY || !pet_allowed(shelfGames[i].kind,0)) EnableMenuItem(group,BAR_GAME+i,MF_BYCOMMAND|MF_GRAYED);
     }
     for (UINT i=0; i<ARRAYSIZE(company); ++i)
         option(modes, MODE+i, company[i], (int)i == prefs.company);

@@ -26,7 +26,7 @@ enum { W=762, H=510, R=350, NAME=1, SIZE_ID, ENERGY, VOLUME, LISTEN, INVITE_ID,
        CALL, RESET_NAME, MORE, NATURE, TRY_KEYS, SWITCH_INTERACTION, STRICT_TYPING, TAB=20, CAT=30, SHOW=50, TOGGLE=70, WAIT=140,
        MARKER=160, COMPANY=170, BUBBLES=180, SPEED=190, STRIDE=200, SCOPE=210, LESSON=220, GUIDE_OPEN=230, GUIDE_BACK=231, ACCESSORY=240,
        LANG=250, SHORTCUT=260, FULLSCREEN, EXCLUSIONS, START_UP, UPDATE_AUTO, UPDATE_MANUAL, GITHUB, GITEE,
-       HOVER_STYLE=270, HOVER_DELAY=280, BAR_SIZE=290, BAR_AVOID=300, BAR_OPTION=310, PERFORM=320, SHUFFLE, TAIL=330 };
+       HOVER_STYLE=270, HOVER_DELAY=280, BAR_SIZE=290, BAR_AVOID=300, BAR_OPTION=310, PERFORM=320, SHUFFLE, TAIL=330, BAR_FILTER=340 };
 static const wchar_t *names[]={L"蜜柑",L"奶茶",L"银灰",L"小黑",L"桃酥",L"银杏",L"云朵",L"芝麻糊",L"花卷",L"可可",L"雪梨",L"年糕",L"芋泥",L"栗子"};
 static const wchar_t *english[]={L"M I K A N",L"M I L K   T E A",L"S M O K E",L"M I D N I G H T",L"P E A C H",L"G I N K G O",
     L"C L O U D",L"S E S A M E",L"H A N A M I",L"C O C O A",L"O P A L",L"T O A S T",L"L I L A C",L"C H E S T N U T"};
@@ -503,12 +503,16 @@ static void taskbar_options(void) {
     bar_check(0,L"自由活动",L,294,118,TRUE);
     bar_check(1,L"边缘",L+122,294,106,TRUE);
     bar_check(2,L"托盘区",L+232,294,118,TRUE);
-    box(L,330,RW,1,0,track);
-    bar_check(3,L"生活起居",L,336,163,TRUE);
-    bar_check(4,L"追逐玩耍",L+176,336,174,TRUE);
-    bar_check(5,L"连续追赶时躲到屏幕边缘",L,369,RW,!prefs.barAvoid && !(prefs.barOff&BAR_EDGE));
-    bar_check(6,L"全屏遮住任务栏时暂停",L,402,RW,TRUE);
-    label(L"没有可用的横向任务栏时，回到桌面活动。",L,435,RW,22,12,0,0,muted);
+    const wchar_t *filters[]={L"全部",L"起居与陪伴",L"玩具与惊喜",prefs.barOff&BAR_WALK?L"原地坐着":L"只巡逻"};
+    int bits=prefs.barOff&31;
+    wchar_t hint[96];
+    swprintf(hint,96,tr(barChoices[bits].hint),barChoices[bits].count);
+    heading(L"乐园活动",L"",321);
+    segmented(filters,BAR_FILTER,4,barChoices[bits].filter,L,346,RW,32,11);
+    raw_label(hint,L,378,RW,20,12,0,0,muted);
+    bar_check(5,L"连续追赶时躲到屏幕边缘",L,398,RW,!prefs.barAvoid && !(prefs.barOff&BAR_EDGE));
+    bar_check(6,L"全屏遮住任务栏时暂停",L,427,RW,TRUE);
+    label(L"没有可用的横向任务栏时，回到桌面活动。",L,457,RW,22,12,0,0,muted);
 }
 
 static BOOL startup;
@@ -798,6 +802,10 @@ static void activate(int id) {
     if(id>=SCOPE && id<SCOPE+3) prefs.scope=id-SCOPE;
     if(id>=BAR_SIZE && id<BAR_SIZE+3) prefs.barSize=sizeOrder[id-BAR_SIZE];
     if(id>=BAR_AVOID && id<BAR_AVOID+3) prefs.barAvoid=id-BAR_AVOID;
+    if(id>=BAR_FILTER && id<BAR_FILTER+4) {
+        static const int off[]={0,BAR_TOYS,BAR_DAILY,BAR_DAILY|BAR_TOYS};
+        prefs.barOff=(prefs.barOff&~(BAR_DAILY|BAR_TOYS))|off[id-BAR_FILTER];
+    }
     if(id>=BAR_OPTION && id<BAR_OPTION+7) prefs.barOff^=1<<(id-BAR_OPTION);
     if((id>=TAB && id<TAB+SECTION_COUNT) || id==SWITCH_INTERACTION) {
         if(id==SWITCH_INTERACTION) showHabits=!showHabits;

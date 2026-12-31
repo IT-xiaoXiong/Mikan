@@ -36,7 +36,7 @@ struct PerchZones: Equatable {
     }
 }
 
-enum TopScenario: Int {
+enum TopScenario: Int, CaseIterable {
     case notchPeek, topSleep, topRoam, vaultJump, notchTunnel, topEat, dodgeOpposite, notchHide
     case litter, bird, yarn, topWash, topHunt, tapIcon, topStretch
     case butterfly, fish, boxHide, topPuff

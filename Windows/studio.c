@@ -10,6 +10,7 @@
 #include "studio.h"
 #include "companion.h"
 #include "recipes.h"
+_Static_assert(ARRAYSIZE(templates)<=PERSONALITY_BASE,"Preset IDs overlap");
 
 // Only a committed recipe changes the desktop cat. Imports always start a
 // new draft and cannot overwrite the active recipe, even with the same name.
@@ -254,7 +255,7 @@ void studio_command(int id) {
     else if(id==STUDIO_SOCKS) draft.flags^=1;
     else if(id==STUDIO_PRESET) {
         int i=choose(id,traits,ARRAYSIZE(traits),-1);
-        if(i<0 || !cat_change(CAT_PRESET,10+i,&draft)) return;
+        if(i<0 || !cat_change(CAT_PRESET,PERSONALITY_BASE+i,&draft)) return;
     } else return;
     preview(TRUE,NULL);
 }

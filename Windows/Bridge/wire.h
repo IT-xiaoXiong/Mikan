@@ -3,7 +3,7 @@
 
 // Fixed-width data shared by the native host and the Swift reactor. No
 // OS pointers, handles, clipboard access or filesystem paths cross the ABI.
-enum { CAT_LIMIT=24, PHOTO_SIDE=72, CARD_BODY=2048, MAX_STEPS=16, WIRE_BYTES=65536 };
+enum { CAT_LIMIT=24, PERSONALITY_BASE=100, PHOTO_SIDE=72, CARD_BODY=2048, MAX_STEPS=16, WIRE_BYTES=65536 };
 enum {
     CAT_USE=1, CAT_DRAFT, CAT_PRESET, CAT_PHOTO, CAT_FORMAT, CAT_FIELDS,
     RULES_START, RULES_ADD, RULES_APPLY, RULE_DEMO, RULE_DEFAULT,

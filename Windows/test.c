@@ -568,7 +568,7 @@ static void recipes(void) {
     CHECK(back.pattern==1 && back.colors[0]==0xcc3333 && back.hat==4 && back.neck==1 && back.flags==14);
     pet_config(86,3,31,10,.85f);
     for(int i=0;i<8;i++) {
-        CHECK(cat_change(CAT_PRESET,10+i,&back));
+        CHECK(cat_change(CAT_PRESET,PERSONALITY_BASE+i,&back));
         CHECK(back.traits[1]>0 && back.traits[2]>0);
     }
     for(int i=0;i<7;i++) {
