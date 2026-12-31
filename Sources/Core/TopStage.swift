@@ -46,25 +46,6 @@ enum TopScenario: Int, CaseIterable {
     case sploot, startle, yawn, birdWatch, flutter
 }
 
-extension TopPlayOptions {
-    func allows(_ scene: TopScenario) -> Bool {
-        switch scene {
-        case .notchPeek: return notchZone && dailyLife
-        case .topSleep, .topEat, .drink, .litter: return trayZone && dailyLife
-        case .topWash, .loaf, .nuzzle, .caress, .knead, .shake, .scratch, .blep, .sneeze, .sploot, .yawn:
-            return (freeRoam || trayZone) && dailyLife
-        case .topStretch: return dailyLife && hasZone
-        case .bird, .yarn, .butterfly, .chase, .tail: return freeRoam && chaseAndToys
-        case .topHunt, .fish, .boxHide, .beg, .pray, .belly, .hiss, .startle, .birdWatch, .flutter: return (freeRoam || trayZone) && chaseAndToys
-        case .topPuff: return hasZone && chaseAndToys
-        case .tapIcon: return trayZone && chaseAndToys
-        case .topRoam: return freeRoam
-        case .vaultJump, .notchTunnel: return freeRoam && notchZone
-        default: return false
-        }
-    }
-}
-
 private struct TopCorridor {
     let zones: PerchZones
     let top: TopPlayOptions
@@ -95,17 +76,8 @@ private struct TopCorridor {
         // 按实际取整的画布对齐脚底。大号只对齐顶边，允许脚掌探出菜单栏。
         let scale = (size / 3.55 * canvasSpan).rounded() / canvasSpan
         let offset = delivery?.floor ?? pose?.fit.floor ?? 1.51
-        let headroom: Float
-        switch pose {
-        case .topStretch: headroom = size < 66 ? 1.75 : 2.4
-        case .sploot, .startle, .yawn, .birdWatch, .flutter: headroom = size < 66 ? 2.0 : 2.4
-        case .topPuff: headroom = 2.64
-        case .beg, .pray, .chase: headroom = size < 66 ? 2.46 : 2.96
-        case .caress, .knead, .belly, .tail, .sneeze, .scratch, .blep, .loaf, .nuzzle, .shake, .hiss, .drink:
-            headroom = size < 66 ? 1.86 : 2.4
-        case .notchPeek: headroom = size < 66 ? 1.54 : 1.75
-        default: headroom = size < 66 ? 1.54 : 2.31
-        }
+        let room = pose?.spec.headroom ?? (small:1.54,large:2.31)
+        let headroom = size < 66 ? room.small : room.large
         let clearance = delivery.map { max($0.headroom,size < 66 ? 1.62 : 2.05) } ?? headroom
         y = zones.taskbar || top.sizeMode == .fitNotch ? zones.barMinY + offset * scale :
             zones.barMaxY - clearance * scale
@@ -170,21 +142,10 @@ struct TopStage {
     private var peekUntil = Self.peekDuration
     private var peekBreak: Float = 0
     private var typingBegan: Float?
+    private static let stretch = TopScenario.topStretch.spec.duration.base
+    private static let napAndStretch = TopScenario.topSleep.spec.duration.base + stretch
     private var sceneDuration: Float {
-        switch scene {
-        case .notchPeek: return peekUntil
-        case .topRoam: return 10
-        case .topWash: return 4.8
-        case .topSleep: return 12*restScale
-        case .topStretch: return 2.2*restScale
-        case .fish: return 4.25
-        case .boxHide: return 4.15
-        case .topPuff: return 4.4
-        case .topHunt: return 3.6
-        case .yarn: return 9
-        case .topEat, .drink, .litter, .bird, .butterfly, .tapIcon: return .infinity // 由抵达时间决定结束时刻
-        default: return scene?.sharedPose?.duration ?? 12
-        }
+        scene?.spec.duration.seconds(peek:peekUntil,restScale:restScale) ?? 12
     }
     private var age: Float = 0
     private var actionAge: Float = 0
@@ -691,7 +652,7 @@ struct TopStage {
         // Otherwise pick another scene before heading home.
         let travelTime = max(0,z.trayZone.z-center.x)/600 + 1
         allowNap = top.scope != .both || o.habits.mode != .roam ||
-            visitAge + travelTime + (12+2.2)*restScale <= Self.visitLimit
+            visitAge + travelTime + Self.napAndStretch*restScale <= Self.visitLimit
         var next = manual
         if next == nil {
             if let scene {
@@ -702,7 +663,7 @@ struct TopStage {
                 // A nap begun near the end of a desktop visit still needs
                 // time to gather the paws and stretch before returning.
                 let wakeForHome = top.scope == .both && scene == .topSleep &&
-                    visitAge >= Self.visitLimit - 2.2*restScale && top.allows(.topStretch)
+                    visitAge >= Self.visitLimit - Self.stretch*restScale && top.allows(.topStretch)
                 let expired = (age > sceneDuration || wakeForHome) && !stay
                 let disabled = scene != .notchHide && !top.allows(scene) &&
                                (scene != .topRoam || (top.dailyLife && !held && crossing == nil))

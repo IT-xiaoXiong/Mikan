@@ -79,6 +79,13 @@ extension Checks {
                "Swift 桥接和 WAV 导出保留十九个音效编号，末尾追加轻提醒")
         expect(Demo.topSleep.rawValue == 13 && Demo.top.map(\.topScene) ==
                [.notchPeek,.topEat,.litter,.butterfly,.fish,.boxHide],"保留蜷睡预览编号并按顺序展示六种精选场景")
+        let catalog = TopActionSpec.catalog
+        let menuIDs = [0,5,33,8,1,14,11,19,20,21,22,26,27,28,29,34,36,
+                       15,16,17,9,10,12,18,23,24,25,32,31,30,13,2,35,37,38]
+        expect(catalog.count == TopScenario.allCases.count && Set(catalog.map(\.scene)) == Set(TopScenario.allCases) &&
+               TopScenario.activities.map(\.rawValue) == menuIDs && TopScenario.groups.flatMap(\.scenes) == TopScenario.activities &&
+               TopScenario.games == [.butterfly,.fish,.bird,.yarn,.boxHide,.tapIcon,.chase,.tail],
+               "静态清单覆盖全部场景，保留菜单与游戏顺序")
         let mapped = Set(TopScenario.activities.compactMap(\.pastime))
         let excluded = TopScenario.desktopOnlyPastimes
         expect(mapped.isDisjoint(with:excluded) && mapped.union(excluded) == Set(Pastime.allCases),

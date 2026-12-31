@@ -614,7 +614,7 @@ struct Companion {
         self.context = context
         screen = bounds
         nature = o.nature
-        temper.advance(dt,coat:o.coatIndex,asleep:sleeping)
+        temper.advance(dt,appearanceIdentity:o.appearanceIdentity,asleep:sleeping)
         wildlife = nil
         let pad = simd_min(V2(o.isLongHair ? 2.96 : 2.4, 2.83)*u,
                            V2(bounds.z-bounds.x,bounds.w-bounds.y)*0.45)

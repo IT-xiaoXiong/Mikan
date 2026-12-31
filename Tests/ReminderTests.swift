@@ -574,6 +574,21 @@ extension Checks {
         let script = try ActionScript(steps:steps)
         let decoded = try JSONDecoder().decode(ActionScript.self,from:JSONEncoder().encode(script))
         expect(decoded == script,"五种剧本动作与 30 秒上限")
+        var dispatcher = MessageDirector(rules:[],now:start)
+        var left = Motion(), right = Motion()
+        dispatcher.update(AgentPresence(state:.working,source:"QA",ttl:8),message:nil,now:start)
+        dispatcher.run(script)
+        let pulse = dispatcher.step(now:start,placement:.followCat)
+        dispatcher.apply(pulse,to:&left)
+        expect(left.delivery.scripted && !right.delivery.active && right.agentPresence.state == .idle,
+               "推进消息时钟与指定实例投递相互独立")
+        dispatcher.apply(pulse,to:&right)
+        left.cancelDelivery()
+        let nextPulse = dispatcher.step(now:at(1),placement:.followCat)
+        dispatcher.apply(nextPulse,to:&left)
+        expect(nextPulse.script == nil && right.delivery.scripted && !left.delivery.scripted &&
+               left.agentPresence.state == .working && left.agentPresence.ttl == 7,
+               "两实例共用只读状态，独立取消且下一帧不重播剧本")
         for bad in [[],Array(repeating:ScriptStep.wait(seconds:1),count:17),steps+[.wait(seconds:1)],
                     [.wait(seconds:-1)],[.move(side:"shell")],[.pose(kind:"fly",duration:1)],[.prop(kind:"exec",duration:2)]] {
             expect((try? ActionScript(steps:bad)) == nil,"拒绝无效剧本")

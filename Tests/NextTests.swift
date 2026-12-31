@@ -194,18 +194,29 @@ extension Checks {
                    "no late launch or broken landing on interruption \(interruption)")
         }
         var mind=Temper()
-        mind.advance(1,coat:3,asleep:false)
+        mind.advance(1,appearanceIdentity:"official-3",asleep:false)
         mind.notice(.rally,nature:.playful)
         mind.notice(.rally,nature:.playful)
         expect(mind.excitement>0.96 && mind.favorites(.playful,mayApproach:true).contains(.yawn),
                "rounds can lead to a tired yawn")
         mind.notice(.fright,nature:.shy)
         expect(mind.wary==1 && mind.excitement<0.2,"surprise overrides excitement")
-        mind.advance(120,coat:3,asleep:true)
+        mind.advance(120,appearanceIdentity:"official-3",asleep:true)
         expect(mind.wary<0.01 && mind.tired<0.01 && mind.favorites(.close,mayApproach:true).contains(.nuzzle),
                "mood fades and a close friend can ask for attention")
-        mind.advance(1,coat:2,asleep:false)
+        mind.advance(1,appearanceIdentity:"official-2",asleep:false)
         expect(mind.alone<2 && mind.tired==0,"changing cats resets short-lived feelings")
+        var firstCat = Options()
+        firstCat.activeCustomCat = CustomCatRecipe(id:"one")
+        var secondCat = firstCat
+        secondCat.activeCustomCat?.id = "two"
+        mind.advance(1,appearanceIdentity:firstCat.appearanceIdentity,asleep:false)
+        mind.notice(.stroke,nature:.close)
+        firstCat.activeCustomCat?.name = "桃桃"
+        mind.advance(1,appearanceIdentity:firstCat.appearanceIdentity,asleep:false)
+        expect(mind.comfort > 0.8 && firstCat.resolvedAppearance.identityKey == "custom-one","改昵称保留自己的心情")
+        mind.advance(1,appearanceIdentity:secondCat.appearanceIdentity,asleep:false)
+        expect(mind.comfort == 0 && mind.alone == 1,"切到同外观的另一只工坊猫不继承心情")
     }
 
     static func testCrossing() {

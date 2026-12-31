@@ -582,6 +582,8 @@ static void recipes(void) {
         CHECK(tick(0,0)->uniforms[64*4+3]==0);
     }
     CHECK(exchange(CAT_DRAFT,0,NULL,0));
+    cat.localID=37;
+    CHECK(cat_change(CAT_FORMAT,0,&cat) && cat.localID==37);
     CHECK(exchange(CAT_USE,1,&cat,sizeof(cat)));
     CHECK(tick(0,0)->uniforms[64*4+3]==1 && pet_preview(0,0,SIDE)->uniforms[63*4]==6);
     CHECK(exchange(CAT_USE,0,NULL,0));

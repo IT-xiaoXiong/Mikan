@@ -16,6 +16,7 @@ typedef struct {
     float traits[5];
     uint16_t name[64];
     uint32_t eye2; // 0 = 同色，0x01RRGGBB = 自定义右眼
+    uint32_t localID; // 本地档案编号，0 仅用于未保存的草稿，不进入分享码
 } WireCat;
 typedef struct { uint16_t key[32], value[128]; } WireField;
 typedef struct { WireField pair[WIRE_FIELD_COUNT]; } WireFields;

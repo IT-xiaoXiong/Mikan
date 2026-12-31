@@ -12,10 +12,10 @@ struct Temper {
     private(set) var tired: Float = 0
     private(set) var impatient: Float = 0
     private(set) var alone: Float = 0
-    private var coat: Int?
+    private var appearanceIdentity: String?
 
-    mutating func advance(_ dt: Float, coat id: Int, asleep: Bool) {
-        if coat != id { self = Temper(); coat = id }
+    mutating func advance(_ dt: Float, appearanceIdentity id: String, asleep: Bool) {
+        if appearanceIdentity != id { self = Temper(); appearanceIdentity = id }
         // Stable against frame rate and against time spent paused.
         let decay = exp(-dt/42)
         comfort *= decay

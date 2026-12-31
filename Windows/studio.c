@@ -14,13 +14,14 @@ _Static_assert(ARRAYSIZE(templates)<=PERSONALITY_BASE,"Preset IDs overlap");
 
 // Only a committed recipe changes the desktop cat. Imports always start a
 // new draft and cannot overwrite the active recipe, even with the same name.
-typedef struct { int count,active; WireCat cats[CAT_LIMIT]; } Catalog;
+typedef struct { int count,active; WireCat cats[CAT_LIMIT]; uint32_t lastID; } Catalog;
+_Static_assert(offsetof(WireCat,eye2)==180 && offsetof(WireCat,localID)==184,"Legacy cat layout changed");
 static Catalog catalog={.active=-1};
 static BOOL opened,dirty;
 static int page,editing;
 static WireCat draft;
 static const wchar_t *feedback;
-static const wchar_t *store=L"CatCatalog2";
+static const wchar_t *store=L"CatCatalog3";
 
 BOOL studio_open(void) {return opened;}
 int studio_count(void) {return catalog.count;}
@@ -40,21 +41,32 @@ static void use_active(void) {
 }
 void studio_load(void) {
     Catalog old={0};
-    if(!load_data(store,&old,sizeof(old))) {
-        // v1 档案每只猫恰好少末尾的 eye2，按旧步长复制，保存时再升级。
-        struct { int count,active; BYTE cats[CAT_LIMIT][offsetof(WireCat,eye2)]; } legacy;
-        if(!load_data(L"CatCatalog1",&legacy,sizeof(legacy))) return;
+    BOOL migrate=!load_data(store,&old,sizeof(old));
+    if(migrate) {
+        // v1 没有右眼，v2 没有档案号。按各自原始步长迁移，不改变顺序和选中项。
+        struct { int count,active; BYTE cats[CAT_LIMIT][offsetof(WireCat,localID)]; } legacy;
+        unsigned stride=offsetof(WireCat,localID);
+        if(!load_data(L"CatCatalog2",&legacy,sizeof(legacy))) {
+            stride=offsetof(WireCat,eye2);
+            if(!load_data(L"CatCatalog1",&legacy,offsetof(Catalog,cats)+CAT_LIMIT*stride)) return;
+        }
         old.count=legacy.count;
         old.active=legacy.active;
-        for(int i=0;i<CAT_LIMIT;i++) memcpy(&old.cats[i],legacy.cats[i],sizeof(legacy.cats[i]));
+        for(int i=0;i<CAT_LIMIT;i++) {
+            memcpy(&old.cats[i],(BYTE*)legacy.cats+i*stride,stride);
+            if(i<old.count) old.cats[i].localID=++old.lastID;
+        }
     }
     if(old.count<0 || old.count>CAT_LIMIT) return;
+    catalog.lastID=old.lastID;
     for(int i=0;i<old.count;++i) {
         WireCat c=old.cats[i];
         if(!cat_valid(&c)) continue;
         if(i==old.active) catalog.active=catalog.count;
         catalog.cats[catalog.count++]=c;
     }
+    if(migrate && !save_data(store,&catalog,sizeof(catalog)))
+        MessageBoxW(panel,tr(L"无法保存猫咪。请检查用户设置的写入权限。"),L"Mikan",MB_ICONWARNING);
     use_active();
 }
 static BOOL commit_catalog(const Catalog *next) {
@@ -126,6 +138,7 @@ static void commit_draft(BOOL remove) {
     } else {
         if(!cat_valid(&draft)) {feedback=L"昵称需要 1–8 个字。"; return;}
         if(editing<0 && next.count==CAT_LIMIT) {feedback=L"已保存 24 只猫，请先删除一只再领养。";return;}
+        draft.localID=editing<0 ? ++next.lastID : next.cats[editing].localID;
         next.active=editing<0?next.count++:editing;
         next.cats[next.active]=draft;
     }
@@ -239,6 +252,7 @@ void studio_command(int id) {
         int chosen=choose(id,templates,ARRAYSIZE(templates),-1);
         WireCat sample={0};
         if(chosen<0 || !cat_change(CAT_PRESET,chosen,&sample)) return;
+        sample.localID=draft.localID;
         sample.hat=draft.hat; sample.neck=draft.neck;
         sample.flags=(sample.flags&~12)|(draft.flags&12);
         memcpy(sample.traits,draft.traits,sizeof(draft.traits));

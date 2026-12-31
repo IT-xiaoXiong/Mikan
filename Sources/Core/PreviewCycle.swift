@@ -229,25 +229,7 @@ struct PreviewCycle {
                                  leftZone:V4(0,n.y,n.x,n.w),trayZone:V4(n.z,n.y,312,n.w),
                              ownStatusIcon:scene == .tapIcon ? Self.pawIcon : nil)
             #endif
-            let period: Float
-            switch scene {
-            case .notchPeek: period = TopStage.peekDuration
-            case .vaultJump: period = 1.6
-            case .topEat: period = 10.12
-            case .litter: period = .infinity
-            case .bird: period = 3.75
-            case .yarn: period = 9
-            case .butterfly: period = 5.1
-            case .fish: period = 4.24
-            case .boxHide: period = 4.16
-            case .topWash: period = 4.8
-            case .topHunt: period = 3.6
-            case .topStretch: period = 2.2
-            case .topPuff: period = 4.4
-            case .tapIcon: period = 3.4
-            case .drink: period = 9.8
-            default: period = scene.sharedPose?.duration ?? 10
-            }
+            let period = scene.spec.previewPeriod
             let time = period.isFinite ? t.truncatingRemainder(dividingBy:period) : t
             var preview = options
             preview.top = TopPlayOptions(scope:.topOnly,avoidance:.none)

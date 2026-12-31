@@ -79,12 +79,17 @@ struct AgentPresencePool {
         slots = slots.filter { $0.value.end > now }
     }
 
-    mutating func takeCurrent(now: Date) -> AgentPresence {
+    func current(now: Date) -> AgentPresence {
         guard let first = ranked.first else { return AgentPresence() }
         var value = first.value
+        value.ttl = Float(first.end.timeIntervalSince(now))
+        return value
+    }
+
+    mutating func takeCurrent(now: Date) -> AgentPresence {
+        let value = current(now:now)
         // 只把庆祝交给动画一次。暂停恢复或高优先级来源离开时，仍保留原状态与到期时间。
         if value.state == .done { slots[value.source]?.value.celebrated = true }
-        value.ttl = Float(first.end.timeIntervalSince(now))
         return value
     }
 }

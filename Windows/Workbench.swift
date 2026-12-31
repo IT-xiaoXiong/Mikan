@@ -33,7 +33,7 @@ private extension WireCat {
         let v = traits
         guard let p = CatPattern(rawValue:Int(pattern)), let h = CatHat(rawValue:Int(hat)),
               let n = CatNeck(rawValue:Int(neck)), flags >= 0, flags < 512, flags & 255 < 192 else { return nil }
-        var cat = CustomCatRecipe(id:"custom",name:readString(name),pattern:p,
+        var cat = CustomCatRecipe(id:String(localID),name:readString(name),pattern:p,
             fur:RGBColor(colors.0),pat1:RGBColor(colors.1),pat2:RGBColor(colors.2),eye:RGBColor(colors.3),
             eye2:eye2 == 0 ? nil : RGBColor(eye2),hat:h,neck:n,
             personality:CatPersonality(appetite:v.0,playfulness:v.1,laziness:v.2,affection:v.3,shyness:v.4))
@@ -43,6 +43,7 @@ private extension WireCat {
     }
     init(_ r: CustomCatRecipe) {
         self.init()
+        localID = UInt32(r.id) ?? 0
         pattern = Int32(r.pattern.rawValue)
         hat = Int32(r.hat.rawValue)
         neck = Int32(r.neck.rawValue)

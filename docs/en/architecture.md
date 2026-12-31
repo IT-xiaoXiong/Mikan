@@ -75,6 +75,8 @@ An optional preference controls the Dock icon and defaults to visible for older 
 
 The [shared action library](../../Sources/Core/SharedActions.swift) maps 29 desktop previews and walking to the menu bar or taskbar, with 35 scenes in total. Map each new activity or document its desktop geometry in `desktopOnlyPastimes`. Each tab previews its own setting. `Motion.onTop` routes shared requests to the current location, while `triggerTop` explicitly targets the bar. Both locations reuse pose curves, timing and audio thresholds. Typing and window visits stay on the desktop. Drives and scene transitions take priority over the rotation of unused actions.
 
+The top menus, zone rules, preview periods and clearance come from `TopActionSpec.catalog`. A host advances the clock once with `MessageDirector.step` and applies the resulting `DirectorPulse` to selected motion instances. Mood follows the profile ID. Windows migrates the two older record sizes into `CatCatalog3` with persistent local IDs.
+
 The cat lowers its tail while walking and running. Fitted mode starts at 3.02 model units, accounts for the height and foot position of each action and rounds the canvas down before computing the effective size. Peeking adds a 1.12× multiplier. The larger sizes align to the top edge only. Actions, props and sounds share the simulation clock. Yarn bounces off the notch and screen edges with a restitution coefficient of 0.84. The menu and scheduler both use `TopPlayOptions.allows` to filter scenes.
 
 - An approaching pointer can pass over the cat. Slow retreat holds the heading. Once the pointer stops, the simulator plans a return arc from the actual stopping point.

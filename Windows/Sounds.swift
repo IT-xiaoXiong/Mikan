@@ -10,7 +10,7 @@ import Foundation
             return "L" + String(decoding:try encoder.encode(name),as:UTF8.self)
         }
         func taskbarLabel(_ scene: TopScenario) -> String {
-            scene == .notchPeek ? "边缘偷看" : scene == .tapIcon ? "拍托盘图标" : scene.name
+            scene.spec.taskbarName
         }
         var rows = "static const struct { int kind; const wchar_t *name, *group; int shared; } toys[] = {\n"
         for group in Pastime.menu {
