@@ -453,10 +453,33 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    // 常规模式和仅菜单栏模式共用标准响应链，编辑命令交给当前窗口的第一响应者。
+    private func installMainMenu() {
+        let menu = NSMenu()
+        let app = NSMenu(title:"Mikan")
+        menu.addItem(withTitle:"Mikan",action:nil,keyEquivalent:"").submenu = app
+        app.addItem(withTitle:tr("蜜柑设置…"),action:#selector(showSettings),keyEquivalent:",").target = self
+        app.addItem(.separator())
+        app.addItem(withTitle:tr("退出蜜柑"),action:#selector(quit),keyEquivalent:"q").target = self
+
+        let edit = NSMenu(title:tr("编辑"))
+        menu.addItem(withTitle:edit.title,action:nil,keyEquivalent:"").submenu = edit
+        edit.addItem(withTitle:tr("撤销"),action:NSSelectorFromString("undo:"),keyEquivalent:"z")
+        edit.addItem(withTitle:tr("重做"),action:NSSelectorFromString("redo:"),keyEquivalent:"z")
+            .keyEquivalentModifierMask = [.command,.shift]
+        edit.addItem(.separator())
+        edit.addItem(withTitle:tr("剪切"),action:#selector(NSText.cut(_:)),keyEquivalent:"x")
+        edit.addItem(withTitle:tr("复制"),action:#selector(NSText.copy(_:)),keyEquivalent:"c")
+        edit.addItem(withTitle:tr("粘贴"),action:#selector(NSText.paste(_:)),keyEquivalent:"v")
+        edit.addItem(withTitle:tr("全选"),action:#selector(NSText.selectAll(_:)),keyEquivalent:"a")
+        NSApp.mainMenu = menu
+    }
+
     @MainActor private func applyDeskRules(_ rules: DeskRules) {
         let english=rules.language.usesEnglish
         if originalTitles.isEmpty || Interface.english != english {
             Interface.english=english
+            installMainMenu()
             settings?.title=tr("蜜柑设置")
             if let menu=item.menu {
                 translateMenu(menu)

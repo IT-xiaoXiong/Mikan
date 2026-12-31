@@ -265,12 +265,28 @@ func verifyCustomActions(_ prefs: Preferences, pet: Desktop, settings: NSWindow,
         draft.preview(on:prefs.reminders)
         try await capture("preview",withCat:true)
         guard pet.qaScriptStep != nil, pet.topScene == nil else { exit(159) }
-        // 在自己的 Sheet 内直接键入，不读系统剪贴板。错误与取消都不改变原稿。
+        // 系统可能追加听写、表情等菜单项，仅核对应用注册的命令和响应链。
+        let commands = ["undo:":"z","redo:":"z","cut:":"x","copy:":"c","paste:":"v","selectAll:":"a"]
+        guard let main = NSApp.mainMenu, let edit = main.items.first(where:{ $0.title == tr("编辑") })?.submenu,
+              commands.allSatisfy({ action,key in
+                  edit.items.contains { $0.action == NSSelectorFromString(action) && $0.target == nil &&
+                      $0.keyEquivalent.lowercased() == key &&
+                      $0.keyEquivalentModifierMask == (action == "redo:" ? [.command,.shift] : .command) }
+              }), main.items.first?.submenu?.items.contains(where:{ $0.keyEquivalent == "q" }) == true else {
+            for menu in NSApp.mainMenu?.items ?? [] {
+                print("Menu",menu.title)
+                for item in menu.submenu?.items ?? [] {
+                    print(item.title,item.keyEquivalent,item.keyEquivalentModifierMask.rawValue,item.action as Any,item.target as Any)
+                }
+            }
+            exit(188)
+        }
+        // 只向自己的 Sheet 发送真实编辑按键，命令使用私有粘贴板。
         func importText(_ value: String, label: String, checkCancel: Bool = false) async throws {
             sheet.makeKey()
             clickWindow(sheet,x:180,y:70)
             try await Task.sleep(for:.milliseconds(600))
-            guard let dialog = sheet.attachedSheet, let editor = dialog.firstResponder as? NSTextView,
+            guard let dialog = sheet.attachedSheet, let editor = dialog.firstResponder as? PlainTextEditor.Editor,
                   editor.isEditable, editor.string.isEmpty,
                   editor.responds(to:#selector(NSTextView.pasteAsPlainText(_:))) else {
                 print("Import window or editor missing",sheet.attachedSheet as Any,sheet.attachedSheet?.firstResponder as Any)
@@ -280,14 +296,35 @@ func verifyCustomActions(_ prefs: Preferences, pet: Desktop, settings: NSWindow,
                 try await captureFrames([dialog.windowNumber:"skit-\(language)-import-empty"])
             }
             dialog.makeKey()
-            editor.insertText("…",replacementRange:editor.selectedRange())
-            try await Task.sleep(for:.milliseconds(100))
-            guard !editor.isAutomaticQuoteSubstitutionEnabled, !editor.isAutomaticDashSubstitutionEnabled else {
-                print("Smart substitutions still enabled in the import editor"); exit(187)
+            guard !editor.isAutomaticQuoteSubstitutionEnabled, !editor.isAutomaticDashSubstitutionEnabled,
+                  !editor.isAutomaticSpellingCorrectionEnabled, editor.allowsUndo else { exit(187) }
+            editor.editingPasteboard = board
+            func press(_ key: String, _ code: UInt16, shift: Bool = false) async throws {
+                let event = NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:shift ? [.command,.shift] : .command,
+                    timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:dialog.windowNumber,context:nil,
+                    characters:key,charactersIgnoringModifiers:key,isARepeat:false,keyCode:code)!
+                guard dialog.firstResponder === editor, editor.performKeyEquivalent(with:event) else { exit(189) }
+                try await Task.sleep(for:.milliseconds(70))
             }
-            editor.insertText(value,replacementRange:NSRange(location:0,length:1))
-            try await Task.sleep(for:.milliseconds(250))
+            board.clearContents()
+            board.setString(value,forType:.string)
+            try await press("v",9)
             guard editor.string == value else { exit(179) }
+            try await press("a",0)
+            guard editor.selectedRange() == NSRange(location:0,length:value.utf16.count) else { exit(190) }
+            board.clearContents()
+            try await press("c",8)
+            guard board.string(forType:.string) == value else { exit(191) }
+            board.clearContents()
+            try await press("x",7)
+            guard editor.string.isEmpty, board.string(forType:.string) == value else { exit(192) }
+            try await press("z",6)
+            guard editor.string == value else { exit(193) }
+            try await press("Z",6,shift:true)
+            guard editor.string.isEmpty else { exit(194) }
+            try await press("z",6)
+            guard editor.string == value else { exit(195) }
+            print("Verified Cmd-V/A/C/X/Z, Shift-Cmd-Z and final undo",label)
             if !checkCancel, #available(macOS 14.4, *) {
                 try await captureFrames([dialog.windowNumber:"skit-\(language)-import-\(label)"])
             }
@@ -1219,7 +1256,7 @@ func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NS
             }
             guard view.presented > 2 else { exit(48) }
             if tab == 2 {
-                guard let editor = find(RecipeEditor.Editor.self,in:host), editor.isEditable,
+                guard let editor = find(PlainTextEditor.Editor.self,in:host), editor.isEditable,
                       !editor.isAutomaticQuoteSubstitutionEnabled, !editor.isAutomaticDashSubstitutionEnabled,
                       window.firstResponder === editor else { exit(51) }
                 editor.insertText("替换这段文字",replacementRange:editor.selectedRange())

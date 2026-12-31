@@ -195,7 +195,6 @@ struct CustomActionSheet: View {
 private struct SkitImportSheet: View {
     let draft: CustomActionDraft
     @Environment(\.dismiss) private var dismiss
-    @FocusState private var focused: Bool
     @State private var text = ""
     @State private var issue = ""
 
@@ -204,26 +203,15 @@ private struct SkitImportSheet: View {
             Text(tr("导入 JSON 或分享码")).font(.title2.bold())
             Text(tr("按 ⌘V 粘贴 AI 回复或 MIKANACT1- 分享码。可先编辑，导入后生成新草稿。"))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            TextEditor(text:$text)
-                .font(.system(size:13,design:.monospaced))
-                .disableAutocorrection(true).focused($focused)
-                .accessibilityLabel(tr("短剧内容"))
-                .scrollContentBackground(.hidden)
-                .padding(10).frame(height:206)
+            PlainTextEditor(text:$text,label:tr("短剧内容"))
+                .padding(6).frame(height:206)
                 .background(Color(nsColor:.textBackgroundColor),in:RoundedRectangle(cornerRadius:9))
-                .overlay(RoundedRectangle(cornerRadius:9).stroke(.secondary.opacity(0.35)))
-                // Sheet 获得焦点时窗口可能尚未成为 keyWindow。只配置实际开始编辑的文本框。
-                .onReceive(NotificationCenter.default.publisher(for:NSText.didBeginEditingNotification)) { event in
-                    guard focused, let editor = event.object as? NSTextView, editor === editor.window?.firstResponder else { return }
-                    editor.isAutomaticQuoteSubstitutionEnabled = false
-                    editor.isAutomaticDashSubstitutionEnabled = false
-                    editor.isAutomaticTextReplacementEnabled = false
-                }
+                .clipShape(RoundedRectangle(cornerRadius:9))
+                .overlay(RoundedRectangle(cornerRadius:9).stroke(.secondary.opacity(0.35)).allowsHitTesting(false))
             HStack {
-                // 菜单栏应用没有常驻编辑菜单，仅在用户明确按下 ⌘V 或点按钮时交给文本框粘贴。
                 Button(tr("粘贴")) {
                     NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)),to:nil,from:nil)
-                }.keyboardShortcut("v",modifiers:.command)
+                }
                 if !issue.isEmpty {
                     Text(issue).font(.caption).foregroundStyle(.red).lineLimit(2)
                 }
@@ -243,7 +231,6 @@ private struct SkitImportSheet: View {
             }
         }
         .padding(24).frame(width:520)
-        .onAppear { focused = true }
     }
 }
 

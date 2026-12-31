@@ -2,30 +2,6 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-// 蜜柑没有常驻的“编辑”菜单。只在工坊文本框有焦点时转发标准编辑命令。
-final class CatStudioWindow: NSWindow {
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
-        guard let editor = firstResponder as? NSTextView, flags == .command || flags == [.command,.shift]
-        else { return super.performKeyEquivalent(with:event) }
-        let key = event.charactersIgnoringModifiers?.lowercased()
-        if key == "z" {
-            if flags.contains(.shift) { editor.undoManager?.redo() }
-            else { editor.undoManager?.undo() }
-            return true
-        }
-        guard flags == .command else { return super.performKeyEquivalent(with:event) }
-        switch key {
-        case "a": editor.selectAll(nil)
-        case "c": editor.copy(nil)
-        case "x": editor.cut(nil)
-        case "v": editor.pasteAsPlainText(nil)
-        default: return super.performKeyEquivalent(with:event)
-        }
-        return true
-    }
-}
-
 // 直接从拖放粘贴板读取 Finder 文件或图片字节，拖放会话结束后不再访问粘贴板。
 final class CatStudioHost: NSHostingView<CatStudioView> {
     static let imageTypes = [NSPasteboard.PasteboardType.fileURL,.png,.tiff] +
@@ -52,54 +28,6 @@ final class CatStudioHost: NSHostingView<CatStudioView> {
             return false
         }
         return true
-    }
-}
-
-// 保留 JSON 直引号、分享码中的连字符和多行原文。
-struct RecipeEditor: NSViewRepresentable {
-    @Binding var text: String
-
-    // 从性格页切换时，SwiftUI 可能先创建编辑器再将它装入窗口。
-    final class Editor: NSTextView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            guard window != nil else { return }
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.window?.makeFirstResponder(self)
-            }
-        }
-    }
-
-    final class Coordinator: NSObject, NSTextViewDelegate {
-        let text: Binding<String>
-        init(_ text: Binding<String>) { self.text = text }
-        func textDidChange(_ notification: Notification) {
-            if let editor = notification.object as? NSTextView { text.wrappedValue = editor.string }
-        }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator($text) }
-
-    func makeNSView(context: Context) -> NSScrollView {
-        let scroll = Editor.scrollableTextView()
-        let editor = scroll.documentView as! NSTextView
-        editor.isRichText = false
-        editor.isAutomaticQuoteSubstitutionEnabled = false
-        editor.isAutomaticDashSubstitutionEnabled = false
-        editor.isAutomaticTextReplacementEnabled = false
-        editor.isAutomaticSpellingCorrectionEnabled = false
-        editor.allowsUndo = true
-        editor.font = .monospacedSystemFont(ofSize:12,weight:.regular)
-        editor.textContainerInset = NSSize(width:4,height:7)
-        editor.setAccessibilityLabel(tr("AI 回复或猫咪分享码"))
-        editor.delegate = context.coordinator
-        return scroll
-    }
-
-    func updateNSView(_ scroll: NSScrollView, context: Context) {
-        let editor = scroll.documentView as! NSTextView
-        if !editor.hasMarkedText(), editor.string != text { editor.string = text }
     }
 }
 

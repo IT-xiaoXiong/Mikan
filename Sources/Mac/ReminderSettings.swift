@@ -379,7 +379,7 @@ private struct ReminderEditor: View {
                     }
                 }
                 Text(tr("粘贴含 steps 的 JSON 剧本，最多 16 步、30 秒。")).font(.caption)
-                TextEditor(text:$script).font(.system(.body,design:.monospaced)).frame(height:86)
+                PlainTextEditor(text:$script,label:tr("编辑剧本"),autofocus:false).frame(height:86)
             }
             HStack {
                 Toggle("强提醒",isOn:$rule.sticky)

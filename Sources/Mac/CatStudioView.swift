@@ -60,7 +60,7 @@ final class CatStudioDraft: ObservableObject {
         original = recipe
         draft = CatStudioDraft(recipe)
         self.store = store
-        let window = CatStudioWindow(contentRect:NSRect(origin:.zero,size:CatStudioView.size),
+        let window = NSWindow(contentRect:NSRect(origin:.zero,size:CatStudioView.size),
                               styleMask:[.titled,.closable,.fullSizeContentView],backing:.buffered,defer:false)
         super.init(window:window)
         window.title = "捏猫工坊"
@@ -350,7 +350,7 @@ struct CatStudioView: View {
                     } else { draft.report("剪贴板中没有文字，请先复制回复或分享码。",failed:true) }
                 }.controlSize(.small)
             }
-            RecipeEditor(text:$draft.reply)
+            PlainTextEditor(text:$draft.reply,label:tr("AI 回复或猫咪分享码"))
                 .frame(height:88)
                 .clipShape(RoundedRectangle(cornerRadius:8))
                 .overlay(RoundedRectangle(cornerRadius:8).stroke(.secondary.opacity(0.3)).allowsHitTesting(false))
