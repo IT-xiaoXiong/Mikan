@@ -44,7 +44,7 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 "$qa" --preview-ginkgo --navigation-run --english
 ```
 
-短剧测试使用独立偏好域，向空白导入弹窗直接输入带围栏的 AI 回复或分享码，检查错误提示、取消保留原稿及导入结果。试演时检查追蝶、道具收势、拍球与说话。检查 `.build/skit-*.png`、`.build/filter-*.png` 和 `.build/studio-chin-on.png`。
+短剧测试在空白导入弹窗使用独立粘贴板，发送 ⌘V、⌘A、⌘C、⌘X、⌘Z 和 ⇧⌘Z，检查错误提示、原稿保护与撤销后导入。导航测试拖动自定义顶部尺寸滑块，检查 `.build/top-custom-size.png`。提醒测试覆盖 32、64、120、184 pt 的气泡和面板净空。试演时检查追蝶、道具收势、拍球与说话。检查 `.build/skit-*.png`、`.build/filter-*.png` 和 `.build/studio-chin-on.png`。
 
 - 第一次仅向测试应用自身的事件队列发送左、右、中键和滚轮事件，确认对应动作并载入二十种合成音效。
 - 第二次预热后回放约六秒鼠标轨迹。用同一块屏幕多次比较 `present` 显示间隔。`callback` 是显示回调间隔，`main work` 记录主线程在该次回调里的耗时。后台等候显示缓冲区的时间记在 `drawable wait`，后续编码耗时记在 `encode`。离线 MP4 帧率不能代表桌面实际表现。

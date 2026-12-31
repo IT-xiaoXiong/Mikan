@@ -86,6 +86,16 @@ extension Checks {
         o.top.sizeMode = .keepSize
         advance(1,work,bar)
         expect(pet.effectiveSize == o.size && pet.pose.renderSize == o.size,"保持桌面原尺寸")
+        o.top.sizeMode = .custom
+        for size: Float in [32,64,120,184] {
+            o.top.customSize = size
+            advance(1,work,bar)
+            expect(pet.effectiveSize == size && pet.pose.renderSize == size && pet.topStage.effectiveSize(options:o,perch:bar) == size,
+                   "自定义顶部体型实时生效 \(size) pt")
+            var preview = PreviewCycle(options:o,topPreview:.notchPeek)
+            let pose = preview.sample(0.4)
+            expect(pose.renderSize == size && preview.motion.onTop,"乐园预览使用自定义体型 \(size) pt")
+        }
         var tall = bar
         tall.barHeight = 38
         tall.barMinY = tall.barMaxY - 38

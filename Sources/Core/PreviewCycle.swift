@@ -133,6 +133,11 @@ struct PreviewCycle {
     // 设置页的完整顶部菜单复用场景本身，不追加或重排双端 Demo 编号。
     var topPreview: TopScenario?
     var previewScene: TopScenario? { topPreview ?? demo.topScene }
+    // 固定的微型走廊容不下184 pt 的猫在刘海两侧落脚。自定义档使用宽舞台，滑动时只变体型。
+    var customTopPreview: Bool { topPreview != nil && options.top.sizeMode == .custom }
+    private var stageWidth: Float { customTopPreview ? 1248 : 312 }
+    var stageNotch: V4 { customTopPreview ? V4(544,168,704,200) : Self.notch }
+    var stageIcon: V4 { customTopPreview ? V4(1194,172,1218,196) : Self.pawIcon }
     var motion=Motion()
     var activity=ActivityPreview()
     var player=LessonPlayer()
@@ -220,19 +225,24 @@ struct PreviewCycle {
         }
         if let scene = previewScene {
             // 预览使用独立的虚拟菜单栏，不受真实光标和区域开关影响。
+            let width = stageWidth
             #if os(WASI)
             // The taskbar has two outer edges and no camera cutout.
-            let bar = PerchZones.taskbar(width:312,height:360,edge:1,thickness:32)
+            let bar = PerchZones.taskbar(width:width,height:360,edge:1,thickness:32)
             #else
-            let n = Self.notch
+            let n = stageNotch
             let bar = PerchZones(barMinY:n.y,barMaxY:n.w,barHeight:n.w-n.y,notch:n,
-                                 leftZone:V4(0,n.y,n.x,n.w),trayZone:V4(n.z,n.y,312,n.w),
-                             ownStatusIcon:scene == .tapIcon ? Self.pawIcon : nil)
+                                 leftZone:V4(0,n.y,n.x,n.w),trayZone:V4(n.z,n.y,width,n.w),
+                             ownStatusIcon:scene == .tapIcon ? stageIcon : nil)
             #endif
             let period = scene.spec.previewPeriod
             let time = period.isFinite ? t.truncatingRemainder(dividingBy:period) : t
             var preview = options
             preview.top = TopPlayOptions(scope:.topOnly,avoidance:.none)
+            if customTopPreview {
+                preview.top.sizeMode = .custom
+                preview.top.customSize = options.top.customSize
+            }
             let ended = scene == .litter && motion.topStage.scenario != .litter &&
                         motion.topStage.scenario != .vaultJump
             if time < lastSample || !motion.onTop || ended {
@@ -246,13 +256,13 @@ struct PreviewCycle {
                 case .birdWatch, .flutter: x = 62
                 default: x = 53
                 }
-                motion.place(at:V2(x - 1.04*preview.unit,64),preview)
+                motion.place(at:V2(x*(width/312) - 1.04*preview.unit,64),preview)
                 motion.triggerTop(scene)
                 lastSample = time
             }
             let dt = min(0.05,time-lastSample) * (scene == .vaultJump ? 0.45 : 1)
             motion.step(dt,mouse:V2(108+96*sin(t*1.4),32),
-                        bounds:V4(0,0,312,200),options:preview,perch:bar)
+                        bounds:V4(0,0,width,200),options:preview,perch:bar)
             lastSample = time
             return motion.pose
         }

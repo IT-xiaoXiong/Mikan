@@ -11,6 +11,7 @@ struct PerchZones: Equatable {
     // A shelf above the Windows taskbar only protects its own strip. The
     // entire desktop above it remains available for ordinary pointer use.
     var taskbar = false
+    var topTaskbar = false
     func protects(_ mouse: V2) -> Bool {
         mouse.y >= barMinY-22 && (!taskbar || mouse.y <= barMaxY+12)
     }
@@ -27,7 +28,7 @@ struct PerchZones: Equatable {
         let floor = abs(edge) == 1 ? thickness : height-h
         return PerchZones(barMinY:floor,barMaxY:floor+h,barHeight:h,notch:nil,
                           leftZone:V4(0,floor,width/2,floor+h),trayZone:V4(width/2,floor,width,floor+h),
-                          menuBarHidden:edge < 0,taskbar:true)
+                          menuBarHidden:edge < 0,taskbar:true,topTaskbar:abs(edge) == 2)
     }
 
     var midX: Float {
@@ -52,8 +53,9 @@ private struct TopCorridor {
     let size: Float
     let y: Float
     var unit: Float { size / 3.55 }
-    var left: Float { zones.leftZone.x + 3 * unit }
-    var right: Float { zones.trayZone.z - 3 * unit }
+    private var margin: Float { min(3*unit,(zones.trayZone.z-zones.leftZone.x)*0.5) }
+    var left: Float { zones.leftZone.x + margin }
+    var right: Float { zones.trayZone.z - margin }
     func dish(_ kind: WorldActorKind) -> V2 {
         let margin = (kind == .litter ? 2.6 : 1.5) * unit
         var x = zones.trayZone.z - margin
@@ -78,8 +80,12 @@ private struct TopCorridor {
         let offset = delivery?.floor ?? pose?.fit.floor ?? 1.51
         let room = pose?.spec.headroom ?? (small:1.54,large:2.31)
         let headroom = size < 66 ? room.small : room.large
-        let clearance = delivery.map { max($0.headroom,size < 66 ? 1.62 : 2.05) } ?? headroom
-        y = zones.taskbar || top.sizeMode == .fitNotch ? zones.barMinY + offset * scale :
+        // 自定义大号也可远大于桌面猫，跨刘海递送时按奔跑的耳尖高度留白。
+        let messageRoom: Float = size < 66 ? 1.62 : top.sizeMode == .custom ? 2.31 : 2.05
+        let clearance = delivery.map { max($0.headroom,messageRoom) } ?? headroom
+        // 上置任务栏的大号自定义猫与 Mac 一样沿屏幕顶边定位，下置任务栏始终对齐脚底。
+        let floorAligned = zones.taskbar && !(zones.topTaskbar && top.sizeMode == .custom)
+        y = floorAligned || top.sizeMode == .fitNotch ? zones.barMinY + offset * scale :
             zones.barMaxY - clearance * scale
     }
 
@@ -205,6 +211,7 @@ struct TopStage {
     func effectiveSize(options o: Options, perch: PerchZones) -> Float {
         guard active else { return o.size }
         switch o.top.sizeMode {
+        case .custom: return o.top.customSize
         case .keepSize: return o.size
         case .cozy: return min(o.size,max(54,perch.corridorHeight * 1.65))
         case .fitNotch:

@@ -410,6 +410,7 @@ static void configure(void) {
     int flags=motion_flags(&prefs) | (agent_workmates()<<WORKMATE_SHIFT);
     topSpeed=pet_config(prefs.size,prefs.coat,flags,prefs.wait,prefs.energy/100.f);
     pet_event(BAR_OPTIONS,prefs.barOff,prefs.barSize,prefs.barAvoid);
+    pet_event(BAR_SIZE_PT,prefs.customBarSize,0,0);
     swprintf(tray.szTip, ARRAYSIZE(tray.szTip), tr(L"%ls%ls · 右键打开菜单"),
              paused ? tr(L"已暂停 · ") : L"", studio_active()>=0?studio_cat(studio_active())->name:pet_name(prefs.coat));
     if (added) Shell_NotifyIconW(NIM_MODIFY, &tray);

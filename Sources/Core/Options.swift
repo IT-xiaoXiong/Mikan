@@ -51,7 +51,7 @@ enum ActivityScope: Int, Codable, CaseIterable {
 }
 
 enum TopSizeMode: Int, Codable, CaseIterable {
-    case fitNotch = 0, keepSize = 1, cozy = 2
+    case fitNotch = 0, keepSize = 1, cozy = 2, custom = 3
 }
 
 enum TopAvoidanceMode: Int, Codable, CaseIterable {
@@ -82,6 +82,12 @@ struct TopPlayOptions: Codable, Equatable {
     var dailyLife = true
     var chaseAndToys = true
     var hideInFullscreen = true
+    // 旧偏好没有此字段。顶部尺寸独立于桌面，切回其他档位也保留最后一次选择。
+    private(set) var savedCustomSize: Float?
+    var customSize: Float {
+        get { min(184,max(32,savedCustomSize ?? 64)) }
+        set { savedCustomSize = newValue.isFinite ? min(184,max(32,newValue)) : nil }
+    }
 
     var activityFilter: TopActivityFilter {
         get {

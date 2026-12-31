@@ -49,29 +49,45 @@ extension Checks {
         let narrow = V4(0,0,1000,340)
         expect(place(V2(188,170),132,false,narrow).tail == .left &&
                place(V2(812,170),132,false,narrow).tail == .right,"桌面四角、负坐标与左右侧移均在屏内且不碰头饰或脚掌")
-        for mode in TopSizeMode.allCases {
+        let modes: [(TopSizeMode,Float)] = [(.fitNotch,0),(.cozy,0),(.keepSize,0),
+                                                 (.custom,32),(.custom,64),(.custom,120),(.custom,184)]
+        for (mode,points) in modes {
             var o = Options(size:184)
             o.top.scope = .topOnly
             o.top.sizeMode = mode
+            if mode == .custom { o.top.customSize = points; o.size = 86 }
             func checkShelf(_ z: PerchZones, panel: Bool) {
                 var motion = Motion()
                 if panel { motion.setPresence(AgentPresence(state:.working)) }
                 else { motion.announce(.report) }
-                for _ in 0..<130 {
+                for i in 0..<130 {
                     motion.step(1/60,mouse:V2(560,100),bounds:V4(0,0,1512,982),options:o,perch:z)
+                    if mode == .custom && i%3 == 1 && (!z.taskbar || z.topTaskbar) {
+                        let unit = (points/3.55*canvasSpan).rounded()/canvasSpan
+                        let data = Rig(motion.pose,options:o).pack(o,pixels:128)
+                        for j in stride(from:Rig.headerCount+3,to:data.count,by:4) where data[j] != .zero {
+                            precondition(motion.center.y+(data[j].w-0.55+0.125)*unit <= z.barMaxY)
+                        }
+                    }
                 }
                 let unit = (motion.effectiveSize/3.55*canvasSpan).rounded()/canvasSpan
                 let center = motion.center
                 let activity = motion.pose.activity
                 precondition(motion.onTop)
+                if mode == .custom { precondition(motion.effectiveSize == points) }
                 precondition(panel ? activity.workPanel.reveal > 0.99 && activity.keyboard.reveal == 0 :
                                      activity.keyboard.reveal > 0.99 && activity.workPanel.reveal == 0)
                 if !z.taskbar {
                     let result = place(center,motion.effectiveSize,true,V4(12,12,1500,z.barMinY-12),panel:activity.hasBottomPanel)
                     precondition(result.tail == .top)
                     if panel { precondition(center.y+WorkPanel.bottom*unit >= result.catBounds.y) }
+                    if mode == .custom {
+                        let plain = place(center,points,true,V4(12,12,1500,z.barMinY-12))
+                        precondition(abs(plain.cardOrigin.y+card.y-min(z.barMinY-12,center.y-0.48*points-6)) < 0.001)
+                        precondition(abs(result.cardOrigin.y+card.y-min(z.barMinY-12,center.y-0.72*points-8)) < 0.001)
+                    }
                 }
-                if mode == .fitNotch || z.taskbar {
+                if mode == .fitNotch || (z.taskbar && !z.topTaskbar) {
                     let keyboardBottom = KeyLayout.grid.z-2.5*KeyLayout.grid.y-0.093-0.051-0.064
                     let bottom = panel ? WorkPanel.bottom : keyboardBottom-0.10
                     precondition(center.y+bottom*unit >= z.barMinY)
@@ -81,8 +97,9 @@ extension Checks {
                     for i in stride(from:Rig.headerCount+3,to:data.count,by:4) where data[i] != .zero {
                         precondition(center.y+(data[i].w-0.55+0.125)*unit <= z.barMaxY)
                     }
-                } else if !panel {
-                    precondition(z.barMaxY-center.y <= (motion.effectiveSize < 66 ? 1.31 : 1.61)*unit)
+                } else if !panel && !z.taskbar {
+                    let limit: Float = motion.effectiveSize < 66 ? 1.31 : mode == .custom ? 1.88 : 1.61
+                    precondition(z.barMaxY-center.y <= limit*unit)
                     if mode == .cozy { precondition(center.y > z.barMinY-2) }
                 }
             }
@@ -93,7 +110,12 @@ extension Checks {
                 checkShelf(z,panel:true)
             }
             checkShelf(PerchZones.taskbar(width:1512,height:982,edge:1,thickness:48)!,panel:true)
-            expect(true,"顶部 \(mode) 五排键盘、工作面板与耳尖适配贴合档，尖角避开猫咪，面板不落入任务栏")
+            if mode == .custom {
+                for panel in [true,false] {
+                    checkShelf(PerchZones.taskbar(width:1512,height:982,edge:2,thickness:48)!,panel:panel)
+                }
+            }
+            expect(true,"顶部 \(mode) \(points) pt 五排键盘、工作面板与耳尖适配贴合档，尖角避开猫咪，面板不落入任务栏")
         }
     }
 

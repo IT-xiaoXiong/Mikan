@@ -26,7 +26,7 @@ enum { W=762, H=510, R=350, NAME=1, SIZE_ID, ENERGY, VOLUME, LISTEN, INVITE_ID,
        CALL, RESET_NAME, MORE, NATURE, TRY_KEYS, SWITCH_INTERACTION, STRICT_TYPING, TAB=20, CAT=30, SHOW=50, TOGGLE=70, WAIT=140,
        MARKER=160, COMPANY=170, BUBBLES=180, SPEED=190, STRIDE=200, SCOPE=210, LESSON=220, GUIDE_OPEN=230, GUIDE_BACK=231, ACCESSORY=240,
        LANG=250, SHORTCUT=260, FULLSCREEN, EXCLUSIONS, START_UP, UPDATE_AUTO, UPDATE_MANUAL, GITHUB, GITEE,
-       HOVER_STYLE=270, HOVER_DELAY=280, BAR_SIZE=290, BAR_AVOID=300, BAR_OPTION=310, PERFORM=320, SHUFFLE, TAIL=330, BAR_FILTER=340 };
+       HOVER_STYLE=270, HOVER_DELAY=280, BAR_SIZE=290, BAR_AVOID=300, BAR_OPTION=310, PERFORM=320, SHUFFLE, TAIL=330, BAR_FILTER=340, BAR_CUSTOM_SIZE=350 };
 static const wchar_t *names[]={L"蜜柑",L"奶茶",L"银灰",L"小黑",L"桃酥",L"银杏",L"云朵",L"芝麻糊",L"花卷",L"可可",L"雪梨",L"年糕",L"芋泥",L"栗子"};
 static const wchar_t *english[]={L"M I K A N",L"M I L K   T E A",L"S M O K E",L"M I D N I G H T",L"P E A C H",L"G I N K G O",
     L"C L O U D",L"S E S A M E",L"H A N A M I",L"C O C O A",L"O P A L",L"T O A S T",L"L I L A C",L"C H E S T N U T"};
@@ -60,7 +60,7 @@ static WNDPROC editProc;
 static int section,mode,hot,focus,drag,editing,lastCoat=-1,lesson=-1;
 static BOOL showHabits,showAgenda;
 static int barDemo;
-static const int sizeOrder[]={0,2,1};
+static const int sizeOrder[]={0,2,1,3};
 static BOOL habits_page(void) { return section==INTERACTION_PAGE && showHabits; }
 float ratio;
 static ULONGLONG start, soundAt;
@@ -68,7 +68,7 @@ BOOL panel_qa;
 static BOOL practicing;
 static int markerStyle,markerSide;
 static BYTE audio[sizeof(cue6)];
-Preferences prefs={.coat=0,.size=86,.flags=31,.energy=85,.wait=10,.volume=32,.speed=1,.stride=1,.scope=BOTH,.hoverDelay=1};
+Preferences prefs={.coat=0,.size=86,.customBarSize=64,.flags=31,.energy=85,.wait=10,.volume=32,.speed=1,.stride=1,.scope=BOTH,.hoverDelay=1};
 
 BOOL in_english(void) {
     return prefs.language==2 || (!prefs.language && PRIMARYLANGID(GetUserDefaultUILanguage())!=LANG_CHINESE);
@@ -100,7 +100,11 @@ void settings_load(void) {
         if (result==ERROR_SUCCESS && bytes==sizes[i]) decode_options(&prefs,&stored,bytes);
         break;
     }
-    DWORD selected, bytes=sizeof(selected);
+    DWORD custom, bytes=sizeof(custom);
+    if(RegGetValueW(HKEY_CURRENT_USER,key,L"TopCustomSize1",RRF_RT_REG_DWORD,NULL,&custom,&bytes)==ERROR_SUCCESS)
+        prefs.customBarSize=bounded((int)custom,32,184);
+    DWORD selected;
+    bytes=sizeof(selected);
     if(RegGetValueW(HKEY_CURRENT_USER,key,L"ActiveCoat1",RRF_RT_REG_DWORD,NULL,&selected,&bytes)==ERROR_SUCCESS &&
        selected<CAT_COUNT) prefs.coat=(int)selected;
     for(int i=0;i<CAT_COUNT;++i) {
@@ -124,6 +128,7 @@ void settings_save(void) {
                         NULL,&storage,NULL)==ERROR_SUCCESS) {
         Options9 stored=encode_options9(&prefs);
         RegSetValueExW(storage,L"Options9",0,REG_BINARY,(const BYTE*)&stored,sizeof(stored));
+        RegSetValueExW(storage,L"TopCustomSize1",0,REG_DWORD,(const BYTE*)&prefs.customBarSize,sizeof(prefs.customBarSize));
         RegSetValueExW(storage,L"ActiveCoat1",0,REG_DWORD,(const BYTE*)&prefs.coat,sizeof(prefs.coat));
         // 稳定编号来自 Coat.rawValue，单独写值可保留新版本才认识的猫。
         for(int i=0;i<CAT_COUNT;++i) {
@@ -516,28 +521,41 @@ static void bar_check(int i,const wchar_t *name,int x,int y,int w,BOOL enabled) 
 }
 static void taskbar_options(void) {
     const wchar_t *ranges[]={L"只在桌面",L"两边都去",L"只在任务栏"};
-    const wchar_t *sizes[]={L"贴合任务栏",L"舒适大号",L"保持原大小"};
+    const wchar_t *sizes[]={L"贴合任务栏",L"舒适大号",L"保持原大小",L"自定义"};
     const wchar_t *avoid[]={L"反方向避让",L"原地淡出",L"关闭"};
     heading(L"活动范围",L"",63);
     segmented(ranges,SCOPE,3,prefs.scope,L,90,RW,34,13);
     heading(L"任务栏体型",L"",131);
-    segmented(sizes,BAR_SIZE,3,sizeOrder[prefs.barSize],L,158,RW,34,13);
-    heading(L"指针靠近时",L"",199);
-    segmented(avoid,BAR_AVOID,3,prefs.barAvoid,L,226,RW,34,13);
-    heading(L"活动区域",(prefs.barOff&7)==7?L"请保留一个区域":L"",268);
-    bar_check(0,L"自由活动",L,294,118,TRUE);
-    bar_check(1,L"边缘",L+122,294,106,TRUE);
-    bar_check(2,L"托盘区",L+232,294,118,TRUE);
+    segmented(sizes,BAR_SIZE,4,sizeOrder[prefs.barSize],L,158,RW,34,12);
+    int dy=prefs.barSize==3 ? 26 : 0;
+    if(dy) {
+        wchar_t value[16];
+        swprintf(value,ARRAYSIZE(value),L"%d pt",prefs.customBarSize);
+        label(L"顶部大小",L,194,102,26,13,1,0,ink);
+        raw_label(value,L+RW-60,194,60,26,13,1,2,accent);
+        int x=L+113+(int)lroundf((prefs.customBarSize-32)*(RW-190)/152.f);
+        box(L+113,205,RW-190,4,2,track);
+        if(x>L+113) box(L+113,205,x-L-113,4,2,accent);
+        box(x-8,199,16,16,8,accent);
+        box(x-6,201,12,12,6,white);
+        hit(BAR_CUSTOM_SIZE,L+103,194,RW-170,26);
+    }
+    heading(L"指针靠近时",L"",199+dy);
+    segmented(avoid,BAR_AVOID,3,prefs.barAvoid,L,226+dy,RW,34,13);
+    heading(L"活动区域",(prefs.barOff&7)==7?L"请保留一个区域":L"",268+dy);
+    bar_check(0,L"自由活动",L,294+dy,118,TRUE);
+    bar_check(1,L"边缘",L+122,294+dy,106,TRUE);
+    bar_check(2,L"托盘区",L+232,294+dy,118,TRUE);
     const wchar_t *filters[]={L"全部",L"起居与陪伴",L"玩具与惊喜",prefs.barOff&BAR_WALK?L"原地坐着":L"只巡逻"};
     int bits=prefs.barOff&31;
     wchar_t hint[96];
     swprintf(hint,96,tr(barChoices[bits].hint),barChoices[bits].count);
-    heading(L"乐园活动",L"",321);
-    segmented(filters,BAR_FILTER,4,barChoices[bits].filter,L,346,RW,32,11);
-    raw_label(hint,L,378,RW,20,12,0,0,muted);
-    bar_check(5,L"连续追赶时躲到屏幕边缘",L,398,RW,!prefs.barAvoid && !(prefs.barOff&BAR_EDGE));
-    bar_check(6,L"全屏遮住任务栏时暂停",L,427,RW,TRUE);
-    label(L"没有可用的横向任务栏时，回到桌面活动。",L,457,RW,22,12,0,0,muted);
+    heading(L"乐园活动",L"",321+dy);
+    segmented(filters,BAR_FILTER,4,barChoices[bits].filter,L,346+dy,RW,32,11);
+    raw_label(hint,L,378+dy,RW,20,12,0,0,muted);
+    bar_check(5,L"连续追赶时躲到屏幕边缘",L,398+dy,RW,!prefs.barAvoid && !(prefs.barOff&BAR_EDGE));
+    bar_check(6,L"全屏遮住任务栏时暂停",L,427+dy,RW,TRUE);
+    label(L"没有可用的横向任务栏时，回到桌面活动。",L,457+dy,RW,22,12,0,0,muted);
 }
 
 static BOOL startup;
@@ -750,12 +768,13 @@ void rename_cat(void) {
     SetFocus(edit);
 }
 
-static BOOL is_slider(int id) {return (id>=STUDIO_TRAITS && id<STUDIO_TRAITS+5) || id==SIZE_ID || id==ENERGY || id==VOLUME;}
+static BOOL is_slider(int id) {return (id>=STUDIO_TRAITS && id<STUDIO_TRAITS+5) || id==SIZE_ID || id==BAR_CUSTOM_SIZE || id==ENERGY || id==VOLUME;}
 static void slide(int id,int x,int direction) {
     if(id>=STUDIO_TRAITS) {studio_slide(id,x,direction); return;}
-    float t=(x-L-9)/(float)(RW-18);
-    int *v=id==SIZE_ID?&prefs.size:id==ENERGY?&prefs.energy:&prefs.volume;
-    int lo=id==SIZE_ID?56:0, hi=id==SIZE_ID?184:100, step=id==SIZE_ID?2:id==ENERGY?5:1;
+    BOOL custom=id==BAR_CUSTOM_SIZE, points=custom || id==SIZE_ID;
+    float t=custom ? (x-L-113)/(float)(RW-190) : (x-L-9)/(float)(RW-18);
+    int *v=custom?&prefs.customBarSize:id==SIZE_ID?&prefs.size:id==ENERGY?&prefs.energy:&prefs.volume;
+    int lo=custom?32:id==SIZE_ID?56:0, hi=points?184:100, step=points?2:id==ENERGY?5:1;
     *v=bounded(direction ? *v+direction*step:lo+(int)lroundf(t*(hi-lo)/step)*step,lo,hi);
     settings_changed();
     settings_refresh();
@@ -825,7 +844,7 @@ static void activate(int id) {
     if(id==NAME) { rename_cat(); return; }
     if(id==RESET_NAME) prefs.names[prefs.coat][0]=0;
     if(id>=SCOPE && id<SCOPE+3) prefs.scope=id-SCOPE;
-    if(id>=BAR_SIZE && id<BAR_SIZE+3) prefs.barSize=sizeOrder[id-BAR_SIZE];
+    if(id>=BAR_SIZE && id<BAR_SIZE+4) prefs.barSize=sizeOrder[id-BAR_SIZE];
     if(id>=BAR_AVOID && id<BAR_AVOID+3) prefs.barAvoid=id-BAR_AVOID;
     if(id>=BAR_FILTER && id<BAR_FILTER+4) {
         static const int off[]={0,BAR_TOYS,BAR_DAILY,BAR_DAILY|BAR_TOYS};

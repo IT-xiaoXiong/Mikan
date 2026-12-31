@@ -147,7 +147,7 @@ def verify():
 
     labels = json.loads((ROOT / "Resources/Interface.json").read_text(encoding="utf-8"))
     for key in ("乐园活动", "只巡逻", "原地坐着", "起居与陪伴", "玩具与惊喜", "白袜", "白下巴",
-                "自定义短剧…", "立即试演", "选用已保存的短剧", "导入 JSON 或分享码", "导入草稿", "折耳", "短腿", "开启异瞳", "体型", "消息记录", "气泡外观", "提醒提示音",
+                "顶部大小", "自定义", "全选", "撤销", "重做", "自定义短剧…", "立即试演", "选用已保存的短剧", "导入 JSON 或分享码", "导入草稿", "折耳", "短腿", "开启异瞳", "体型", "消息记录", "气泡外观", "提醒提示音",
                 "开始专注", "会议隐身", "恢复默认快捷键", "电池或低电量时省电（30 fps）"):
         require(labels.get(key), f"Missing shared translation: {key}")
     for language in ("en", "zh-CN"):

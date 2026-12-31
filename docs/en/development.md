@@ -44,7 +44,7 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 "$qa" --preview-ginkgo --navigation-run --english
 ```
 
-Skits QA uses isolated preferences and enters fenced AI replies and share codes directly into the blank import sheet. It checks errors, cancellation and draft creation, then verifies butterfly tracking, prop fade-out, paw taps and speech during playback. Inspect `.build/skit-*.png`, `.build/filter-*.png` and `.build/studio-chin-on.png`.
+Skits QA sends ⌘V, ⌘A, ⌘C, ⌘X, ⌘Z and ⇧⌘Z to the blank import sheet using a private pasteboard. Navigation QA drags the custom bar size slider and saves `.build/top-custom-size.png`. Reminder QA checks clearance at 32, 64, 120 and 184 pt. It checks errors, cancellation and draft creation, then verifies butterfly tracking, prop fade-out, paw taps and speech during playback. Inspect `.build/skit-*.png`, `.build/filter-*.png` and `.build/studio-chin-on.png`.
 
 - The two navigation runs click through all four sections and both pairs of linked pages. They check that preferences stay unchanged, preview practice still works and each section remembers its last page. Screenshots are saved as `.build/navigation-*.png` on macOS 14.4 and later.
 - The first run posts three clicks and a scroll only to the test app's event queue. It checks the matching actions and loads twenty synthesized sounds.

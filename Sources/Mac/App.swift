@@ -144,7 +144,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         else if CommandLine.arguments.contains("--navigation-run") {
             if CommandLine.arguments.contains("--english") { prefs.desk.language = .english }
             showSettings()
-            Task { @MainActor in await verifyNavigation(prefs,settings:settings!) }
+            Task { @MainActor in await verifyNavigation(prefs,pet:pet,settings:settings!) }
         }
         else if CommandLine.arguments.contains("--actions-run") {
             if CommandLine.arguments.contains("--english") { prefs.desk.language = .english }

@@ -662,7 +662,17 @@ struct SettingsView: View {
                     Text(tr("贴合刘海")).tag(TopSizeMode.fitNotch)
                     Text(tr("舒适大号")).tag(TopSizeMode.cozy)
                     Text(tr("保持原大小")).tag(TopSizeMode.keepSize)
+                    Text(tr("自定义")).tag(TopSizeMode.custom)
                 }.pickerStyle(.segmented).labelsHidden()
+                if prefs.options.top.sizeMode == .custom {
+                    HStack(spacing:10) {
+                        Text(tr("顶部大小"))
+                        Slider(value:$prefs.options.top.customSize,in:32...184,step:2)
+                            .accessibilityLabel(tr("顶部大小"))
+                        Text("\(Int(prefs.options.top.customSize)) pt")
+                            .monospacedDigit().frame(width:52,alignment:.trailing)
+                    }.padding(.top,3)
+                }
             }
             VStack(spacing:4) {
                 header(tr("靠近顶部避让"))

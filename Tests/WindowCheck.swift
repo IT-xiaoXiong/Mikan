@@ -165,10 +165,52 @@ private func clickWindow(_ window: NSWindow, x: CGFloat, y: CGFloat) {
     }
 }
 
+@available(macOS 14.4, *)
+@MainActor private func verifyCustomSize(_ prefs: Preferences, pet: Desktop, window: NSWindow, language: String) async throws {
+    let desktop = prefs.options.size
+    let suffix = language == "zh" ? "" : "-en"
+    pet.testPointer = NSPoint(x:420,y:280)
+    prefs.options.top.scope = .topOnly
+    prefs.options.top.avoidance = .none
+    prefs.options.top.hideInFullscreen = false
+    prefs.topPreview = .notchPeek
+    pet.triggerTop(.loaf)
+    try await Task.sleep(for:.milliseconds(350))
+    clickWindow(window,x:600,y:440)
+    try await Task.sleep(for:.milliseconds(900))
+    try await captureFrames([window.windowNumber:"top-custom-default\(suffix)"])
+    guard prefs.options.top.sizeMode == .custom, prefs.options.top.customSize == 64, pet.topSize == 64 else {
+        print("Missing custom size picker",prefs.options.top.sizeMode,pet.topSize); exit(196)
+    }
+    // 与用户操作相同，按下滑块、拖动、松开。只投递到 QA 进程的设置窗口。
+    for (kind,x) in [(NSEvent.EventType.leftMouseDown,447),(.leftMouseDragged,496),(.leftMouseDragged,558),(.leftMouseUp,558)] {
+        let event = NSEvent.mouseEvent(with:kind,location:NSPoint(x:x,y:415),modifierFlags:[],
+            timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,context:nil,
+            eventNumber:1,clickCount:1,pressure:1)!
+        NSApp.postEvent(event,atStart:false)
+    }
+    try await Task.sleep(for:.milliseconds(650))
+    let dragged = prefs.options.top.customSize
+    print("Custom top slider",dragged,"pet",pet.topSize,"desktop",prefs.options.size)
+    guard dragged > 64, dragged.truncatingRemainder(dividingBy:2) == 0, pet.topSize == dragged, prefs.options.size == desktop,
+          window.frame.height == 592 else { exit(197) }
+    try await captureFrames([window.windowNumber:"top-custom-peek\(suffix)"])
+    prefs.topPreview = .loaf
+    try await Task.sleep(for:.seconds(1.5))
+    try await captureFrames([window.windowNumber:"top-custom-size\(suffix)",pet.windowNumber:"top-custom-live\(suffix)"])
+    for size: Float in [32,64,120,184] {
+        prefs.options.top.customSize = size
+        try await Task.sleep(for:.milliseconds(400))
+        guard pet.topSize == size, pet.topScene != nil, pet.passesClicks, prefs.options.size == desktop else { exit(198) }
+        try await captureFrames([window.windowNumber:"top-custom-\(Int(size))\(suffix)"])
+    }
+    print("Verified independent top size, live drag and unchanged desktop")
+}
+
 // Click the actual SwiftUI controls in our own QA window, including both
 // directions of each sibling link. Never send a system-wide mouse event.
 @MainActor
-func verifyNavigation(_ prefs: Preferences, settings: NSWindow) async {
+func verifyNavigation(_ prefs: Preferences, pet: Desktop, settings: NSWindow) async {
     settings.makeKey()
     let language = Interface.english ? "en" : "zh"
     let original = prefs.options
@@ -207,6 +249,8 @@ func verifyNavigation(_ prefs: Preferences, settings: NSWindow) async {
                             try await Task.sleep(for:.milliseconds(240))
                             try await captureFrames([settings.windowNumber:"filter-\(language)-\(filter)"])
                         }
+                        prefs.options = original
+                        try await verifyCustomSize(prefs,pet:pet,window:settings,language:language)
                         prefs.options = original
                         print("Verified four activity filters, edge-only puff and sitting still")
                     }
@@ -468,14 +512,17 @@ private func verifyBubbleFit(_ pet: Desktop, screen: NSScreen) async throws {
     }
     let sizes: [(String,Float,TopSizeMode?)] = [
         ("fitNotch",122,.fitNotch),("cozy",122,.cozy),("keepSize",122,.keepSize),
+        ("custom-32",32,.custom),("custom-64",64,.custom),("custom-120",120,.custom),("custom-184",184,.custom),
         ("desktop-56",56,nil),("desktop-86",86,nil),("desktop-184",184,nil)
     ]
     for (label,size,mode) in sizes {
-        options.size = size
+        options.size = mode == .custom ? 86 : size
+        if mode == .custom { options.top.customSize = size }
         options.top.scope = mode == nil ? .desktopOnly : .topOnly
         options.top.sizeMode = mode ?? .keepSize
+        // 测量净空时将指针留在气泡 38 pt 的悬停范围外。悬停固定由前面的推迟按钮用例单独检查。
         pet.testPointer = NSPoint(x:screen.visibleFrame.midX-180,
-                                  y:mode == nil ? screen.visibleFrame.maxY-56 : screen.visibleFrame.midY)
+                                  y:mode == nil ? screen.frame.maxY-4 : screen.visibleFrame.midY)
         pet.configure(options)
         try await Task.sleep(for:.milliseconds(350))
         for scene in ["sit","keyboard","console"] {
@@ -491,7 +538,8 @@ private func verifyBubbleFit(_ pet: Desktop, screen: NSScreen) async throws {
             let upper = min(screen.visibleFrame.maxY,screen.frame.maxY-screen.safeAreaInsets.top)-12
             let limit = min(upper,bottom-(panel ? 8 : 6))
             print("bubble fit",label,scene,"center",pet.qaCenter,"size",pet.topSize,"limit",limit,"card",bubble.frame)
-            guard bubble.isVisible, bubble.hasTail, !bubble.tailAtBottom, !bubble.frame.intersects(bubble.catFrame),
+            guard mode != .custom || pet.topSize == size,
+                  bubble.isVisible, bubble.hasTail, !bubble.tailAtBottom, !bubble.frame.intersects(bubble.catFrame),
                   abs(bubble.frame.maxY-limit) < 1.01, (pet.topScene != nil) == (mode != nil),
                   (pet.qaKeyboard > 0.99) == (scene == "keyboard"),
                   (pet.qaWorkPanel.reveal > 0.99) == (scene == "console") else { exit(171) }

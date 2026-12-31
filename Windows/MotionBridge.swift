@@ -126,6 +126,7 @@ public func petEvent(_ kind: Int32, _ value: Int32, _ x: Float, _ y: Float) {
             chaseAndToys:value & 16 == 0, hideInFullscreen:value & 64 == 0)
     case 23: motion.hideLetters()
     case 24: motion.scroll(0,horizontal:Float(value),enabled:options.rolls)
+    case 25: options.top.customSize = Float(value)
     default: break
     }
 }
@@ -224,12 +225,14 @@ public func petPreview(_ demo: Int32, _ elapsed: Float, _ pixels: Float) -> Unsa
     let selected = Demo.desktop.indices.contains(id) ? Demo.desktop[id] :
         Demo.guides.indices.contains(guide) ? Demo.guides[guide] : .play
     if selected != cycle.demo || cycle.topPreview != top || cycle.options.coat != options.coat ||
+        cycle.customTopPreview != (top != nil && options.top.sizeMode == .custom) ||
         cycle.options.habits.bubbles != options.habits.bubbles || elapsed == 0 {
         cycle = PreviewCycle(options:options,demo:selected,topPreview:top)
     }
     cycle.options = options
     let pose = selected == .keyboard && practice.active ? practice.sample(elapsed) : cycle.sample(elapsed)
-    let span = top == nil ? cycle.span : max(7.1,cycle.span)
+    // 自定义档按左侧 322 pt 预览画布换算，猫咪和道具保持同一比例。
+    let span = cycle.customTopPreview ? 322*3.55/options.top.customSize : top == nil ? cycle.span : max(7.1,cycle.span)
     var actor = top == nil ? cycle.previewItem : cycle.motion.worldActor
     if var item = actor {
         if top != nil {

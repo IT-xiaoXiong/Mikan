@@ -159,6 +159,9 @@ static void migration(void) {
     set_coat_tail(&saved,2);
     Options9 frozen=encode_options9(&saved);
     CHECK(sizeof(frozen)==884 && decode_options(&current,&frozen,sizeof(frozen)));
+    CHECK(current.customBarSize==64);
+    frozen.barSize=3;
+    CHECK(decode_options(&current,&frozen,sizeof(frozen)) && current.barSize==3 && current.customBarSize==64);
     CHECK(current.coat==13 && current.nature[13]==5 && current.letters && !current.strictTyping &&
           coat_tail(&current)==2 && !wcscmp(current.names[13],L"栗子"));
     current.coat=12;
@@ -845,6 +848,14 @@ static void shelf_and_items(void) {
         if(f->item>=0) {CHECK(f->itemSize>0 && f->itemAlpha>0);objects++;}
     }
     CHECK(objects>=5);
+    pet_event(BAR_OPTIONS,0,3,0);
+    const int sizes[]={32,64,120,184};
+    for(unsigned i=0;i<ARRAYSIZE(sizes);i++) {
+        pet_event(BAR_SIZE_PT,sizes[i],0,0);
+        const PetFrame *f=pet_frame(1.f/60,x,y,1440,900,SIDE,0,0);
+        float ratio=SIDE/roundf(84*6.4f/3.55f);
+        CHECK(f->scene>=0 && f->side==roundf(roundf(sizes[i]*6.4f/3.55f)*ratio));
+    }
     CHECK(pet_allowed(0,0) && pet_allowed(15,0) && pet_allowed(10,1) && !pet_allowed(9999,0));
     pet_event(BAR_OPTIONS,BAR_TOYS,1,2);
     CHECK(pet_allowed(0,0) && !pet_allowed(15,0) && !pet_allowed(14,1));

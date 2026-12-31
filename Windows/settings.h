@@ -53,6 +53,7 @@ typedef struct {
     int barSize, barAvoid, barOff, letters;
     int strictTyping;
     int tails[CAT_COUNT];
+    int customBarSize; // 独立存入注册表，不占用 Options9 的字段
 } Preferences;
 
 enum { BAR_WALK=1, BAR_EDGE=2, BAR_TRAY=4, BAR_DAILY=8, BAR_TOYS=16, BAR_HIDE=32, BAR_FULLSCREEN=64 };
@@ -108,7 +109,7 @@ static inline BOOL decode_options(Preferences *target, const void *data, DWORD b
     // Preserve the previous multiline-only consent. An invalid switch also stays strict.
     s.strictTyping = bytes < OPTIONS8_BYTES ? s.letters == 1 : s.strictTyping != 0;
     s.letters = s.letters==1 && !s.hideBubbles;
-    s.barSize = bounded(s.barSize,0,2);
+    s.barSize = bounded(s.barSize,0,bytes==sizeof(Options9) ? 3 : 2);
     s.barAvoid = bounded(s.barAvoid,0,2);
     s.barOff &= 127;
     s.accessory = bounded(s.accessory,0,2);
@@ -131,7 +132,7 @@ static inline BOOL decode_options(Preferences *target, const void *data, DWORD b
     s.flags &= 63;
     if (s.company < FOLLOW || s.company > QUIET) s.company = FOLLOW;
     s.hideBubbles = !!s.hideBubbles;
-    Preferences live = {0};
+    Preferences live = {.customBarSize=64};
     memcpy(&live,&s,offsetof(Options9,company));
     live.company=s.company;
     live.hideBubbles=s.hideBubbles;

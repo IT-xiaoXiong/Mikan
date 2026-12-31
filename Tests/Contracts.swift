@@ -67,6 +67,19 @@ extension Checks {
                "顶部偏好和桌面设置一起无损往返")
         let modes = try JSONDecoder().decode([TopSizeMode].self,from:Data("[0,1,2]".utf8))
         expect(modes == [.fitNotch,.keepSize,.cozy],"保留原来两个体型编号，舒适大号追加到 2")
+        expect(decoded.top.savedCustomSize == nil && decoded.top.customSize == 64 &&
+               !String(decoding:saved,as:UTF8.self).contains("savedCustomSize"),"旧顶部偏好保持原样，独立体型默认 64 pt")
+        var barOptions = decoded
+        barOptions.top.sizeMode = .custom
+        for (input,expected): (Float,Float) in [(-2,32),(185,184),(.nan,64),(32,32),(64,64),(120,120),(184,184)] {
+            barOptions.top.customSize = input
+            let copy = try JSONDecoder().decode(Options.self,from:JSONEncoder().encode(barOptions))
+            expect(copy.top.sizeMode.rawValue == 3 && copy.top.customSize == expected && copy.size == decoded.size,
+                   "顶部独立体型钳制和 JSON 往返 \(input) → \(expected)")
+        }
+        barOptions.top.sizeMode = .cozy
+        barOptions.top.sizeMode = .custom
+        expect(barOptions.top.customSize == 184,"切换档位保留自定义尺寸")
         updated.top.sizeMode = .cozy
         let cozy = try JSONDecoder().decode(Options.self,from:JSONEncoder().encode(updated))
         expect(cozy == updated && !cozy.top.chaseAndToys,"大号体型与追逐开关持久化")
@@ -80,6 +93,7 @@ extension Checks {
         keys += TopScenario.activities.map(\.name) + TopScenario.groups.map(\.title)
         keys += ScriptPoseSpec.catalog.map(\.name) + ScriptPropSpec.catalog.map(\.name)
         try checkScriptCatalog()
+        keys += ["自定义","顶部大小","编辑","剪切","复制","粘贴","全选","撤销","重做"]
         keys += ["外观","动作与声音","小心思","顶部乐园","提醒与协同","办公"]
         keys += CustomCatRecipe.inspirations.map(\.name) + CatPattern.allCases.map(\.name)
         keys += ["立耳","折耳","标准","短腿","体型","苗条","圆润","开启异瞳","右眼"]
