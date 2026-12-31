@@ -261,17 +261,53 @@ func verifyCustomActions(_ prefs: Preferences, pet: Desktop, settings: NSWindow,
         draft.preview(on:prefs.reminders)
         try await capture("preview",withCat:true)
         guard pet.qaScriptStep != nil, pet.topScene == nil else { exit(159) }
+        // 在自己的 Sheet 内直接键入，不读系统剪贴板。错误与取消都不改变原稿。
+        func importText(_ value: String, label: String, checkCancel: Bool = false) async throws {
+            sheet.makeKey()
+            clickWindow(sheet,x:180,y:70)
+            try await Task.sleep(for:.milliseconds(600))
+            guard let dialog = sheet.attachedSheet, let editor = dialog.firstResponder as? NSTextView,
+                  editor.isEditable, editor.string.isEmpty,
+                  editor.responds(to:#selector(NSTextView.pasteAsPlainText(_:))) else {
+                print("Import window or editor missing",sheet.attachedSheet as Any,sheet.attachedSheet?.firstResponder as Any)
+                exit(178)
+            }
+            if checkCancel, #available(macOS 14.4, *) {
+                try await captureFrames([dialog.windowNumber:"skit-\(language)-import-empty"])
+            }
+            dialog.makeKey()
+            editor.insertText(value,replacementRange:editor.selectedRange())
+            try await Task.sleep(for:.milliseconds(250))
+            guard editor.string == value else { exit(179) }
+            if !checkCancel, #available(macOS 14.4, *) {
+                try await captureFrames([dialog.windowNumber:"skit-\(language)-import-\(label)"])
+            }
+            clickWindow(dialog,x:dialog.frame.width-57,y:36)
+            try await Task.sleep(for:.milliseconds(550))
+            if checkCancel {
+                guard sheet.attachedSheet === dialog, draft.editingID == saved.id,
+                      try draft.preset() == saved else { exit(180) }
+                if #available(macOS 14.4, *) {
+                    try await captureFrames([dialog.windowNumber:"skit-\(language)-import-error"])
+                }
+                clickWindow(dialog,x:dialog.frame.width-(Interface.english ? 158 : 130),y:36)
+                try await Task.sleep(for:.milliseconds(500))
+            }
+            guard sheet.attachedSheet == nil else { print("Import still open",label); exit(181) }
+        }
+        try await importText(#"{"steps":[{"op":"exec"}]}"#,label:"error",checkCancel:true)
+        guard try draft.preset() == saved else { exit(182) }
         draft.copy(to:board,prompt:false)
-        guard board.string(forType:.string)?.hasPrefix("MIKANACT1-") == true else { exit(160) }
         try await capture("share")
-        draft.paste(from:board)
+        let code = try saved.shareCode()
+        try await importText("✨ \(code)",label:"code")
         guard !draft.failed, draft.editingID == nil, try draft.preset().script == saved.script else { exit(161) }
         try await capture("import")
         draft.copy(to:board,prompt:true)
-        guard let json = board.string(forType:.string)?.split(separator:"\n").last else { exit(162) }
-        board.clearContents()
-        board.setString(String(json),forType:.string)
-        draft.paste(from:board)
+        let prompt = CustomActionPreset.aiActionPromptTemplate(english:Interface.english)
+        guard let json = prompt.split(separator:"\n").last else { exit(162) }
+        let intro = Interface.english ? "Here is your skit." : "为你编了一段短剧。"
+        try await importText("\(intro)\n```json\n\(json)\n```",label:"json")
         guard !draft.failed, draft.blocks.count == 5, store.presets.count == 1 else { exit(163) }
         try await capture("ai")
         // 新姿态和道具通过真实草稿、分享码与当前桌面实例试演。
@@ -285,9 +321,7 @@ func verifyCustomActions(_ prefs: Preferences, pet: Desktop, settings: NSWindow,
             .prop(kind:"fish",duration:1.6),.prop(kind:"box",duration:1.6)
         ]
         let expanded = try CustomActionPreset(name:Interface.english ? "Play break" : "工间小剧场",script:ActionScript(steps:steps))
-        board.clearContents()
-        board.setString(try expanded.shareCode(),forType:.string)
-        draft.paste(from:board)
+        try await importText(expanded.shareCode(),label:"catalog")
         guard !draft.failed, try draft.preset().script == expanded.script else { exit(173) }
         try await capture("catalog")
         draft.preview(on:prefs.reminders)
@@ -321,7 +355,7 @@ func verifyCustomActions(_ prefs: Preferences, pet: Desktop, settings: NSWindow,
         guard playFromMenu() else { exit(164) }
         try await capture("top",withCat:true)
         guard pet.topScene != nil, pet.qaScriptStep != nil, pet.passesClicks else { exit(165) }
-        print("Verified desktop and menu-bar playback, isolated clipboard JSON and MIKANACT1 round trip")
+        print("Verified desktop and menu-bar playback, editable import sheet, cancellation, validation, JSON and MIKANACT1 round trip")
         prefs.actionDraft = nil
         prefs.page = .reminders
         prefs.reminders.rules[0].action = .custom

@@ -14,11 +14,9 @@ struct CustomActionPreset: Codable, Equatable, Identifiable {
         let trimmed = String(name.drop(while:\.isWhitespace).reversed().drop(while:\.isWhitespace).reversed())
         guard (1...16).contains(trimmed.count), !trimmed.contains(where:\.isNewline) else { throw Failure.name }
         #if os(macOS)
+        guard !Self.containsLink(trimmed) else { throw Failure.invalid }
         for step in script.steps {
-            if case let .say(text,_) = step,
-               text.range(of:#"(?i)([a-z][a-z0-9+.-]*://|www\.|mailto:|javascript:|data:)"#,options:.regularExpression) != nil {
-                throw Failure.invalid
-            }
+            if case let .say(text,_) = step, Self.containsLink(text) { throw Failure.invalid }
         }
         #endif
         self.id = id
@@ -62,18 +60,34 @@ struct CustomActionPreset: Codable, Equatable, Identifiable {
         return try "MIKANACT1-" + OfflinePayload.encode(payload)
     }
 
+    private static func containsLink(_ text: String) -> Bool {
+        text.range(of:#"(?i)([a-z][a-z0-9+.-]*://|www\.|mailto:|javascript:|data:)"#,options:.regularExpression) != nil
+    }
+
     static func importDraft(_ input: String) throws -> CustomActionPreset {
+        guard input.utf8.count <= 65536 else { throw Failure.invalid }
         let text = input.trimmingCharacters(in:.whitespacesAndNewlines)
         let data: Data
-        if text.hasPrefix("MIKANACT") {
-            guard text.hasPrefix("MIKANACT1-") else { throw Failure.version }
-            guard let decoded = OfflinePayload.decode(String(text.dropFirst("MIKANACT1-".count)),limit:49152) else {
+        // 只剥离最外层说明和代码围栏。不能跳过不合法的外层字段，改取内部剧本。
+        if let start = text.firstIndex(of:"{"), let end = text.lastIndex(of:"}"), start < end {
+            let prefix = text[..<start], suffix = text[text.index(after:end)...]
+            guard !prefix.contains("["), !suffix.contains("]"), !prefix.contains("}"), !suffix.contains("{"),
+                  !containsLink(String(prefix)), !containsLink(String(suffix)),
+                  prefix.range(of:#"MIKAN(?:ACT)?[0-9]+-"#,options:.regularExpression) == nil,
+                  suffix.range(of:#"MIKAN(?:ACT)?[0-9]+-"#,options:.regularExpression) == nil else { throw Failure.invalid }
+            data = Data(text[start...end].utf8)
+        } else {
+            guard !containsLink(text), !text.contains(where:{ "{}[]".contains($0) }),
+                  let range = text.range(of:#"(?<![A-Za-z0-9_-])MIKAN(?:ACT)?[0-9]+-[A-Za-z0-9_-]*"#,
+                                         options:.regularExpression) else { throw Failure.invalid }
+            let code = text[range]
+            guard code.hasPrefix("MIKANACT") else { throw Failure.wrongKind }
+            guard code.hasPrefix("MIKANACT1-") else { throw Failure.version }
+            guard !text[range.upperBound...].contains("MIKANACT"),
+                  let decoded = OfflinePayload.decode(String(code.dropFirst("MIKANACT1-".count)),limit:49152) else {
                 throw Failure.damaged
             }
             data = decoded
-        } else {
-            guard !text.hasPrefix("MIKAN") else { throw Failure.wrongKind }
-            data = Data(text.utf8)
         }
         guard data.count <= 32768,
               let object = try? JSONSerialization.jsonObject(with:data) as? [String:Any],

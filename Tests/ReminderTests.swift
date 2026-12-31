@@ -614,6 +614,12 @@ extension Checks {
                 expect((try? CustomActionPreset.importDraft(bad)) == nil,"拒绝损坏的短剧分享码")
             }
         }
+        let reply = #"{"name":"招呼","steps":[{"op":"say","text":"喵 } { \"你好\"","duration":2}]}"#
+        let wrapped = try CustomActionPreset.importDraft("这是草稿：\n```json\n\(reply)\n```\n欢迎试演。")
+        let fromCode = try CustomActionPreset.importDraft("离线短码：\n```\n\(try wrapped.shareCode())\n```\n结束。")
+        let prose = try CustomActionPreset.importDraft("Here it is: \(reply) Enjoy!")
+        expect(wrapped.name == "招呼" && fromCode.script == wrapped.script && prose.script == wrapped.script &&
+               wrapped.script.steps == [.say(text:"喵 } { \"你好\"",duration:2)],"导入带围栏、说明和字符串花括号的 JSON 及短剧码")
         let full = try ActionScript(steps:Array(repeating:.wait(seconds:1),count:15)+[.say(text:"你好",duration:15)])
         let limit = try CustomActionPreset(name:String(repeating:"喵",count:16),script:full)
         let back = try CustomActionPreset.importDraft(limit.shareCode())
@@ -635,6 +641,11 @@ extension Checks {
         ]
         expect(invalid.allSatisfy { (try? CustomActionPreset.importDraft($0)) == nil },
                "短剧拒绝回调、链接、审批、键盘事件、越界指令及猫咪分享码")
+        let unsafe = invalid + ["[\(reply)]","{\"callbackUrl\":\"x\",\"script\":\(reply)}",
+                                "https://example.com/\(try wrapped.shareCode())",
+                                "\(reply)\n\(reply)",#"{"name":"https://example.com","steps":[{"op":"wait","seconds":1}]}"#]
+        expect(unsafe.allSatisfy { (try? CustomActionPreset.importDraft("AI\n```json\n\($0)\n```\nEND")) == nil },
+               "带说明的危险字段、嵌套绕过、链接、超时、越权指令和多份内容仍拒绝")
         var rule = ReminderRule.presets[0]
         rule.action = .custom
         rule.script = full

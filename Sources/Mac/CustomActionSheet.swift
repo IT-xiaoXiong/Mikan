@@ -51,23 +51,24 @@ final class CustomActionDraft: ObservableObject, Identifiable {
     }
 
     func perform(_ success: String, _ operation: () throws -> Void) {
-        failed = true
         do {
             try operation()
             failed = false
             notice = tr(success)
-        } catch CustomActionStore.Failure.full {
-            notice = tr("已保存 24 条短剧，请先删除一条。")
-        } catch CustomActionPreset.Failure.name {
-            notice = tr("请输入 1–16 字的短剧名称。")
-        } catch CustomActionPreset.Failure.version {
-            notice = tr("暂不支持此分享码版本，请更新蜜柑。")
-        } catch CustomActionPreset.Failure.damaged {
-            notice = tr("短剧分享码校验失败，请重新复制。")
-        } catch CustomActionPreset.Failure.wrongKind {
-            notice = tr("请粘贴短剧 JSON 或 MIKANACT1- 分享码。")
         } catch {
-            notice = tr("请检查剧本格式、动作、步数或时长。")
+            failed = true
+            notice = Self.errorMessage(error)
+        }
+    }
+
+    static func errorMessage(_ error: Error) -> String {
+        switch error {
+        case CustomActionStore.Failure.full: return tr("已保存 24 条短剧，请先删除一条。")
+        case CustomActionPreset.Failure.name: return tr("请输入 1–16 字的短剧名称。")
+        case CustomActionPreset.Failure.version: return tr("暂不支持此分享码版本，请更新蜜柑。")
+        case CustomActionPreset.Failure.damaged: return tr("短剧分享码校验失败，请重新复制。")
+        case CustomActionPreset.Failure.wrongKind: return tr("请粘贴短剧 JSON 或 MIKANACT1- 分享码。")
+        default: return tr("请检查剧本格式、动作、步数或时长。")
         }
     }
 
@@ -77,13 +78,6 @@ final class CustomActionDraft: ObservableObject, Identifiable {
             try store.save(value)
             editingID = value.id
             name = value.name
-        }
-    }
-
-    func paste(from board: NSPasteboard) {
-        perform("已导入新草稿") {
-            let value = try CustomActionPreset.importDraft(board.string(forType:.string) ?? "")
-            load(value,asCopy:true)
         }
     }
 
@@ -108,6 +102,7 @@ struct CustomActionSheet: View {
     @ObservedObject var prefs: Preferences
     @Environment(\.dismiss) private var dismiss
     @State private var deleting = false
+    @State private var importing = false
 
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
@@ -168,7 +163,7 @@ struct CustomActionSheet: View {
             Divider()
             HStack {
                 Button(tr("复制 AI 提示词")) { draft.copy(to:.general,prompt:true) }
-                Button(tr("粘贴 JSON 或分享码")) { draft.paste(from:.general) }
+                Button(tr("导入 JSON 或分享码")) { importing = true }
                 Button(tr("复制分享码")) { draft.copy(to:.general,prompt:false) }
             }.controlSize(.small)
             HStack {
@@ -183,6 +178,7 @@ struct CustomActionSheet: View {
             }
         }
         .padding(22).frame(width:626)
+        .sheet(isPresented:$importing) { SkitImportSheet(draft:draft) }
         .alert(tr("删除这条短剧？"),isPresented:$deleting) {
             Button(tr("取消"),role:.cancel) {}
             Button(tr("删除"),role:.destructive) {
@@ -193,6 +189,60 @@ struct CustomActionSheet: View {
                 }
             }
         }
+    }
+}
+
+private struct SkitImportSheet: View {
+    let draft: CustomActionDraft
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Bool
+    @State private var text = ""
+    @State private var issue = ""
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:14) {
+            Text(tr("导入 JSON 或分享码")).font(.title2.bold())
+            Text(tr("按 ⌘V 粘贴 AI 回复或 MIKANACT1- 分享码。可先编辑，导入后生成新草稿。"))
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            TextEditor(text:$text)
+                .font(.system(size:13,design:.monospaced))
+                .disableAutocorrection(true).focused($focused)
+                .accessibilityLabel(tr("短剧内容"))
+                .scrollContentBackground(.hidden)
+                .padding(10).frame(height:206)
+                .background(Color(nsColor:.textBackgroundColor),in:RoundedRectangle(cornerRadius:9))
+                .overlay(RoundedRectangle(cornerRadius:9).stroke(.secondary.opacity(0.35)))
+                .onChange(of:focused) { active in
+                    guard active, let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return }
+                    editor.isAutomaticQuoteSubstitutionEnabled = false
+                    editor.isAutomaticDashSubstitutionEnabled = false
+                    editor.isAutomaticTextReplacementEnabled = false
+                }
+            HStack {
+                // 菜单栏应用没有常驻编辑菜单，仅在用户明确按下 ⌘V 或点按钮时交给文本框粘贴。
+                Button(tr("粘贴")) {
+                    NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)),to:nil,from:nil)
+                }.keyboardShortcut("v",modifiers:.command)
+                if !issue.isEmpty {
+                    Text(issue).font(.caption).foregroundStyle(.red).lineLimit(2)
+                }
+                Spacer(minLength:0)
+                Button(tr("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(tr("导入草稿")) {
+                    do {
+                        let value = try CustomActionPreset.importDraft(text)
+                        draft.load(value,asCopy:true)
+                        draft.notice = tr("已导入新草稿")
+                        dismiss()
+                    } catch {
+                        issue = CustomActionDraft.errorMessage(error)
+                    }
+                }.keyboardShortcut(.defaultAction)
+                    .disabled(text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(24).frame(width:520)
+        .onAppear { focused = true }
     }
 }
 
