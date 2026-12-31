@@ -21,7 +21,8 @@ CALLS = [
     ("mikan_say", {"id": "qa-say", "source": "", "text": "消息已送达", "action": "celebrate"}),
     ("mikan_remind", {"id": "qa-remind", "text": "喝水", "action": "water", "snoozeMinutes": 1}),
     ("mikan_set_status", {"state": "working", "source": "Agent", "ttl": 30}),
-    ("mikan_run_script", {"steps": [{"op": "prop", "kind": "cup", "duration": 1},
+    ("mikan_run_script", {"steps": [{"op": "pose", "kind": "console", "duration": 1},
+                                    {"op": "prop", "kind": "butterfly", "duration": 1},
                                     {"op": "say", "text": "辛苦啦", "duration": 1}]}),
     ("mikan_preview_cat", {"recipe": {"name": "栗子", "fur": "#ffad66", "pattern": "tabby"}}),
 ]
@@ -60,6 +61,10 @@ def exchange(home, config=None, script=MCP, auto_notify=True, client=None, sourc
     assert replies[0]["result"]["protocolVersion"] == "2025-06-18"
     tools = replies[1]["result"]["tools"]
     assert [t["name"] for t in tools] == [name for name, _ in CALLS]
+    script = tools[3]
+    kinds = script["inputSchema"]["properties"]["steps"]["items"]["properties"]["kind"]["enum"]
+    assert len(kinds) == len(set(kinds)) == 38
+    assert all(key in script["description"] for key in kinds)
     reminder = tools[1]["description"]
     assert "知道了" in reminder and "已完成" not in reminder and "推迟" not in reminder
     instructions = replies[0]["result"].get("instructions", "")
@@ -178,6 +183,10 @@ def live(home):
             call("notify", {"text": "x", "callbackUrl": "javascript:alert"}, 400)
             call("notify", {"text": "x" * 65536}, 413)
             call("script", {"steps": [{"op": "exec"}]}, 400)
+            call("script", {"steps": [{"op": "pose", "kind": "listen", "duration": 1}]}, 400)
+            call("script", {"steps": [{"op": "prop", "kind": "console", "duration": 1}]}, 400)
+            call("script", {"steps": [{"op": "pose", "kind": "startle", "duration": 2},
+                                      {"op": "prop", "kind": "bird", "duration": 2}]})
             call("cat/preview", {"code": "MIKAN1-bad"}, 400)
             call("missing", {}, 404)
             print("PASS HTTP health, 401, callback, size, script, recipe and route checks")

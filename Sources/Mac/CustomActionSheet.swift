@@ -201,10 +201,7 @@ private struct StepEditor: View {
     static let labels = ["移动","姿态","道具","说话","等待"]
     static let defaults: [ScriptStep] = [.move(side:"right"),.pose(kind:"hop",duration:1.5),
         .prop(kind:"heart",duration:2),.say(text:"",duration:2),.wait(seconds:1)]
-    private static let names = ["left":"左侧","right":"右侧","notch":"刘海区","pointer":"指针旁",
-        "peek":"探头","sit":"坐下","hop":"跳跃","pat":"拍爪","roll":"打滚","stretch":"伸懒腰",
-        "puff":"炸毛","wash":"洗脸","keyboard":"跟打","sleep":"打盹",
-        "cup":"水杯","pill":"药丸","heart":"爱心","bowl":"饭碗"]
+    private static let directions = [("left","左侧"),("right","右侧"),("notch","刘海区"),("pointer","指针旁")]
 
     private var index: Int {
         switch step {
@@ -228,9 +225,9 @@ private struct StepEditor: View {
         })
     }
 
-    private func choice(_ options: [String], _ value: String, _ change: @escaping (String) -> Void) -> some View {
+    private func choice(_ options: [(key: String,name: String)], _ value: String, _ change: @escaping (String) -> Void) -> some View {
         Picker("",selection:Binding(get:{ value },set:change)) {
-            ForEach(options,id:\.self) { key in Text(tr(Self.names[key] ?? key)).tag(key) }
+            ForEach(options,id:\.key) { item in Text(tr(item.name)).tag(item.key) }
         }.labelsHidden().frame(width:152)
     }
 
@@ -241,11 +238,11 @@ private struct StepEditor: View {
         Group {
             switch step {
             case let .move(side):
-                choice(ScriptStep.sides,side) { step = .move(side:$0) }
+                choice(Self.directions,side) { step = .move(side:$0) }
             case let .pose(kind,t):
-                choice(ScriptStep.poses,kind) { step = .pose(kind:$0,duration:t) }
+                choice(ScriptPoseSpec.catalog.map { ($0.key,$0.name) },kind) { step = .pose(kind:$0,duration:t) }
             case let .prop(kind,t):
-                choice(ScriptStep.props,kind) { step = .prop(kind:$0,duration:t) }
+                choice(ScriptPropSpec.catalog.map { ($0.key,$0.name) },kind) { step = .prop(kind:$0,duration:t) }
             case let .say(text,t):
                 TextField(tr("输入台词"),text:Binding(get:{ text },set:{ step = .say(text:$0,duration:t) }))
                     .textFieldStyle(.roundedBorder)

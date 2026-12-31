@@ -742,5 +742,10 @@
   "正在试演": "Playing skit",
   "当前提醒结束后试演": "Will play after the current reminder",
   "选用已保存的短剧": "Choose a saved skit",
-  "粘贴含 steps 的 JSON 剧本，最多 16 步、30 秒。": "Paste JSON with steps, up to 16 steps and 30 seconds."
+  "粘贴含 steps 的 JSON 剧本，最多 16 步、30 秒。": "Paste JSON with steps, up to 16 steps and 30 seconds.",
+  "工作光屏": "Work panel",
+  "打喷嚏": "Sneeze",
+  "水碗": "Water bowl",
+  "食碗": "Food bowl",
+  "小鸟": "Bird"
 }

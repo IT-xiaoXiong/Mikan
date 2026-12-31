@@ -25,7 +25,8 @@ func captureOurWindows(_ windows: [Int:String]) {
 }
 
 @available(macOS 14.4, *)
-@MainActor private func captureFrames(_ windows: [Int:String]) async throws {
+@MainActor private func captureFrames(_ windows: [Int:String], cropAround center: V2? = nil,
+                                      screenFrame: CGRect = .zero) async throws {
     var captured = 0
     let content = try await SCShareableContent.currentProcess
     for w in content.windows {
@@ -51,7 +52,14 @@ func captureOurWindows(_ windows: [Int:String]) {
             NSGraphicsContext.restoreGraphicsState()
             rep = bitmap
         } else {
-            rep = NSBitmapImageRep(cgImage:try await captureLayer(filter,configuration))
+            let shot = try await captureLayer(filter,configuration)
+            if let center {
+                // 猫咪窗口覆盖整屏，只导出当前猫和贴纸所在的区域。
+                let region = CGRect(x:2*(CGFloat(center.x)-screenFrame.minX)-360,
+                                    y:2*(screenFrame.maxY-CGFloat(center.y))-280,width:720,height:560)
+                guard let cropped = shot.cropping(to:region.integral) else { throw RenderError.buffer }
+                rep = NSBitmapImageRep(cgImage:cropped)
+            } else { rep = NSBitmapImageRep(cgImage:shot) }
         }
         let path=URL(fileURLWithPath:".build/\(name).png")
         guard let bytes = rep.representation(using:.png,properties:[:]) else { throw RenderError.buffer }
@@ -266,6 +274,48 @@ func verifyCustomActions(_ prefs: Preferences, pet: Desktop, settings: NSWindow,
         draft.paste(from:board)
         guard !draft.failed, draft.blocks.count == 5, store.presets.count == 1 else { exit(163) }
         try await capture("ai")
+        // 新姿态和道具通过真实草稿、分享码与当前桌面实例试演。
+        guard let screen = settings.screen else { exit(172) }
+        pet.testPointer = NSPoint(x:screen.visibleFrame.midX-180,y:screen.visibleFrame.midY)
+        prefs.options.size = 160
+        let steps: [ScriptStep] = [
+            .pose(kind:"console",duration:2),.prop(kind:"butterfly",duration:1.6),
+            .pose(kind:"belly",duration:2),.prop(kind:"yarn",duration:1.6),
+            .prop(kind:"bird",duration:1.6),.prop(kind:"water",duration:1.6),
+            .prop(kind:"fish",duration:1.6),.prop(kind:"box",duration:1.6)
+        ]
+        let expanded = try CustomActionPreset(name:Interface.english ? "Play break" : "工间小剧场",script:ActionScript(steps:steps))
+        board.clearContents()
+        board.setString(try expanded.shareCode(),forType:.string)
+        draft.paste(from:board)
+        guard !draft.failed, try draft.preset().script == expanded.script else { exit(173) }
+        try await capture("catalog")
+        draft.preview(on:prefs.reminders)
+        for step in steps {
+            for _ in 0..<120 {
+                if pet.qaScriptStep == step && pet.qaScriptElapsed >= 0.88 { break }
+                try await Task.sleep(for:.milliseconds(50))
+            }
+            guard pet.qaScriptStep == step, pet.qaScriptElapsed >= 0.88 else {
+                print("Missing script step",step,pet.qaScriptStep as Any); exit(174)
+            }
+            let key: String
+            switch step {
+            case let .pose(kind,_):
+                key = kind
+                guard pet.qaProp == nil, kind != "console" || pet.qaWorkPanel.reveal > 0.9 else { exit(175) }
+            case let .prop(kind,_):
+                key = kind
+                guard let actor = pet.qaProp, actor.kind == ScriptPropSpec.byKey[key]?.kind, actor.reveal > 0.9 else { exit(176) }
+            default: exit(177)
+            }
+            if #available(macOS 14.4, *) {
+                let name = "skit-\(language)-\(key)"
+                try await captureFrames([pet.windowNumber:name],cropAround:pet.qaCenter,screenFrame:screen.frame)
+            }
+        }
+        print("Verified expanded catalog, console, belly and all six new props")
+        prefs.options.size = 86
         prefs.options.top.scope = .topOnly
         try await Task.sleep(for:.seconds(1))
         guard playFromMenu() else { exit(164) }

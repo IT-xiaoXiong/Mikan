@@ -545,6 +545,8 @@ final class Desktop: NSObject {
     var topSize: Float { motion.effectiveSize }
     var qaCenter: V2 { motion.center }
     var qaScriptStep: ScriptStep? { motion.delivery.runner.current }
+    var qaScriptElapsed: Float { motion.delivery.runner.elapsed }
+    var qaProp: WorldActor? { motion.worldActor }
     var qaKeyboard: Float { motion.pose.activity.keyboard.reveal }
     var qaWorkPanel: WorkPanel { motion.pose.activity.workPanel }
     var qaVisible: Bool { panel.isVisible }

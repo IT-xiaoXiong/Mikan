@@ -85,8 +85,10 @@ HTTP 仅监听 `127.0.0.1`，首选端口 `48291`，冲突时由系统分配。�
 
 - 健康检查返回版本、活动范围、当前是否在顶部和在线标记。通知返回可撤回的 `id`。自定义 ID 请避开 `local-` 和 `status-` 前缀。通知可传 `title`、`text`、`source`、`action`、`sticky`、`urgent`、`retryMinutes`、`snoozeMinutes`（两者均为 1–1440 分钟，后者仅为旧客户端保留）和 `placement`（`auto`、`followCat`、`alwaysTopRight`）。`mikan_remind` 默认常驻并每五分钟重提，点「知道了」收起。点击跳转前检查 `callbackUrl`（链接也可用 `callback`），只打开通过 [CompanionMessage.allowedCallback](../../Sources/Core/Reminder.swift) 校验的地址。
 - `state` 可为 `idle`、`thinking`、`working`、`waitingApproval`、`error`、`done`。状态默认 60 秒过期。可选 `ttl` 为 1–86400 秒，通知未指定时没有额外期限。审批卡与状态动画分别计时，未传 `ttl` 的 `waitingApproval` 卡片持续显示，按 `retryMinutes` 重新演出，直到手动收起、显式撤回或同一 `source` 发送新状态。预览也可直接提交工坊 JSON 或完整档案，用户点保存前不写入猫库。
-- 剧本限 1–16 步、总时长最多 30 秒。`move` 的 `side` 可选 left、right、notch、pointer，计 1 秒。`pose` 的 `kind` 可选 peek、sit、hop、pat、roll、stretch、puff、wash、keyboard、sleep。`prop` 可用 cup、pill、heart、bowl。`say` 使用最多 240 字的 `text`。这三种步骤用正数 `duration` 指定秒数，`wait` 用 `seconds`。指针避让或叫回可中断演出。
+- 剧本限 1–16 步、总时长最多 30 秒。`move` 的 `side` 可选 left、right、notch、pointer，计 1 秒。姿态与道具按[短剧注册表](../../Sources/Core/ActionScript.swift)匹配。`say` 使用最多 240 字的 `text`。这三种步骤用正数 `duration` 指定秒数，`wait` 用 `seconds`。指针避让或叫回可中断演出。
 - [MCP 服务](../../scripts/mikan_mcp.py)只通过标准输入输出处理逐行 JSON-RPC。设置页将安装目录中的脚本绝对路径填入 `mcpServers.mikan`，同时支持复制提示词与纯 JSON。客户端负责合并配置。来源依次取显式 `source`、`MIKAN_SOURCE`、握手的客户端名称或标题，自动识别的名称最多 32 字。通过 `mikan_set_status` 上报 `waitingApproval`，同一来源上报后续状态可撤下审批卡。默认在握手和前三个工具说明中提供主动提醒建议。设为 `MIKAN_AUTO_NOTIFY=0` 并重新加载可关闭建议。
+
+`pose.kind` 的 28 个选项为 peek、sit、hop、pat、roll、stretch、puff、wash、keyboard、sleep、console、dazed、loaf、nuzzle、caress、knead、belly、beg、pray、shake、scratch、tail、blep、sneeze、hiss、sploot、yawn、startle。`prop.kind` 的 10 个选项为 cup、pill、heart、bowl、water、fish、yarn、box、butterfly、bird。键盘只演示敲击，不发送按键。新增选项后运行 `./test.sh`。若契约提示 MCP 列表有变，将自动生成的 `.build/mikan_mcp.py` 同步到 `scripts/mikan_mcp.py` 并复测。
 
 ```sh
 ./test.sh

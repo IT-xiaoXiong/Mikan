@@ -61,7 +61,8 @@ private extension WireCat {
 
 private extension WireScript {
     func decode() -> ActionScript? {
-        guard (1...16).contains(count) else { return nil }
+        // 桥接只还原指令，所有 kind 由下方 ActionScript(steps:) 按共享注册表校验。
+        guard (1...Int32(MAX_STEPS)).contains(count) else { return nil }
         var result = [ScriptStep]()
         return withUnsafeBytes(of:steps) { raw in
             for s in raw.bindMemory(to:WireStep.self).prefix(Int(count)) {

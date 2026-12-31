@@ -806,6 +806,11 @@ static void reminders(void) {
     WireScript script;
     const char *good="{\"steps\":[{\"op\":\"say\",\"text\":\"Hello\",\"duration\":1}]}";
     CHECK(script_read(good,strlen(good),&script));
+    const char *expanded="{\"steps\":[{\"op\":\"pose\",\"kind\":\"console\",\"duration\":1},"
+                         "{\"op\":\"prop\",\"kind\":\"butterfly\",\"duration\":2}]}";
+    CHECK(script_read(expanded,strlen(expanded),&script));
+    const char *internal="{\"steps\":[{\"op\":\"pose\",\"kind\":\"listen\",\"duration\":1}]}";
+    CHECK(!script_read(internal,strlen(internal),&script));
     const char *longScript="{\"steps\":[{\"op\":\"wait\",\"seconds\":31}]}";
     CHECK(!script_read(longScript,strlen(longScript),&script));
     pet_event(TASKBAR,1,0,48); event(GO_TO_BAR,1);

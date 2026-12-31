@@ -538,7 +538,66 @@ extension Checks {
         }
     }
 
+    private static func testScriptCatalog() throws {
+        let old = try CustomActionPreset.importDraft("MIKANACT1-q1YqLkktKFayiq5WKs5MSVWyUirKTM8oUdJRyi8AcnLzy1KVanWqlbIz81KA_OTSAqBUSmlRYklmfp6SlRFUXUERkEJSV5BYgqLOEKYuvxhiXklqRQmQ_2TvgqfT5j7Z0fC0f_H7PT3POiY-3bDx6cQ9T2fOAQku3vC4oQnFIGOoQcWJlUq1sTpKeYm5IEcDDXm2YcvzuYuf7G9WqgUAt0_93Q")
+        expect(old.name == "喝水督促" && old.script == CustomActionPreset.templates(english:false)[1].script,
+               "d82cf6a 生成的 MIKANACT1 仍可还原旧剧本")
+        let poses = ["peek","sit","hop","pat","roll","stretch","puff","wash","keyboard","sleep",
+                     "console","dazed","loaf","nuzzle","caress","knead","belly","beg","pray","shake",
+                     "scratch","tail","blep","sneeze","hiss","sploot","yawn","startle"]
+        let props: [WorldActorKind] = [.cup,.pill,.heart,.bowl,.water,.fish,.yarn,.box,.butterfly,.bird]
+        expect(ScriptStep.poses == poses && ScriptStep.props == props.map { String(describing:$0) } &&
+               ScriptPropSpec.catalog.map(\.kind) == props,"28 种姿态与 10 件道具的键、顺序及图集映射")
+        for english in [false,true] {
+            let prompt = CustomActionPreset.aiActionPromptTemplate(english:english)
+            expect(prompt.contains(poses.joined(separator:", ")) && prompt.contains(ScriptStep.props.joined(separator:", ")),
+                   "双语 AI 编排提示词覆盖注册表")
+        }
+        for step in poses.map({ ScriptStep.pose(kind:$0,duration:6) }) + ScriptStep.props.map({ .prop(kind:$0,duration:6) }) {
+            let script = try ActionScript(steps:[step])
+            let preset = try CustomActionPreset(name:"试演",script:script)
+            let copy = try CustomActionPreset.importDraft(preset.shareCode())
+            var delivery = Delivery(), cue: Cue?
+            delivery.workmateMode = .partner
+            delivery.runner.play(copy.script)
+            let fit = delivery.topFit
+            precondition(copy.script == script && fit.floor > 0 && fit.height > fit.floor && fit.headroom > 0)
+            for i in 0..<120 {
+                var pose = Pose()
+                delivery.prepare(0.05)
+                delivery.perform(0.05,center:V2(200,300),unit:30,pose:&pose,cue:&cue)
+                if i == 0 || i == 2 || i == 16 || i == 56 || i == 112 {
+                    let packed = Rig(pose,options:Options()).pack(Options(),pixels:128)
+                    precondition(packed.count == 372 && packed.allSatisfy {
+                        $0.x.isFinite && $0.y.isFinite && $0.z.isFinite && $0.w.isFinite
+                    })
+                }
+                switch step {
+                case let .pose(key,_):
+                    precondition(delivery.actor == nil)
+                    if i == 16 {
+                        if key == "console" { precondition(pose.activity.workPanel.reveal > 0.9) }
+                        if key == "dazed" { precondition(pose.dazed > 0.9) }
+                        if key == "startle" { precondition(pose.activity.performance.repose.tuck > 0.9) }
+                    }
+                case let .prop(key,_):
+                    guard let actor = delivery.actor else { fatalError("道具未出现") }
+                    precondition(actor.kind == ScriptPropSpec.byKey[key]?.kind && actor.position.x.isFinite &&
+                                 actor.position.y.isFinite && actor.scale > 0 && (0...1).contains(actor.reveal))
+                    if i == 2 { precondition(actor.reveal > 0 && actor.reveal < 1) }
+                    if i == 16 { precondition(actor.reveal == 1) }
+                default: fatalError("测试仅枚举姿态和道具")
+                }
+            }
+            expect(true,"短剧分享往返与逐帧演出 \(step)")
+        }
+        for step in [ScriptStep.pose(kind:"listen",duration:1),.pose(kind:"bird",duration:1),.prop(kind:"console",duration:1)] {
+            expect((try? ActionScript(steps:[step])) == nil,"内部姿势和跨类别键不能进入短剧")
+        }
+    }
+
     private static func testCustomActions() throws {
+        try testScriptCatalog()
         for english in [false,true] {
             let templates = CustomActionPreset.templates(english:english)
             let prompt = CustomActionPreset.aiActionPromptTemplate(english:english)

@@ -229,6 +229,7 @@ export fn codec_cat(data: [*]const u8, n: u32, cat: *w.WireCat, fields: *w.WireF
     };
 }
 
+// 保留原始 kind，姿态与道具统一由 Swift 的 ActionScript 注册表校验。
 fn script(data: Text, out: *w.WireScript) !void {
     var arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
     defer arena.deinit();
@@ -386,6 +387,20 @@ test "reject invalid messages before entering Swift" {
     var parsed: w.WireScript = undefined;
     try script(text[0..len], &parsed);
     try std.testing.expectEqualDeep(out, parsed);
+}
+
+test "script catalog keys survive Windows editing" {
+    const json =
+        \\{"steps":[{"op":"pose","kind":"console","duration":1},{"op":"pose","kind":"startle","duration":2},
+        \\{"op":"prop","kind":"butterfly","duration":1},{"op":"prop","kind":"bird","duration":1}]}
+    ;
+    var wire: w.WireScript = undefined;
+    try script(json, &wire);
+    var buffer: [1024]u8 = undefined;
+    const n = try writeScript(&wire, &buffer);
+    for ([_]Text{ "console", "startle", "butterfly", "bird" }) |key| {
+        try std.testing.expect(std.mem.indexOf(u8, buffer[0..n], key) != null);
+    }
 }
 
 comptime {

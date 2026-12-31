@@ -28,12 +28,18 @@ NOTIFY = {
     **COMMON, "id": STRING, "urgent": BOOL,
     "action": {"enum": ["water", "pill", "report", "weekly", "stretch", "celebrate", "alert", "typing", "custom"]},
 }
+# 从 Swift 短剧注册表导出，随应用独立分发。Tests/Contracts.swift 校验并生成更新稿。
+POSES = "peek sit hop pat roll stretch puff wash keyboard sleep console dazed loaf nuzzle caress knead belly beg pray shake scratch tail blep sneeze hiss sploot yawn startle".split()
+PROPS = "cup pill heart bowl water fish yarn box butterfly bird".split()
 STEP = {
     "type": "object", "required": ["op"],
     "properties": {
         "op": {"enum": ["move", "pose", "prop", "say", "wait"]},
         "side": {"enum": ["left", "right", "notch", "pointer"]},
-        "kind": STRING, "duration": {"type": "number"}, "seconds": {"type": "number"}, "text": STRING,
+        "kind": {"enum": POSES + PROPS},
+        "duration": {"type": "number", "exclusiveMinimum": 0, "maximum": 30},
+        "seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 30},
+        "text": {"type": "string", "minLength": 1, "maxLength": 240},
     },
 }
 
@@ -57,7 +63,7 @@ TOOLS = [
         "retryMinutes": {"type": "integer", "minimum": 1, "maximum": 1440},
     }, ["state"], "开始长任务、等待审批、完成或出错时主动同步。"),
     tool("mikan_run_script", "最多 30 秒。move 用 side，wait 用 seconds，其余用 duration。say 用 text，"
-         "prop 用 kind cup/pill/heart/bowl，pose 用 kind peek/sit/hop/pat/roll/stretch/puff/wash/keyboard/sleep。",
+         f"pose 的 kind 可选 {'/'.join(POSES)}，prop 的 kind 可选 {'/'.join(PROPS)}。keyboard 只表演敲键盘。",
          {"steps": {"type": "array", "items": STEP, "minItems": 1, "maxItems": 16}}, ["steps"]),
     tool("mikan_preview_cat", "传入猫咪配方 recipe 或 MIKAN1- / MIKAN2- 分享码 code，打开 3D 工坊等待用户确认。",
          {"recipe": {"type": "object"}, "code": STRING}, []),

@@ -1,6 +1,20 @@
 import Foundation
 
 extension Checks {
+    // MCP 单文件需能脱离应用目录运行。清单变动时生成可直接替换的脚本，防止手抄两份。
+    static func checkScriptCatalog() throws {
+        let mcp = try String(contentsOfFile:"scripts/mikan_mcp.py",encoding:.utf8)
+        let export = """
+        POSES = "\(ScriptStep.poses.joined(separator:" "))".split()
+        PROPS = "\(ScriptStep.props.joined(separator:" "))".split()
+        """
+        if !mcp.contains(export) {
+            let updated = mcp.replacingOccurrences(of:#"(?m)^POSES = .*\nPROPS = .*$"#,with:export,options:.regularExpression)
+            try updated.write(toFile:".build/mikan_mcp.py",atomically:true,encoding:.utf8)
+        }
+        expect(mcp.contains(export),"MCP 与 Swift 短剧清单一致，若有变化请同步 .build/mikan_mcp.py")
+    }
+
     // A v1 record from a previous format must decode without losing any settings.
     static func testContracts() throws {
         let demoIDs: [Demo] = [
@@ -64,6 +78,8 @@ extension Checks {
         keys += Temperament.allCases.map(\.name) + Company.allCases.flatMap { [$0.name,$0.help] }
         keys += Bubbles.allCases.map(\.name) + ChaseSpeed.allCases.map(\.name) + StepSize.allCases.map(\.name)
         keys += TopScenario.activities.map(\.name) + TopScenario.groups.map(\.title)
+        keys += ScriptPoseSpec.catalog.map(\.name) + ScriptPropSpec.catalog.map(\.name)
+        try checkScriptCatalog()
         keys += ["外观","动作与声音","小心思","顶部乐园","提醒与协同","办公"]
         keys += CustomCatRecipe.inspirations.map(\.name) + CatPattern.allCases.map(\.name)
         keys += ["立耳","折耳","标准","短腿","体型","苗条","圆润","开启异瞳","右眼"]

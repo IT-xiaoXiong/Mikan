@@ -1,5 +1,91 @@
 import Foundation
 
+// 顺序直接用于编辑器和提示词。只有 catalog 中的动作能从外部剧本进入引擎。
+struct ScriptPoseSpec {
+    enum Animation {
+        case peek, sit, hop, pat, roll, stretch, keyboard, sleep, console, dazed, listen
+        case activity(Pastime)
+    }
+    typealias Fit = (floor: Float, height: Float, headroom: Float)
+
+    let key: String
+    let name: String
+    let animation: Animation
+    let topFit: Fit
+
+    private init(_ key: String, _ name: String, _ animation: Animation, fit: Fit = (1.60,3.42,1.62)) {
+        self.key = key
+        self.name = name
+        self.animation = animation
+        topFit = fit
+    }
+
+    // 共享姿态沿用乐园的动作映射和投影尺寸，预留足够的大号净空。
+    private init(_ key: String, _ scene: TopScenario, name: String? = nil) {
+        let spec = scene.spec
+        self.init(key,name ?? spec.name,.activity(spec.pastime!),
+                  fit:(spec.fit.floor,spec.fit.height,spec.headroom.large))
+    }
+
+    private static let keyboardFloor = -KeyLayout.grid.z + 2.5*KeyLayout.grid.y + 0.093 + 0.051 + 0.064 + 0.15
+    private static let consoleFloor = -WorkPanel.bottom + 0.15
+    static let peek = ScriptPoseSpec("peek","探头",.peek)
+    static let sit = ScriptPoseSpec("sit","坐下",.sit)
+    static let hop = ScriptPoseSpec("hop","跳跃",.hop,fit:(1.51,4.18,2.64))
+    static let stretch = ScriptPoseSpec("stretch","伸懒腰",.stretch,fit:(1.68,3.52,1.75))
+    static let puff = ScriptPoseSpec("puff",.topPuff,name:"炸毛")
+    static let keyboard = ScriptPoseSpec("keyboard","跟打",.keyboard,fit:(keyboardFloor,keyboardFloor+1.82,1.62))
+    static let console = ScriptPoseSpec("console","工作光屏",.console,fit:(consoleFloor,consoleFloor+1.94,1.80))
+    static let dazed = ScriptPoseSpec("dazed","晃晕",.dazed,fit:(2.15,4,1.85))
+    // 等待审批时的搭档姿势只供内部状态使用。
+    static let listen = ScriptPoseSpec("listen","侧耳听",.listen,fit:puff.topFit)
+
+    static let catalog: [ScriptPoseSpec] = [
+        peek,sit,hop,.init("pat","拍爪",.pat),.init("roll","打滚",.roll,fit:(2.15,4,1.85)),
+        stretch,puff,.init("wash","洗脸",.activity(.wash)),keyboard,.init("sleep","打盹",.sleep),
+        console,dazed,.init("loaf",.loaf),.init("nuzzle",.nuzzle),.init("caress",.caress),
+        .init("knead",.knead),.init("belly",.belly),.init("beg",.beg),.init("pray",.pray),
+        .init("shake",.shake),.init("scratch",.scratch),.init("tail",.tail),.init("blep",.blep),
+        .init("sneeze",.sneeze,name:"打喷嚏"),.init("hiss",.hiss),.init("sploot",.sploot),
+        .init("yawn",.yawn),.init("startle",.startle)
+    ]
+    static let byKey = Dictionary(uniqueKeysWithValues:catalog.map { ($0.key,$0) })
+}
+
+struct ScriptPropSpec {
+    let key: String
+    let name: String
+    let kind: WorldActorKind
+    // 模型单位，横向随朝向镜像。大型纸箱缩到猫咪身边，避免挡住脸和前爪。
+    let offset: V2
+    let bob: Float
+    let scale: Float
+
+    private init(_ key: String, _ name: String, _ kind: WorldActorKind, _ offset: V2,
+                 bob: Float = 0.08, scale: Float = 1) {
+        self.key = key
+        self.name = name
+        self.kind = kind
+        self.offset = offset
+        self.bob = bob
+        self.scale = scale
+    }
+
+    static let cup = ScriptPropSpec("cup","水杯",.cup,V2(1.46,0.12))
+    static let pill = ScriptPropSpec("pill","药丸",.pill,V2(1.46,0.12))
+    static let heart = ScriptPropSpec("heart","爱心",.heart,V2(1.46,0.12))
+    static let catalog: [ScriptPropSpec] = [
+        cup,pill,heart,.init("bowl","食碗",.bowl,V2(1.46,-0.80),bob:0),
+        .init("water","水碗",.water,V2(1.55,-0.78),bob:0),
+        .init("fish","小鱼干",.fish,V2(1.56,-0.23),bob:0.13),
+        .init("yarn","毛线球",.yarn,V2(1.66,-0.77),bob:0.04),
+        .init("box","纸箱",.box,V2(1.60,-0.68),bob:0,scale:0.66),
+        .init("butterfly","蝴蝶",.butterfly,V2(1.51,0.51),bob:0.20),
+        .init("bird","小鸟",.bird,V2(1.65,0.45),bob:0.13)
+    ]
+    static let byKey = Dictionary(uniqueKeysWithValues:catalog.map { ($0.key,$0) })
+}
+
 enum ScriptStep: Codable, Equatable {
     case move(side: String)
     case pose(kind: String, duration: Float)
@@ -15,16 +101,15 @@ enum ScriptStep: Codable, Equatable {
     }
 
     static let sides = ["left","right","notch","pointer"]
-    static let poses = ["peek","sit","hop","pat","roll","stretch","puff","wash","keyboard","sleep"]
-    static let props = ["cup","pill","heart","bowl"]
+    static let poses = ScriptPoseSpec.catalog.map(\.key)
+    static let props = ScriptPropSpec.catalog.map(\.key)
 
     var valid: Bool {
         guard duration.isFinite, duration > 0 else { return false }
         switch self {
         case let .move(side): return Self.sides.contains(side)
-        case let .pose(kind,_):
-            return Self.poses.contains(kind)
-        case let .prop(kind,_): return Self.props.contains(kind)
+        case let .pose(kind,_): return ScriptPoseSpec.byKey[kind] != nil
+        case let .prop(kind,_): return ScriptPropSpec.byKey[kind] != nil
         case let .say(text,_): return text.contains { !$0.isWhitespace } && text.count <= 240
         case .wait: return true
         }
