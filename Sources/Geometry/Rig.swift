@@ -29,6 +29,7 @@ struct Limb {
 // 3D-posed cute chunky feline rig projected analytically into 2D capsule + ellipsoid primitives
 // for liquid metaball SDF rendering on Metal.
 struct Rig {
+    let appearance: ResolvedAppearance
     let pose: Pose
     let longHair: Bool
     let sprawl: Float
@@ -69,14 +70,18 @@ struct Rig {
     }
 
     init(_ p: Pose, options: Options) {
-        self.init(p,traits:options.resolvedTraits,tailStyle:options.resolvedTail)
+        self.init(p,appearance:options.resolvedAppearance)
     }
 
     init(_ p: Pose, coat: Coat = .apricot, tailStyle: TailStyle = .original) {
-        self.init(p,traits:coat.traits,tailStyle:tailStyle)
+        var options = Options(coatIndex:coat.rawValue)
+        options.coatTail = tailStyle
+        self.init(p,appearance:options.resolvedAppearance)
     }
 
-    private init(_ p: Pose, traits: CatTraits, tailStyle: TailStyle) {
+    init(_ p: Pose, appearance: ResolvedAppearance) {
+        self.appearance = appearance
+        let traits = appearance.anatomy, tailStyle = appearance.tailStyle
         pose = p
         longHair = traits.mane > 0
         sprawl = p.sprawl

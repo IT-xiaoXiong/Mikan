@@ -59,7 +59,7 @@ TOOLS = [
     tool("mikan_run_script", "最多 30 秒。move 用 side，wait 用 seconds，其余用 duration。say 用 text，"
          "prop 用 kind cup/pill/heart/bowl，pose 用 kind peek/sit/hop/pat/roll/stretch/puff/wash/keyboard/sleep。",
          {"steps": {"type": "array", "items": STEP, "minItems": 1, "maxItems": 16}}, ["steps"]),
-    tool("mikan_preview_cat", "传入猫咪配方 recipe 或 MIKAN1- 分享码 code，打开 3D 工坊等待用户确认。",
+    tool("mikan_preview_cat", "传入猫咪配方 recipe 或 MIKAN1- / MIKAN2- 分享码 code，打开 3D 工坊等待用户确认。",
          {"recipe": {"type": "object"}, "code": STRING}, []),
 ]
 ROUTES = {"mikan_say": "notify", "mikan_remind": "notify", "mikan_set_status": "status",

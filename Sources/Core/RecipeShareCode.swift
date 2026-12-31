@@ -1,20 +1,8 @@
 import Foundation
 
-enum RecipeShareCode {
-    #if os(macOS)
-    enum Failure: LocalizedError {
-        case damaged, missing, name
-        var errorDescription: String? {
-            switch self {
-            case .damaged: return "分享码不完整或校验失败，请重新复制完整的 MIKAN1- 分享码。"
-            case .missing: return "未找到猫咪配方，请粘贴包含花纹、颜色或性格的 JSON 或分享码。"
-            case .name: return "请输入 1–8 字的猫咪名字，不能包含换行。"
-            }
-        }
-    }
-
-    private static let prefix = "MIKAN1-"
-
+#if os(macOS)
+// 离线载荷只处理字节，前缀、版本与字段校验由各类配方负责。
+enum OfflinePayload {
     private static func checksum(_ bytes: Data) -> Data {
         var crc = UInt32.max
         for byte in bytes {
@@ -23,6 +11,43 @@ enum RecipeShareCode {
         }
         var result = (~crc).bigEndian
         return withUnsafeBytes(of:&result) { Data($0) }
+    }
+
+    static func encode(_ json: Data) throws -> String {
+        var data = try (json as NSData).compressed(using:.zlib) as Data
+        data.append(checksum(data))
+        return data.base64EncodedString().replacingOccurrences(of:"+",with:"-")
+            .replacingOccurrences(of:"/",with:"_").replacingOccurrences(of:"=",with:"")
+    }
+
+    static func decode(_ payload: String, limit: Int) -> Data? {
+        guard payload.utf8.count <= limit, payload.utf8.allSatisfy({
+            (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95
+        }) else { return nil }
+        let base64 = payload.replacingOccurrences(of:"-",with:"+").replacingOccurrences(of:"_",with:"/")
+        let padding = String(repeating:"=",count:(4-base64.count%4)%4)
+        guard let data = Data(base64Encoded:base64+padding), data.count > 4,
+              data.base64EncodedString() == base64+padding else { return nil }
+        let body = data.dropLast(4)
+        guard checksum(body) == data.suffix(4),
+              let json = try? (body as NSData).decompressed(using:.zlib) as Data, json.count <= limit*2 else { return nil }
+        return json
+    }
+}
+#endif
+
+enum RecipeShareCode {
+    #if os(macOS)
+    enum Failure: LocalizedError {
+        case damaged, missing, name, unsupported
+        var errorDescription: String? {
+            switch self {
+            case .unsupported: return "暂不支持此分享码版本，请更新蜜柑。"
+            case .damaged: return "分享码不完整或校验失败，请重新复制完整的猫咪分享码。"
+            case .missing: return "未找到猫咪配方，请粘贴包含花纹、颜色或性格的 JSON 或分享码。"
+            case .name: return "请输入 1–8 字的猫咪名字，不能包含换行。"
+            }
+        }
     }
 
     // v1 数组顺序为名字、外观字节串（四个 RGB、花纹、头饰、颈饰、外观标志和可选的右眼 RGB）、五维性格。本机 ID 不随码分享。
@@ -39,24 +64,20 @@ enum RecipeShareCode {
         }
         let p = cat.personality
         let traits = [p.appetite,p.playfulness,p.laziness,p.affection,p.shyness].map { NSDecimalNumber(string:String($0)) }
-        let json = try JSONSerialization.data(withJSONObject:[name,style.base64EncodedString(),traits] as [Any],
-                                              options:.withoutEscapingSlashes)
-        var data = try (json as NSData).compressed(using:.zlib) as Data
-        data.append(checksum(data))
-        return prefix + data.base64EncodedString().replacingOccurrences(of:"+",with:"-")
-            .replacingOccurrences(of:"/",with:"_").replacingOccurrences(of:"=",with:"")
+        var fields: [Any] = [name,style.base64EncodedString(),traits]
+        if cat.whiteChin != cat.socks { fields.append(["v":2,"whiteChin":cat.whiteChin] as [String:Any]) }
+        let json = try JSONSerialization.data(withJSONObject:fields,options:.withoutEscapingSlashes)
+        return try (fields.count == 3 ? "MIKAN1-" : "MIKAN2-") + OfflinePayload.encode(json)
     }
 
-    private static func decode(_ payload: String) throws -> CustomCatRecipe {
-        let base64 = payload.replacingOccurrences(of:"-",with:"+").replacingOccurrences(of:"_",with:"/")
-        let padding = String(repeating:"=",count:(4-base64.count%4)%4)
-        guard base64.count <= 2048, let data = Data(base64Encoded:base64+padding), data.count > 4 else {
-            throw Failure.damaged
-        }
-        let body = data.dropLast(4)
-        guard checksum(body) == data.suffix(4),
-              let json = try? (body as NSData).decompressed(using:.zlib) as Data, json.count <= 4096,
-              let fields = try? JSONSerialization.jsonObject(with:json) as? [Any], fields.count == 3,
+    private struct Extensions: Decodable {
+        let v: Int
+        let whiteChin: Bool
+    }
+
+    private static func decode(_ payload: String, version: Int) throws -> CustomCatRecipe {
+        guard let json = OfflinePayload.decode(payload,limit:2048),
+              let fields = try? JSONSerialization.jsonObject(with:json) as? [Any], fields.count == (version == 1 ? 3 : 4),
               let raw = fields[0] as? String, let name = CustomCatRecipe.validName(raw),
               let text = fields[1] as? String, let style = Data(base64Encoded:text), style.count == 16 || style.count == 19,
               let pattern = CatPattern(rawValue:Int(style[12])), let hat = CatHat(rawValue:Int(style[13])),
@@ -70,6 +91,13 @@ enum RecipeShareCode {
         var cat = CustomCatRecipe(name:name,pattern:pattern,fur:rgb[0],pat1:rgb[1],pat2:rgb[2],eye:rgb[3],
                                   hat:hat,neck:neck,personality:traits)
         cat.styleFlags = style[15]
+        if version == 2 {
+            guard let block = fields[3] as? [String:Any],
+                  let data = try? JSONSerialization.data(withJSONObject:block),
+                  let extra = try? JSONDecoder().decode(Extensions.self,from:data) else { throw Failure.damaged }
+            guard extra.v == version else { throw Failure.unsupported }
+            cat.whiteChin = extra.whiteChin
+        }
         if style.count == 19 {
             cat.eye2 = RGBColor(r:Float(style[16])/255,g:Float(style[17])/255,b:Float(style[18])/255)
         }
@@ -77,8 +105,10 @@ enum RecipeShareCode {
     }
 
     static func importDraft(from text: String) throws -> CustomCatRecipe {
-        if let range = text.range(of:#"MIKAN1-[A-Za-z0-9_-]+"#,options:.regularExpression) {
-            return try decode(String(text[range].dropFirst(prefix.count)))
+        if let range = text.range(of:#"MIKAN[0-9]+-[A-Za-z0-9_-]*"#,options:.regularExpression) {
+            let code = text[range]
+            guard code.hasPrefix("MIKAN1-") || code.hasPrefix("MIKAN2-") else { throw Failure.unsupported }
+            return try decode(String(code.dropFirst(7)),version:code.hasPrefix("MIKAN1-") ? 1 : 2)
         }
         // 逐个尝试最外层对象，跳过说明文字里的括号，忽略字符串内的转义引号和花括号。
         var depth = 0, quoted = false, escaped = false
@@ -136,7 +166,7 @@ enum RecipeShareCode {
         }
         let keys = ["name","pattern","fur","baseColor","pat1","stripe","pat2","stripe2","eye","eyeColor",
                     "earStyle","legStyle","bodyBuild","eye2","oddEye","ear","leg","build",
-                    "longHair","socks","tailLength","hat","neck","preset","personality","appetite","playfulness","laziness","affection","shyness"]
+                    "longHair","socks","whiteChin","tailLength","hat","neck","preset","personality","appetite","playfulness","laziness","affection","shyness"]
         guard keys.contains(where:{ object[$0] != nil }) else { return nil }
         var cat = CustomCatRecipe()
         if let name = CustomCatRecipe.validName(string(object["name"])) { cat.name = name }
@@ -192,6 +222,7 @@ enum RecipeShareCode {
         cat.tailStyle = TailStyle(rawValue:tail) ?? aliasesForTail[tail] ?? .original
         cat.longHair = flag(object["longHair"],cat.longHair)
         cat.socks = flag(object["socks"],cat.pattern == .calico || cat.pattern == .bicolor)
+        cat.whiteChin = flag(object["whiteChin"],cat.socks)
         let hat = string(object["hat"]).lowercased(), neck = string(object["neck"]).lowercased()
         cat.hat = CatHat.allCases.first { $0.name == hat || String(describing:$0) == hat } ?? .none
         cat.neck = CatNeck.allCases.first { $0.name == neck || String(describing:$0) == neck } ?? .none

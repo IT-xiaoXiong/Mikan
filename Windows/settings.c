@@ -90,7 +90,7 @@ const wchar_t *pet_name(int i) {return prefs.names[i][0] ? prefs.names[i] : tr(n
 void settings_load(void) {
     panel_qa = GetEnvironmentVariableW(L"MIKAN_WINDOW_TEST",NULL,0)>0;
     if (panel_qa) { prefs.language=1; return; }
-    Preferences stored={0};
+    Options9 stored={0};
     const wchar_t *versions[]={L"Options9",L"Options8",L"Options7",L"Options6",L"Options5",L"Options4",L"Options3",L"Options2",L"Options1"};
     const DWORD sizes[]={sizeof(stored),OPTIONS8_BYTES,OPTIONS7_BYTES,OPTIONS6_BYTES,OPTIONS5_BYTES,OPTIONS4_BYTES,OPTIONS3_BYTES,OPTIONS2_BYTES,LEGACY_BYTES};
     for (unsigned i=0;i<ARRAYSIZE(versions);++i) {
@@ -100,6 +100,21 @@ void settings_load(void) {
         if (result==ERROR_SUCCESS && bytes==sizes[i]) decode_options(&prefs,&stored,bytes);
         break;
     }
+    DWORD selected, bytes=sizeof(selected);
+    if(RegGetValueW(HKEY_CURRENT_USER,key,L"ActiveCoat1",RRF_RT_REG_DWORD,NULL,&selected,&bytes)==ERROR_SUCCESS &&
+       selected<CAT_COUNT) prefs.coat=(int)selected;
+    for(int i=0;i<CAT_COUNT;++i) {
+        wchar_t id[40];
+        swprintf(id,ARRAYSIZE(id),L"CatPreference1-%d",i);
+        CatPreference record;
+        bytes=sizeof(record);
+        if(RegGetValueW(HKEY_CURRENT_USER,key,id,RRF_RT_REG_BINARY,NULL,&record,&bytes)!=ERROR_SUCCESS ||
+           bytes!=sizeof(record)) continue;
+        memcpy(prefs.names[i],record.name,sizeof(record.name));
+        prefs.names[i][25]=0;
+        prefs.nature[i]=bounded(record.nature,0,6);
+        prefs.tails[i]=bounded(record.tail,0,3);
+    }
 }
 
 void settings_save(void) {
@@ -107,7 +122,17 @@ void settings_save(void) {
     HKEY storage;
     if (RegCreateKeyExW(HKEY_CURRENT_USER,key,0,NULL,REG_OPTION_NON_VOLATILE,KEY_SET_VALUE,
                         NULL,&storage,NULL)==ERROR_SUCCESS) {
-        RegSetValueExW(storage,L"Options9",0,REG_BINARY,(const BYTE*)&prefs,sizeof(prefs));
+        Options9 stored=encode_options9(&prefs);
+        RegSetValueExW(storage,L"Options9",0,REG_BINARY,(const BYTE*)&stored,sizeof(stored));
+        RegSetValueExW(storage,L"ActiveCoat1",0,REG_DWORD,(const BYTE*)&prefs.coat,sizeof(prefs.coat));
+        // 稳定编号来自 Coat.rawValue，单独写值可保留新版本才认识的猫。
+        for(int i=0;i<CAT_COUNT;++i) {
+            wchar_t id[40];
+            swprintf(id,ARRAYSIZE(id),L"CatPreference1-%d",i);
+            CatPreference record={.nature=prefs.nature[i],.tail=prefs.tails[i]};
+            memcpy(record.name,prefs.names[i],sizeof(record.name));
+            RegSetValueExW(storage,id,0,REG_BINARY,(const BYTE*)&record,sizeof(record));
+        }
         RegCloseKey(storage);
     }
 }

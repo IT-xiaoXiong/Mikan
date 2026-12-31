@@ -157,12 +157,13 @@ static void migration(void) {
     wcscpy(saved.names[13],L"栗子");
     saved.nature[13]=5;
     set_coat_tail(&saved,2);
-    CHECK(decode_options(&current,&saved,sizeof(saved)));
+    Options9 frozen=encode_options9(&saved);
+    CHECK(sizeof(frozen)==884 && decode_options(&current,&frozen,sizeof(frozen)));
     CHECK(current.coat==13 && current.nature[13]==5 && current.letters && !current.strictTyping &&
           coat_tail(&current)==2 && !wcscmp(current.names[13],L"栗子"));
     current.coat=12;
     CHECK(coat_tail(&current)==3 && !wcscmp(current.names[12],L"Lilac"));
-    CHECK(!decode_options(&current,&saved,sizeof(saved)-1));
+    CHECK(!decode_options(&current,&frozen,sizeof(frozen)-1));
 }
 
 static void screen_crossing(void) {

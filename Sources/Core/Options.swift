@@ -177,7 +177,7 @@ struct Options: Codable, Equatable {
             tailChoices = choices.isEmpty ? nil : choices
         }
     }
-    var resolvedTail: TailStyle { activeCustomCat?.tailStyle ?? coatTail }
+    var resolvedTail: TailStyle { resolvedAppearance.tailStyle }
     var nature: Temperament {
         get {
             if let p = activeCustomCat?.personality {
@@ -235,27 +235,9 @@ struct Options: Codable, Equatable {
     var activeCustomCat: CustomCatRecipe? {
         didSet { customCatID = activeCustomCat?.id }
     }
-    var resolvedPalette: CoatPalette { activeCustomCat?.palette ?? coat.palette }
-    // 自定义猫沿用基础短毛或长毛骨架，避免继承上次官方猫的短尾、耳高及专属花纹。
-    var rigCoat: Coat {
-        guard let cat = activeCustomCat else { return coat }
-        if cat.longHair { return .ginkgo }
-        return cat.pattern == .lihua ? .lihua : .apricot
-    }
-    var resolvedTraits: CatTraits {
-        guard let cat = activeCustomCat else { return coat.traits }
-        var traits = rigCoat.traits
-        if cat.pattern == .lihua { traits.pattern = .lihua }
-        traits.bobtail = cat.tailStyle == .short
-        if cat.earStyle == .folded { traits.fold = 1 }
-        if cat.legStyle == .short { traits.legs = 0.70 }
-        switch cat.bodyBuild {
-        case .slim: traits.width = 0.91; traits.skull.x *= 0.94
-        case .chubby: traits.width = 1.065; traits.skull.x *= 1.065
-        case .standard: break
-        }
-        return traits
-    }
+    var resolvedPalette: CoatPalette { resolvedAppearance.palette }
+    var rigCoat: Coat { resolvedAppearance.rigCoat }
+    var resolvedTraits: CatTraits { resolvedAppearance.anatomy }
     var isLongHair: Bool { rigCoat.longHair }
     var resolvedPersonality: CatPersonality { activeCustomCat?.personality ?? CatPersonality() }
 

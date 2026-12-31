@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-struct CoatPalette {
+struct CoatPalette: Equatable {
     let fur: V3
     let stripe: V3
     let rim: V3

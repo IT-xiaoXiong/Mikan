@@ -54,7 +54,7 @@ enum TailStyle: String, Codable, CaseIterable {
     }
 }
 
-struct CatTraits {
+struct CatTraits: Equatable {
     var pattern: Marking
     let nature: Temperament
     var mane: Float = 0

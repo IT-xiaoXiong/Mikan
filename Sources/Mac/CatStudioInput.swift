@@ -92,7 +92,7 @@ struct RecipeEditor: NSViewRepresentable {
         editor.allowsUndo = true
         editor.font = .monospacedSystemFont(ofSize:12,weight:.regular)
         editor.textContainerInset = NSSize(width:4,height:7)
-        editor.setAccessibilityLabel("AI 回复或 MIKAN1- 分享码")
+        editor.setAccessibilityLabel(tr("AI 回复或猫咪分享码"))
         editor.delegate = context.coordinator
         return scroll
     }

@@ -32,12 +32,13 @@ private extension WireCat {
     var recipe: CustomCatRecipe? {
         let v = traits
         guard let p = CatPattern(rawValue:Int(pattern)), let h = CatHat(rawValue:Int(hat)),
-              let n = CatNeck(rawValue:Int(neck)), (0..<192).contains(flags) else { return nil }
+              let n = CatNeck(rawValue:Int(neck)), flags >= 0, flags < 512, flags & 255 < 192 else { return nil }
         var cat = CustomCatRecipe(id:"custom",name:readString(name),pattern:p,
             fur:RGBColor(colors.0),pat1:RGBColor(colors.1),pat2:RGBColor(colors.2),eye:RGBColor(colors.3),
             eye2:eye2 == 0 ? nil : RGBColor(eye2),hat:h,neck:n,
             personality:CatPersonality(appetite:v.0,playfulness:v.1,laziness:v.2,affection:v.3,shyness:v.4))
-        cat.styleFlags = UInt8(flags)
+        cat.styleFlags = UInt8(flags & 255)
+        if flags & Int32(CHIN_DIFFERS) != 0 { cat.whiteChin = !cat.socks }
         return cat
     }
     init(_ r: CustomCatRecipe) {
@@ -45,7 +46,7 @@ private extension WireCat {
         pattern = Int32(r.pattern.rawValue)
         hat = Int32(r.hat.rawValue)
         neck = Int32(r.neck.rawValue)
-        flags = Int32(r.styleFlags)
+        flags = Int32(r.styleFlags) | (r.whiteChin == r.socks ? 0 : Int32(CHIN_DIFFERS))
         func rgb(_ c: RGBColor) -> UInt32 {
             UInt32((c.r*255).rounded()) << 16 | UInt32((c.g*255).rounded()) << 8 | UInt32((c.b*255).rounded())
         }
@@ -223,7 +224,7 @@ struct Workbench {
             buffer.storeBytes(of:WireCat(cat),as:WireCat.self)
         case CAT_FIELDS:
             var fields = [String:Any]()
-            for i in 0..<32 {
+            for i in 0..<Int(WIRE_FIELD_COUNT) {
                 let f = buffer.load(fromByteOffset:i*MemoryLayout<WireField>.stride,as:WireField.self)
                 let key = readString(f.key)
                 if key.isEmpty { break }

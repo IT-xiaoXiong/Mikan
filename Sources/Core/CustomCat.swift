@@ -107,6 +107,11 @@ struct CustomCatRecipe: Codable, Equatable, Identifiable {
     var eye = RGBColor(0xA5CE91)
     var longHair = false
     var socks = true
+    private(set) var chin: Bool?
+    var whiteChin: Bool {
+        get { chin ?? socks }
+        set { chin = newValue == socks ? nil : newValue }
+    }
     // nil keeps old recipes readable and distinguishes unknown from confirmed standard.
     private(set) var tailLength: TailStyle?
     var tailStyle: TailStyle {
@@ -187,13 +192,13 @@ extension CustomCatRecipe {
     先观察猫的额头、双耳、背部、四爪和尾巴。忽略背景、项圈反光和投影，按照片中实际可见的颜色填写，勿照搬末尾的配方。
     请尽量给出 pattern、fur，每种有花纹的猫还要给 pat1。其他不确定的字段可省略。
     name 为 1–8 字昵称。pattern 取 tabby 虎斑、solid 纯色、bicolor 奶牛双色、calico 三花、colorpoint 重点色、shaded 渐层、lihua 狸花之一。
-    fur 主毛色、pat1 第一斑纹或毛尖、pat2 第二斑纹、eye 瞳色均为 #RRGGBB。longHair 长毛和 socks 白手套与白下巴均为布尔值。
+    fur 主毛色、pat1 第一斑纹或毛尖、pat2 第二斑纹、eye 瞳色均为 #RRGGBB。longHair 长毛、socks 白袜、whiteChin 白下巴均为布尔值。
     earStyle 取 straight 立耳或 folded 折耳，legStyle 取 standard 标准或 short 短腿，bodyBuild 取 slim 苗条、standard 标准或 chubby 圆润。
     仅当左右眼颜色明确不同时，eye 填画面左眼，eye2 填右眼 #RRGGBB。光线反射或只看到一只眼时省略 eye2。
     tailLength 为可选项。优先采用主人明确说明的尾长。否则，只有能从尾根看清到尾尖且比例可靠时才填写：短尾或绒球尾 short、普通长度 standard、明显长尾 long。
     尾巴被身体挡住、裁出画面、蜷起、正对镜头或只露出一截时，请省略 tailLength。不要凭三花、毛长、品种或毛量推断尾长。
     额头有 M 纹、脸颊有双道深纹且身侧有窄条纹时选 lihua，pat1 填深纹色，带白袜可开启 socks。其他反复出现条带选 tabby，大块双色选 bicolor，仅白、橘、深色三块都明显时选 calico。双色和三花的 fur 填浅色底毛，三花的 pat1、pat2 分别填橘色块和深色块。
-    脸、耳、爪、尾末端明显更深选 colorpoint，背部毛尖逐渐变深选 shaded，底毛均匀选 solid。不要把阴影当成第二种斑纹。没有白袜或白下巴时 socks 填 false。
+    脸、耳、爪、尾末端明显更深选 colorpoint，背部毛尖逐渐变深选 shaded，底毛均匀选 solid。不要把阴影当成第二种斑纹。分别观察爪子和下巴，只有白袜时填 socks 为 true、whiteChin 为 false。
     personality 中 appetite 干饭欲、playfulness 爱玩度、laziness 懒度、affection 粘人度、shyness 社恐度均为 0 到 1 的数值，也可只填 preset 模板名。
     JSON Schema
     {"type":"object","additionalProperties":false,
@@ -204,14 +209,14 @@ extension CustomCatRecipe {
       "fur":{"$ref":"#/$defs/rgb"},"pat1":{"$ref":"#/$defs/rgb"},"pat2":{"$ref":"#/$defs/rgb"},"eye":{"$ref":"#/$defs/rgb"},
       "earStyle":{"enum":["straight","folded"]},"legStyle":{"enum":["standard","short"]},
       "bodyBuild":{"enum":["slim","standard","chubby"]},"eye2":{"$ref":"#/$defs/rgb"},
-      "longHair":{"type":"boolean"},"socks":{"type":"boolean"},"tailLength":{"enum":["short","standard","long"]},
+      "longHair":{"type":"boolean"},"socks":{"type":"boolean"},"whiteChin":{"type":"boolean"},"tailLength":{"enum":["short","standard","long"]},
       "hat":{"enum":["none","orange","bow","crown","headphones"]},"neck":{"enum":["none","bell","bowtie","scarf"]},
       "personality":{"type":"object","additionalProperties":false,"properties":{
        "preset":{"enum":["\(PersonalityPreset.allCases.map(\.rawValue).joined(separator:"\",\""))"]},
        "appetite":{"$ref":"#/$defs/trait"},"playfulness":{"$ref":"#/$defs/trait"},"laziness":{"$ref":"#/$defs/trait"},
        "affection":{"$ref":"#/$defs/trait"},"shyness":{"$ref":"#/$defs/trait"}}}}}
     示例
-    {"name":"布丁","pattern":"calico","fur":"#FFF4E3","pat1":"#EE923E","pat2":"#453D42","eye":"#A5CE91","eye2":"#FFBA48","earStyle":"folded","legStyle":"short","bodyBuild":"chubby","longHair":false,"socks":true,"hat":"orange","neck":"bell","personality":{"appetite":0.55,"playfulness":0.65,"laziness":0.4,"affection":0.95,"shyness":0.2}}
+    {"name":"布丁","pattern":"calico","fur":"#FFF4E3","pat1":"#EE923E","pat2":"#453D42","eye":"#A5CE91","eye2":"#FFBA48","earStyle":"folded","legStyle":"short","bodyBuild":"chubby","longHair":false,"socks":true,"whiteChin":false,"hat":"orange","neck":"bell","personality":{"appetite":0.55,"playfulness":0.65,"laziness":0.4,"affection":0.95,"shyness":0.2}}
     """
 
     #endif

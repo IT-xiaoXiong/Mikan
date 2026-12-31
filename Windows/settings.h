@@ -25,6 +25,24 @@ typedef struct {
     int strictTyping;
 } StoredThirteen;
 
+// 发行版 Options9 永远按 14 只猫解码。运行态数组随目录扩容，尾长不再打进单个整数。
+typedef struct {
+    int coat, size, flags, energy, wait, volume, marker;
+    wchar_t names[14][26];
+    int company, hideBubbles, nature[14];
+    int speed, stride, scope;
+    int accessory, language, fullScreen, hotKey, checkUpdates;
+    int hoverStyle, hoverDelay;
+    int barSize, barAvoid, barOff, letters;
+    uint32_t tails; // Two bits per built-in cat. Custom tails live in their recipes.
+    int strictTyping;
+} Options9;
+
+typedef struct {
+    wchar_t name[26];
+    int nature, tail;
+} CatPreference;
+
 typedef struct {
     int coat, size, flags, energy, wait, volume, marker;
     wchar_t names[CAT_COUNT][26];
@@ -33,8 +51,8 @@ typedef struct {
     int accessory, language, fullScreen, hotKey, checkUpdates;
     int hoverStyle, hoverDelay;
     int barSize, barAvoid, barOff, letters;
-    uint32_t tails; // Two bits per built-in cat. Custom tails live in their recipes.
     int strictTyping;
+    int tails[CAT_COUNT];
 } Preferences;
 
 enum { BAR_WALK=1, BAR_EDGE=2, BAR_TRAY=4, BAR_DAILY=8, BAR_TOYS=16, BAR_HIDE=32, BAR_FULLSCREEN=64 };
@@ -47,17 +65,18 @@ _Static_assert(LEGACY_BYTES == 340, "Options1 layout changed");
 _Static_assert(OPTIONS2_BYTES==540 && OPTIONS3_BYTES==552, "Options2/3 layout changed");
 _Static_assert(OPTIONS4_BYTES==796 && OPTIONS5_BYTES==804 && OPTIONS6_BYTES==820 && OPTIONS7_BYTES==824 &&
                OPTIONS8_BYTES==828, "Options4-8 layout changed");
-_Static_assert(sizeof(Preferences)==884 && CAT_COUNT<=16 &&
-               offsetof(Preferences,names)==offsetof(StoredNine,names) &&
-               offsetof(Preferences,names)==offsetof(StoredThirteen,names) &&
-               sizeof(Preferences)-offsetof(Preferences,speed)==OPTIONS8_BYTES-offsetof(StoredThirteen,speed),
-               "Introduce a new settings version before extending Options9");
+_Static_assert(sizeof(Options9)==884 && CAT_COUNT>=14 && sizeof(CatPreference)==60 &&
+               offsetof(Options9,names)==offsetof(StoredNine,names) &&
+               offsetof(Options9,names)==offsetof(StoredThirteen,names) &&
+               sizeof(Options9)-offsetof(Options9,speed)==OPTIONS8_BYTES-offsetof(StoredThirteen,speed) &&
+               offsetof(Preferences,strictTyping)-offsetof(Preferences,speed)==offsetof(Options9,tails)-offsetof(Options9,speed),
+               "Options9 layout changed");
 static inline int bounded(int v,int lo,int hi) {return v<lo ? lo : v>hi ? hi : v;}
 static inline BOOL decode_options(Preferences *target, const void *data, DWORD bytes) {
-    Preferences s = {.hoverDelay=1};
+    Options9 s = {.hoverDelay=1};
     if (bytes == sizeof(s)) {
         memcpy(&s,data,bytes);
-        s.coat = bounded(s.coat,0,CAT_COUNT-1);
+        s.coat = bounded(s.coat,0,13);
     } else if (bytes == OPTIONS8_BYTES || bytes == OPTIONS7_BYTES || bytes == OPTIONS6_BYTES ||
                bytes == OPTIONS5_BYTES || bytes == OPTIONS4_BYTES) {
         // The two growing arrays shift company and speed independently.
@@ -68,7 +87,7 @@ static inline BOOL decode_options(Preferences *target, const void *data, DWORD b
         s.company = old.company;
         s.hideBubbles = old.hideBubbles;
         memcpy(s.nature,old.nature,sizeof(old.nature));
-        memcpy((BYTE*)&s+offsetof(Preferences,speed),(BYTE*)&old+offsetof(StoredThirteen,speed),
+        memcpy((BYTE*)&s+offsetof(Options9,speed),(BYTE*)&old+offsetof(StoredThirteen,speed),
                sizeof(old)-offsetof(StoredThirteen,speed));
         s.tails &= (1u << (2*ARRAYSIZE(old.names)))-1;
     } else {
@@ -112,19 +131,40 @@ static inline BOOL decode_options(Preferences *target, const void *data, DWORD b
     s.flags &= 63;
     if (s.company < FOLLOW || s.company > QUIET) s.company = FOLLOW;
     s.hideBubbles = !!s.hideBubbles;
-    for (int i=0;i<CAT_COUNT;++i) {
-        s.names[i][25] = 0;
-        if (s.nature[i]<0 || s.nature[i]>6) s.nature[i]=0;
+    Preferences live = {0};
+    memcpy(&live,&s,offsetof(Options9,company));
+    live.company=s.company;
+    live.hideBubbles=s.hideBubbles;
+    memcpy((BYTE*)&live+offsetof(Preferences,speed),(BYTE*)&s+offsetof(Options9,speed),
+           offsetof(Options9,tails)-offsetof(Options9,speed));
+    live.strictTyping=s.strictTyping;
+    for (unsigned i=0;i<ARRAYSIZE(s.names);++i) {
+        live.names[i][25] = 0;
+        live.nature[i] = s.nature[i]>=0 && s.nature[i]<=6 ? s.nature[i] : 0;
+        live.tails[i] = (s.tails>>(2*i))&3;
     }
-    *target = s;
+    *target = live;
     return TRUE;
 }
+
+static inline Options9 encode_options9(const Preferences *live) {
+    Options9 s={0};
+    memcpy(&s,live,offsetof(Options9,company));
+    if(s.coat>=14) s.coat=0;
+    s.company=live->company;
+    s.hideBubbles=live->hideBubbles;
+    memcpy(s.nature,live->nature,sizeof(s.nature));
+    memcpy((BYTE*)&s+offsetof(Options9,speed),(const BYTE*)live+offsetof(Preferences,speed),
+           offsetof(Options9,tails)-offsetof(Options9,speed));
+    s.strictTyping=live->strictTyping;
+    for(unsigned i=0;i<ARRAYSIZE(s.names);++i) s.tails|=(uint32_t)live->tails[i]<<(2*i);
+    return s;
+}
 static inline int coat_tail(const Preferences *s) {
-    return (s->tails >> (2*s->coat)) & 3;
+    return s->tails[s->coat];
 }
 static inline void set_coat_tail(Preferences *s,int tail) {
-    int offset=2*s->coat;
-    s->tails=(s->tails & ~(3u<<offset)) | (((uint32_t)tail&3)<<offset);
+    s->tails[s->coat]=tail&3;
 }
 static inline int motion_flags(const Preferences *s) {
     return s->flags | s->company << MODE_SHIFT | (s->hideBubbles ? HIDE_BUBBLES : 0)

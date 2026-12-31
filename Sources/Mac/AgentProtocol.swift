@@ -22,7 +22,7 @@ extension AgentRequest {
         case "notify","status":
             return try decode(path:"/v1/"+host,data:JSONSerialization.data(withJSONObject:fields),now:now)
         case "import-cat":
-            guard let code = fields["code"] as? String, code.hasPrefix("MIKAN1-") else { throw Failure.invalid }
+            guard let code = fields["code"] as? String, code.hasPrefix("MIKAN1-") || code.hasPrefix("MIKAN2-") else { throw Failure.invalid }
             return .preview(code)
         default: throw Failure.missing
         }
@@ -33,7 +33,7 @@ extension AgentRequest {
         switch path {
         case "/v1/script": return .script(try decoder.decode(ActionScript.self,from:data))
         case "/v1/cat/preview":
-            if data.starts(with:"MIKAN1-".utf8) { return .preview(String(decoding:data,as:UTF8.self)) }
+            if data.starts(with:"MIKAN1-".utf8) || data.starts(with:"MIKAN2-".utf8) { return .preview(String(decoding:data,as:UTF8.self)) }
             let object = try JSONSerialization.jsonObject(with:data,options:.fragmentsAllowed)
             if let code = object as? String { return .preview(code) }
             guard let fields = object as? [String:Any] else { throw Failure.invalid }

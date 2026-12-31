@@ -41,7 +41,7 @@ extension Checks {
                packed[60].x == 13 && packed[63].x == 6 && packed[63].y == 1 && packed[64].w == 1 &&
                packed[66].w == 1 && o.activeCustomCat?.pat1.hex == "#241E15","工坊狸花可搭配长毛、白袜、异瞳并保留自选纹色")
         let tail = properties?["tailLength"] as? [String:Any]
-        expect(properties?.count == 16 && tail?["enum"] as? [String] == ["short","standard","long"] &&
+        expect(properties?.count == 17 && properties?["whiteChin"] != nil && tail?["enum"] as? [String] == ["short","standard","long"] &&
                prompt[0].contains("省略 tailLength"),"识图提示词声明可选尾长，看不清时允许留空")
         let legacy = try JSONDecoder().decode(CustomCatRecipe.self,from:JSONEncoder().encode(cat))
         expect(legacy.earStyle == .straight && legacy.legStyle == .standard && legacy.bodyBuild == .standard &&
@@ -59,6 +59,22 @@ extension Checks {
                 expect(copy == genes && restored == genes,"体型、尾长、折耳、矮脚和异瞳无损往返 \(build) \(tail)")
             }
         }
+        for (socks,chin,flag) in [(false,false,0),(true,true,1),(true,false,2),(false,true,3)] {
+            var recipe = try importCat(##"{"socks":\##(socks),"whiteChin":\##(chin),"eye2":"#ABC"}"##)
+            let code = try RecipeShareCode.encode(recipe)
+            let copy = try importCat(code)
+            recipe.id = copy.id
+            o.activeCustomCat = recipe
+            let rig = Rig(Pose(),options:o)
+            let local = try JSONDecoder().decode(CustomCatRecipe.self,from:JSONEncoder().encode(recipe))
+            expect(copy == recipe && local == recipe && copy.socks == socks && copy.whiteChin == chin &&
+                   (copy.chin == nil) == (socks == chin) && code.hasPrefix(flag < 2 ? "MIKAN1-" : "MIKAN2-") &&
+                   rig.pack(o,pixels:112)[63].y == Float(flag),"白袜与白下巴的旧值、分享与投影 \(flag)")
+        }
+        do {
+            _ = try importCat("MIKAN99-abcdef")
+            fatalError("错误接受未知猫咪分享码")
+        } catch RecipeShareCode.Failure.unsupported {}
         try testTailChoices()
         let example = try importCat(prompt.last!)
         expect(example.name == "布丁" && example.personality == PersonalityPreset.clingy.personality,"识图提示词示例可直接导入")
@@ -110,6 +126,8 @@ extension Checks {
         expect(saved.resolvedTail == .long && saved.tailChoices?[Coat.cloud.rawValue] == .short,
                "内置猫切换与偏好往返保留各自尾长")
         // Produced by the Windows codec, including its short exponent spelling for traits.
+        let extended = try source("MIKAN2-AV0Aov9bIuS4i-W3tCIsIi8vVGo3cEkrUlQxQ3BjNlJBd0FBQVArNlNBPT0iLFs1ZS0xLDVlLTEsNWUtMSw1ZS0xLDVlLTFdLHsidiI6Miwid2hpdGVDaGluIjp0cnVlfV2y1M2Y")
+        expect(extended.whiteChin && !extended.socks && extended.eye2?.hex == "#FFBA48","Windows MIKAN2 异瞳与独立白下巴")
         let windows = try source("MIKAN1-AUMAvP9bIuWwj-WbouWtkCIsIi8vVGo3cEkrUlQxQ3BjNlJBd0FBRFE9PSIsWzVlLTEsNWUtMSw1ZS0xLDVlLTEsNWUtMV1dyYd4Xw")
         expect(windows.pattern == .calico && windows.tailStyle == .long,"Windows 分享码跨端保留长尾")
         let implicit = try source(#"{"pattern":"calico","longHair":true}"#)

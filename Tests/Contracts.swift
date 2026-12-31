@@ -238,13 +238,13 @@ extension Checks {
         var peek = Pose()
         peek.renderSize = 31
         peek.notchClip = V4(-1,-2,3,2)
-        let clip = Rig(peek).pack(options,pixels:112)[62]
+        let clip = Rig(peek,options:options).pack(options,pixels:112)[62]
         let side = peek.renderSize / 3.55 * canvasSpan
         expect(clip == peek.notchClip * (side / side.rounded()), "裁切框使用顶部画布实际比例")
         var custom = options
         let recipe = CustomCatRecipe(pattern:.calico,longHair:true,socks:true,hat:.crown,neck:.bell)
         custom.activeCustomCat = recipe
-        let rig = Rig(peek,coat:custom.rigCoat)
+        let rig = Rig(peek,options:custom)
         let packed = rig.pack(custom,pixels:112)
         expect(packed[63] == V4(3,1,3,1) && packed[64] == V4(recipe.pat2.vector,1) &&
                packed[65] == V4(project3D(rig.worldPt(rig.chest)),packed[65].w) &&
@@ -257,7 +257,7 @@ extension Checks {
             var diy = o
             diy.decoration = .bow
             diy.activeCustomCat = recipe
-            let fromCatalog = Rig(peek,coat:diy.rigCoat).pack(diy,pixels:112)
+            let fromCatalog = Rig(peek,options:diy).pack(diy,pixels:112)
             expect(fromCatalog == packed && packed[44].w == recipe.palette.innerEar.x && diy.strideFactor == custom.strideFactor,"自定义长毛猫渲染不受上次官方猫影响 \(cat.name)")
             expect(data.count == Rig.uniformCount && data[0].x == 316 && data[62...67].allSatisfy({ $0 == .zero }) &&
                    data[1].z == 160 && data[1].w == Float(cat.rawValue) &&

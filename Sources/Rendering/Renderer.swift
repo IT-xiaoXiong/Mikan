@@ -129,7 +129,8 @@ final class Renderer {
               let cmd = queue.makeCommandBuffer(),
               let encoder = cmd.makeComputeCommandEncoder()
         else { return nil }
-        let params = Rig(pose, options: options).pack(options, pixels: Float(target.width), span: span, fieldRes: Float(scratch.fieldRes))
+        let appearance = options.resolvedAppearance
+        let params = Rig(pose, appearance: appearance).pack(options, pixels: Float(target.width), span: span, fieldRes: Float(scratch.fieldRes))
         _ = params.withUnsafeBytes { raw in
             precondition(raw.count == Rig.uniformBytes)
             return memcpy(scratch.uniforms.contents(), raw.baseAddress!, raw.count)
@@ -162,7 +163,7 @@ final class Renderer {
         }
 
         // Pass 3: Full-resolution Retina composite (sticker outline, flat cel stripes, rims, eyes, shadow, FX).
-        let extended = options.activeCustomCat != nil || options.coat == .lihua ||
+        let extended = appearance.material.custom || appearance.material == .legacy(.lihua) ||
             pose.activity.workPanel.reveal > 0.001 || pose.activity.workmates != nil
         encoder.setComputePipelineState(extended ? extendedComposite : composite)
         encoder.setBuffer(scratch.uniforms, offset: 0, index: 0)

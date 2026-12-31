@@ -3,7 +3,7 @@
 
 // Fixed-width data shared by the native host and the Swift reactor. No
 // OS pointers, handles, clipboard access or filesystem paths cross the ABI.
-enum { CAT_LIMIT=24, PERSONALITY_BASE=100, PHOTO_SIDE=72, CARD_BODY=2048, MAX_STEPS=16, WIRE_BYTES=65536 };
+enum { CAT_LIMIT=24, WIRE_FIELD_COUNT=64, CHIN_DIFFERS=256, PERSONALITY_BASE=100, PHOTO_SIDE=72, CARD_BODY=2048, MAX_STEPS=16, WIRE_BYTES=65536 };
 enum {
     CAT_USE=1, CAT_DRAFT, CAT_PRESET, CAT_PHOTO, CAT_FORMAT, CAT_FIELDS,
     RULES_START, RULES_ADD, RULES_APPLY, RULE_DEMO, RULE_DEFAULT,
@@ -12,13 +12,13 @@ enum {
 };
 typedef struct {
     uint32_t colors[4]; // fur, marking, accent, eyes (0xRRGGBB)
-    int32_t pattern, hat, neck, flags; // socks 0, long hair 1, tail 2-3, folded 4, short 5, slim 6 / chubby 7
+    int32_t pattern, hat, neck, flags; // socks 0, long hair 1, tail 2-3, folded 4, short 5, slim 6 / chubby 7, chin differs from socks 8
     float traits[5];
     uint16_t name[64];
     uint32_t eye2; // 0 = 同色，0x01RRGGBB = 自定义右眼
 } WireCat;
 typedef struct { uint16_t key[32], value[128]; } WireField;
-typedef struct { WireField pair[32]; } WireFields;
+typedef struct { WireField pair[WIRE_FIELD_COUNT]; } WireFields;
 typedef struct { WireCat cat; uint32_t argb[PHOTO_SIDE*PHOTO_SIDE]; } WirePhoto;
 typedef struct {
     int32_t op;

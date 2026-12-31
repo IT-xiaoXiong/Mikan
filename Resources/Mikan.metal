@@ -1810,8 +1810,9 @@ kernel void compositeCat(texture2d<float, access::sample> field [[texture(0)]],
             }
         }
         if (custom && c.coatStyle.y > 0.5 && !inFillet) {
-            if (owner >= 1 && owner <= 4) col = mix(col,kPearl,smoothstep(0.81,0.91,auxPart[owner]));
-            if (owner == 6) {
+            // coatStyle.y 保留旧值 1 双白，2 仅白袜，3 仅白下巴。
+            if (owner >= 1 && owner <= 4 && c.coatStyle.y < 2.5) col = mix(col,kPearl,smoothstep(0.81,0.91,auxPart[owner]));
+            if (owner == 6 && c.coatStyle.y != 2.0) {
                 float3 h = toSkullLocal(uv,bestZ,c);
                 float muzzle = length((float2(abs(h.x),h.y)-float2(0.086,-0.318))/float2(0.25,0.18))-1.0;
                 col = mix(col,kPearl,mask(muzzle*0.19,aa*1.2)*smoothstep(0.27,0.51,h.z));

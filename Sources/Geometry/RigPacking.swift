@@ -107,8 +107,8 @@ extension Rig {
     static let uniformBytes = uniformCount * MemoryLayout<V4>.stride
 
     func pack(_ o: Options, pixels: Float, span: Float = canvasSpan, fieldRes: Float = 192) -> [V4] {
-        let pal = o.resolvedPalette
-        let profile = o.resolvedTraits
+        let pal = appearance.palette
+        let profile = appearance.anatomy
         let skull = profile.skull
         let fluff: Float = profile.mane * (1 - 0.55 * pose.tuck)
         let act = pose.activity.performance
@@ -229,7 +229,7 @@ extension Rig {
             let turned = l.front ? act.rollChest : act.rollHip
             // A little more forearm above the Li Hua wrist. Keep the pads
             // and ankle contact points fixed for typing, walking and batting.
-            let forearm: Float = l.front && profile.pattern == .lihua ? 0.038 : 0
+            let forearm: Float = l.front ? appearance.forearmBoost : 0
             let r0 = (l.front ? 0.278 + forearm : lerp(0.318, 0.445, loaf)) + fluff * 0.043 - 0.115 * lifted - 0.028*turned
             let r1 = (l.front ? 0.229 + forearm*0.74 : lerp(0.265, 0.36, loaf)) + fluff * 0.028 - 0.201 * lifted - 0.047*turned
             let typing = l.front ? pose.activity.keyboard.reveal : 0
@@ -330,7 +330,7 @@ extension Rig {
 
         var header: [V4] = [
             V4(pixels, span, pose.time, o.outline ? 1 : 0),                 // 0: view
-            V4(capCount, ellipCount, fieldRes, Float(o.rigCoat.rawValue)),                       // 1: counts
+            V4(capCount, ellipCount, fieldRes, Float(appearance.rigCoat.rawValue)),                       // 1: counts
             V4(pal.fur, blink),                                             // 2: fur
             V4(pal.stripe, earMelt),                                        // 3: stripe
             V4(pal.rim, legMelt),                                           // 4: rim
@@ -362,7 +362,7 @@ extension Rig {
         header.append(earBases[0])                                   // 42: earLBase
         header.append(earBases[1])                                   // 43: earRBase
         // Recipes use their own accessories. Slot 44.w carries the ear tint in that shader.
-        header.append(V4(pal.mouth,o.activeCustomCat == nil ? Float(o.decoration.rawValue) : pal.innerEar.x))
+        header.append(V4(pal.mouth,!appearance.material.custom ? Float(o.decoration.rawValue) : pal.innerEar.x))
         let pad = pose.activity.keyboard
         header.append(V4(pad.reveal,pad.light.x,pad.light.y,pose.opacity))
         // Slot 46 is a union. A keyboard always has positive pitch.
@@ -382,13 +382,15 @@ extension Rig {
         // 顶部 UV 以有效体型为单位。补偿宿主将画布边长取整到整点的误差。
         let side = (pose.renderSize > 0 ? pose.renderSize : o.size) / 3.55 * span
         header.append(pose.notchClip * (side / max(1,side.rounded())))    // 62: notchClip
-        if let cat = o.activeCustomCat {
-            header.append(V4(Float(cat.pattern.rawValue),cat.socks ? 1 : 0,
-                             Float(cat.hat.rawValue),Float(cat.neck.rawValue)))
-            header.append(V4(cat.pat2.vector,1))
+        switch appearance.material {
+        case let .recipe(pattern,socks,chin,hat,neck,stripe2,eye2):
+            // 保留旧值 1 表示双白，2 仅白袜，3 仅白下巴。
+            let white: Float = socks ? (chin ? 1 : 2) : (chin ? 3 : 0)
+            header.append(V4(Float(pattern.rawValue),white,Float(hat.rawValue),Float(neck.rawValue)))
+            header.append(V4(stripe2,1))
             header.append(V4(project3D(chestW),atan2(-headUp.x,headUp.y)))
-            header.append(cat.eye2.map { V4($0.vector,1) } ?? .zero)
-        } else {
+            header.append(eye2.map { V4($0,1) } ?? .zero)
+        case .legacy:
             header += [V4.zero,.zero,.zero,.zero]
         }
         let panel = pose.activity.workPanel

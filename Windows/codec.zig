@@ -7,6 +7,7 @@ const Text = []const u8;
 const Alloc = std.mem.Allocator;
 const invalid = error.InvalidPayload;
 const prefix = "MIKAN1-";
+const extended_prefix = "MIKAN2-";
 const patterns = [_]Text{ "tabby", "solid", "bicolor", "calico", "colorpoint", "shaded", "lihua" };
 const b64 = std.base64.standard;
 const url = std.base64.url_safe_no_pad;
@@ -73,10 +74,11 @@ fn readStyle(cat: *w.WireCat, style: Text) !void {
     cat.eye2 = if (style.len == 19) 0x1000000 | @as(u32, std.mem.readInt(u24, style[16..19], .big)) else 0;
 }
 fn share(a: Alloc, cat: *const w.WireCat, out: []u8) !usize {
-    if (out.len < 16) return invalid;
+    if (out.len < 16 or cat.flags < 0 or cat.flags > 511) return invalid;
+    const extended = cat.flags & w.CHIN_DIFFERS != 0;
     var style: [19]u8 = undefined;
     for (cat.colors, 0..) |c, i| std.mem.writeInt(u24, style[3 * i ..][0..3], @truncate(c), .big);
-    for ([_]i32{ cat.pattern, cat.hat, cat.neck, cat.flags }, 0..) |v, i| {
+    for ([_]i32{ cat.pattern, cat.hat, cat.neck, cat.flags & 255 }, 0..) |v, i| {
         const limits = [_]i32{ patterns.len - 1, 4, 3, 191 };
         if (v < 0 or v > limits[i]) return invalid;
         style[12 + i] = @intCast(v);
@@ -84,7 +86,12 @@ fn share(a: Alloc, cat: *const w.WireCat, out: []u8) !usize {
     std.mem.writeInt(u24, style[16..19], @truncate(cat.eye2), .big);
     const len: usize = if (cat.eye2 == 0) 16 else 19;
     var encoded: [28]u8 = undefined;
-    const body = try std.json.stringifyAlloc(a, .{ try utf8(a, &cat.name), b64.Encoder.encode(&encoded, style[0..len]), cat.traits }, .{});
+    const name = try utf8(a, &cat.name);
+    const appearance = b64.Encoder.encode(&encoded, style[0..len]);
+    const body = if (extended)
+        try std.json.stringifyAlloc(a, .{ name, appearance, cat.traits, .{ .v = 2, .whiteChin = cat.flags & 1 == 0 } }, .{})
+    else
+        try std.json.stringifyAlloc(a, .{ name, appearance, cat.traits }, .{});
     var source = std.io.fixedBufferStream(body);
     var storage: [1536]u8 = undefined;
     var compressed = std.io.fixedBufferStream(storage[0 .. storage.len - 4]);
@@ -93,7 +100,7 @@ fn share(a: Alloc, cat: *const w.WireCat, out: []u8) !usize {
     std.mem.writeInt(u32, storage[n..][0..4], std.hash.Crc32.hash(storage[0..n]), .big);
     const size = prefix.len + url.Encoder.calcSize(n + 4);
     if (size >= out.len) return invalid;
-    @memcpy(out[0..prefix.len], prefix);
+    @memcpy(out[0..prefix.len], if (extended) extended_prefix else prefix);
     _ = url.Encoder.encode(out[prefix.len..], storage[0 .. n + 4]);
     out[size] = 0;
     return size;
@@ -104,7 +111,7 @@ export fn codec_share(cat: *const w.WireCat, out: [*]u8, size: u32) c_int {
     return @intCast(share(arena.allocator(), cat, out[0..size]) catch return 0);
 }
 
-fn readCode(a: Alloc, data: Text, cat: *w.WireCat) !void {
+fn readCode(a: Alloc, data: Text, cat: *w.WireCat, extended: bool) !void {
     var end: usize = 0;
     while (end < data.len and (std.ascii.isAlphanumeric(data[end]) or data[end] == '-' or data[end] == '_')) end += 1;
     if (end == 0 or end > 2048) return invalid;
@@ -119,7 +126,7 @@ fn readCode(a: Alloc, data: Text, cat: *w.WireCat) !void {
     var plain = std.io.fixedBufferStream(&dst);
     try std.compress.flate.decompress(input.reader(), plain.writer());
     const v = try parse(a, plain.getWritten());
-    if (v != .array or v.array.items.len != 3) return invalid;
+    if (v != .array or v.array.items.len != @as(usize, if (extended) 4 else 3)) return invalid;
     const fields = v.array.items;
     try wide(&cat.name, try string(fields[0]));
     const encoded = try string(fields[1]);
@@ -128,6 +135,13 @@ fn readCode(a: Alloc, data: Text, cat: *w.WireCat) !void {
     var style: [19]u8 = undefined;
     try b64.Decoder.decode(style[0..len], encoded);
     try readStyle(cat, style[0..len]);
+    if (extended) {
+        const version = member(fields[3], "v") orelse return invalid;
+        if (version != .integer or version.integer != 2) return error.UnsupportedVersion;
+        const chin = member(fields[3], "whiteChin") orelse return invalid;
+        if (chin != .bool) return invalid;
+        if (chin.bool != (cat.flags & 1 != 0)) cat.flags |= w.CHIN_DIFFERS;
+    }
     if (fields[2] != .array or fields[2].array.items.len != 5) return invalid;
     for (fields[2].array.items, 0..) |entry, i| cat.traits[i] = try number(entry);
 }
@@ -135,7 +149,8 @@ fn readCode(a: Alloc, data: Text, cat: *w.WireCat) !void {
 // Only canonicalize syntax here. Pattern aliases, fallback colours,
 // personality presets and name validation come from the shared Swift code.
 fn recipeFields(a: Alloc, obj: Value, out: *w.WireFields) !void {
-    const keys = [_]Text{ "name", "pattern", "fur", "baseColor", "pat1", "stripe", "pat2", "stripe2", "eye", "eyeColor", "longHair", "socks", "hat", "neck", "preset", "personality", "appetite", "playfulness", "laziness", "affection", "shyness", "tailLength", "eye2", "oddEye", "earStyle", "legStyle", "bodyBuild", "ear", "leg", "build" };
+    const keys = [_]Text{ "name", "pattern", "fur", "baseColor", "pat1", "stripe", "pat2", "stripe2", "eye", "eyeColor", "longHair", "socks", "hat", "neck", "preset", "personality", "appetite", "playfulness", "laziness", "affection", "shyness", "tailLength", "eye2", "oddEye", "earStyle", "legStyle", "bodyBuild", "ear", "leg", "build", "whiteChin" };
+    comptime std.debug.assert(keys.len <= w.WIRE_FIELD_COUNT);
     const personality = member(obj, "personality") orelse obj;
     var count: usize = 0;
     for (keys, 0..) |key, i| {
@@ -171,8 +186,15 @@ fn recipeFields(a: Alloc, obj: Value, out: *w.WireFields) !void {
 }
 fn catInput(a: Alloc, input: Text, cat: *w.WireCat, fields: *w.WireFields) !c_int {
     if (input.len > 65536) return invalid;
-    if (std.mem.indexOf(u8, input, prefix)) |at| {
-        try readCode(a, input[at + prefix.len ..], cat);
+    var cursor: usize = 0;
+    while (std.mem.indexOfPos(u8, input, cursor, "MIKAN")) |at| {
+        cursor = at + "MIKAN".len;
+        const rest = input[cursor..];
+        var digits: usize = 0;
+        while (digits < rest.len and std.ascii.isDigit(rest[digits])) digits += 1;
+        if (digits == 0 or digits >= rest.len or rest[digits] != '-') continue;
+        if (digits != 1 or (rest[0] != '1' and rest[0] != '2')) return error.UnsupportedVersion;
+        try readCode(a, rest[digits + 1 ..], cat, rest[0] == '2');
         return 1;
     }
     var start: usize = 0;
@@ -201,7 +223,10 @@ export fn codec_cat(data: [*]const u8, n: u32, cat: *w.WireCat, fields: *w.WireF
     var arena = std.heap.ArenaAllocator.init(std.heap.c_allocator);
     defer arena.deinit();
     cat.* = std.mem.zeroes(w.WireCat);
-    return catInput(arena.allocator(), data[0..n], cat, fields) catch 0;
+    return catInput(arena.allocator(), data[0..n], cat, fields) catch |err| switch (err) {
+        error.UnsupportedVersion => -1,
+        else => 0,
+    };
 }
 
 fn script(data: Text, out: *w.WireScript) !void {
@@ -325,6 +350,17 @@ test "read the macOS MIKAN1 fixture and round trip" {
     try std.testing.expectEqualDeep(cat, back);
     out[10] = if (out[10] == 'A') 'B' else 'A';
     try std.testing.expect(codec_cat(&out, @intCast(n), &back, &fields) == 0);
+    const mac_v2 = "MIKAN2-i1Z6sqP76fYtSjpK-vohWeYFntpBIYbOBclmQY7ljo6OAdpmwY62tko60QZ6pjpoOFanWqk8I7Mk1TkjM0_JqqSoNFVHqUzJyqg2FgCJKUYh";
+    try std.testing.expect(codec_cat(mac_v2, mac_v2.len, &cat, &fields) == 1);
+    try std.testing.expect(cat.flags == 256 and cat.eye2 == 0x1ffba48);
+    for ([_]i32{ 0, 1, 256, 257 }) |flags| {
+        cat.flags = flags;
+        const size: usize = @intCast(codec_share(&cat, &out, out.len));
+        try std.testing.expect(std.mem.startsWith(u8, &out, if (flags < 256) prefix else extended_prefix));
+        try std.testing.expect(codec_cat(&out, @intCast(size), &back, &fields) == 1);
+        try std.testing.expect(back.flags == flags and back.eye2 == cat.eye2);
+    }
+    try std.testing.expect(codec_cat("MIKAN3-ab", 9, &back, &fields) == -1);
     try std.testing.expect(codec_cat("MIKAN1-_", 8, &back, &fields) == 0);
     const draft = "说明 {x} {\"recipe\":{\"fur\":\"#ddd\",\"personality\":{\"appetite\":0.8}}}";
     try std.testing.expect(codec_cat(draft, draft.len, &back, &fields) == 2);

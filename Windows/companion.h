@@ -19,11 +19,15 @@ static inline int exchange(int op, int value, const void *data, DWORD length) {
 static inline int cat_change(int op, int value, WireCat *cat) {
     return pet_exchange(op,value,0,cat,sizeof(*cat),cat,sizeof(*cat));
 }
-static inline int cat_import(const char *s, DWORD n, WireCat *cat) {
+static inline int cat_import_status(const char *s, DWORD n, WireCat *cat) {
     WireFields fields;
     int kind=codec_cat(s,n,cat,&fields);
+    if(kind<0) return kind;
     if(kind==2) return pet_exchange(CAT_FIELDS,0,0,&fields,sizeof(fields),cat,sizeof(*cat));
     return kind==1 && cat_change(CAT_FORMAT,0,cat);
+}
+static inline int cat_import(const char *s, DWORD n, WireCat *cat) {
+    return cat_import_status(s,n,cat)>0;
 }
 static inline BOOL cat_valid(WireCat *cat) {
     return cat_change(CAT_FORMAT,0,cat)!=0;

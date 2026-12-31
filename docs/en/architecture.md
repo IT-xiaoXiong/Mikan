@@ -41,6 +41,8 @@ These are source groups inside Swift builds. [The shared build script](../../scr
 
 Both hosts use bits 4 and 5 of the `MIKAN1-` flag byte for folded ears and short legs. Bits 6 and 7 encode the build. Only odd-eyed cats append three RGB bytes for the right eye to the original 16-byte style. Older recipes default to upright ears, regular legs and build, and matching eyes. `Options.resolvedTraits` adjusts anatomy only for custom cats.
 
+[Appearance](../../Sources/Core/Appearance.swift) resolves anatomy, material and palette once per rig. Older recipes omit `chin` and follow the socks setting. Values 0 through 3 in `coatStyle.y` mean neither, both, socks alone and chin alone. Only the last two use `MIKAN2-`, appending an object with `v` and `whiteChin` to the original array. Windows keeps the 884-byte `Options9` layout and stores names, personalities and tails separately by stable catalog ID.
+
 ## Reminders and delivery
 
 The host supplies wall time to the [scheduler and queue](../../Sources/Core/Reminder.swift). Intervals use elapsed minutes. Daily and weekly times use the local calendar with Sunday as day 1. Editing preserves deadlines for other rules. Each overdue rule fires at most once on wake. Urgent messages precede sticky reminders, followed by ordinary messages, with FIFO ordering within a priority. Ordinary cards last 15 seconds on screen. Sticky retries count from presentation. Snoozed cards leave the queue temporarily. Rules and placement use separate preference keys. Agent presence lasts only for the current process.

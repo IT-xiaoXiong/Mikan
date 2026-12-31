@@ -100,7 +100,7 @@ fn link(input: []u8, output: []u8, n: *u32) !c_int {
             const v = try std.fmt.parseUnsigned(u32, val, 10);
             try writer.print("{d}", .{v});
         } else {
-            if (eq(u8, key, "code") and mem.startsWith(u8, val, "MIKAN1-")) code = true;
+            if (eq(u8, key, "code") and (mem.startsWith(u8, val, "MIKAN1-") or mem.startsWith(u8, val, "MIKAN2-"))) code = true;
             try std.json.stringify(val, .{}, writer);
         }
     }

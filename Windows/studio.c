@@ -188,9 +188,10 @@ static void paste_cat(void) {
     WireCat cat={0};
     int n=text && bytes && read_user_text(panel,text,WIRE_BYTES+1)?
         WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,text,-1,bytes,WIRE_BYTES+1,NULL,NULL):0;
-    BOOL ok=n>1 && cat_import(bytes,n-1,&cat) && cat_valid(&cat);
+    int result=n>1 ? cat_import_status(bytes,n-1,&cat) : 0;
     free(bytes); free(text);
-    if(!ok) {feedback=L"未识别配方。请复制完整分享码或 JSON。";return;}
+    if(result<0) {feedback=L"暂不支持此分享码版本，请更新蜜柑。";return;}
+    if(!result || !cat_valid(&cat)) {feedback=L"未识别配方。请复制完整分享码或 JSON。";return;}
     if(!studio_leave()) return;
     editing=-1; draft=cat; page=0;
     preview(TRUE,(draft.flags>>2)&3?L"请核对尾长与花纹后保存。":L"尾长未指定，暂按标准预览。可对照照片再选。");
@@ -250,9 +251,10 @@ void studio_command(int id) {
     else if(id==STUDIO_ODD) draft.eye2=draft.eye2?0:0x1ffba48;
     else if(id==STUDIO_FOLD) draft.flags^=16;
     else if(id==STUDIO_SHORT) draft.flags^=32;
-    else if(id>=STUDIO_BUILD && id<STUDIO_BUILD+3) draft.flags=(draft.flags&63)|((id-STUDIO_BUILD)<<6);
+    else if(id>=STUDIO_BUILD && id<STUDIO_BUILD+3) draft.flags=(draft.flags&~192)|((id-STUDIO_BUILD)<<6);
     else if(id==STUDIO_HAIR) draft.flags^=2;
-    else if(id==STUDIO_SOCKS) draft.flags^=1;
+    else if(id==STUDIO_SOCKS) draft.flags^=1|CHIN_DIFFERS;
+    else if(id==STUDIO_CHIN) draft.flags^=CHIN_DIFFERS;
     else if(id==STUDIO_PRESET) {
         int i=choose(id,traits,ARRAYSIZE(traits),-1);
         if(i<0 || !cat_change(CAT_PRESET,PERSONALITY_BASE+i,&draft)) return;
@@ -274,14 +276,15 @@ static void appearance(void) {
         label(names[i],x+23,169,width-26,29,11,1,1,ink);
         hit(STUDIO_COLOR+i,x,169,width-3,29);
     }
-    action(STUDIO_HAIR,L"长毛",L,204,110,draft.flags&2);
-    action(STUDIO_SOCKS,L"白袜",L+119,204,110,draft.flags&1);
-    action(STUDIO_ODD,L"异瞳",L+238,204,112,draft.eye2!=0);
+    action(STUDIO_HAIR,L"长毛",L,204,82,draft.flags&2);
+    action(STUDIO_SOCKS,L"白袜",L+88,204,82,draft.flags&1);
+    action(STUDIO_CHIN,L"白下巴",L+176,204,82,!!(draft.flags&1)!=!!(draft.flags&CHIN_DIFFERS));
+    action(STUDIO_ODD,L"异瞳",L+264,204,86,draft.eye2!=0);
     action(STUDIO_FOLD,L"折耳",L,244,170,draft.flags&16);
     action(STUDIO_SHORT,L"短腿",L+180,244,170,draft.flags&32);
     const wchar_t *builds[]={L"标准",L"苗条",L"圆润"};
     label(L"体型",L,283,56,30,13,1,0,ink);
-    segmented(builds,STUDIO_BUILD,3,draft.flags>>6,L+58,283,RW-58,30,12);
+    segmented(builds,STUDIO_BUILD,3,(draft.flags>>6)&3,L+58,283,RW-58,30,12);
     const wchar_t *tails[]={L"未指定",L"短尾",L"标准",L"长尾"};
     label(L"尾长",L,319,56,30,13,1,0,ink);
     segmented(tails,STUDIO_TAIL,4,(draft.flags>>2)&3,L+58,319,RW-58,30,12);
@@ -297,7 +300,7 @@ static void personality(void) {
     for(int i=0;i<5;i++) slider(STUDIO_TRAITS+i,axes[i],137+58*i,(int)lroundf(draft.traits[i]*100));
 }
 static void sharing(void) {
-    heading(L"分享这只猫",L"MIKAN1",108);
+    heading(L"分享这只猫",draft.flags&CHIN_DIFFERS?L"MIKAN2":L"MIKAN1",108);
     label(L"分享码包含昵称、外观和性格，不含照片。",L,137,RW,26,13,0,0,muted);
     action(STUDIO_COPY,L"复制分享码",L,175,RW,FALSE);
     action(STUDIO_IMPORT,L"粘贴分享码或 JSON",L,221,RW,TRUE);

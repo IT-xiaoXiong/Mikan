@@ -238,7 +238,12 @@ struct CatStudioView: View {
             }.padding(.vertical,6).background(.quaternary.opacity(0.5),in:RoundedRectangle(cornerRadius:12))
             HStack {
                 Toggle(tr("长毛蓬松"),isOn:$draft.cat.longHair)
-                Toggle(tr("白手套和白下巴"),isOn:$draft.cat.socks)
+                Toggle(tr("白袜"),isOn:Binding(get:{ draft.cat.socks },set:{ value in
+                    let chin = draft.cat.whiteChin
+                    draft.cat.socks = value
+                    draft.cat.whiteChin = chin
+                }))
+                Toggle(tr("白下巴"),isOn:$draft.cat.whiteChin)
                 Toggle(tr("开启异瞳"),isOn:Binding(get:{ draft.cat.eye2 != nil },set:{
                     draft.cat.eye2 = $0 ? RGBColor(0xFFBA48) : nil
                 }))
@@ -336,7 +341,7 @@ struct CatStudioView: View {
                 }
             }
             HStack {
-                Text("AI 回复或 MIKAN1- 分享码").font(.headline)
+                Text(tr("AI 回复或猫咪分享码")).font(.headline)
                 Spacer()
                 Button("粘贴") {
                     if let value = NSPasteboard.general.string(forType:.string), !value.isEmpty {
