@@ -110,6 +110,7 @@ struct CatStudioView: View {
     static let size = NSSize(width:808,height:558)
     private static let inspirations = CustomCatRecipe.inspirations
     @State private var practice = KeyboardPractice()
+    @State private var replyController = PlainTextEditor.Controller()
     let store: CustomCatStore
     @ObservedObject var draft: CatStudioDraft
     let close: () -> Void
@@ -344,13 +345,12 @@ struct CatStudioView: View {
                 Text(tr("AI 回复或猫咪分享码")).font(.headline)
                 Spacer()
                 Button("粘贴") {
-                    if let value = NSPasteboard.general.string(forType:.string), !value.isEmpty {
-                        draft.reply = value
+                    if replyController.paste(replaceAll:true) {
                         draft.report("")
                     } else { draft.report("剪贴板中没有文字，请先复制回复或分享码。",failed:true) }
                 }.controlSize(.small)
             }
-            PlainTextEditor(text:$draft.reply,label:tr("AI 回复或猫咪分享码"))
+            PlainTextEditor(text:$draft.reply,label:tr("AI 回复或猫咪分享码"),controller:replyController)
                 .frame(height:88)
                 .clipShape(RoundedRectangle(cornerRadius:8))
                 .overlay(RoundedRectangle(cornerRadius:8).stroke(.secondary.opacity(0.3)).allowsHitTesting(false))

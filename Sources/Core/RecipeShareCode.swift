@@ -72,7 +72,7 @@ enum RecipeShareCode {
 
     private struct Extensions: Decodable {
         let v: Int
-        let whiteChin: Bool
+        let whiteChin: Bool?
     }
 
     private static func decode(_ payload: String, version: Int) throws -> CustomCatRecipe {
@@ -96,7 +96,7 @@ enum RecipeShareCode {
                   let data = try? JSONSerialization.data(withJSONObject:block),
                   let extra = try? JSONDecoder().decode(Extensions.self,from:data) else { throw Failure.damaged }
             guard extra.v == version else { throw Failure.unsupported }
-            cat.whiteChin = extra.whiteChin
+            if let whiteChin = extra.whiteChin { cat.whiteChin = whiteChin }
         }
         if style.count == 19 {
             cat.eye2 = RGBColor(r:Float(style[16])/255,g:Float(style[17])/255,b:Float(style[18])/255)

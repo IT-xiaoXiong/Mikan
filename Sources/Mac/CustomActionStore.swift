@@ -10,11 +10,18 @@ final class CustomActionStore: ObservableObject {
     @Published private(set) var presets: [CustomActionPreset] = []
     private let defaults: UserDefaults?
 
+    private struct LossyPreset: Decodable {
+        let value: CustomActionPreset?
+        init(from decoder: Decoder) throws {
+            value = try? CustomActionPreset(from:decoder)
+        }
+    }
+
     init(defaults: UserDefaults?) {
         self.defaults = defaults
         if let data = defaults?.data(forKey:Self.key),
-           let saved = try? JSONDecoder().decode([CustomActionPreset].self,from:data) {
-            presets = Array(saved.prefix(Self.limit))
+           let saved = try? JSONDecoder().decode([LossyPreset].self,from:data) {
+            presets = Array(saved.compactMap(\.value).prefix(Self.limit))
         }
     }
 

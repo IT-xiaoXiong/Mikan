@@ -44,7 +44,7 @@
 | --- | --- | --- |
 | **姿态与道具注册表** | [ActionScript.swift](../../Sources/Core/ActionScript.swift) | 在 `ScriptPoseSpec.catalog` 新增姿态（声明 `key`、名称、关联 `Pastime`、推荐默认时长 `defaultDuration`、顶部 `topFit`）；或在 `ScriptPropSpec.catalog` 新增贴纸道具（声明 `key`、名称、`WorldActorKind`、偏移与缩放）。保留既有 `key` 永不改名 |
 | **流畅过渡、微互动与音效** | [Delivery.swift](../../Sources/Core/Delivery.swift) | 复用 `p.activity.play` + `stagePosture` 驱动关联 `Pastime`，保持每步平滑淡入/淡出收势、跨步通道阻尼、道具平滑显隐与专属视线/动作回应，并接通 `performance.cue(after:)` 音效触点 |
-| **短剧沙箱、UI 与跨端同步** | [CustomAction.swift](../../Sources/Core/CustomAction.swift)、[CustomActionSheet.swift](../../Sources/Mac/CustomActionSheet.swift)、[mikan_mcp.py](../../scripts/mikan_mcp.py)、[codec.zig](../../Windows/codec.zig)、[Interface.json](../../Resources/Interface.json) | 编辑器下拉框与 AI 提示词自动读取注册表；保持 `MIKANACT1-` 1–16 步 / ≤ 30 秒白名单沙箱（严禁 URL、回调、审批样式与键盘事件）；同步更新 MCP 工具说明、Windows 解析与双语翻译 |
+| **短剧沙箱、UI 与跨端同步** | [CustomAction.swift](../../Sources/Core/CustomAction.swift)、[CustomActionSheet.swift](../../Sources/Mac/CustomActionSheet.swift)、[mikan_mcp.py](../../scripts/mikan_mcp.py)、[codec.zig](../../Windows/codec.zig)、[Interface.json](../../Resources/Interface.json) | 编辑器下拉框与 AI 提示词自动读取注册表；保持 `MIKANACT1-` 1–16 步 / ≤ 30 秒白名单沙箱（严禁 URL、回调、审批样式与键盘事件）；同步更新 MCP 工具说明、Windows 解析与双语翻译。注：可视化短剧库 UI 与 `MIKANACT1-` 分享码目前仅在 macOS 端开放，Windows 端共享 28 姿态 / 10 道具的 `ActionScript` 运行时与 `codec_script` |
 
 ---
 
@@ -55,7 +55,7 @@
 - **消息与演出分离**：[MessageDirector.swift](../../Sources/Core/MessageDirector.swift) 先通过 `step(now:placement:) -> DirectorPulse` 推进墙钟并产出只读状态与一次性事件，再通过 `apply(_:to:)` 投递给目标 `Motion` 实例，保持多猫可扩展性。
 
 ### 4.2 macOS 文本输入与剪贴板隐私规范
-- 任何多行 JSON、AI 回复或分享码输入框必须复用 [CatStudioInput.swift](../../Sources/Mac/CatStudioInput.swift) 的原生 `NSTextView` 封装（关闭智能弯引号/破折号/自动替换、打开自动聚焦、内置处理 `⌘A/⌘C/⌘X/⌘V/⌘Z/⇧⌘Z`），并保持 [App.swift](../../Sources/Mac/App.swift) 的标准 `Edit` 主菜单；
+- 任何多行 JSON、AI 回复或分享码输入框必须复用 [PlainTextEditor.swift](../../Sources/Mac/PlainTextEditor.swift) 的原生 `NSTextView` 封装（关闭智能弯引号/破折号/自动替换、打开自动聚焦、内置处理 `⌘A/⌘C/⌘X/⌘V/⌘Z/⇧⌘Z`，显式粘贴按钮通过 `PlainTextEditor.Controller` 走原生撤销栈），并保持 [App.swift](../../Sources/Mac/App.swift) 的标准 `Edit` 主菜单；
 - 导入功能必须先展示可编辑文本框由用户主动输入或 `⌘V` 粘贴，**禁止点击导入按钮直接静默读取系统剪贴板**。
 
 ### 4.3 跟打与字母气泡

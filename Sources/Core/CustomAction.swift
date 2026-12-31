@@ -64,7 +64,7 @@ struct CustomActionPreset: Codable, Equatable, Identifiable {
         text.range(of:#"(?i)([a-z][a-z0-9+.-]*://|www\.|mailto:|javascript:|data:)"#,options:.regularExpression) != nil
     }
 
-    static func importDraft(_ input: String) throws -> CustomActionPreset {
+    static func importDraft(_ input: String, defaultName: String = "小短剧") throws -> CustomActionPreset {
         guard input.utf8.count <= 65536 else { throw Failure.invalid }
         let text = input.trimmingCharacters(in:.whitespacesAndNewlines)
         let data: Data
@@ -92,7 +92,7 @@ struct CustomActionPreset: Codable, Equatable, Identifiable {
         guard data.count <= 32768,
               let object = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
               Set(object.keys).isSubset(of:["name","steps","script"]),
-              let name = (object["name"] ?? "小短剧") as? String else { throw Failure.invalid }
+              let name = (object["name"] ?? defaultName) as? String else { throw Failure.invalid }
         let payload: [String:Any]
         if let nested = object["script"] {
             guard object["steps"] == nil, let script = nested as? [String:Any],

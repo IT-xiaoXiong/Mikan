@@ -75,6 +75,26 @@ extension Checks {
             _ = try importCat("MIKAN99-abcdef")
             fatalError("错误接受未知猫咪分享码")
         } catch RecipeShareCode.Failure.unsupported {}
+        // MIKAN2 扩展对象省略 whiteChin 时保持跟随 socks，类型错误拒收，未知扩展版本报 unsupported。
+        let futureV2 = try importCat("MIKAN2-i1Z6vnHz802TlHSU9PVDsswLPLWDQgydC5LNghzLHR0dA21tlXSiDfRMddBwrE61UpmSlZGOUlppSWlRqpJVSVFpam0sAPIwgcc")
+        expect(futureV2.name == "米粒" && futureV2.socks && futureV2.whiteChin && futureV2.chin == nil,
+               "MIKAN2 允许省略 whiteChin 以便后续扩展新基因")
+        expect((try? importCat("MIKAN2-i1Z6vnHz802TlHSU9PVDsswLPLWDQgydC5LNghzLHR0dA21tlXSiDfRMddBwrE61UpmSlZGOUnlGZkmqc0ZmnpKVUmVqsVJtLACts8Io")) == nil,
+               "MIKAN2 拒绝非法类型的 whiteChin")
+        do {
+            _ = try importCat("MIKAN2-i1Z6vnHz802TlHSU9PVDsswLPLWDQgydC5LNghzLHR0dA21tlXSiDfRMddBwrE61UpmSlbGOUlppSWlRqpJVSVFpam0sAK92Ofc")
+            fatalError("错误接受 MIKAN2 中未知的扩展版本 v3")
+        } catch RecipeShareCode.Failure.unsupported {}
+        var normalized = CustomCatRecipe(id:"norm",socks:true)
+        normalized.whiteChin = false
+        normalized.socks = false
+        let fresh = CustomCatRecipe(id:"norm",socks:false)
+        expect(normalized.chin == nil && !normalized.whiteChin && normalized == fresh,
+               "修改 socks 后自动归一化 chin，保持等价比较一致")
+        normalized.whiteChin = true
+        normalized.styleFlags = fresh.styleFlags
+        expect(normalized.chin == nil && normalized == fresh,
+               "通过 styleFlags 覆盖基础标志时清除残留的独立 chin 状态")
         try testTailChoices()
         let example = try importCat(prompt.last!)
         expect(example.name == "布丁" && example.personality == PersonalityPreset.clingy.personality,"识图提示词示例可直接导入")
@@ -212,13 +232,16 @@ extension Checks {
                calico.stripe2.hex == "#262127","纯色保留底毛，双色与三花分别采集浅底和真实斑块色")
         var draft = CustomCatRecipe(name:"小卷",longHair:true,hat:.orange,neck:.bell,personality:PersonalityPreset.shy.personality)
         draft.tailStyle = .long
+        draft.whiteChin = false
         let original = draft
         calico.apply(to:&draft)
+        expect(draft.socks == calico.socks && draft.whiteChin == calico.socks && draft.chin == nil,
+               "照片采样同步重置白下巴，不受先前独立下巴开关残留影响")
         solid.apply(to:&draft)
         expect(draft.id == original.id && draft.tailStyle == .long && draft.name == original.name &&
                draft.personality == original.personality &&
                draft.eye == original.eye && draft.hat == .orange && draft.neck == .bell && draft.longHair &&
-               draft.pattern == .solid && !draft.socks && draft.pat2 == solid.stripe2,
+               draft.pattern == .solid && !draft.socks && !draft.whiteChin && draft.chin == nil && draft.pat2 == solid.stripe2,
                "连续换图更新全部毛色字段并保留其余草稿")
         let code = try RecipeShareCode.encode(draft)
         let copy = try RecipeShareCode.importDraft(from:code)

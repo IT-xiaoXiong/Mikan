@@ -138,9 +138,10 @@ fn readCode(a: Alloc, data: Text, cat: *w.WireCat, extended: bool) !void {
     if (extended) {
         const version = member(fields[3], "v") orelse return invalid;
         if (version != .integer or version.integer != 2) return error.UnsupportedVersion;
-        const chin = member(fields[3], "whiteChin") orelse return invalid;
-        if (chin != .bool) return invalid;
-        if (chin.bool != (cat.flags & 1 != 0)) cat.flags |= w.CHIN_DIFFERS;
+        if (optional(fields[3], "whiteChin")) |chin| {
+            if (chin != .bool) return invalid;
+            if (chin.bool != (cat.flags & 1 != 0)) cat.flags |= w.CHIN_DIFFERS;
+        }
     }
     if (fields[2] != .array or fields[2].array.items.len != 5) return invalid;
     for (fields[2].array.items, 0..) |entry, i| cat.traits[i] = try number(entry);
@@ -363,6 +364,14 @@ test "read the macOS MIKAN1 fixture and round trip" {
     }
     try std.testing.expect(codec_cat("MIKAN3-ab", 9, &back, &fields) == -1);
     try std.testing.expect(codec_cat("MIKAN1-_", 8, &back, &fields) == 0);
+    // Future MIKAN2 extension objects may omit whiteChin when it matches socks.
+    const future_v2 = "MIKAN2-i1Z6vnHz802TlHSU9PVDsswLPLWDQgydC5LNghzLHR0dA21tlXSiDfRMddBwrE61UpmSlZGOUlppSWlRqpJVSVFpam0sAPIwgcc";
+    try std.testing.expect(codec_cat(future_v2, future_v2.len, &back, &fields) == 1);
+    try std.testing.expect(back.flags == 1);
+    const bad_chin_v2 = "MIKAN2-i1Z6vnHz802TlHSU9PVDsswLPLWDQgydC5LNghzLHR0dA21tlXSiDfRMddBwrE61UpmSlZGOUnlGZkmqc0ZmnpKVUmVqsVJtLACts8Io";
+    try std.testing.expect(codec_cat(bad_chin_v2, bad_chin_v2.len, &back, &fields) == 0);
+    const v3_ext = "MIKAN2-i1Z6vnHz802TlHSU9PVDsswLPLWDQgydC5LNghzLHR0dA21tlXSiDfRMddBwrE61UpmSlbGOUlppSWlRqpJVSVFpam0sAK92Ofc";
+    try std.testing.expect(codec_cat(v3_ext, v3_ext.len, &back, &fields) == -1);
     const draft = "说明 {x} {\"recipe\":{\"fur\":\"#ddd\",\"personality\":{\"appetite\":0.8}}}";
     try std.testing.expect(codec_cat(draft, draft.len, &back, &fields) == 2);
 }

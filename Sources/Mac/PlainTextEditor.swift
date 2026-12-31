@@ -3,9 +3,23 @@ import SwiftUI
 
 // 保留 JSON 直引号、分享码中的连字符和多行原文。
 struct PlainTextEditor: NSViewRepresentable {
+    final class Controller {
+        fileprivate weak var editor: Editor?
+
+        @discardableResult func paste(replaceAll: Bool = false) -> Bool {
+            guard let editor, editor.isEditable else { return false }
+            editor.window?.makeFirstResponder(editor)
+            guard let value = editor.editingPasteboard.string(forType:.string), !value.isEmpty else { return false }
+            if replaceAll { editor.selectAll(nil) }
+            editor.pasteAsPlainText(nil)
+            return true
+        }
+    }
+
     @Binding var text: String
     let label: String
     var autofocus = true
+    var controller: Controller? = nil
 
     // 从性格页切换时，SwiftUI 可能先创建编辑器再将它装入窗口。
     final class Editor: NSTextView {
@@ -116,11 +130,13 @@ struct PlainTextEditor: NSViewRepresentable {
         editor.textContainerInset = NSSize(width:4,height:7)
         editor.setAccessibilityLabel(label)
         editor.delegate = context.coordinator
+        controller?.editor = editor
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let editor = scroll.documentView as! Editor
+        controller?.editor = editor
         if !editor.hasMarkedText(), editor.string != text { editor.string = text }
     }
 }

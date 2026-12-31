@@ -15,6 +15,7 @@ struct CatPhotoCoat: Equatable {
         cat.pat1 = stripe
         cat.pat2 = stripe2
         cat.socks = socks
+        cat.whiteChin = socks
     }
 
     // 以亮度分位取代表色，避免把白色高光、胡须或黑色瞳孔直接当作一块花纹。

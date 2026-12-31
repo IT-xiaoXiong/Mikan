@@ -106,7 +106,9 @@ struct CustomCatRecipe: Codable, Equatable, Identifiable {
     var pat2 = RGBColor(0x453D42)
     var eye = RGBColor(0xA5CE91)
     var longHair = false
-    var socks = true
+    var socks = true {
+        didSet { if chin == socks { chin = nil } }
+    }
     private(set) var chin: Bool?
     var whiteChin: Bool {
         get { chin ?? socks }
@@ -145,6 +147,7 @@ struct CustomCatRecipe: Codable, Equatable, Identifiable {
         }
         set {
             socks = newValue & 1 != 0
+            chin = nil
             longHair = newValue & 2 != 0
             tailStyle = TailStyle(index:Int(newValue >> 2 & 3))
             earStyle = newValue & 16 != 0 ? .folded : .straight

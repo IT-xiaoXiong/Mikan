@@ -6,7 +6,7 @@ source scripts/swift.sh
 # Keep the simulator independent, then verify each additional layer in order.
 swiftc "${swift_flags[@]}" -typecheck "${core[@]}"
 swiftc "${swift_flags[@]}" -typecheck "${rendering[@]}"
-swiftc "${swift_flags[@]}" "${geometry[@]}" Sources/Mac/{CatNames,DeskRules,AgentProtocol}.swift Tests/{MotionTests,Contracts,ActivityTests,NextTests,Companion22Tests,ExplorationTests,WindowPlayTests,ReposeTests,RollTests,CustomCatTests,SharedActionTests,ReminderTests,AgentBridgeTests}.swift -o .build/tests
+swiftc "${swift_flags[@]}" "${geometry[@]}" Sources/Mac/{CatNames,DeskRules,AgentProtocol,CustomActionStore}.swift Tests/{MotionTests,Contracts,ActivityTests,NextTests,Companion22Tests,ExplorationTests,WindowPlayTests,ReposeTests,RollTests,CustomCatTests,SharedActionTests,ReminderTests,AgentBridgeTests}.swift -o .build/tests
 .build/tests
 
 # 仅图形回归需要 Metal 和本地基准提交。常规测试和源码包仍可离线运行。

@@ -29,7 +29,7 @@ Whenever you add or modify a desktop action (`Pastime`, `Demo`, `ActivityPose`, 
 
 ## 3. UI Input, Architecture & Verification Guardrails
 
-- **macOS Text Inputs & Clipboard Privacy**: never use bare SwiftUI `TextEditor` for JSON/code/share-code input and never silently read `NSPasteboard.general` on button tap. Reuse the native `NSTextView` wrapper (`Sources/Mac/CatStudioInput.swift`) with smart quotes/dashes disabled, built-in `⌘A/⌘C/⌘X/⌘V/⌘Z/⇧⌘Z` forwarding, and the app-level `Edit` menu in `Sources/Mac/App.swift`.
+- **macOS Text Inputs & Clipboard Privacy**: never use bare SwiftUI `TextEditor` for JSON/code/share-code input and never silently read `NSPasteboard.general` on button tap. Reuse the native `NSTextView` wrapper (`Sources/Mac/PlainTextEditor.swift`, with `PlainTextEditor.Controller` for explicit Paste buttons) with smart quotes/dashes disabled, built-in `⌘A/⌘C/⌘X/⌘V/⌘Z/⇧⌘Z` forwarding, and the app-level `Edit` menu in `Sources/Mac/App.swift`.
 - **Layer Boundary**: `Sources/Core/` and `Sources/Geometry/` may only import `Foundation` and `simd`. `Sources/Rendering/` may additionally import `Metal`.
 - **5-Endpoint `CatParams` Sync**: any shader uniform layout change must stay synchronized across `Sources/Geometry/RigPacking.swift`, `Resources/Mikan.metal`, `Tests/Contracts.swift`, `Windows/pet_host.h`, and `Windows/shader.py`.
 - **Official Cat Zero-Diff**: preserve all official `Coat.rawValue` IDs and verify zero pixel diff against the baseline (`MIKAN_PIXEL_REFERENCE=<base> ./test.sh`).

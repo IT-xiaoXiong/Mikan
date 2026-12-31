@@ -197,20 +197,21 @@ private struct SkitImportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var issue = ""
+    @State private var editorController = PlainTextEditor.Controller()
 
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
             Text(tr("导入 JSON 或分享码")).font(.title2.bold())
             Text(tr("按 ⌘V 粘贴 AI 回复或 MIKANACT1- 分享码。可先编辑，导入后生成新草稿。"))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            PlainTextEditor(text:$text,label:tr("短剧内容"))
+            PlainTextEditor(text:$text,label:tr("短剧内容"),controller:editorController)
                 .padding(6).frame(height:206)
                 .background(Color(nsColor:.textBackgroundColor),in:RoundedRectangle(cornerRadius:9))
                 .clipShape(RoundedRectangle(cornerRadius:9))
                 .overlay(RoundedRectangle(cornerRadius:9).stroke(.secondary.opacity(0.35)).allowsHitTesting(false))
             HStack {
                 Button(tr("粘贴")) {
-                    NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)),to:nil,from:nil)
+                    editorController.paste()
                 }
                 if !issue.isEmpty {
                     Text(issue).font(.caption).foregroundStyle(.red).lineLimit(2)
@@ -219,7 +220,7 @@ private struct SkitImportSheet: View {
                 Button(tr("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(tr("导入草稿")) {
                     do {
-                        let value = try CustomActionPreset.importDraft(text)
+                        let value = try CustomActionPreset.importDraft(text,defaultName:tr("小短剧"))
                         draft.load(value,asCopy:true)
                         draft.notice = tr("已导入新草稿")
                         dismiss()

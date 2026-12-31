@@ -736,6 +736,23 @@ extension Checks {
                                 "\(reply)\n\(reply)",#"{"name":"https://example.com","steps":[{"op":"wait","seconds":1}]}"#]
         expect(unsafe.allSatisfy { (try? CustomActionPreset.importDraft("AI\n```json\n\($0)\n```\nEND")) == nil },
                "带说明的危险字段、嵌套绕过、链接、超时、越权指令和多份内容仍拒绝")
+        let unnamed = try CustomActionPreset.importDraft(#"{"steps":[{"op":"wait","seconds":1}]}"#,defaultName:"My skit")
+        expect(unnamed.name == "My skit","无名短剧支持按界面语言传入默认名称")
+        let suite = "local.mikan.store.lossy." + UUID().uuidString
+        let defaults = UserDefaults(suiteName:suite)!
+        defer { defaults.removePersistentDomain(forName:suite) }
+        let goodA = CustomActionPreset.templates(english:false)[0]
+        let goodB = CustomActionPreset.templates(english:false)[1]
+        let mixedJSON = """
+        [
+          \(String(decoding:try JSONEncoder().encode(goodA),as:UTF8.self)),
+          {"id":"future","name":"新版短剧","script":{"steps":[{"op":"pose","kind":"futurePose","duration":2}]}},
+          \(String(decoding:try JSONEncoder().encode(goodB),as:UTF8.self))
+        ]
+        """
+        defaults.set(Data(mixedJSON.utf8),forKey:CustomActionStore.key)
+        let recovered = CustomActionStore(defaults:defaults)
+        expect(recovered.presets == [goodA,goodB],"短剧存储单条失效或版本不兼容时保留其余合法短剧")
         var rule = ReminderRule.presets[0]
         rule.action = .custom
         rule.script = full

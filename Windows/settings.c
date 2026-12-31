@@ -23,7 +23,7 @@
 // All coordinates below are device-independent pixels. Only this ordinary
 // top-level window takes focus. The pet and pointer decoration stay passive.
 enum { W=762, H=510, R=350, NAME=1, SIZE_ID, ENERGY, VOLUME, LISTEN, INVITE_ID,
-       CALL, RESET_NAME, MORE, NATURE, TRY_KEYS, SWITCH_INTERACTION, STRICT_TYPING, TAB=20, CAT=30, SHOW=50, TOGGLE=70, WAIT=140,
+       CALL, RESET_NAME, MORE, NATURE, TRY_KEYS, SWITCH_INTERACTION, STRICT_TYPING, TAB=20, CAT=30, SHOW=94, TOGGLE=100, WAIT=140,
        MARKER=160, COMPANY=170, BUBBLES=180, SPEED=190, STRIDE=200, SCOPE=210, LESSON=220, GUIDE_OPEN=230, GUIDE_BACK=231, ACCESSORY=240,
        LANG=250, SHORTCUT=260, FULLSCREEN, EXCLUSIONS, START_UP, UPDATE_AUTO, UPDATE_MANUAL, GITHUB, GITEE,
        HOVER_STYLE=270, HOVER_DELAY=280, BAR_SIZE=290, BAR_AVOID=300, BAR_OPTION=310, PERFORM=320, SHUFFLE, TAIL=330, BAR_FILTER=340, BAR_CUSTOM_SIZE=350 };
@@ -42,8 +42,9 @@ static const int quick[]={4,13,12,7};
 static const wchar_t *companies[]={L"黏人",L"自由",L"安静"};
 static const wchar_t *tips[]={L"跟着指针跑，偶尔自己逛逛、吃饭或玩玩具。",L"满屏散步、奔跑和休息，偶尔来找你。",L"常在屏幕底边两侧休息，偶尔换个位置或来找你。"};
 _Static_assert(ARRAYSIZE(demos)==DEMO_COUNT && ARRAYSIZE(lessons)==LESSON_COUNT && ARRAYSIZE(names)==CAT_COUNT &&
-    ARRAYSIZE(defaults)==CAT_COUNT && ARRAYSIZE(english)==CAT_COUNT && ARRAYSIZE(fur)==CAT_COUNT,
-    "Windows catalog is out of date");
+    ARRAYSIZE(defaults)==CAT_COUNT && ARRAYSIZE(english)==CAT_COUNT && ARRAYSIZE(fur)==CAT_COUNT &&
+    CAT+CAT_COUNT<=SHOW && SHOW+4<=TOGGLE && TOGGLE+SOUND<WAIT,
+    "Windows catalog or settings control IDs are out of date");
 const ARGB ink=0xff302e2b, muted=0xff716e69, white=0xffffffff, track=0xffefefeb;
 static const ARGB accents[]={0xffba561f,0xff995630,0xff416b8c,0xff565175,0xffb94e55,0xff087e73,0xff4160a1,0xff514878,0xff9a451d,0xff75443a,0xff597890,0xff995022,0xff745b86,0xff764126};
 static const ARGB pastels[]={0xffffd4ab,0xffead1b9,0xffc9dbea,0xffd8d5eb,0xffffd1cf,0xffc0e2da,0xffc1d9f0,0xffd4cfeb,0xffffd6b8,0xffffe1ca,0xffcbdeef,0xffffd397,0xffe1ceed,0xffebd3b7};

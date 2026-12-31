@@ -44,7 +44,7 @@ The Custom Skit editor, AI skit prompt, `MIKANACT1-` share codes, custom reminde
 | --- | --- | --- |
 | **Pose & prop registry** | [ActionScript.swift](../../Sources/Core/ActionScript.swift) | Add poses to `ScriptPoseSpec.catalog` (`key`, display name, linked `Pastime`, recommended `defaultDuration`, and `topFit`) or sticker props to `ScriptPropSpec.catalog` (`key`, name, `WorldActorKind`, offset, and scale). Never rename existing keys |
 | **Fluid transitions, reactions & cues** | [Delivery.swift](../../Sources/Core/Delivery.swift) | Delegate linked `Pastime` poses to `p.activity.play` + `stagePosture`; maintain step fade-in/fade-out easing, cross-step damping, prop reveal/fade easing, prop-specific gaze/reactions, and `performance.cue(after:)` audio cues |
-| **Sandbox, UI & cross-host sync** | [CustomAction.swift](../../Sources/Core/CustomAction.swift), [CustomActionSheet.swift](../../Sources/Mac/CustomActionSheet.swift), [mikan_mcp.py](../../scripts/mikan_mcp.py), [codec.zig](../../Windows/codec.zig), [Interface.json](../../Resources/Interface.json) | Editor pickers and AI prompts read directly from the registry; keep `MIKANACT1-` strictly sandboxed (1–16 steps, <= 30 s, no URLs/callbacks/approvals/raw key events); sync MCP tool docs, Windows parsing, and bilingual strings |
+| **Sandbox, UI & cross-host sync** | [CustomAction.swift](../../Sources/Core/CustomAction.swift), [CustomActionSheet.swift](../../Sources/Mac/CustomActionSheet.swift), [mikan_mcp.py](../../scripts/mikan_mcp.py), [codec.zig](../../Windows/codec.zig), [Interface.json](../../Resources/Interface.json) | Editor pickers and AI prompts read directly from the registry; keep `MIKANACT1-` strictly sandboxed (1–16 steps, <= 30 s, no URLs/callbacks/approvals/raw key events); sync MCP tool docs, Windows parsing, and bilingual strings. Note: the visual Custom Skit library UI and `MIKANACT1-` share codes are currently macOS-only, while Windows shares the 28-pose / 10-prop `ActionScript` runtime and `codec_script` |
 
 ---
 
@@ -55,7 +55,7 @@ The Custom Skit editor, AI skit prompt, `MIKANACT1-` share codes, custom reminde
 - **Clock vs. delivery split**: [MessageDirector.swift](../../Sources/Core/MessageDirector.swift) advances wall-clock state via `step(now:placement:) -> DirectorPulse` and delivers to a target `Motion` via `apply(_:to:)`, keeping multi-cat routing clean.
 
 ### 4.2 macOS Text Input & Clipboard Privacy Rules
-- Any multiline JSON, AI reply, or share-code field must reuse the native `NSTextView` wrapper in [CatStudioInput.swift](../../Sources/Mac/CatStudioInput.swift) (smart quotes/dashes disabled, auto-focus on show, built-in `⌘A/⌘C/⌘X/⌘V/⌘Z/⇧⌘Z` handling) together with the standard `Edit` menu in [App.swift](../../Sources/Mac/App.swift).
+- Any multiline JSON, AI reply, or share-code field must reuse the native `NSTextView` wrapper in [PlainTextEditor.swift](../../Sources/Mac/PlainTextEditor.swift) (smart quotes/dashes disabled, auto-focus on show, built-in `⌘A/⌘C/⌘X/⌘V/⌘Z/⇧⌘Z` handling, and `PlainTextEditor.Controller` for explicit Paste buttons so undo stays intact) together with the standard `Edit` menu in [App.swift](../../Sources/Mac/App.swift).
 - Import controls must open an explicit editable text box for user input / `⌘V` rather than silently reading `NSPasteboard.general` on button tap.
 
 ### 4.3 Typing and Letter Bubbles
