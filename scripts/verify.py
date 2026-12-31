@@ -39,6 +39,8 @@ docs/specs/reminders-agent-bridge/01-domain-feature-design.md
 docs/specs/reminders-agent-bridge/02-technical-dev-guide.md
 docs/specs/v26-studio-reminders-office/01-domain-feature-design.md
 docs/specs/v26-studio-reminders-office/02-technical-dev-guide.md
+docs/specs/extensible-architecture/01-domain-architecture-design.md
+docs/specs/extensible-architecture/02-technical-refactor-guide.md
 docs/media/windows-settings.png docs/media/windows-habits.png docs/media/windows.gif docs/media/windows.mp4
 docs/media/windows-studio.png docs/media/windows-weekly-rule.png docs/media/windows-bubble.png docs/media/wheel.gif
 docs/media/repose.png docs/media/sulk.png docs/media/sulk.gif docs/media/bird.png docs/media/bird.gif
