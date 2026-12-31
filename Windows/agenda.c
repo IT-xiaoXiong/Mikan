@@ -25,17 +25,27 @@ int agenda_count(void) {return total;}
 
 static BOOL apply(WireRule *items,int n,BOOL persist) {
     if(!exchange(RULES_START,0,NULL,0)) return FALSE;
+    int accepted=0;
     for(int i=0;i<n;++i) {
         WireRule *r=&items[i];
-        if(r->id==INT_MAX || (i>0 && r->id<=items[i-1].id)) return FALSE;
+        if(r->id==INT_MAX || (accepted && r->id<=items[accepted-1].id)) {
+            if(persist) return FALSE;
+            continue;
+        }
         r->title[ARRAYSIZE(r->title)-1]=0;
         r->body[ARRAYSIZE(r->body)-1]=0;
-        if(!exchange(RULES_ADD,0,r,sizeof(*r))) return FALSE;
+        // Restore records independently. Edits still validate the entire list before saving.
+        if(persist) {
+            if(!exchange(RULES_ADD,0,r,sizeof(*r))) return FALSE;
+        } else if(!pet_exchange(RULE_RESTORE,0,0,r,sizeof(*r),r,sizeof(*r))) continue;
+        if(accepted!=i) items[accepted]=*r;
+        ++accepted;
     }
+    if(n && !accepted) return FALSE;
     if(persist && !save_data(stored,items,n*sizeof(*items))) return FALSE;
     if(!exchange(RULES_APPLY,0,NULL,0)) return FALSE;
     free(rules);
-    rules=items; total=n;
+    rules=items; total=accepted;
     if(first>=total) first=total?((total-1)/PER_PAGE)*PER_PAGE:0;
     return TRUE;
 }

@@ -80,7 +80,7 @@ struct ActivityPreview {
 
 extension Pose {
     // 预览和栏上表演使用相同的坐姿、朝向和追尾转身曲线。
-    mutating func stagePosture(_ action: Pastime, time t: Float, side: Float) {
+    mutating func stagePosture(_ action: Pastime, time t: Float, side: Float, tailTurns: Float = 2) {
         sit = action.standing ? 0 : 1
         yaw = -action.startingHeading
         if action == .beg || action == .box || action == .pray || action == .hiss { yaw = -0.22 }
@@ -90,9 +90,9 @@ extension Pose {
         yaw *= side
         tailSide = side
         if action == .tail {
-            yaw -= side*2*tau*smooth(0.44,3.34,t)
+            yaw -= side*tailTurns*tau*smooth(0.44,3.34,t)
             walk = activity.performance.spin
-            phase = t*2.5
+            phase = t*2.5*(tailTurns/2)
         }
     }
 }

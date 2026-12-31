@@ -108,6 +108,11 @@ enum ScriptStep: Codable, Equatable {
     static let poses = ScriptPoseSpec.catalog.map(\.key)
     static let props = ScriptPropSpec.catalog.map(\.key)
 
+    // 2.6 允许非空的纯空白台词。只在恢复本机提醒时按原时长静默等待。
+    static func isLegacyPause(_ text: String) -> Bool {
+        !text.isEmpty && text.count <= 240 && text.allSatisfy(\.isWhitespace)
+    }
+
     var valid: Bool {
         guard duration.isFinite, duration > 0 else { return false }
         switch self {
@@ -164,17 +169,41 @@ struct ActionScript: Codable, Equatable {
     enum Invalid: Error { case step, length }
     let steps: [ScriptStep]
 
+    // 用能无损还原每个 Float 的十进制刻度求和。编辑器默认按十分之一秒，
+    // 导入的细分时长不能直接取整或给 30 秒上限加容差。
+    static func totalDuration(_ steps: [ScriptStep]) -> Double {
+        let units = 1_000_000_000.0
+        var total = 0.0
+        for step in steps {
+            let seconds = Double(step.duration)
+            var scale = 10.0
+            while scale <= units && Float((seconds*scale).rounded()/scale) != step.duration {
+                scale *= 10
+            }
+            total += scale <= units ? (seconds*scale).rounded()*(units/scale) : seconds*units
+        }
+        return total/units
+    }
+
     init(steps: [ScriptStep]) throws {
-        guard (1...16).contains(steps.count),
-              steps.reduce(0.0,{ $0 + Double($1.duration) }) <= 30 else { throw Invalid.length }
+        guard (1...16).contains(steps.count), Self.totalDuration(steps) <= 30 else { throw Invalid.length }
         guard steps.allSatisfy(\.valid) else { throw Invalid.step }
         self.steps = steps
     }
 
+    static let restoringReminder = CodingUserInfoKey(rawValue:"mikan.restoringReminder")!
     private enum CodingKeys: CodingKey { case steps }
     init(from decoder: Decoder) throws {
         let data = try decoder.container(keyedBy:CodingKeys.self)
-        try self.init(steps:data.decode([ScriptStep].self,forKey:.steps))
+        var steps = try data.decode([ScriptStep].self,forKey:.steps)
+        if decoder.userInfo[Self.restoringReminder] as? Bool == true {
+            for i in steps.indices {
+                if case let .say(text,duration) = steps[i], ScriptStep.isLegacyPause(text) {
+                    steps[i] = .wait(seconds:duration)
+                }
+            }
+        }
+        try self.init(steps:steps)
     }
 }
 

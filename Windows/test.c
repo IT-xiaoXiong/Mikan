@@ -704,6 +704,11 @@ static void workmate_modes(void) {
             }
         }
         CHECK(stage==3);
+        event(RECALL,0);
+        for(int i=0;i<30;i++) {
+            pet_exchange(NOTE_SYNC,0,now+4.5+i/60.,NULL,0,NULL,0);
+            CHECK(card_frame()->uniforms[67*4]==0);
+        }
         snprintf(json,sizeof(json),"{\"state\":\"idle\",\"source\":\"%s\"}",sources[slot]);
         CHECK(parse_note(json,strlen(json),NOTE_STATE,&note,now+5));
         pet_exchange(NOTE_SYNC,0,now+5,NULL,0,NULL,0);
@@ -809,6 +814,15 @@ static void reminders(void) {
     WireScript script;
     const char *good="{\"steps\":[{\"op\":\"say\",\"text\":\"Hello\",\"duration\":1}]}";
     CHECK(script_read(good,strlen(good),&script));
+    const char *pause="{\"steps\":[{\"op\":\"say\",\"text\":\" \",\"duration\":1.25}]}";
+    CHECK(!script_read(pause,strlen(pause),&script));
+    CHECK(rule_default(1,&r) && codec_script(pause,strlen(pause),&r.script));
+    r.enabled=1; r.action=8;
+    CHECK(!exchange(RULES_ADD,0,&r,sizeof(r)) && !exchange(NOTE_SCRIPT,0,&r.script,sizeof(r.script)));
+    CHECK(pet_exchange(RULE_RESTORE,0,0,&r,sizeof(r),&r,sizeof(r)));
+    CHECK(r.enabled && r.script.steps[0].op==4 && r.script.steps[0].duration==1.25f && !r.script.steps[0].arg[0]);
+    CHECK(exchange(SCRIPT_CHECK,0,&r.script,sizeof(r.script)));
+    CHECK(exchange(RULES_START,0,NULL,0));
     const char *expanded="{\"steps\":[{\"op\":\"pose\",\"kind\":\"console\",\"duration\":1},"
                          "{\"op\":\"prop\",\"kind\":\"butterfly\",\"duration\":2}]}";
     CHECK(script_read(expanded,strlen(expanded),&script));
@@ -816,6 +830,15 @@ static void reminders(void) {
     CHECK(!script_read(internal,strlen(internal),&script));
     const char *longScript="{\"steps\":[{\"op\":\"wait\",\"seconds\":31}]}";
     CHECK(!script_read(longScript,strlen(longScript),&script));
+    script.count=10;
+    for(int i=0;i<10;++i) {
+        script.steps[i].op=1;
+        script.steps[i].duration=i==9?1.2f:3.2f;
+        lstrcpyW((wchar_t *)script.steps[i].arg,i==9?L"hop":L"keyboard");
+    }
+    CHECK(exchange(SCRIPT_CHECK,0,&script,sizeof(script)));
+    script.steps[9].duration=1.2001f;
+    CHECK(!exchange(SCRIPT_CHECK,0,&script,sizeof(script)));
     pet_event(TASKBAR,1,0,48); event(GO_TO_BAR,1);
     for (int i=0;i<90;i++) card_frame();
     CHECK(card_frame()->scene==1);

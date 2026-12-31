@@ -63,15 +63,10 @@ final class ReminderCenter: ObservableObject {
     init(defaults: UserDefaults?) {
         self.defaults = defaults
         actions = CustomActionStore(defaults:defaults)
-        let saved = defaults?.data(forKey:Self.rulesKey).flatMap { try? JSONDecoder().decode([ReminderRule].self,from:$0) }
-        let initial = saved ?? ReminderRule.presets
+        let initial = ReminderStorage.rules(from:defaults?.data(forKey:Self.rulesKey))
         rules = initial
-        let records = defaults?.data(forKey:Self.historyKey).flatMap {
-            try? JSONDecoder().decode([MessageHistoryEntry].self,from:$0)
-        } ?? []
-        let snapshot = defaults?.data(forKey:Self.queueKey).flatMap {
-            try? JSONDecoder().decode(QueueSnapshot.self,from:$0)
-        } ?? QueueSnapshot()
+        let records = ReminderStorage.history(from:defaults?.data(forKey:Self.historyKey))
+        let snapshot = ReminderStorage.snapshot(from:defaults?.data(forKey:Self.queueKey))
         lastSnapshot = snapshot
         director = MessageDirector(rules:initial,now:Date(),history:records,snapshot:snapshot)
         theme = BubbleTheme(rawValue:defaults?.string(forKey:Self.themeKey) ?? "") ?? .system

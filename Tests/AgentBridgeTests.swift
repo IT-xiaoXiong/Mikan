@@ -59,6 +59,8 @@ extension Checks {
               case .dismiss = try http("POST /v1/dismiss",#"{"id":"1"}"#)
         else { fatalError("HTTP 路由不完整") }
         expect(true,"HTTP 六条路由按正文 UTF-8 字节数解析")
+        expect((try? http("POST /v1/script",#"{"steps":[{"op":"say","text":" ","duration":1}]}"#)) == nil,
+               "旧提醒恢复逻辑不接受来自 HTTP 的空白台词")
         guard case let .status(_,approval?) = try http("POST /v1/status",#"{"state":"waitingApproval","source":"Codex"}"#),
               case let .status(_,progress?) = try http("POST /v1/status",#"{"state":"working","text":"处理中"}"#)
         else { fatalError() }

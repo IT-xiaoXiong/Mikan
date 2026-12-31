@@ -60,6 +60,19 @@ private extension WireCat {
 }
 
 private extension WireScript {
+    // 将旧台词改成 wait 后回传给编辑器，后续预览、编辑和保存仍走严格校验。
+    mutating func restorePauses() {
+        guard (1...Int32(MAX_STEPS)).contains(count) else { return }
+        let n = Int(count)
+        withUnsafeMutableBytes(of:&steps) { raw in
+            let steps = raw.bindMemory(to:WireStep.self)
+            for i in 0..<n where steps[i].op == 3 && ScriptStep.isLegacyPause(readString(steps[i].arg)) {
+                steps[i].op = 4
+                writeString("",&steps[i].arg)
+            }
+        }
+    }
+
     func decode() -> ActionScript? {
         // 桥接只还原指令，所有 kind 由下方 ActionScript(steps:) 按共享注册表校验。
         guard (1...Int32(MAX_STEPS)).contains(count) else { return nil }
@@ -235,8 +248,11 @@ struct Workbench {
             guard let cat = RecipeShareCode.parse(fields) else { return 0 }
             buffer.storeBytes(of:WireCat(cat),as:WireCat.self)
         case RULES_START: pendingRules.removeAll(keepingCapacity:true)
-        case RULES_ADD, RULE_DEMO:
-            guard let rule = buffer.load(as:WireRule.self).rule else { return 0 }
+        case RULES_ADD, RULE_DEMO, RULE_RESTORE:
+            var wire = buffer.load(as:WireRule.self)
+            if op == RULE_RESTORE { wire.script.restorePauses() }
+            guard let rule = wire.rule else { return 0 }
+            if op == RULE_RESTORE { buffer.storeBytes(of:wire,as:WireRule.self) }
             if op == RULE_DEMO { director.notify(rule.message(at:now),now:now) }
             else if value == 0 { pendingRules.append(rule) }
         case RULES_APPLY:

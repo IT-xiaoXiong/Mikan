@@ -129,7 +129,7 @@ struct Delivery {
         }
         // 收势回到同一坐姿。按时间阻尼，不把完整骨架或脚印跨帧混合。
         p.sit = lerp(seat,p.sit,w)
-        p.yaw = yaw + wrap(p.yaw-yaw)*w
+        if w < 1 { p.yaw = yaw + wrap(p.yaw-yaw)*w }
         var channels = V4(p.sit,p.look,p.tilt,p.happy)
         if let previous = scriptBase {
             let amount = damp(22,dt)
@@ -303,9 +303,21 @@ struct Delivery {
             p.slowBlink = window(beat,3.11,3.29,3.35,3.59)
             p.interest = weight * (0.46+0.23*sin(2.6*t))
         case let .activity(action):
-            let time = action == .puff || action == .wash ? beat : t.truncatingRemainder(dividingBy:action.duration)
+            var time = action == .puff || action == .wash ? beat : t.truncatingRemainder(dividingBy:action.duration)
+            var turns: Float = 2
+            if action == .tail, let step = runner.current {
+                // 最后一轮按剩余时长排整圈。淡入淡出只过渡起始朝向，
+                // 不在半圈处对 ±π 两侧的角度乘权重。太短时仅做预备动作。
+                let start = t-time
+                if step.duration < start+action.duration {
+                    // 原曲线在 0.44...3.34 秒内转两圈。按绝对结束时刻比较，避免尾段减法丢精度。
+                    turns = step.duration >= start+2.9 ? 2 : step.duration >= start+1.45 ? 1 : 0
+                    time = turns == 0 ? min(time,0.31) : time*action.duration/(step.duration-start)
+                }
+            }
             p.activity.play(action,age:time,dt:dt,weight:weight,side:1)
-            p.stagePosture(action,time:time,side:1)
+            p.stagePosture(action,time:time,side:1,tailTurns:turns)
+            if turns == 0, let step = runner.current, step.duration < 0.46 { p.yaw = restingYaw }
         case .sleep: p.sleep = smooth(0,0.4,t)*weight
         case .dazed:
             if scripted || workmateMode != .partner || t >= 4.5 {

@@ -27,6 +27,8 @@ struct AgentPresence: Equatable {
     var ttl: Float = 60
     var celebrated = false
     private(set) var workmate: Workmate?
+    // 同一次上报在逐帧同步和暂停恢复时保持不变，续期则获得新编号。
+    fileprivate(set) var updateID: Int?
 
     // Keep the choice in the source slot, including while a higher-priority
     // client has the stage. A client name is a cosmetic hint, not an identity.
@@ -82,6 +84,7 @@ struct AgentPresencePool {
     func current(now: Date) -> AgentPresence {
         guard let first = ranked.first else { return AgentPresence() }
         var value = first.value
+        value.updateID = first.order
         value.ttl = Float(first.end.timeIntervalSince(now))
         return value
     }

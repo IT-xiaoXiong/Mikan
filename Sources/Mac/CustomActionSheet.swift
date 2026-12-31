@@ -32,7 +32,7 @@ final class CustomActionDraft: ObservableObject, Identifiable {
 
     init() { load(templates[0],asCopy:true) }
 
-    var duration: Double { blocks.reduce(0) { $0 + Double($1.step.duration) } }
+    var duration: Double { ActionScript.totalDuration(blocks.map(\.step)) }
     func load(_ preset: CustomActionPreset, asCopy: Bool) {
         editingID = asCopy ? nil : preset.id
         name = preset.name
@@ -252,8 +252,9 @@ private struct StepEditor: View {
         }
     }
 
-    private var duration: Binding<Float> {
-        Binding(get:{ step.duration },set:{ seconds in
+    private var duration: Binding<Double> {
+        Binding(get:{ ActionScript.totalDuration([step]) },set:{ value in
+            let seconds = Float(value)
             switch step {
             case .move: break
             case let .pose(kind,_): step = .pose(kind:kind,duration:seconds)

@@ -119,7 +119,44 @@ extension Checks {
         }
     }
 
+    private static func testStoredReminders() throws {
+        var regular = ReminderRule.presets[0], legacy = ReminderRule.presets[1]
+        regular.enabled = true
+        legacy.enabled = true
+        legacy.action = .custom
+        legacy.script = try ActionScript(steps:[.say(text:"PAUSE",duration:1.25),.say(text:"喵",duration:1)])
+        let now = Date(timeIntervalSince1970:1000)
+        let card = legacy.message(at:now)
+        let history = MessageHistoryEntry(message:card,status:.snoozed)
+        let snapshot = QueueSnapshot(deferred:[.init(date:now,message:card)],sticky:[card])
+        func archive<T: Encodable>(_ value: T, pause: String = "　 ") throws -> Data {
+            let json = String(decoding:try JSONEncoder().encode(value),as:UTF8.self)
+            return Data(json.replacingOccurrences(of:"PAUSE",with:pause).utf8)
+        }
+        let data = try archive([regular,legacy])
+        let restored = ReminderStorage.rules(from:data)
+        let silent = try ActionScript(steps:[.wait(seconds:1.25),.say(text:"喵",duration:1)])
+        var expected = legacy
+        expected.script = silent
+        expect(restored == [regular,expected] && (try? JSONDecoder().decode([ReminderRule].self,from:data)) == nil,
+               "只在恢复本机提醒时迁移 2.6 空白台词，时长、后续步骤和其他启用规则保持不变")
+        let saved = try JSONDecoder().decode([ReminderRule].self,from:JSONEncoder().encode(restored))
+        expect(saved == restored,"迁移后的日程能直接通过严格校验")
+        for invalid in ["",String(repeating:" ",count:241)] {
+            let broken = try archive([regular,legacy],pause:invalid)
+            expect(ReminderStorage.rules(from:broken) == [regular],"无效台词只隔离单条记录")
+        }
+        expect(ReminderStorage.rules(from:nil) == ReminderRule.presets && ReminderStorage.rules(from:Data("[]".utf8)).isEmpty,
+               "没有存档与主动清空日程分别处理")
+        let records = ReminderStorage.history(from:try archive([history]))
+        let queue = ReminderStorage.snapshot(from:try archive(snapshot))
+        expect(records.first?.status == .snoozed && records.first?.message.script == silent &&
+               queue.deferred.first?.message.script == silent && queue.sticky.first?.script == silent,
+               "历史、推迟队列和待确认提醒沿用同一迁移规则")
+    }
+
     static func testReminderUpgrade() throws {
+        try testStoredReminders()
         testBubbleClearance()
         let now = Date(timeIntervalSince1970:1000)
         func at(_ seconds: Double) -> Date { now.addingTimeInterval(seconds) }
@@ -341,12 +378,43 @@ extension Checks {
                sample(.done,3.3).activity.workmates == nil,"只在第二跳击掌")
     }
 
+    private static func testRecallPresence() {
+        let now = Date(timeIntervalSince1970:1000)
+        var director = MessageDirector(rules:[],now:now)
+        var cat = Motion(), other = Motion()
+        let busy = AgentPresence(state:.working,source:"QA",ttl:60)
+        director.update(busy,message:nil,now:now)
+        let first = director.step(now:now,placement:.followCat)
+        director.apply(first,to:&cat)
+        director.apply(first,to:&other)
+        cat.recall()
+        other.cancelDelivery()
+        let next = director.step(now:now.addingTimeInterval(1.0/60),placement:.followCat)
+        director.apply(next,to:&cat)
+        director.apply(next,to:&other)
+        expect(!cat.delivery.active && cat.agentPresence.state == .idle && other.delivery.state == .working &&
+               director.pool.resolved.state == .working,"叫回仅阻止本实例恢复旧光屏，普通取消和其他实例不受影响")
+        director.resume()
+        director.advance(&cat,now:now.addingTimeInterval(1),placement:.followCat)
+        expect(!cat.delivery.active,"暂停恢复也不会撤销用户叫回")
+        director.update(busy,message:nil,now:now.addingTimeInterval(2))
+        director.advance(&cat,now:now.addingTimeInterval(2),placement:.followCat)
+        expect(cat.delivery.state == .working && cat.agentPresence.ttl == 60,"同一来源重新上报后可再次工作")
+        cat.recall()
+        let approval = CompanionMessage(id:"status-B",source:"B",title:"确认",body:"",sticky:true,createdAt:now)
+        director.update(.init(state:.waitingApproval,source:"B"),message:approval,now:now.addingTimeInterval(3))
+        director.advance(&cat,now:now.addingTimeInterval(3),placement:.followCat)
+        expect(cat.delivery.state == .waitingApproval && director.queue.active == approval,"叫回不会屏蔽新的审批")
+    }
+
     static func testDelivery() throws {
+        testRecallPresence()
         testCodePanel()
         try testWorkmates()
         let bounds = V4(0,0,1512,982), mouse = V2(720,420)
         let bar = PerchZones(barMinY:950,barMaxY:982,barHeight:32,notch:V4(660,950,852,982),
                              leftZone:V4(0,950,660,982),trayZone:V4(852,950,1512,982))
+        try testScriptTail(bounds:bounds,bar:bar)
         // 低帧率会拆成多个模拟步，剧本应锁定真实指针落点。
         for shelf in [bar,PerchZones.taskbar(width:1512,height:982,edge:1,thickness:48)!] {
             for fps: Float in [30,60,120] {
@@ -560,6 +628,44 @@ extension Checks {
         }
     }
 
+    private static func testScriptTail(bounds: V4, bar: PerchZones) throws {
+        let target = V2(393.12,420)
+        let taskbar = PerchZones.taskbar(width:1512,height:982,edge:1,thickness:48)!
+        for shelf: PerchZones? in [nil,bar,taskbar] {
+            var options = Options()
+            options.top.scope = shelf == nil ? .desktopOnly : .topOnly
+            for fps: Float in [30,60,120] {
+                let dt = 1/fps
+                // 包含曾经在收势时反向跳变的三个时长，以及不足一圈、默认和跨周期的情况。
+                for (duration,turns): (Float,Float) in [(0.1,0),(0.8,0),(1.5,1),(2.4,1),(2.5,1),(3.8,2),(5.3,3),(6.7,4)] {
+                    var cat = Motion(companionSeed:23)
+                    cat.step(dt,mouse:target,bounds:bounds,options:options,perch:shelf)
+                    // 先坐稳，单独测追尾及其收势，排除入场时面向落点的转身。
+                    cat.announce(script:try ActionScript(steps:[.pose(kind:"sit",duration:1),
+                        .pose(kind:"tail",duration:duration),.wait(seconds:1)]))
+                    var last: Float?, angle: Float = 0, peak: Float = 0
+                    var settled = false
+                    for _ in 0..<Int((duration+5)*fps) {
+                        cat.step(dt,mouse:target,bounds:bounds,options:options,perch:shelf)
+                        guard cat.delivery.age >= 1 else { continue }
+                        if let last {
+                            let delta = wrap(cat.pose.yaw-last)
+                            angle += delta
+                            peak = max(peak,abs(delta)*fps)
+                        }
+                        last = cat.pose.yaw
+                        if case .wait = cat.delivery.runner.current, cat.delivery.runner.elapsed > 0.3 {
+                            settled = true
+                            break
+                        }
+                    }
+                    expect(settled && cat.onTop == (shelf != nil) && peak < 11 && abs(angle+turns*tau) < 0.2,
+                           "追尾收势完整、无跳转 \(duration)s @\(fps) 栏 \(shelf?.taskbar.description ?? "桌面") 转角 \(angle) 峰值 \(peak)")
+                }
+            }
+        }
+    }
+
     private static func testScriptCatalog() throws {
         let old = try CustomActionPreset.importDraft("MIKANACT1-q1YqLkktKFayiq5WKs5MSVWyUirKTM8oUdJRyi8AcnLzy1KVanWqlbIz81KA_OTSAqBUSmlRYklmfp6SlRFUXUERkEJSV5BYgqLOEKYuvxhiXklqRQmQ_2TvgqfT5j7Z0fC0f_H7PT3POiY-3bDx6cQ9T2fOAQku3vC4oQnFIGOoQcWJlUq1sTpKeYm5IEcDDXm2YcvzuYuf7G9WqgUAt0_93Q")
         expect(old.name == "喝水督促" && old.script == CustomActionPreset.templates(english:false)[1].script,
@@ -620,6 +726,18 @@ extension Checks {
 
     private static func testScriptFlow() throws {
         let defaults = ScriptPoseSpec.byKey
+        let exact = Array(repeating:ScriptPoseSpec.keyboard.step,count:9) + [ScriptPoseSpec.hop.step]
+        let thirty = try ActionScript(steps:exact)
+        let shared = try CustomActionPreset(name:"30 秒",script:thirty).shareCode()
+        let imported = try CustomActionPreset.importDraft(shared)
+        expect(ActionScript.totalDuration(exact) == 30 && imported.script == thirty,
+               "九段 3.2 秒跟打加 1.2 秒跳跃恰好 30 秒，可保存和分享")
+        let fine = try ActionScript(steps:[.wait(seconds:29.99),.wait(seconds:0.01)])
+        expect(ActionScript.totalDuration(fine.steps) == 30 &&
+               (try? ActionScript(steps:exact + [.wait(seconds:0.000001)])) == nil &&
+               (try? ActionScript(steps:[.wait(seconds:Float(30).nextUp)])) == nil &&
+               (try? ActionScript(steps:[.wait(seconds:29.99),.wait(seconds:0.0101)])) == nil,
+               "精细时长不舍入到十分之一秒，真实超限仍拒绝")
         expect(defaults["stretch"]?.defaultDuration == 2.2 && defaults["belly"]?.defaultDuration == 3.2 &&
                defaults["blep"]?.defaultDuration == 2.7 && ScriptPoseSpec.catalog.allSatisfy {
                    $0.step.duration > 0 && $0.step.duration*10 == ($0.step.duration*10).rounded()

@@ -8,6 +8,7 @@ struct Motion {
     private(set) var onTop = false
     private(set) var effectiveSize = Options().size
     private(set) var agentPresence = AgentPresence()
+    private var recalledUpdate: Int?
     private(set) var delivery = Delivery()
     var bubbleAnchor: V2 { center + (onTop ? V2(0,-0.62) : V2(0.34,0.60))*effectiveSize }
     var worldActor: WorldActor? {
@@ -48,6 +49,8 @@ struct Motion {
     }
 
     mutating func setPresence(_ value: AgentPresence) {
+        if let recalledUpdate, value.updateID == recalledUpdate { return }
+        recalledUpdate = nil
         if value.celebrated && agentPresence.state == .done && agentPresence.source == value.source {
             // 恢复同一次庆祝时只同步剩余时间，保留已经完成的跳数。
             agentPresence.ttl = value.ttl
@@ -211,7 +214,11 @@ struct Motion {
     }
     mutating func recall() {
         wakeRoamer()
-        if delivery.active { cancelDelivery() }
+        if delivery.active {
+            // 仅用户叫回会拒绝同一次上报，普通取消仍允许下一帧重新接手。
+            if let id = agentPresence.updateID { recalledUpdate = id }
+            cancelDelivery()
+        }
         leaveBreak()
         stopApproach()
         topStage.reset()
