@@ -104,6 +104,9 @@ struct SettingsView: View {
         }
         .frame(width:708,height:Self.height)
         .tint(tint)
+        .sheet(item:$prefs.actionDraft) { draft in
+            CustomActionSheet(draft:draft,store:prefs.reminders.actions,prefs:prefs)
+        }
         .onChange(of:prefs.page) { page in
             clearNavigationFocus()
             if page == .habits { accessible = AXIsProcessTrusted() }
@@ -465,7 +468,11 @@ struct SettingsView: View {
     @ViewBuilder private var companionship: some View {
         let habits = prefs.options.habits
         VStack(alignment:.leading,spacing:10) {
-            header(tr("陪伴模式"))
+            HStack {
+                Text(tr("陪伴模式")).fontWeight(.semibold)
+                Spacer()
+                ActionMenu(prefs:prefs,store:prefs.reminders.actions)
+            }
             Picker(tr("陪伴模式"),selection:$prefs.options.habits.mode) {
                 ForEach(Company.allCases,id:\.rawValue) { mode in
                     Text(tr(mode.name)).tag(mode)
@@ -676,11 +683,15 @@ struct SettingsView: View {
                 }.toggleStyle(.checkbox)
                 Divider()
                 VStack(alignment:.leading,spacing:4) {
-                    Picker(tr("乐园活动"),selection:$prefs.options.top.activityFilter) {
-                        ForEach(TopActivityFilter.allCases,id:\.rawValue) { filter in
-                            Text(tr(filter.name(freeRoam:prefs.options.top.freeRoam))).tag(filter)
-                        }
-                    }.frame(maxWidth:.infinity)
+                    HStack {
+                        Text(tr("乐园活动")).fontWeight(.semibold)
+                        Spacer()
+                        Picker(tr("乐园活动"),selection:$prefs.options.top.activityFilter) {
+                            ForEach(TopActivityFilter.allCases,id:\.rawValue) { filter in
+                                Text(tr(filter.name(freeRoam:prefs.options.top.freeRoam))).tag(filter)
+                            }
+                        }.labelsHidden().frame(width:166)
+                    }
                     Text(String(format:tr(prefs.options.top.activityHint),prefs.options.top.activityCount))
                         .font(.caption).foregroundStyle(prefs.options.top.hasZone ? Color.secondary : accent)
                 }

@@ -55,6 +55,8 @@ flowchart LR
 
 [动作剧本](../../Sources/Core/ActionScript.swift)只解码固定的五种数据指令。[传话演出](../../Sources/Core/Delivery.swift)复用姿态、微型键盘、道具和步态。桌面由 Companion 选择避开光标和插入点的位置，顶部由 TopStage 规划刘海两侧的移动。状态有独立的过期时间，回到空闲后交还原有调度。顶部按演出分别预留空间。跟打按五行键帽、底座和描边计算下沿，炸毛与跳跃另留头顶空间。
 
+[自定义短剧](../../Sources/Core/CustomAction.swift)只接收白名单步骤和名称。离线 `MIKANACT1-` 先压缩精简 JSON，再对压缩结果计算大端 CRC32，最后转为无填充 Base64URL。[编辑器](../../Sources/Mac/CustomActionSheet.swift)把模板和导入结果当成草稿，[本机库](../../Sources/Mac/CustomActionStore.swift)在 `mikan.customActions.v1` 保存 24 条。点播走消息调度，等待正在显示的提醒结束，提醒自身只保存剧本副本。
+
 [提醒中心](../../Sources/Mac/ReminderCenter.swift)在桌面时钟上更新队列，独立的[贴纸面板](../../Sources/Mac/BubblePanel.swift)接收点击。Overlay 始终点穿，贴纸随当前屏幕可见区域钳制，没有卡片时立即隐藏。[本机服务](../../Sources/Mac/AgentBridge.swift)只在用户开启时启动。URL 和 HTTP 共用[请求解析](../../Sources/Mac/AgentProtocol.swift)，HTTP 须使用 Bearer Token。URL 链接不携带 Token，启用后其他应用也能唤起通知、状态和预览。跳转会话需要用户点击，导入只创建工坊草稿。
 
 [Windows 提醒编辑器](../../Windows/rule_editor.c)和[说话气泡](../../Windows/bubble.c)复用同一套调度与显示逻辑。「跟随猫咪」会等自由往返的猫跳下栏并落稳再显示，限定在栏上时就地说，固定卡片无需移动。[Windows 协同](../../Windows/agent.c)只监听本机回环地址，URL 接入可单独开启。

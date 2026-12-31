@@ -251,6 +251,14 @@ Go to **Mikan settings → Cat → My cats** and click **Create a cat**. Start w
 - **复制分享码** creates an offline code containing the name, appearance and personality. Independent white socks and chin settings use `MIKAN2-` when they differ. Matching settings keep `MIKAN1-`. Paste it in the same box to preview. Importing while editing replaces the current draft.
 - Click **保存并换上这只猫** to save and switch. Store up to 24 cats locally. Click a portrait under Appearance to switch or use the adjacent **…** menu to edit or delete. The menu bar paw also lists saved cats.
 
+## Custom skits on Mac
+
+Open **Custom skits… → Edit skits…** under **Interact → Habits**. Start with Clock out!, Water break or Peekaboo. Add movement, a pose, a prop, a line or a pause. Use the arrows to reorder steps. **Play now** performs the draft wherever your cat is. Save up to 24 skits on this Mac, each with 1–16 steps lasting up to 30 seconds in total.
+
+- Copy the AI prompt into a tool of your choice, copy its JSON reply and choose **Paste JSON or code** to create a new draft.
+- **Copy share code** creates an offline `MIKANACT1-` code with the name and script. Review your lines for personal details before sharing.
+- Play saved skits from Habits or the paw menu. When editing a reminder, choose **Action → Custom** and pick a saved skit. Reminders keep a copy even after the original is edited or deleted.
+
 ## Reminders and agents
 
 Open **Mikan settings → Work → Alerts & Agent**. Enable the rules you want. The five presets cover water every 50 minutes, medication at 09:00, a weekday report at 18:00, a Friday summary at 16:30 and a stretch every hour. All start off. Use the pencil to change the copy, schedule, hours and action, or the play icon to try a reminder. Type interval and retry values from 1 to 1440 minutes. Enter whole hours from 0 to 24 with the start before the end. The medication template repeats every five minutes until acknowledged. Set the times to fit your schedule.

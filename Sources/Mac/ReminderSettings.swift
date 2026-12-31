@@ -156,7 +156,7 @@ struct ReminderSettings: View {
             }.padding(24).frame(width:280)
         }
         .sheet(item:$editor) { rule in
-            ReminderEditor(original:rule) { result in
+            ReminderEditor(original:rule,center:center) { result in
                 if let i = center.rules.firstIndex(where:{ $0.id == result.id }) { center.rules[i] = result }
                 else { center.rules.append(result) }
             }
@@ -283,8 +283,11 @@ private struct ReminderEditor: View {
     @State private var error = ""
     let save: (ReminderRule) -> Void
 
-    init(original: ReminderRule, save: @escaping (ReminderRule) -> Void) {
+    let center: ReminderCenter
+
+    init(original: ReminderRule, center: ReminderCenter, save: @escaping (ReminderRule) -> Void) {
         self.save = save
+        self.center = center
         _rule = State(initialValue:original)
         _retryMinutes = State(initialValue:String(original.retryMinutes))
         if let hours = original.activeHours {
@@ -356,11 +359,26 @@ private struct ReminderEditor: View {
                     }
                 }
             }
-            Picker("演出动作",selection:$rule.action) {
-                ForEach(ReminderAction.allCases,id:\.self) { Text($0.name).tag($0) }
+            Picker(tr("演出动作"),selection:$rule.action) {
+                ForEach(ReminderAction.allCases,id:\.self) { Text(tr($0.name)).tag($0) }
             }
             if rule.action == .custom {
-                Text("粘贴含 steps 的 JSON 剧本，最多 16 步、30 秒。").font(.caption)
+                HStack {
+                    Menu(selectedSkit ?? tr("选用已保存的短剧")) {
+                        ForEach(center.actions.presets) { preset in
+                            Button(preset.name) {
+                                if let data = try? JSONEncoder().encode(preset.script) {
+                                    script = String(decoding:data,as:UTF8.self)
+                                    error = ""
+                                }
+                            }
+                        }
+                    }.disabled(center.actions.presets.isEmpty)
+                    Button(tr("立即试演")) {
+                        if let parsed = parseScript() { center.run(parsed) }
+                    }
+                }
+                Text(tr("粘贴含 steps 的 JSON 剧本，最多 16 步、30 秒。")).font(.caption)
                 TextEditor(text:$script).font(.system(.body,design:.monospaced)).frame(height:86)
             }
             HStack {
@@ -424,12 +442,27 @@ private struct ReminderEditor: View {
         }
         value.script = nil
         if value.action == .custom {
-            guard let parsed = try? JSONDecoder().decode(ActionScript.self,from:Data(script.utf8))
-            else { error = "请检查剧本格式、动作、步数或时长。"; return }
+            guard let parsed = parseScript() else { return }
             value.script = parsed
         }
         save(value)
         dismiss()
+    }
+
+    private var selectedSkit: String? {
+        guard let value = try? JSONDecoder().decode(ActionScript.self,from:Data(script.utf8)) else { return nil }
+        return center.actions.presets.first { $0.script == value }?.name
+    }
+
+    private func parseScript() -> ActionScript? {
+        do {
+            let preset = try CustomActionPreset.importDraft(script)
+            error = ""
+            return preset.script
+        } catch {
+            self.error = tr("请检查剧本格式、动作、步数或时长。")
+            return nil
+        }
     }
 }
 

@@ -66,6 +66,7 @@ final class Preferences: ObservableObject {
     @Published var topPreview: TopScenario = .notchPeek
     @Published var onTop = false
     @Published var paused = false
+    @Published var actionDraft: CustomActionDraft?
     var playsOnTop: Bool { options.top.scope == .topOnly || (options.top.scope == .both && onTop) }
     func canPlay(_ action: Pastime) -> Bool {
         !paused && (!playsOnTop || action.topScene.map(options.top.allows) == true)

@@ -31,6 +31,8 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 "$qa" --hover-run
 "$qa" --preview-ginkgo --top-run
 "$qa" --preview-ginkgo --studio-run
+"$qa" --preview-ginkgo --actions-run
+"$qa" --preview-ginkgo --actions-run --english
 "$qa" --preview-ginkgo --guide
 "$qa" --preview-ginkgo
 "$qa" --hover-run --eraser
@@ -41,6 +43,8 @@ qa=.build/Mikan-QA.app/Contents/MacOS/Mikan
 "$qa" --preview-ginkgo --navigation-run
 "$qa" --preview-ginkgo --navigation-run --english
 ```
+
+Skits QA uses an isolated pasteboard and preference domain to check templates, reordering, capacity, reload, sharing, AI replies, playback in both locations and reminder editing. Inspect `.build/skit-*.png`, `.build/filter-*.png` and `.build/studio-chin-on.png`.
 
 - The two navigation runs click through all four sections and both pairs of linked pages. They check that preferences stay unchanged, preview practice still works and each section remembers its last page. Screenshots are saved as `.build/navigation-*.png` on macOS 14.4 and later.
 - The first run posts three clicks and a scroll only to the test app's event queue. It checks the matching actions and loads twenty synthesized sounds.

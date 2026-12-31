@@ -111,7 +111,8 @@ def verify():
         require(sources, f"No Swift sources in {folder}")
         names.update(p.relative_to(ROOT).as_posix() for p in sources)
     # Swift 文件按目录收集，额外检查跨端依赖的模块没有被移出源码包。
-    for module in ("Core/BubbleLayout", "Core/FocusTimer", "Mac/PowerMonitor", "Mac/ShortcutRecorder"):
+    for module in ("Core/BubbleLayout", "Core/FocusTimer", "Mac/PowerMonitor", "Mac/ShortcutRecorder",
+                   "Core/Appearance", "Core/CustomAction", "Mac/CustomActionSheet", "Mac/CustomActionStore"):
         require(f"Sources/{module}.swift" in names, f"Missing public module: {module}")
     if (ROOT / ".git").exists():
         raw = subprocess.check_output(["git", "ls-files", "-z", "--cached", "--others",
@@ -145,7 +146,8 @@ def verify():
             docs[name] = links(name, text, files, media_root)
 
     labels = json.loads((ROOT / "Resources/Interface.json").read_text(encoding="utf-8"))
-    for key in ("折耳", "短腿", "开启异瞳", "体型", "消息记录", "气泡外观", "提醒提示音",
+    for key in ("乐园活动", "只巡逻", "原地坐着", "起居与陪伴", "玩具与惊喜", "白袜", "白下巴",
+                "自定义短剧…", "立即试演", "选用已保存的短剧", "粘贴 JSON 或分享码", "折耳", "短腿", "开启异瞳", "体型", "消息记录", "气泡外观", "提醒提示音",
                 "开始专注", "会议隐身", "恢复默认快捷键", "电池或低电量时省电（30 fps）"):
         require(labels.get(key), f"Missing shared translation: {key}")
     for language in ("en", "zh-CN"):

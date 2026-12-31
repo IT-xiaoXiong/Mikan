@@ -470,7 +470,9 @@ struct Motion {
         if seconds > 1.0 / 38 {
             let total = min(seconds, 0.12)
             let n = Int(ceil(total * 60))
-            let start = lastMouse ?? mouse
+            // 顶部剧本首次移动会锁定指针。长帧拆步时使用真实采样，避免锁到两帧之间的虚拟坐标。
+            let topScript = delivery.scripted && (onTop || o.top.scope == .topOnly)
+            let start = topScript ? mouse : lastMouse ?? mouse
             for i in 1...n {
                 step(total / Float(n), mouse: start + (mouse - start) * (Float(i) / Float(n)),
                      bounds:bounds,options:o,perch:perch)

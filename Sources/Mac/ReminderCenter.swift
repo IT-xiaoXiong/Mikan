@@ -14,6 +14,7 @@ final class ReminderCenter: ObservableObject {
     private var director: MessageDirector
     var queue: MessageQueue { director.queue }
     let panel = BubblePanel()
+    let actions: CustomActionStore
     private var lastSnapshot = QueueSnapshot()
     private var clock: Timer?
     private var suspended = false
@@ -61,6 +62,7 @@ final class ReminderCenter: ObservableObject {
 
     init(defaults: UserDefaults?) {
         self.defaults = defaults
+        actions = CustomActionStore(defaults:defaults)
         let saved = defaults?.data(forKey:Self.rulesKey).flatMap { try? JSONDecoder().decode([ReminderRule].self,from:$0) }
         let initial = saved ?? ReminderRule.presets
         rules = initial

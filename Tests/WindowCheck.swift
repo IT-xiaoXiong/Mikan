@@ -191,6 +191,17 @@ func verifyNavigation(_ prefs: Preferences, settings: NSWindow) async {
                 }
                 if #available(macOS 14.4, *) {
                     try await captureFrames([settings.windowNumber:"navigation-\(language)-\(page)"])
+                    if page == .playground {
+                        for filter in TopActivityFilter.allCases {
+                            prefs.options.top = TopPlayOptions(freeRoam:filter == .all || filter == .dailyOnly,
+                                                               trayZone:filter == .all || filter == .dailyOnly)
+                            prefs.options.top.activityFilter = filter
+                            try await Task.sleep(for:.milliseconds(240))
+                            try await captureFrames([settings.windowNumber:"filter-\(language)-\(filter)"])
+                        }
+                        prefs.options = original
+                        print("Verified four activity filters, edge-only puff and sitting still")
+                    }
                 }
             }
         }
@@ -198,6 +209,88 @@ func verifyNavigation(_ prefs: Preferences, settings: NSWindow) async {
         print("Verified four sections, all pages, return selection and unchanged preferences",language)
         NSApp.terminate(nil)
     } catch { print("Settings navigation failed",error); exit(143) }
+}
+
+@MainActor
+func verifyCustomActions(_ prefs: Preferences, pet: Desktop, settings: NSWindow, playFromMenu: () -> Bool) async {
+    let language = Interface.english ? "en" : "zh"
+    let suite = "local.mikan.skits.test." + UUID().uuidString
+    let defaults = UserDefaults(suiteName:suite)!
+    let board = NSPasteboard.withUniqueName()
+    defer { defaults.removePersistentDomain(forName:suite); board.releaseGlobally() }
+    do {
+        try await Task.sleep(for:.seconds(1.2))
+        guard let draft = prefs.actionDraft, let sheet = settings.attachedSheet,
+              prefs.page == .habits, pet.passesClicks else { exit(153) }
+        let store = prefs.reminders.actions
+        let initial = try draft.preset()
+        let block = CustomActionDraft.Block(step:.wait(seconds:1))
+        draft.blocks.append(block)
+        draft.move(block.id,by:-1)
+        guard draft.blocks[draft.blocks.count-2].id == block.id else { exit(154) }
+        draft.blocks.removeAll { $0.id == block.id }
+        draft.save(to:store)
+        guard let saved = store.presets.first, initial.script == saved.script, !draft.failed else { exit(155) }
+        let isolated = CustomActionStore(defaults:defaults)
+        try isolated.save(saved)
+        for _ in 1..<CustomActionStore.limit { try isolated.save(CustomActionPreset(name:saved.name,script:saved.script)) }
+        do { try isolated.save(CustomActionPreset(name:saved.name,script:saved.script)); exit(156) } catch CustomActionStore.Failure.full {}
+        try isolated.save(saved)
+        let reopened = CustomActionStore(defaults:defaults)
+        guard reopened.presets == isolated.presets && reopened.presets.count == 24 else { exit(157) }
+        try reopened.delete(saved.id)
+        guard CustomActionStore(defaults:defaults).presets.count == 23 else { exit(158) }
+        print("Verified skit creation, reorder, deletion, persistence, full library and editing at capacity")
+        func capture(_ label: String, withCat: Bool = false) async throws {
+            try await Task.sleep(for:.milliseconds(400))
+            if #available(macOS 14.4, *) {
+                var windows = [sheet.windowNumber:"skit-\(language)-\(label)"]
+                if withCat { windows[pet.windowNumber] = "skit-\(language)-\(label)-cat" }
+                try await captureFrames(windows)
+            }
+        }
+        try await capture("create")
+        draft.preview(on:prefs.reminders)
+        try await capture("preview",withCat:true)
+        guard pet.qaScriptStep != nil, pet.topScene == nil else { exit(159) }
+        draft.copy(to:board,prompt:false)
+        guard board.string(forType:.string)?.hasPrefix("MIKANACT1-") == true else { exit(160) }
+        try await capture("share")
+        draft.paste(from:board)
+        guard !draft.failed, draft.editingID == nil, try draft.preset().script == saved.script else { exit(161) }
+        try await capture("import")
+        draft.copy(to:board,prompt:true)
+        guard let json = board.string(forType:.string)?.split(separator:"\n").last else { exit(162) }
+        board.clearContents()
+        board.setString(String(json),forType:.string)
+        draft.paste(from:board)
+        guard !draft.failed, draft.blocks.count == 5, store.presets.count == 1 else { exit(163) }
+        try await capture("ai")
+        prefs.options.top.scope = .topOnly
+        try await Task.sleep(for:.seconds(1))
+        guard playFromMenu() else { exit(164) }
+        try await capture("top",withCat:true)
+        guard pet.topScene != nil, pet.qaScriptStep != nil, pet.passesClicks else { exit(165) }
+        print("Verified desktop and menu-bar playback, isolated clipboard JSON and MIKANACT1 round trip")
+        prefs.actionDraft = nil
+        prefs.page = .reminders
+        prefs.reminders.rules[0].action = .custom
+        prefs.reminders.rules[0].script = saved.script
+        try await Task.sleep(for:.seconds(1))
+        settings.makeKey()
+        clickWindow(settings,x:642,y:436)
+        try await Task.sleep(for:.milliseconds(800))
+        guard let editor = settings.attachedSheet, editor !== sheet else { exit(166) }
+        if #available(macOS 14.4, *) {
+            try await captureFrames([editor.windowNumber:"skit-\(language)-reminder"])
+        }
+        clickWindow(editor,x:editor.frame.width-50,y:35)
+        try await Task.sleep(for:.milliseconds(650))
+        guard settings.attachedSheet == nil, prefs.reminders.rules[0].script == saved.script else { exit(168) }
+        print("Verified custom reminder editor with saved script")
+        defaults.removePersistentDomain(forName:suite)
+        NSApp.terminate(nil)
+    } catch { print("Skits QA",error); exit(167) }
 }
 
 @MainActor
@@ -965,6 +1058,16 @@ func verifyStudio(_ prefs: Preferences, pet: Desktop, cats: NSMenu, settings: NS
                 guard editor.readSelection(from:board), draft.reply == reply,
                       try store.importDraft(from:draft.reply).name == cat.name else { exit(53) }
                 print("verified plain text editing, select all and multiline paste")
+            }
+            if demo == .play {
+                guard draft.cat.socks && !draft.cat.whiteChin else { exit(151) }
+                draft.cat.whiteChin = true
+                try await Task.sleep(for:.milliseconds(400))
+                if #available(macOS 14.4, *) { try await captureFrames([window.windowNumber:"studio-chin-on"]) }
+                draft.cat.whiteChin = false
+                try await Task.sleep(for:.milliseconds(400))
+                guard draft.cat.socks && !draft.cat.whiteChin else { exit(152) }
+                print("Verified independent chin and socks in Metal preview")
             }
             print("Metal",demo,view.presented)
             if #available(macOS 14.4, *) { try await captureFrames([window.windowNumber:name]) }

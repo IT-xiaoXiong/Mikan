@@ -15,6 +15,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let cats = NSMenu(title:"切换猫咪")
     private let modes = NSMenu(title:"陪伴模式")
     private let tricks = NSMenu(title:"逗一逗")
+    private let scripts = NSMenu(title:"自定义短剧")
     private let playground = NSMenu(title:"顶部乐园")
     private let deskGuard = DeskGuard()
     private var originalTitles = [ObjectIdentifier:String]()
@@ -145,6 +146,20 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showSettings()
             Task { @MainActor in await verifyNavigation(prefs,settings:settings!) }
         }
+        else if CommandLine.arguments.contains("--actions-run") {
+            if CommandLine.arguments.contains("--english") { prefs.desk.language = .english }
+            menuWillOpen(item.menu!)
+            guard let edit = scripts.items.first, let command = edit.action,
+                  NSApp.sendAction(command,to:edit.target,from:edit) else { exit(150) }
+            Task { @MainActor in
+                await verifyCustomActions(prefs,pet:pet,settings:settings!) {
+                    self.menuWillOpen(self.item.menu!)
+                    guard let play = self.scripts.items.last, let action = play.action,
+                          play.representedObject != nil else { return false }
+                    return NSApp.sendAction(action,to:play.target,from:play)
+                }
+            }
+        }
         else if CommandLine.arguments.contains("--office-run") {
             prefs.page = .general
             showSettings()
@@ -213,6 +228,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         toys.addItem(withTitle:"收起玩具",action:#selector(chooseLure(_:)),keyEquivalent:"").target = self
         let together = tricks.addItem(withTitle:"陪它玩",action:nil,keyEquivalent:"")
         together.submenu = toys
+        tricks.addItem(withTitle:"自定义短剧…",action:nil,keyEquivalent:"").submenu = scripts
         tricks.addItem(.separator())
         tricks.autoenablesItems = false
         for group in Pastime.menu {
@@ -297,6 +313,19 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    @objc private func editActions() {
+        prefs.finishLesson()
+        prefs.page = .habits
+        showSettings()
+        if prefs.actionDraft == nil { prefs.actionDraft = CustomActionDraft() }
+    }
+
+    @objc private func playAction(_ item: NSMenuItem) {
+        guard !paused, let id = item.representedObject as? String,
+              let preset = prefs.reminders.actions.presets.first(where:{ $0.id == id }) else { return }
+        prefs.reminders.run(preset.script)
+    }
+
     private var toyCommands: [NSMenuItem] {
         tricks.items.flatMap { $0.submenu?.items ?? [$0] }.filter { $0.action == #selector(play(_:)) }
     }
@@ -343,6 +372,14 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         for entry in modes.items {
             entry.state = entry.tag == prefs.options.habits.mode.rawValue ? .on : .off
+        }
+        scripts.removeAllItems()
+        scripts.addItem(withTitle:tr("编排短剧…"),action:#selector(editActions),keyEquivalent:"").target = self
+        if !prefs.reminders.actions.presets.isEmpty { scripts.addItem(.separator()) }
+        for preset in prefs.reminders.actions.presets {
+            let item = scripts.addItem(withTitle:preset.name,action:#selector(playAction(_:)),keyEquivalent:"")
+            item.target = self
+            item.representedObject = preset.id
         }
         tricks.supermenu?.items.first(where:{ $0.submenu === tricks })?.isHidden = paused
         for entry in toyCommands {
@@ -398,7 +435,7 @@ final class Mikan: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func translateMenu(_ menu: NSMenu) {
-        guard menu !== cats else { return }
+        guard menu !== cats && menu !== scripts else { return }
         for entry in menu.items where !entry.isSeparatorItem {
             let key=ObjectIdentifier(entry)
             if originalTitles[key] == nil { originalTitles[key]=entry.title }

@@ -299,6 +299,22 @@ extension Checks {
         let bounds = V4(0,0,1512,982), mouse = V2(720,420)
         let bar = PerchZones(barMinY:950,barMaxY:982,barHeight:32,notch:V4(660,950,852,982),
                              leftZone:V4(0,950,660,982),trayZone:V4(852,950,1512,982))
+        // 低帧率会拆成多个模拟步，剧本应锁定真实指针落点。
+        for shelf in [bar,PerchZones.taskbar(width:1512,height:982,edge:1,thickness:48)!] {
+            for fps: Float in [30,60,120] {
+                var options = Options()
+                options.top.scope = .topOnly
+                var cat = Motion(companionSeed:23)
+                let target = V2(393.12,420)
+                cat.step(1/fps,mouse:V2(877,420),bounds:bounds,options:options,perch:shelf)
+                cat.announce(script:try ActionScript(steps:[.move(side:"pointer"),.wait(seconds:8)]))
+                for _ in 0..<Int(fps*2) {
+                    cat.step(1/fps,mouse:target,bounds:bounds,options:options,perch:shelf)
+                }
+                expect(cat.delivery.destination == target && abs(cat.center.x-target.x) < 1,
+                       "剧本移动使用真实指针落点，任务栏 \(shelf.taskbar) @\(fps)")
+            }
+        }
         for shelf in [bar,PerchZones.taskbar(width:1512,height:982,edge:1,thickness:48)!] {
             for scope in [ActivityScope.both,.topOnly] {
                 for follows in [false,true] {
@@ -495,7 +511,52 @@ extension Checks {
         }
     }
 
+    private static func testCustomActions() throws {
+        for english in [false,true] {
+            let templates = CustomActionPreset.templates(english:english)
+            let prompt = CustomActionPreset.aiActionPromptTemplate(english:english)
+            let example = try CustomActionPreset.importDraft(String(prompt.split(separator:"\n").last!))
+            expect(templates.count == 3 && example.script.steps.count == 5,"双语提示词与五种积木可导入")
+            for item in templates+[example] {
+                let code = try item.shareCode()
+                let back = try CustomActionPreset.importDraft(code)
+                let stored = try JSONDecoder().decode(CustomActionPreset.self,from:JSONEncoder().encode(item))
+                expect(stored == item && back.id != item.id && back.name == item.name && back.script == item.script &&
+                       code.hasPrefix("MIKANACT1-") && !code.contains("=") &&
+                       (try? RecipeShareCode.importDraft(from:code)) == nil,"短剧库与独立分享码往返 \(item.name)")
+                let bad = String(code.dropLast(5))+"abcde"
+                expect((try? CustomActionPreset.importDraft(bad)) == nil,"拒绝损坏的短剧分享码")
+            }
+        }
+        let full = try ActionScript(steps:Array(repeating:.wait(seconds:1),count:15)+[.say(text:"你好",duration:15)])
+        let limit = try CustomActionPreset(name:String(repeating:"喵",count:16),script:full)
+        let back = try CustomActionPreset.importDraft(limit.shareCode())
+        expect(back.script == full && (try? CustomActionPreset(name:" ",script:full)) == nil &&
+               (try? CustomActionPreset(name:limit.name+"啊",script:full)) == nil,"短剧名称 1–16 字，16 步与 30 秒边界")
+        let invalid = [
+            #"{"name":" ","steps":[{"op":"wait","seconds":1}]}"#,
+            #"{"name":"猫","steps":[]}"#,
+            #"{"steps":[{"op":"say","text":" ","duration":2}]}"#,
+            #"{"steps":[{"op":"say","text":"https://example.com","duration":2}]}"#,
+            #"{"steps":[{"op":"pose","kind":"keyboard","duration":1,"keyCode":42}]}"#,
+            #"{"steps":[{"op":"move","side":"outside"}]}"#,
+            #"{"steps":[{"op":"wait","seconds":31}]}"#,
+            #"{"steps":[{"op":"wait","seconds":1}],"callbackUrl":"https://example.com"}"#,
+            #"{"steps":[{"op":"wait","seconds":1}],"cardKind":"approval"}"#,
+            #"{"script":{"state":"waitingApproval","steps":[{"op":"wait","seconds":1}]}}"#,
+            #"{"steps":[{"op":"keypress","key":"A"}]}"#,
+            "MIKANACT2-abc","MIKANACT1-abc","MIKANACT1-","XMIKANACT1-abc",try RecipeShareCode.encode(CustomCatRecipe())
+        ]
+        expect(invalid.allSatisfy { (try? CustomActionPreset.importDraft($0)) == nil },
+               "短剧拒绝回调、链接、审批、键盘事件、越界指令及猫咪分享码")
+        var rule = ReminderRule.presets[0]
+        rule.action = .custom
+        rule.script = full
+        expect(rule.message(at:Date()).script == full,"自定义提醒持有短剧副本")
+    }
+
     static func testReminders() throws {
+        try testCustomActions()
         try testDelivery()
         try testAgentCards()
         var calendar = Calendar(identifier:.gregorian)

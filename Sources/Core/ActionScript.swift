@@ -14,14 +14,18 @@ enum ScriptStep: Codable, Equatable {
         }
     }
 
+    static let sides = ["left","right","notch","pointer"]
+    static let poses = ["peek","sit","hop","pat","roll","stretch","puff","wash","keyboard","sleep"]
+    static let props = ["cup","pill","heart","bowl"]
+
     var valid: Bool {
         guard duration.isFinite, duration > 0 else { return false }
         switch self {
-        case let .move(side): return ["left","right","notch","pointer"].contains(side)
+        case let .move(side): return Self.sides.contains(side)
         case let .pose(kind,_):
-            return ["peek","sit","hop","pat","roll","stretch","puff","wash","keyboard","sleep"].contains(kind)
-        case let .prop(kind,_): return ["cup","pill","heart","bowl"].contains(kind)
-        case let .say(text,_): return !text.isEmpty && text.count <= 240
+            return Self.poses.contains(kind)
+        case let .prop(kind,_): return Self.props.contains(kind)
+        case let .say(text,_): return text.contains { !$0.isWhitespace } && text.count <= 240
         case .wait: return true
         }
     }
