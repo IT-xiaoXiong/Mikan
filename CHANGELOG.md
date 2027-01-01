@@ -2,7 +2,11 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-## 2.6.1 · 2027-01-01
+## 2.6.2 · 2027-01-01
+
+> This release includes all changes since 2.6.0. The 2.6.1 tag failed a Swift compiler check and was never published as a release.
+>
+> 本版包含 2.6.0 以来的全部更新。2.6.1 标签未通过 Swift 编译检查，未发布安装包。
 
 - Invite a second cat to the desktop for five minutes. Choose a built-in cat, a saved cat or a friend’s share code. Watch them play catch, chase a tail and settle down together. A code guest leaves your saved cats and current selection alone.
 - 桌面上可以请一只猫来串门五分钟。选内置猫、已保存的猫，或粘贴朋友的分享码，看两只猫传球、拍尾巴、挪出位置一起睡。用分享码来的客猫不会写入存档，也不会替换主猫。

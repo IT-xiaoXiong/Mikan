@@ -16,9 +16,9 @@ The motion tests run without a window server. Simulations at 30, 60 and 120 Hz c
 
 To try Ginkgo on launch, quit any running copy of Mikan and run `open dist/public/Mikan.app --args --preview-ginkgo`. The launch override alone leaves saved settings unchanged. Choosing a cat or editing preferences saves the current selection.
 
-## Mikan 2.6.1
+## Mikan 2.6.2
 
-Build 23 brings these changes together. Check the matching host and shader on both platforms.
+Build 24 brings these changes together. Check the matching host and shader on both platforms.
 
 | Area | User-visible changes | Checks |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ In **Play → Invite a cat for 5 minutes → Invite with a share code…**, past
 
 ### Five motion and play passes
 
-Version 2.6.1 includes all five passes. The [motion regression suite](../../Tests/NewMotionTests.swift) checks the transitions alongside the existing action and catalog tests.
+Version 2.6.2 includes all five passes. The [motion regression suite](../../Tests/NewMotionTests.swift) checks the transitions alongside the existing action and catalog tests.
 
 | Pass | What to try | What to check |
 | --- | --- | --- |

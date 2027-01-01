@@ -27,9 +27,9 @@
 
 小猫能跟着你切换应用，鼠标可以点穿它。免费自用，无需账号或下载模型，后台检查更新默认关闭。
 
-> **蜜柑 2.6.1**　[在 Gitee 下载](https://gitee.com/it-xiaoxiong/Mikan/releases/latest) · [在 GitHub 下载](https://github.com/IT-xiaoXiong/Mikan/releases/latest) · [选择安装包](#选一个版本) · [更新记录](CHANGELOG.md)
+> **蜜柑 2.6.2**　[在 Gitee 下载](https://gitee.com/it-xiaoxiong/Mikan/releases/latest) · [在 GitHub 下载](https://github.com/IT-xiaoXiong/Mikan/releases/latest) · [选择安装包](#选一个版本) · [更新记录](CHANGELOG.md)
 >
-> 2.6.1 可以请朋友的猫来串门，轻轻拨飞纸团，或去箱口逗逗那只探出来的小爪子。
+> 2.6.2 可以请朋友的猫来串门，轻轻拨飞纸团，或去箱口逗逗那只探出来的小爪子。
 >
 > Windows 支持安装向导和便携包。想自己构建，见 [macOS 快速开始](#macos-快速开始) 或 [Windows 指南](Windows/README.zh-CN.md)。
 

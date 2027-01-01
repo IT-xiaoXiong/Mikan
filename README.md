@@ -27,9 +27,9 @@ Mikan is a free **desktop pet for macOS and Windows** inspired by [Cat Cursor](h
 
 The cat follows you across apps. Your clicks pass through to the app underneath. No account or model download is needed. Background update checks are off by default.
 
-> **Mikan 2.6.1**　[Download on GitHub](https://github.com/IT-xiaoXiong/Mikan/releases/latest) · [Download on Gitee](https://gitee.com/it-xiaoxiong/Mikan/releases/latest) · [Choose a build](#choose-a-build) · [Changelog](CHANGELOG.md)
+> **Mikan 2.6.2**　[Download on GitHub](https://github.com/IT-xiaoXiong/Mikan/releases/latest) · [Download on Gitee](https://gitee.com/it-xiaoxiong/Mikan/releases/latest) · [Choose a build](#choose-a-build) · [Changelog](CHANGELOG.md)
 >
-> New in 2.6.1 · Invite a friend’s cat over, flick a paper ball or catch a paw peeking over the box.
+> New in 2.6.2 · Invite a friend’s cat over, flick a paper ball or catch a paw peeking over the box.
 >
 > Windows offers an installer and a portable ZIP. To build from source, see the [macOS quick start](#get-started-on-macos) or [Windows guide](Windows/README.md).
 
