@@ -316,8 +316,11 @@ struct Rig {
         let spineLen = simd_distance(hind, fore)
         let arch = min(0.26, max(-0.08, 0.06 + (1.12 - spineLen) * 0.28 - extend * 0.15 + breath * 0.8))
         let flex = V3(rollSide*(0.12+0.09*act.rock),0.045+breath-0.076*pedal,0)*act.rollChest
-        midCtl = (hind + fore) * 0.5 + up * (arch + 0.76*a.puff + 0.36 * p.gather - 0.112 * p.stretch) + V3(-0.08 * bend - 0.09 * wind, 0, 0) + flex
-            + X*(0.165*rollSide*(stride?.weight ?? 0))
+        let spineLift: Float = arch + 0.76 * a.puff + 0.36 * p.gather - 0.112 * p.stretch
+        let raisedMidpoint: V3 = (hind + fore) * 0.5 + up * spineLift
+        let sideBend = V3(-0.08 * bend - 0.09 * wind, 0, 0)
+        let strideOffset: V3 = X * (0.165 * rollSide * (stride?.weight ?? 0))
+        midCtl = raisedMidpoint + sideBend + flex + strideOffset
         hip = hind
         chest = fore
         belly = midCtl
