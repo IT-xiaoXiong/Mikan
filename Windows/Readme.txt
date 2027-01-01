@@ -19,6 +19,7 @@ Intel 和 AMD 电脑请使用 x64。安装版和便携版都没有数字签名�
 「逗一逗 → 怎么逗猫」跟着橙点学手势。也可以点毛线球、玩具鱼、纸箱、开饭、喝水或猫砂盆。
 「猫咪」里可为每只猫选尾巴长度。捏猫工坊可以保存自己的猫。看不全尾巴时，可以先留为「未指定」。
 「互动 → 动作与声音」分别调整速度和步幅，或关闭「滚轮互动」。「乐园」选择活动区域，右键「任务栏乐园」点动作。
+桌面陪伴下，选「逗一逗 → 串门 5 分钟」。用分享码邀请的猫不会保存，也不会替换你的猫。点「送客」可提前结束。
 用「逗一逗 → 陪它玩」拿出羽毛棒。普通指针连续几秒追不上，小猫会闹一会儿别扭，歇好自己回来。
 「办公」里可切换语言、全屏或指定应用隐藏、启用 Ctrl + Alt + M 暂停快捷键、登录启动和每日更新提醒。默认不检查更新，发现新版后由你下载并运行安装向导，或更换便携版。
 进入「办公 → 提醒与协同」安排提醒，选择让猫咪开口或固定在右上角。Agent 协同默认关闭。点进「Agent 协同」可选纯净、搭档或热闹。搭档模式遇到未知来源时会随机选一位。
@@ -43,6 +44,7 @@ Checks are off by default. Download and run the installer yourself or replace th
 Use Work → Alerts & Agent to schedule a speech bubble or a pinned reminder. Agent access is off by default.
 Set tail length per cat. In Cat Studio, leave tail length unspecified if it is unclear in the photo.
 Scrolling usually makes the cat rake with alternating paws. It sometimes rolls instead. Turn off Scroll play in Interact → Motion & sound.
+On the desktop, choose Play → Invite a cat for 5 minutes. A share code guest visits without being saved or replacing your cat. Choose End visit to stop early.
 Play together has a feather wand. Keep the plain pointer out of reach for several seconds and watch the cat take a break.
 Interact → Motion & sound → Hover defaults to Step aside. Cutout and Outline have an adjustable delay.
 Try Play → Play & explore → Stalk a bird for two low dashes and a flying leap.

@@ -27,9 +27,9 @@ Mikan is a free **desktop pet for macOS and Windows** inspired by [Cat Cursor](h
 
 The cat follows you across apps. Your clicks pass through to the app underneath. No account or model download is needed. Background update checks are off by default.
 
-> **Mikan 2.6.0**　[Download on GitHub](https://github.com/IT-xiaoXiong/Mikan/releases/latest) · [Download on Gitee](https://gitee.com/it-xiaoxiong/Mikan/releases/latest) · [Choose a build](#choose-a-build) · [Changelog](CHANGELOG.md)
+> **Mikan 2.6.1**　[Download on GitHub](https://github.com/IT-xiaoXiong/Mikan/releases/latest) · [Download on Gitee](https://gitee.com/it-xiaoxiong/Mikan/releases/latest) · [Choose a build](#choose-a-build) · [Changelog](CHANGELOG.md)
 >
-> New in 2.6.0 · Meet Chestnut, pick a helper for the code panel and try a focus session.
+> New in 2.6.1 · Invite a friend’s cat over, flick a paper ball or catch a paw peeking over the box.
 >
 > Windows offers an installer and a portable ZIP. To build from source, see the [macOS quick start](#get-started-on-macos) or [Windows guide](Windows/README.md).
 
@@ -58,13 +58,17 @@ For [longer bounds across the screen](docs/media/pursuit.mp4), try **Sprint** an
 
 The cat can run to the edge of the screen and hop up to the Mac menu bar or the top edge of the Windows taskbar. It might stroll, wash its face or nap before jumping back down. Set the play area in **Play** on either platform.
 
+### Invite a friend’s cat over
+
+In desktop mode, choose **Play → Invite a cat for 5 minutes**. Pick a built-in or saved cat, or use **Invite with a share code…** to bring a friend’s cat over without saving it or switching your cat. Watch them greet each other, play catch and curl up for a nap. Choose **End visit** to say goodbye early.
+
 ### Play with the pointer
 
 [![Follow the orange dot to pet the cat, ask for a hug, coax a pounce or get a startled yowl](docs/media/gestures.gif)](docs/media/gestures.mp4)
 
 Open **Play → Play guide** in the paw menu or use the button at the bottom of Settings. Follow the orange dot **without clicking**. For a first try, select Close, enable independent play and wait until the cat is awake and still. Move the arrow onto the cat. It pauses for about a second and watches your hand. Stroke the forehead back and forth twice, or hover above the ears for about 0.7 seconds. Move away to resume the chase. A slow, steady approach still prompts small backward steps. Give the cat a little time between games.
 
-**Stay for one more game.** The guide has eight lessons. Open **Play → Play together** for a laser dot, a feather wand or a fish. The feather trails your pointer. Pull away as the cat crouches and see where it lands. Click, start typing or hold still for about nine seconds to put the toy away.
+**Stay for one more game.** The guide has eleven lessons. Wait for a paw at the box rim and sweep past it twice from the same side. When a paper ball rolls over, flick it in any direction. Try turning towards the cat as it sneaks up on you. Open **Play → Play together** for a laser dot, a feather wand or a fish. The feather trails your pointer. Once the cat pins it down, pull gently for a tug of war. Click, start typing or hold still for about nine seconds to put the toy away.
 
 - Stroke the forehead, follow the back, then rub the belly when the cat rolls over. Watch out for bunny kicks.
 - Brush a sleeping cat slowly. An ear twitches and the nap continues.

@@ -2,6 +2,21 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
+## 2.6.1 · 2027-01-01
+
+- Invite a second cat to the desktop for five minutes. Choose a built-in cat, a saved cat or a friend’s share code. Watch them play catch, chase a tail and settle down together. A code guest leaves your saved cats and current selection alone.
+- 桌面上可以请一只猫来串门五分钟。选内置猫、已保存的猫，或粘贴朋友的分享码，看两只猫传球、拍尾巴、挪出位置一起睡。用分享码来的客猫不会写入存档，也不会替换主猫。
+- Follow the orange dot through eleven gestures. Try a box ambush, turn around to catch a sneaking cat or flick a paper ball back. Pull gently when the cat catches the feather. Mouse clicks still pass through.
+- 跟着橙点试试 11 种手势。等箱口伸出小爪，突然转向偷偷靠近的猫，或把纸团扫回去。小猫按住羽毛后还能轻轻拔河。桌面点击仍然穿透。
+- Tail length changes the chase and its ending. Watch paws tuck in, a sleepy cat shift into the sun or a cat bring you a gift. Each cat can remember a toy and a resting spot and pick up a game after a brief interruption.
+- 长短尾猫追尾时的步态和收尾各有不同。留意它慢慢揣起前爪、追着阳光挪窝，偶尔还会叼来一份礼物。每只猫能记住玩具和休息角落，短暂被打断后还会接着玩。
+- Adjust the size of the cat on the bar separately. Cat Studio can set white socks and a white chin independently. Older `MIKAN1-` codes still work. Recipes with different settings for the two markings use `MIKAN2-`.
+- 顶部猫咪能单独调整体型。捏猫工坊可以分开设置白袜和白下巴。旧版 `MIKAN1-` 分享码照常使用，两处白色标记设置不同时使用 `MIKAN2-`。
+- On macOS, compose short skits with 28 poses and 10 props, preview them, assign them to reminders or share them offline with a `MIKANACT1-` code. Older reminders and skits remain readable.
+- macOS 可以用 28 种姿态和 10 件道具编排短剧、立即试演、用于提醒，或用 `MIKANACT1-` 离线分享。兼容旧提醒和旧短剧。
+- Optional AI companions track tasks, approvals and renewals independently. Older clients can keep reporting by source. Recalling the cat now dismisses the work panel reliably.
+- 可选的 AI 陪伴支持按任务分别续期、等待确认和结束。旧客户端仍能按来源上报。修复叫回小猫后工作光屏再次出现的问题。
+
 ## 2.6.0 · 2026-12-30
 
 - Meet Chestnut, the fourteenth cat. Golden eyes, an M-shaped brow and dark bands on the legs and tail distinguish this Chinese Li Hua. Cat Studio now supports more ear shapes, proportions and different eye colors.

@@ -16,19 +16,19 @@ The motion tests run without a window server. Simulations at 30, 60 and 120 Hz c
 
 To try Ginkgo on launch, quit any running copy of Mikan and run `open dist/public/Mikan.app --args --preview-ginkgo`. The launch override alone leaves saved settings unchanged. Choosing a cat or editing preferences saves the current selection.
 
-## Local development in the 2.6 series
+## Mikan 2.6.1
 
-These are suggested delivery batches. All features currently run together in the development tree. The app still identifies itself as 2.6.0 (build 22). A separate release needs its own selected changes, matching host and shader, and checks on both platforms. Changing a version string alone will include later features.
+Build 23 brings these changes together. Check the matching host and shader on both platforms.
 
-| Suggested batch | User-visible changes | Checks |
+| Area | User-visible changes | Checks |
 | --- | --- | --- |
-| 2.6.1 | Legacy reminders, recall during AI work, skit interruption and timing fixes | Keep old preferences, reminders and skits readable |
-| 2.6.2 | One-ear attention, gaze, breathing, settling, ledge drape, tail-length responses and wake variants | Respect eye cover, typing and requested poses |
-| 2.6.3 | Box ambush, Red Light, Green Cat, catch, paper flicks and feather tug | Pass clicks through, support box play at the bar and demonstrate real gestures |
-| 2.6.4 | Fish and leaf gifts, following sunlight, a box swallowing yarn and late-night drowsiness | Let a gesture change the ending and finish gracefully without input |
-| 2.6.5 | Favorite toy and corner, resuming after a break and overnight reunions | Separate residents and drop stale or relocated coordinates |
-| 2.6.6 | Independent AI tasks, renewals, approvals and several helpers together | Preserve source-only clients and keep approvals tied to their task |
-| 2.6.7 | A five-minute visit from a second cat | Invite a built-in, saved or one-off code guest without changing the resident |
+| Compatibility | Legacy reminders, recall during AI work, skit interruption and timing fixes | Keep old preferences, reminders and skits readable |
+| Motion | One-ear attention, gaze, breathing, settling, ledge drape, tail-length responses and wake variants | Respect eye cover, typing and requested poses |
+| Play | Box ambush, Red Light, Green Cat, catch, paper flicks and feather tug | Pass clicks through, support box play at the bar and demonstrate real gestures |
+| Daily routines | Fish and leaf gifts, following sunlight, a box swallowing yarn and late-night drowsiness | Let a gesture change the ending and finish gracefully without input |
+| Memory | Favorite toy and corner, resuming after a break and overnight reunions | Separate residents and drop stale or relocated coordinates |
+| AI | Independent AI tasks, renewals, approvals and several helpers together | Preserve source-only clients and keep approvals tied to their task |
+| Visits | A five-minute visit from a second cat | Invite a built-in, saved or one-off code guest without changing the resident |
 
 Start from **Play → Play together**. Hold still as the cat sneaks closer. Turn towards it and then away. Nudge yarn back to the cat or flick paper in any direction. Pull gently after a paw catches a feather. Look for a paw at the box rim and try the same side again. All these gestures work with the mouse buttons up. **Play guide** demonstrates eleven gestures, including the box, paper and stalking games. Spontaneous scenes need no unlocks. Quiet mode still accepts manual invitations.
 
@@ -36,7 +36,7 @@ In **Play → Invite a cat for 5 minutes → Invite with a share code…**, past
 
 ### Five motion and play passes
 
-These changes are in the same development build. The five passes do not assign version numbers. The [motion regression suite](../../Tests/NewMotionTests.swift) checks the transitions alongside the existing action and catalog tests.
+Version 2.6.1 includes all five passes. The [motion regression suite](../../Tests/NewMotionTests.swift) checks the transitions alongside the existing action and catalog tests.
 
 | Pass | What to try | What to check |
 | --- | --- | --- |
